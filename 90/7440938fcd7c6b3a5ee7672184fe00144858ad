@@ -1,0 +1,38 @@
+README.md
+  s_55271d4b6e4f8d::t_b62f78197a9ac9 133-154
+abx_plugins/plugins/opencode/runtime.py
+  s_53ec00a74c7b5a::t_24c85f452b8f40 591-596,600-605,611-614
+  s_53ec00a74c7b5a::t_f25ad5580f4329 25,541,585-590,597-599,606-610,615-622
+abx_plugins/plugins/opencode/README.md
+  s_55271d4b6e4f8d::t_25a042a58c5e51 81-108
+abx_plugins/plugins/opencode/tests/test_collection_isolation.py
+  s_53ec00a74c7b5a::t_f25ad5580f4329 78-81,90-114,118,122,127,131-134,138-143
+  s_53ec00a74c7b5a::t_24c85f452b8f40 82-89,115-117,119-121,123-126,128-130,135-137
+abx_plugins/plugins/opencode/tests/test_runtime.py
+  s_53ec00a74c7b5a::t_f25ad5580f4329 196-213,222-223,228-232
+  s_53ec00a74c7b5a::t_24c85f452b8f40 214-221,224-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "907440938fcd7c6b3a5ee7672184fe00144858ad",
+  "prompts": {},
+  "sessions": {
+    "s_53ec00a74c7b5a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2070a-f806-78d2-93ad-99b336b81765",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_55271d4b6e4f8d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20714-61b0-7151-b14b-b9a2f252856b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
