@@ -1,0 +1,39 @@
+abx_plugins/plugins/wget/presentation.py
+  s_393ac33dccefc9::t_a2e674462decc6 4,7-8,10-11,26-43
+  s_393ac33dccefc9::t_5f50746babe9f7 9
+abx_plugins/plugins/networkgraph/static/graph.mjs
+  s_393ac33dccefc9::t_f871a27d908cc3 52-59,63,76,80,196-198,208,211,225,227,517
+abx_plugins/plugins/bandwidth/static/bandwidth.css
+  s_393ac33dccefc9::t_07dc148d0d2bdb 341-355
+abx_plugins/plugins/base/host.py
+  s_393ac33dccefc9::t_a2e674462decc6 3,15-16,20-22
+  s_393ac33dccefc9::t_1a5137e8817fa0 8-14,17-19
+abx_plugins/plugins/networkgraph/static/graph.css
+  s_393ac33dccefc9::t_f871a27d908cc3 3-7,9-10,28-29,31,57-58,63,67-69,76,80,96,98,127,136,140,151,158,177,182,186,190-192,257,262,269,279,290,294,309,320,359,396-397
+abx_plugins/plugins/bandwidth/static/bandwidth.mjs
+  s_393ac33dccefc9::t_07dc148d0d2bdb 9-10,83,85,119-131,138,159,162-168,265-267,284,286-288,292,296,302-307,311-320,326-327,329,480-481,503-504,506-510,627,730-731
+  s_393ac33dccefc9::t_32d05016790b77 11,308-310,321-325
+abx_plugins/plugins/bandwidth/app.py
+  s_393ac33dccefc9::t_c4517fb9949bf8 345,350-351,385-393,396
+  s_393ac33dccefc9::t_1a5137e8817fa0 96-99,394-395
+  s_393ac33dccefc9::t_14ddc0ef56cafd 95,100,243-265,267-283,285-288,322,329,357-359,361,375-377,379-380
+  s_393ac33dccefc9::t_63311b1831c4b6 266,284,360,381
+README.md
+  s_393ac33dccefc9::t_32d05016790b77 146-151,156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8fb5ff04b762b2eab1f54a3d7212099801ddb184",
+  "prompts": {},
+  "sessions": {
+    "s_393ac33dccefc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20706-b1c7-7ef3-9791-a2b9599d8241",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
