@@ -1,0 +1,80 @@
+abx_plugins/plugins/bandwidth/static/bandwidth.css
+  s_393ac33dccefc9::t_adc76eaa426a07 220-221
+  s_393ac33dccefc9::t_4a0121b229cfaf 1-205,207-210,212,215-216,219
+abx_plugins/plugins/networkgraph/static/rank.js
+  s_393ac33dccefc9::t_53403954641566 1-116,119-151,153-154,157-177
+  s_393ac33dccefc9::t_d5a425b141fd76 117-118,152,155-156
+abx_plugins/plugins/networkgraph/static/graph.mjs
+  s_393ac33dccefc9::t_53403954641566 1-7,20-24,29,31-32,51-163,171-178,185-188,190,192-193,195-196,205,207,211,221,223,225,256-262,269,272,280-283,287-288,291-293,304,316,344-352,354-355,363-379,381-383,397,401-403,405-406,434-445,458,462-466,536-541,548-553,568-572,576-577,590-591,599,607,640,667-671,686-695
+  s_393ac33dccefc9::t_adc76eaa426a07 164-170,324-328,398-400,407-411,602-603
+  s_393ac33dccefc9::t_dd2d6ac233a2da 208-210,213,322-323
+abx_plugins/plugins/bandwidth/static/bandwidth.mjs
+  s_393ac33dccefc9::t_adc76eaa426a07 340-341
+  s_393ac33dccefc9::t_9bfdbe239a5cf0 245-249,256,259-260,263-265,271-272,274,276,279,284-299,301-305,307,309-326,328,330-338,342-347,349-352,355-359,362,364,426
+README.md
+  s_393ac33dccefc9::t_20542c7b6263f7 110-113,128-136,139,141-143
+abx_plugins/plugins/bandwidth/templates/index.html
+  s_393ac33dccefc9::t_58a27172b057bc 8
+abx_plugins/plugins/base/host.py
+  s_393ac33dccefc9::t_25bc19125cfb61 9-24
+abx_plugins/plugins/networkgraph/app.py
+  s_393ac33dccefc9::t_40397817c61a30 55-69,78,98-106,197-281
+abx_plugins/plugins/networkgraph/static/graph.css
+  s_393ac33dccefc9::t_1bd1bc3bacbd7e 387-405
+abx_plugins/plugins/networkgraph/static/vendor/README.md
+  s_393ac33dccefc9::t_4c896db4479464 10-42
+abx_plugins/plugins/networkgraph/static/vendor/THREE-LICENSE
+  s_393ac33dccefc9::t_b3ebae7cb8fe20 1-21
+abx_plugins/plugins/networkgraph/static/vendor/d3-binarytree-LICENSE
+  s_393ac33dccefc9::t_48ece7578c095c 1-21
+abx_plugins/plugins/networkgraph/static/vendor/d3-binarytree.min.js
+  s_393ac33dccefc9::t_3b81e737f5f295 1-2
+abx_plugins/plugins/networkgraph/static/vendor/d3-dispatch-LICENSE
+  s_393ac33dccefc9::t_5630912966f9b9 1-13
+abx_plugins/plugins/networkgraph/static/vendor/d3-dispatch.min.js
+  s_393ac33dccefc9::t_e5757af55d7949 1-2
+abx_plugins/plugins/networkgraph/static/vendor/d3-force-3d-LICENSE
+  s_393ac33dccefc9::t_0349fa70575ce2 1-21
+abx_plugins/plugins/networkgraph/static/vendor/d3-force-3d.min.js
+  s_393ac33dccefc9::t_c0619f0ccc5d63 1-2
+abx_plugins/plugins/networkgraph/static/vendor/d3-octree-LICENSE
+  s_393ac33dccefc9::t_6111310c7f2e67 1-21
+abx_plugins/plugins/networkgraph/static/vendor/d3-octree.min.js
+  s_393ac33dccefc9::t_e6b5534b3d11de 1-2
+abx_plugins/plugins/networkgraph/static/vendor/d3-quadtree-LICENSE
+  s_393ac33dccefc9::t_9f524db9006500 1-13
+abx_plugins/plugins/networkgraph/static/vendor/d3-quadtree.min.js
+  s_393ac33dccefc9::t_e99e12d8e68afb 1-2
+abx_plugins/plugins/networkgraph/static/vendor/d3-timer-LICENSE
+  s_393ac33dccefc9::t_b37ae9cd114c3d 1-13
+abx_plugins/plugins/networkgraph/static/vendor/d3-timer.min.js
+  s_393ac33dccefc9::t_cb449dc03ccf78 1-2
+abx_plugins/plugins/networkgraph/static/vendor/graphology-LICENSE
+  s_393ac33dccefc9::t_3ad52db4b1f2ed 1-21
+abx_plugins/plugins/networkgraph/static/vendor/graphology-library-LICENSE
+  s_393ac33dccefc9::t_2df2156d0da65e 1-21
+abx_plugins/plugins/networkgraph/static/vendor/graphology-library.min.js
+  s_393ac33dccefc9::t_a3428167dd51a0 1-2
+abx_plugins/plugins/networkgraph/static/vendor/graphology.umd.min.js
+  s_393ac33dccefc9::t_c7e2346a626975 1-2
+abx_plugins/plugins/networkgraph/static/vendor/three.core.js
+  s_393ac33dccefc9::t_33f2d05969e499 1-60586
+abx_plugins/plugins/networkgraph/templates/index.html
+  s_393ac33dccefc9::t_590d831fd53b4f 7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1a629ea2d488fcb3887e3487a4992df0ad361e9a",
+  "prompts": {},
+  "sessions": {
+    "s_393ac33dccefc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20706-b1c7-7ef3-9791-a2b9599d8241",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
