@@ -1,0 +1,41 @@
+abx_plugins/plugins/archivewebpage/on_Snapshot__65_archivewebpage_stop.js
+  s_8ac48be581cb69::t_e6598eefa7f505 240
+abx_plugins/plugins/chrome/README.md
+  s_8ac48be581cb69::t_0b1c08bb3396b1 99-105
+abx_plugins/plugins/chrome/chrome_utils.js
+  s_8ac48be581cb69::t_1f10a9725e1aea 14,3482-3520,6346-6347
+abx_plugins/plugins/chrome/tests/test_copy_browser_download.py
+  s_b2ee958be9ff7f::t_bf2943e73d2f7b 1-86
+abx_plugins/plugins/claudechrome/on_Snapshot__47_claudechrome.js
+  s_8ac48be581cb69::t_a99270c6243e27 43,122
+abx_plugins/plugins/googledocs/on_Snapshot__53_googledocs.js
+  s_8ac48be581cb69::t_3bfbf52633023f 17,145
+abx_plugins/plugins/singlefile/singlefile_extension_save.js
+  s_8ac48be581cb69::t_b85a5d322c1fb0 391-395
+abx_plugins/plugins/staticfile/on_Snapshot__26_staticfile.daemon.bg.js
+  s_8ac48be581cb69::t_eb854c5984b4a2 43,459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "805264e99d520aaa9f9685e2ea281069cecb5392",
+  "prompts": {},
+  "sessions": {
+    "s_8ac48be581cb69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a204b9-8dec-7393-a435-49d6a7ac7391",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_b2ee958be9ff7f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20755-4d5d-7452-bb7a-bd672f4ae692",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
