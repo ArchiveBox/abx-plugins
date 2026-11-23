@@ -1,0 +1,27 @@
+README.md
+  s_393ac33dccefc9::t_3e63b458028f43 133-135
+abx_plugins/plugins/networkgraph/app.py
+  s_393ac33dccefc9::t_3e63b458028f43 133-135,137-141
+  s_393ac33dccefc9::t_33d02a6d147706 10,131-132,136
+abx_plugins/plugins/networkgraph/static/graph.mjs
+  s_393ac33dccefc9::t_33d02a6d147706 114-115,165-173,282-283,294-301,311-315,325-335,337,341,345-349,373-376,715
+  s_393ac33dccefc9::t_3e63b458028f43 595
+abx_plugins/plugins/networkgraph/static/rank.js
+  s_393ac33dccefc9::t_33d02a6d147706 24-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "827daab914a065bcae8abf56f2e3e96416411218",
+  "prompts": {},
+  "sessions": {
+    "s_393ac33dccefc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20706-b1c7-7ef3-9791-a2b9599d8241",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
