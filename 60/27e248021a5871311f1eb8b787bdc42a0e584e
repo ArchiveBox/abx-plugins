@@ -1,0 +1,49 @@
+README.md
+  s_55271d4b6e4f8d::t_640afd8b5aee67 132-136,145-147
+abx_plugins/plugins/bandwidth/static/bandwidth.css
+  s_393ac33dccefc9::t_0a4f4683c6d2cb 274,282,326-329,331-344,348-349,351-355
+abx_plugins/plugins/bandwidth/static/bandwidth.mjs
+  s_393ac33dccefc9::t_c4f41e234c41eb 13,117,145-165,170,186-202,205-210,362-363,402,481,503-517,551-559,568-572,579,582,584-585,598-601,643,647,656-657,660,763,777-778
+abx_plugins/plugins/base/host.py
+  s_6f6f14379e350a::t_2f79d255bf7a96 65-70
+abx_plugins/plugins/networkgraph/static/graph.mjs
+  s_393ac33dccefc9::t_176262a9a7a437 12-14,26,34,47,53-56,128,175-178,184,189-192,198-199,204,223,235,247,250,264,274,282,285-325,481,495,498,510,514-518,524,544,560-564,571-582,584,590,594-603,609-614,616-621,636-637,641-643,648-656,658,666-671,673-683,735-736,738,744-749,777,792-796,816,842,844,846-849,898-899,905-908,922,930,934-935,937,944,964,979,984,993,1003,1008-1011,1015,1017-1025
+abx_plugins/plugins/networkgraph/static/rank.js
+  s_393ac33dccefc9::t_47150872fcaf77 19-21,23-29,31,35-36,41-42,48-62,74,81-82,90,95-96,174
+abx_plugins/plugins/networkgraph/tests/test_graph_links.py
+  s_6f6f14379e350a::t_11f6e65ecc79d4 15,24
+abx_plugins/plugins/networkgraph/app.py
+  s_393ac33dccefc9::t_e1073c592d288c 12-22,41-45,83-87,166,226,259,379,383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6027e248021a5871311f1eb8b787bdc42a0e584e",
+  "prompts": {},
+  "sessions": {
+    "s_393ac33dccefc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20706-b1c7-7ef3-9791-a2b9599d8241",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_55271d4b6e4f8d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20714-61b0-7151-b14b-b9a2f252856b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_6f6f14379e350a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a207ee-749f-75b2-9af4-93daaf0d5400",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
