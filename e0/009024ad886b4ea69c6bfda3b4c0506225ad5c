@@ -1,0 +1,21 @@
+abx_plugins/plugins/liteparse/templates/card.html
+  s_02e748cb09fbd4::t_54a8a50b14901f 78-80,82
+abx_plugins/plugins/liteparse/templates/full.html
+  s_02e748cb09fbd4::t_92df6f3433653e 65,108-115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e0009024ad886b4ea69c6bfda3b4c0506225ad5c",
+  "prompts": {},
+  "sessions": {
+    "s_02e748cb09fbd4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f15-3455-7a71-9954-84b4e51eec05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
