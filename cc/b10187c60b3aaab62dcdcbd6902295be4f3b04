@@ -1,0 +1,14 @@
+abx_plugins/plugins/opendataloader/tests/test_opendataloader.py
+  h_923c208e183a7b 133-135
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ccb10187c60b3aaab62dcdcbd6902295be4f3b04",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
