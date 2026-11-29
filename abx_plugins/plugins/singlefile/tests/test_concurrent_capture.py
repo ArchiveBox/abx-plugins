@@ -103,7 +103,8 @@ const {{spawn}} = require("node:child_process");
   const observations = (async () => {{
    while (!finished) {{
     const state = await observer.evaluate(async url => {{
-     const tasks = await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
+     const response = await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
+     const tasks = Array.isArray(response) ? response : response.tasks;
      const processingTabs = await chrome.runtime.getContexts({{
       contextTypes:['TAB'],
       documentUrls:[chrome.runtime.getURL('/src/ui/pages/offscreen-document.html')],

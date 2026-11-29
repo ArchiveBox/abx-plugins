@@ -330,7 +330,9 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
             // reads shared preferences. Restore them and admit the next tab
             // while this task renders/downloads using its own options.
             while (!settled) {
-              const tasks = await chrome.runtime.sendMessage({ method: "downloads.getInfo" });
+              // SingleFile 1.42 wraps the former task array with queue state.
+              const response = await chrome.runtime.sendMessage({ method: "downloads.getInfo" });
+              const tasks = Array.isArray(response) ? response : response.tasks;
               if (tasks.some(task => task.tabId === exactTab.id)) {
                 await window.archiveboxReleaseProfile();
                 return;
@@ -353,7 +355,8 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       // stalled and unable to execute a cancellation message itself.
       await chromeUtils.withTimeout(
         () => helperPage.evaluate(async (tabId) => {
-          const tasks = await chrome.runtime.sendMessage({ method: "downloads.getInfo" });
+          const response = await chrome.runtime.sendMessage({ method: "downloads.getInfo" });
+          const tasks = Array.isArray(response) ? response : response.tasks;
           for (const task of tasks.filter(task => task.tabId === tabId)) {
             // SingleFile accepts string IDs; numeric 0 selects its tab fallback.
             await chrome.runtime.sendMessage({ method: "downloads.cancel", taskId: String(task.id) });

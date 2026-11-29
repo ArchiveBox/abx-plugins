@@ -231,7 +231,10 @@ const cu=require({json.dumps(str(CHROME_UTILS))});
   browser, `chrome-extension://${{extension.id}}/src/ui/pages/options.html`,
  );
  const url=await page.url();
- const info=()=>helper.evaluate(()=>chrome.runtime.sendMessage({{method:'downloads.getInfo'}}));
+ const info=()=>helper.evaluate(async()=>{{
+  const response=await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
+  return Array.isArray(response)?response:response.tasks;
+ }});
  if(mode==='configure'||mode==='reset'){{
   await helper.evaluate(async({{url,delay}})=>{{
    const tab=(await chrome.tabs.query({{}})).find(tab=>tab.url===url);
@@ -272,7 +275,8 @@ const cu=require({json.dumps(str(CHROME_UTILS))});
  }}
  if(mode==='cancel-owned'){{
   await helper.evaluate(async(url)=>{{
-   const tasks=await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
+   const response=await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
+   const tasks=Array.isArray(response)?response:response.tasks;
    for(const task of tasks.filter(task=>task.url===url)){{
     await chrome.runtime.sendMessage({{method:'downloads.cancel',taskId:String(task.id)}});
    }}
