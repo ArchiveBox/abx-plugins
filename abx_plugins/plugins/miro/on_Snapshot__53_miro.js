@@ -50,6 +50,11 @@ async function main() {
       return false;
     }
   };
+  const loginRequired = () => {
+    const message = "Persona must be logged in to miro.com";
+    console.error(message);
+    return emitArchiveResultRecord("noresults", message);
+  };
   const navigatedUrls = readNavigatedUrls(chromeSessionDir);
   if (navigatedUrls && ![url, ...navigatedUrls].some(isBoard)) {
     console.error("Not a Miro board");
@@ -68,6 +73,9 @@ async function main() {
     }
     await waitForNavigationComplete(chromeSessionDir, remaining());
     if (!isBoard(page.url())) {
+      if (isBoard(url) && /^https:\/\/miro\.com\/login\/?(?:[?#]|$)/.test(page.url())) {
+        return loginRequired();
+      }
       console.error("Not a Miro board");
       return emitArchiveResultRecord("noresults", "Not a Miro board");
     }
@@ -77,36 +85,41 @@ async function main() {
       chromeSessionDir: path.join(snapshotDir, "chrome"),
       timeoutMs: remaining(),
     });
-    await page.goto(sourcePage.url(), {
+    const response = await page.goto(sourcePage.url(), {
       waitUntil: "domcontentloaded",
       timeout: remaining(),
     });
-    const waitForControl = async (selector) => {
-      await page
+    const waitForControl = async (selector, acceptLogin = false) => {
+      const ready = await page
         .waitForFunction(
-          (selector) => {
+          (selector, acceptLogin) => {
+            if (acceptLogin && location.origin === "https://miro.com" && /^\/login\/?$/.test(location.pathname)) {
+              return "login";
+            }
             const el = document.querySelector(selector);
             if (!el) return false;
             const box = el.getBoundingClientRect();
-            return box.width > 0 && box.height > 0;
+            return box.width > 0 && box.height > 0 ? "control" : false;
           },
           { polling: 100, timeout: remaining() },
           selector,
+          acceptLogin,
         )
         .catch(() => {
           throw new Error(`Miro export control unavailable: ${selector}`);
         });
+      if (acceptLogin && (await ready.jsonValue()) === "login") return null;
       return page.$(selector);
     };
-    await waitForControl('[data-testid="board-settings__toggle-icon"]');
+    const settings = '[data-testid="board-settings__toggle-icon"]';
+    const settingsControl = await waitForControl(settings, response?.ok() === true);
+    if (!settingsControl && response?.ok() && /^https:\/\/miro\.com\/login\/?(?:[?#]|$)/.test(page.url())) {
+      return loginRequired();
+    }
     await waitForControl("#main-canvas");
     await waitForControl('[data-testid="canvas-controls-zoom-display"]');
     if (await page.$('[data-testid="signup-bar-button"]')) {
-      console.error("Persona must be logged in to miro.com");
-      return emitArchiveResultRecord(
-        "noresults",
-        "Persona must be logged in to miro.com",
-      );
+      return loginRequired();
     }
     const click = async (selector) => {
       const element = await waitForControl(selector);
