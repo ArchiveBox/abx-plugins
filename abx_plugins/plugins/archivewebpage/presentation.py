@@ -294,17 +294,23 @@ def _replay_index(wacz_path: Path) -> dict:
             for entry in archive.infolist():
                 if limit < 30:
                     break  # No local header fits; do not read the remaining entries.
+                is_index = entry.filename in {
+                    "datapackage.json",
+                    "datapackage-digest.json",
+                } or entry.filename.startswith(("pages/", "indexes/"))
+                # A remote seek can fetch a whole VFS chunk just to read this
+                # 30-byte header. WARC members are not needed to bootstrap the
+                # viewer: the central directory locates them and wabac reads
+                # their local headers on demand with the response payload.
+                if not is_index:
+                    continue
                 source.seek(entry.header_offset)
                 header = source.read(30)
                 if len(header) != 30 or header[:4] != b"PK\x03\x04":
                     return {}
                 name_size, extra_size = struct.unpack_from("<HH", header, 26)
                 length = 30 + name_size + extra_size
-                is_index = entry.filename in {
-                    "datapackage.json",
-                    "datapackage-digest.json",
-                } or entry.filename.startswith(("pages/", "indexes/"))
-                if is_index and length + entry.compress_size <= limit:
+                if length + entry.compress_size <= limit:
                     length += entry.compress_size
                 if length > limit:
                     break

@@ -228,6 +228,36 @@ def test_replay_index_stops_file_reads_after_metadata_budget(tmp_path):
     assert reads == [0, 0], reads  # Read its header, then its exact inline bytes.
 
 
+def test_replay_index_does_not_read_warc_local_headers():
+    """A viewer bootstrap must not seek into every remote response member."""
+    path = Path(__file__).parent / "fixtures/replay/iframetest.wacz"
+    with zipfile.ZipFile(path) as archive:
+        warc_offsets = {
+            entry.header_offset
+            for entry in archive.infolist()
+            if entry.filename.startswith("archive/")
+        }
+    assert warc_offsets
+    reads = []
+
+    def profile(frame, event, function):
+        if (
+            event == "c_call"
+            and frame.f_code is presentation._replay_index.__code__
+            and getattr(function, "__name__", "") == "read"
+        ):
+            reads.append(function.__self__.tell())
+
+    previous = sys.getprofile()
+    try:
+        sys.setprofile(profile)
+        index = presentation._replay_index(path)
+    finally:
+        sys.setprofile(previous)
+    assert index["ranges"]
+    assert warc_offsets.isdisjoint(reads), reads
+
+
 def test_replay_index_bounds_tail_read_when_archive_grows(tmp_path):
     path = tmp_path / "capture.wacz"
     with zipfile.ZipFile(path, "w") as archive:
