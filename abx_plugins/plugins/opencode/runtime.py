@@ -28,7 +28,6 @@ import psutil
 
 if TYPE_CHECKING:
     import httpx
-    import requests
 
 from abx_plugins.plugins.base.agents import agent_skills
 
@@ -1276,6 +1275,8 @@ def _configure_gallery(model, config, data_dir):
 if __name__ == "__main__":
     from contextlib import redirect_stdout
 
+    from requests import RequestException
+
     try:
         request = json.load(sys.stdin)
         with redirect_stdout(sys.stderr):
@@ -1290,7 +1291,7 @@ if __name__ == "__main__":
         KeyError,
         RuntimeError,
         OSError,
-        requests.RequestException,
+        RequestException,
     ) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)
