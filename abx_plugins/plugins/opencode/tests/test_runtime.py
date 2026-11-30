@@ -245,3 +245,26 @@ def test_standalone_runtime_does_not_load_host_integration():
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_gallery_cli_reports_configuration_error(tmp_path):
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-m", "abx_plugins.plugins.opencode.runtime"],
+        input=json.dumps(
+            {
+                "model": "openai/example",
+                "config": {"OPENCODE_ENABLED": True, "OPENCODE_HOST": "0.0.0.0"},
+                "data_dir": str(tmp_path),
+            },
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.strip() == (
+        "AI gallery authentication requires a local OpenCode server scoped to its screenshot collection."
+    )
