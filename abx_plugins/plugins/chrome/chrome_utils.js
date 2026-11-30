@@ -5284,6 +5284,7 @@ async function closeBrowserInChromeSession(options = {}) {
     cdpUrl = null,
     pid = null,
     outputDir = null,
+    userDataDir = null,
     puppeteer = resolvePuppeteerModule(),
     processIsLocal = getEnv("CHROME_CDP_URL", "")
       ? false
@@ -5394,6 +5395,50 @@ async function closeBrowserInChromeSession(options = {}) {
       recursive: true,
       force: true,
     });
+  }
+  if (closed && processIsLocal && pid && userDataDir) {
+    // Browser.close returns before profile writers exit. Only the confirmed
+    // local shutdown owner may remove caches, under the same lock as launch.
+    // Keep registrations/ScriptCache coherent, and retain cookies, localStorage,
+    // IndexedDB and extension settings. CacheStorage also lives in named buckets.
+    const releaseLock = await acquireSessionLock(path.join(userDataDir, ".chrome-launch.lock"));
+    try {
+      const singleton = path.join(userDataDir, "SingletonLock");
+      const lock = await fs.promises.lstat(singleton).catch(error => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (lock && (!lock.isSymbolicLink() || !(await fs.promises.readlink(singleton)).endsWith(`-${pid}`))) {
+        throw new Error("Chrome profile changed owners before cache cleanup");
+      }
+      const directories = async (root) => {
+        try {
+          // Do not follow imported profile links into another profile or archive.
+          const stat = await fs.promises.lstat(root);
+          if (!stat.isDirectory() || stat.isSymbolicLink()) return [];
+          return (await fs.promises.readdir(root, { withFileTypes: true }))
+            .filter(entry => entry.isDirectory()).map(entry => path.join(root, entry.name));
+        } catch (error) {
+          if (error.code === "ENOENT") return [];
+          throw error;
+        }
+      };
+      for (const profile of await directories(userDataDir)) {
+        const worker = path.join(profile, "Service Worker");
+        const parents = [worker, ...await directories(path.join(profile, "WebStorage"))];
+        for (const parent of parents) {
+          const stat = await fs.promises.lstat(parent).catch(error => {
+            if (error.code === "ENOENT") return null;
+            throw error;
+          });
+          if (stat?.isDirectory() && !stat.isSymbolicLink()) {
+            await fs.promises.rm(path.join(parent, "CacheStorage"), { recursive: true, force: true });
+          }
+        }
+      }
+    } finally {
+      releaseLock();
+    }
   }
   if (outputDir && closed) {
     try {

@@ -1043,6 +1043,130 @@ def _cleanup_launch_process(
         kill_chromium_session(chrome_launch_process, chrome_dir)
 
 
+@pytest.mark.parametrize("isolation", ["crawl", "snapshot"])
+@pytest.mark.parametrize("keepalive", [False, True])
+def test_shutdown_clears_service_worker_caches_and_preserves_login_storage(
+    tmp_path,
+    httpserver,
+    isolation,
+    keepalive,
+):
+    httpserver.expect_request("/").respond_with_data(
+        "<title>Persistent login</title>",
+        content_type="text/html",
+    )
+    httpserver.expect_request("/favicon.ico").respond_with_data("", status=204)
+    httpserver.expect_request("/sw.js").respond_with_data(
+        "self.addEventListener('activate', event => event.waitUntil(clients.claim()));"
+        "self.addEventListener('fetch', event => {if(new URL(event.request.url).pathname === '/worker-state')"
+        "event.respondWith(new Response('worker alive'));});",
+        content_type="application/javascript",
+    )
+    env = _isolated_test_env(
+        tmp_path,
+        CHROME_ISOLATION=isolation,
+        CHROME_KEEPALIVE=str(keepalive).lower(),
+    )
+    chrome_dir = (
+        Path(env["CRAWL_DIR"] if isolation == "crawl" else env["SNAP_DIR"]) / "chrome"
+    )
+    chrome_dir.mkdir(parents=True)
+    hook = CHROME_LAUNCH_HOOK if isolation == "crawl" else CHROME_SNAPSHOT_LAUNCH_HOOK
+    script = r"""
+const fs = require('fs'), assert = require('node:assert/strict');
+const utils = require(process.argv[1]);
+(async () => {
+  const browser = await utils.resolvePuppeteerModule().connect({browserWSEndpoint:fs.readFileSync(process.argv[2], 'utf8').trim()});
+  try {
+    const page = await browser.newPage();
+    await page.goto(process.argv[3]);
+    const state = await page.evaluate(async seed => {
+      if (seed) {
+        await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        document.cookie = 'login=preserve; path=/; max-age=3600';
+        localStorage.setItem('login', 'preserve');
+      }
+      const bucket = await navigator.storageBuckets.open('login-state');
+      if (seed) {
+        for (const storage of [caches, bucket.caches]) {
+          const cache = await storage.open('capture-cache');
+          await cache.put('/cached', new Response(new Uint8Array(1024 * 1024)));
+        }
+      }
+      const login = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('login', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('state');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result, tx = db.transaction('state', seed ? 'readwrite' : 'readonly');
+          if (seed) tx.objectStore('state').put('preserve', 'login');
+          const value = tx.objectStore('state').get('login');
+          tx.oncomplete = () => {db.close(); resolve(value.result);};
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+      return {cache:await caches.keys(), bucket:await bucket.caches.keys(), cookie:document.cookie,
+        local:localStorage.getItem('login'), login, worker:Boolean(await navigator.serviceWorker.getRegistration())};
+    }, process.argv[4] === 'seed');
+    if (process.argv[4] !== 'seed') assert.equal(await page.evaluate(() => fetch('/worker-state').then(r=>r.text())), 'worker alive');
+    process.stdout.write(JSON.stringify(state));
+    await page.close();
+  } finally {await browser.disconnect();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    process = None
+    with (tmp_path / "launch.log").open("w+") as log:
+        try:
+            for phase in ("seed", "read"):
+                if phase == "seed" or not keepalive:
+                    process = subprocess.Popen(
+                        [str(hook)],
+                        cwd=chrome_dir,
+                        env=env,
+                        stdout=log,
+                        stderr=log,
+                        text=True,
+                    )
+                    wait_for_chrome_session_state(
+                        chrome_dir,
+                        env=env,
+                        require_browser_ready=True,
+                    )
+                result = subprocess.run(
+                    [
+                        env["NODE_BINARY"],
+                        "-e",
+                        script,
+                        str(CHROME_UTILS),
+                        str(chrome_dir / "cdp_url.txt"),
+                        httpserver.url_for("/"),
+                        phase,
+                    ],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                assert result.returncode == 0, result.stderr
+                state = json.loads(result.stdout)
+                assert state["cookie"] == "login=preserve"
+                assert state["local"] == state["login"] == "preserve"
+                assert state["worker"] is True
+                expected = ["capture-cache"] if phase == "seed" or keepalive else []
+                assert state["cache"] == state["bucket"] == expected
+                if phase == "seed":
+                    assert process is not None
+                    process.send_signal(signal.SIGTERM)
+                    process.wait(timeout=20)
+                    assert process.returncode == 0, (
+                        tmp_path / "launch.log"
+                    ).read_text()
+        finally:
+            if process is not None:
+                kill_chromium_session(process, chrome_dir)
+
+
 def _run_keepalive_launch(
     command: list[str],
     *,

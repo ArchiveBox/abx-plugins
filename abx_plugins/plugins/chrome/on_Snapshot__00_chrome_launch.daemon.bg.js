@@ -127,6 +127,7 @@ async function cleanup() {
         outputDir: activeChromeDir,
         puppeteer,
         processIsLocal: chromeProcessIsLocal,
+        userDataDir: !CHROME_CDP_URL ? chromeSessionOptions.CHROME_USER_DATA_DIR : null,
       });
       if (!closed) {
         console.error(
