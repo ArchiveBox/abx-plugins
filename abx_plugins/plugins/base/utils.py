@@ -705,14 +705,9 @@ def _hydrate_config_payload(
             payload[key] = loaded_path
 
 
-@lru_cache(maxsize=None)
-def _schema_model(schema_json: str):
+def _schema_fields(properties: Mapping[str, Any]):
     from enum import Enum
-
-    from pydantic import ConfigDict, Field, create_model
-
-    schema = json.loads(schema_json)
-    properties = _schema_properties(schema)
+    from pydantic import Field
 
     def annotation_for(prop: Mapping[str, Any]) -> Any:
         enum = prop.get("enum")
@@ -767,9 +762,24 @@ def _schema_model(schema_json: str):
             field = Field(default=None, **field_kwargs)
         fields[str(name)] = (annotation, field)
 
+    return fields
+
+
+@lru_cache(maxsize=None)
+def _schema_model(schema_json: str):
+    from pydantic import ConfigDict, create_model
+
+    schema = json.loads(schema_json)
+    properties = _schema_properties(schema)
+
+    fields = _schema_fields(properties)
+
     return create_model(
         str(schema.get("title") or "PluginConfig"),
         __config__=ConfigDict(
+            # Embedders combine these fields into a larger model. Compile the
+            # validator only when this particular class is actually used.
+            defer_build=True,
             validate_assignment=True,
             use_enum_values=True,
             validate_default=True,
@@ -793,6 +803,75 @@ def build_config_model(
             sort_keys=True,
         ),
     )
+
+
+@lru_cache(maxsize=None)
+def _schema_value_schema(property_json: str):
+    from typing import Annotated
+    from pydantic import ConfigDict, TypeAdapter
+
+    annotation, field = _schema_fields({"value": json.loads(property_json)})["value"]
+    annotated = cast(Any, Annotated)[annotation, field]
+    schema = TypeAdapter(
+        annotated,
+        config=ConfigDict(use_enum_values=True, validate_default=True),
+    ).core_schema
+    # Defaults belong to each named field; the scalar/list/object validation
+    # can be shared by every plugin declaring the same type and constraints.
+    return schema["schema"] if schema["type"] == "default" else schema
+
+
+@lru_cache(maxsize=None)
+def _schema_validator(title: str, properties_json: str):
+    """Validate resolved dictionaries without constructing a model class per plugin.
+
+    Hosts still use build_config_model() for field introspection. Resolution only
+    needs typed JSON values, so reuse those same fields' Pydantic schemas across
+    plugins instead of compiling hundreds of equivalent model attributes.
+    """
+    from pydantic_core import CoreConfig, SchemaSerializer, SchemaValidator, core_schema
+
+    fields = {}
+    for name, prop in json.loads(properties_json).items():
+        validation = {
+            key: value
+            for key, value in prop.items()
+            if key
+            in {
+                "type",
+                "enum",
+                "items",
+                "additionalProperties",
+                "minimum",
+                "maximum",
+                "pattern",
+            }
+        }
+        schema = _schema_value_schema(json.dumps(validation, sort_keys=True))
+        if "default" in prop:
+            schema = core_schema.with_default_schema(
+                schema,
+                default=prop["default"],
+                validate_default=True,
+            )
+        elif prop.get("type") in {"array", "object"}:
+            schema = core_schema.with_default_schema(
+                schema,
+                default_factory=list if prop["type"] == "array" else dict,
+                validate_default=True,
+            )
+        else:
+            schema = core_schema.with_default_schema(
+                schema,
+                default=None,
+                validate_default=True,
+            )
+        fields[name] = core_schema.typed_dict_field(schema, required=False)
+    schema = core_schema.typed_dict_schema(
+        fields,
+        config=CoreConfig(title=title, extra_fields_behavior="ignore"),
+    )
+    return SchemaValidator(schema), SchemaSerializer(schema)
 
 
 def resolve_plugin_configs(
@@ -857,9 +936,15 @@ def resolve_plugin_configs(
                 ):
                     plugin_config = resolved_sections[plugin_name]
                 else:
-                    model = build_config_model(plugin_name, properties)
+                    validator, serializer = _schema_validator(
+                        plugin_name,
+                        json.dumps(properties, sort_keys=True),
+                    )
                     plugin_config = normalize_config_value(
-                        model.model_validate(payload).model_dump(mode="json"),
+                        serializer.to_python(
+                            validator.validate_python(payload),
+                            mode="json",
+                        ),
                     )
                     resolved_payloads[plugin_name] = payload
             if resolved_sections.get(plugin_name) != plugin_config:
