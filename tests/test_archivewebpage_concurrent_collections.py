@@ -271,6 +271,146 @@ const watchDir = process.argv[2];
     assert result.stdout == "observer behavior verified"
 
 
+def test_crawl_setup_clears_only_archivewebpage_recording_storage(
+    archivewebpage_crawl,
+    httpserver_ipv4,
+    tmp_path,
+):
+    import hashlib
+    import psutil
+
+    env, chrome_dir, tab_processes = archivewebpage_crawl
+    httpserver_ipv4.expect_request("/profile-state").respond_with_data(
+        "<title>Profile state</title>",
+    )
+    httpserver_ipv4.expect_request("/favicon.ico").respond_with_data("", status=204)
+    url = httpserver_ipv4.url_for("/profile-state")
+    snapshot_dir, snapshot_env = _start_snapshot_recording(
+        tmp_path,
+        env,
+        tab_processes,
+        snapshot_id="profile-cleanup",
+        url=url,
+    )
+    stopped = _run_stop_hook(snapshot_dir, snapshot_env, url)
+    assert stopped.returncode == 0, stopped.stdout + stopped.stderr
+    assert (snapshot_dir / "archivewebpage" / "archivewebpage.wacz").is_file()
+    script = r"""
+const fs = require('fs');
+const c = require(process.argv[1]), awp = require(process.argv[2]);
+(async () => {
+  const dir = process.argv[3], url = process.argv[4];
+  const browser = await c.resolvePuppeteerModule().connect({browserWSEndpoint: fs.readFileSync(dir + '/cdp_url.txt', 'utf8').trim()});
+  try {
+    const {id} = awp.resolveAwpExtension(dir);
+    const extension = await awp.openAwpHelperTab(browser, id);
+    const website = await browser.newPage();
+    await website.goto(url);
+    for (const page of [extension, website]) {
+      await page.evaluate(() => new Promise((resolve, reject) => {
+        const request = indexedDB.open('crawl-setup-storage-test', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('records');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result, tx = db.transaction('records', 'readwrite');
+          tx.objectStore('records').put(new Uint8Array(1024 * 1024), 'capture');
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      }));
+    }
+    await browser.setCookie({name:'preserve_login', value:'profile-test', url, expires:Date.now()/1000+3600});
+    await extension.close(); await website.close();
+    process.stdout.write(JSON.stringify({id}));
+  } finally { await browser.disconnect(); }
+})().catch(error => { console.error(error); process.exitCode=1; });
+"""
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            script,
+            str(CHROME_UTILS),
+            str(AWP_INTERNAL),
+            str(chrome_dir),
+            url,
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    extension_id = json.loads(result.stdout)["id"]
+    profile = Path(env["PERSONAS_DIR"]) / env["ACTIVE_PERSONA"] / "chrome_profile"
+
+    # Setup must not remove a database still owned by a running browser.
+    live = subprocess.run(
+        [str(AWP_PREPARE_HOOK)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert live.returncode != 0 and "Stop Chrome" in live.stderr
+    chrome_process = psutil.Process(int((chrome_dir / "chrome.pid").read_text()))
+    closed = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            "const fs=require('fs'), c=require(process.argv[1]); "
+            "c.resolvePuppeteerModule().connect({browserWSEndpoint:fs.readFileSync(process.argv[2], 'utf8').trim()})"
+            ".then(browser=>browser.close()).catch(error=>{console.error(error);process.exitCode=1});",
+            str(CHROME_UTILS),
+            str(chrome_dir / "cdp_url.txt"),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert closed.returncode == 0, closed.stderr
+    # Browser.close acknowledges before Chrome finishes flushing its databases.
+    # Compare stable bytes only after the real browser process has exited.
+    chrome_process.wait(timeout=10)
+
+    indexed_db = profile / "Default" / "IndexedDB"
+    owned = list(indexed_db.glob(f"chrome-extension_{extension_id}_0*"))
+    assert owned, list(indexed_db.iterdir())
+    kept = [
+        p
+        for p in indexed_db.rglob("*")
+        if p.is_file() and not any(p.is_relative_to(root) for root in owned)
+    ]
+    assert kept, "Website IndexedDB must survive recording cleanup"
+    kept.extend(
+        p
+        for p in (profile / "Default" / "Local Extension Settings").rglob("*")
+        if p.is_file()
+    )
+    cookies = profile / "Default" / "Cookies"
+    if not cookies.exists():
+        cookies = profile / "Default" / "Network" / "Cookies"
+    assert cookies.is_file()
+    kept.append(cookies)
+    assert len(kept) > 1
+    before = {p: hashlib.sha256(p.read_bytes()).digest() for p in kept}
+    prepared = subprocess.run(
+        [str(AWP_PREPARE_HOOK)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert prepared.returncode == 0, prepared.stderr
+    assert not [path for path in owned if path.exists()]
+    assert not [
+        path
+        for path, digest in before.items()
+        if hashlib.sha256(path.read_bytes()).digest() != digest
+    ]
+
+
 @pytest.fixture
 def archivewebpage_crawl(
     request,

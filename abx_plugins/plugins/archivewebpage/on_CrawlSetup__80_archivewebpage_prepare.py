@@ -5,7 +5,10 @@
 
 import os
 import errno
+import base64
+import hashlib
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -225,6 +228,68 @@ if (destination / "bg.js").read_text() != script:
     raise RuntimeError(
         "Prepared ArchiveWeb.page differs from pinned service-worker patch",
     )
+# Each crawl starts new recordings. Clear inherited recorder collections before
+# their potentially large databases get copied again into isolated snapshots.
+# Keep this policy here: Chrome's generic copier must preserve other plugins'
+# storage, website IndexedDB, cookies, and authentication state.
+profile = (
+    Path(
+        os.environ.get("CHROME_USER_DATA_DIR")
+        or Path(config.PERSONAS_DIR)
+        / (config.ACTIVE_PERSONA or "Default")
+        / "chrome_profile",
+    )
+    .expanduser()
+    .resolve()
+)
+identities = [f"name:{EXTENSION_NAME}"]
+extension_ids = set()
+if webstore_id := metadata.get("webstore_id"):
+    identities.append(f"webstore:{webstore_id}")
+    if re.fullmatch(r"[a-p]{32}", webstore_id):
+        extension_ids.add(webstore_id)
+keys = []
+if manifest_key := json.loads(manifest_path.read_text()).get("key"):
+    keys.append(manifest_key)
+for identity in identities:
+    key_file = (
+        profile
+        / "archivebox-extension-keys"
+        / f"{hashlib.sha256(identity.encode()).hexdigest()}.pub"
+    )
+    if key_file.is_file():
+        keys.append(key_file.read_text().strip())
+for key in keys:
+    public_key = base64.b64decode(key, validate=True)
+    if not public_key:
+        raise ValueError("Empty ArchiveWeb.page extension identity")
+    extension_ids.add(
+        hashlib.sha256(public_key)
+        .hexdigest()[:32]
+        .translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop")),
+    )
+if extension_ids and profile.is_dir():
+    # Filesystem removal is only safe before Chrome opens these databases.
+    # Refuse a live or unresolved browser lock instead of corrupting its stores.
+    if os.path.lexists(profile / "SingletonLock"):
+        raise RuntimeError(
+            "Stop Chrome before clearing ArchiveWeb.page recording storage",
+        )
+    for directory in profile.iterdir():
+        indexed_db = directory / "IndexedDB"
+        if not indexed_db.is_dir():
+            continue
+        if not indexed_db.resolve().is_relative_to(profile.resolve()):
+            raise ValueError(
+                "ArchiveWeb.page IndexedDB directory escapes the Chrome profile",
+            )
+        for extension_id in extension_ids:
+            for suffix in ("", ".indexeddb.leveldb", ".indexeddb.blob"):
+                store = indexed_db / f"chrome-extension_{extension_id}_0{suffix}"
+                if store.is_symlink():
+                    store.unlink()
+                elif store.is_dir():
+                    shutil.rmtree(store)
 prepared_path = (
     Path(config.CRAWL_DIR) / "chrome" / "extensions" / "archivewebpage.extension.json"
 )
