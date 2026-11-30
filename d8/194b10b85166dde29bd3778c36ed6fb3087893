@@ -1,0 +1,19 @@
+abx_plugins/plugins/opencode/runtime.py
+  s_d49f6a1e470656::t_746c285fc24378 1278-1279,1294
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d8194b10b85166dde29bd3778c36ed6fb3087893",
+  "prompts": {},
+  "sessions": {
+    "s_d49f6a1e470656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b26-a38f-7033-8011-94b00e87fe19",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
