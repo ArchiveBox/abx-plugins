@@ -1,0 +1,19 @@
+.github/workflows/test-parallel.yml
+  s_e992494a266dfb::t_3e23b0dc2a94fd 234,453,519
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "811b2cdeeec9fa41252d9a5a1d7e2c6572478d2e",
+  "prompts": {},
+  "sessions": {
+    "s_e992494a266dfb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21b00-614e-76e3-8c96-eb0b6a9dc69d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
