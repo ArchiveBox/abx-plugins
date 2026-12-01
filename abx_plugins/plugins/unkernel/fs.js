@@ -76,15 +76,15 @@ function serveFs(nodeFs, roots) {
     }
     if (!Object.hasOwn(volumes, volume) || !pathMethods.has(method))
       throw Object.assign(new Error("Invalid mount"), { code: "EACCES" });
-    // Source code is mounted read-only in both the guest and host. A browser
-    // transport bug must never turn that into write access to a checkout.
+    // Capture hooks may read the selected cookies without mutating the
+    // host's saved persona through the filesystem transport.
     if (
-      volume === "plugins" &&
+      volume === "persona" &&
       !["getattr", "readdir", "open", "readlink", "statfs"].includes(method)
     )
       throw Object.assign(new Error("Read-only mount"), { code: "EROFS" });
     if (
-      volume === "plugins" &&
+      volume === "persona" &&
       method === "open" &&
       (args[1].write || args[1].truncate)
     )

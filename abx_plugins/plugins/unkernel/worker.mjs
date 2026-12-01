@@ -105,7 +105,11 @@ await opened(control);
 const send = (message) => control.send(JSON.stringify(message));
 const children = new Map();
 const signals = new Map();
-let vm;
+let vm, terminal;
+self.onmessage = ({ data }) => {
+  if (data.input) terminal?.write(data.input);
+  if (data.cols) terminal?.resize(data.cols, data.rows);
+};
 try {
   const config = await (await fetch(endpoint("config.json"))).json();
   const ethernet = socket("ethernet");
@@ -139,7 +143,7 @@ try {
     net,
     mounts: {
       "/mnt/snapshot": remoteFs("snapshot"),
-      "/mnt/plugins": { fs: remoteFs("plugins"), readOnly: true },
+      "/mnt/persona": { fs: remoteFs("persona"), readOnly: true },
     },
     onProgress(event) {
       send({ progress: event.stage });
@@ -160,25 +164,27 @@ try {
     }
     try {
       const child = await vm.spawn(request.file, request.args, {
-        pty: false,
+        pty: true,
+        cols: boot.data.cols,
+        rows: boot.data.rows,
         cwd: request.cwd,
         env: request.env,
       });
       children.set(request.id, child);
       if (signals.has(request.id)) child.kill(signals.get(request.id));
-      await child.stdin.close();
+      terminal = child;
       const pipe = (stream, name) =>
         stream.pipeTo(
           new WritableStream({
             write(bytes) {
+              self.postMessage({ output: bytes });
               send({ id: request.id, [name]: toBase64(bytes) });
             },
           }),
         );
       const [ended] = await Promise.all([
         child.ended,
-        pipe(child.stdout, "stdout"),
-        pipe(child.stderr, "stderr"),
+        pipe(child.output, "stdout"),
       ]);
       send({
         id: request.id,
@@ -193,6 +199,7 @@ try {
     } catch (error) {
       send({ id: request.id, error: String(error), exitCode: 1 });
     } finally {
+      terminal = null;
       children.delete(request.id);
       signals.delete(request.id);
     }

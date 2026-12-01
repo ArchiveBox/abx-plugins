@@ -1,11 +1,15 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>abx-dl · Unkernel</title>
+<link rel="stylesheet" href="xterm.css">
 <style>
   body { color: #ddd; background: #171717; font: 14px system-ui; margin: 0; height: 100vh; display: flex; flex-direction: column; }
-  #status { padding: 16px 24px; margin: 0; border-bottom: 1px solid #333; }
-  #output { flex: 1; overflow: auto; margin: 0; padding: 20px 24px; font: 13px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #status { padding: 12px 20px; margin: 0; border-bottom: 1px solid #333; }
+  #output { flex: 1; min-height: 0; display: grid; grid-auto-rows: minmax(240px, 1fr); overflow: auto; }
+  .terminal { min-height: 0; padding: 16px 20px; overflow: hidden; }
 </style>
 <p id="status">Starting Unkernel…</p>
-<pre id="output" aria-label="abx-dl output"></pre>
+<div id="output"></div>
+<script src="xterm.js"></script>
+<script src="addon-fit.js"></script>
 <script src="page.js"></script>

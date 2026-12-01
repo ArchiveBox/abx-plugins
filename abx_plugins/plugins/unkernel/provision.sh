@@ -15,11 +15,16 @@ chmod 755 /opt/abx/bin/pnpm
 chown -R user:user /opt/abx
 # Installation uses plugin manifests verbatim, including their pinned versions
 # and provider patches, so each snapshot starts with these dependencies present.
-runuser -u user --preserve-environment -- bash -c '
-    export HOME=/home/user
-    uv tool install --python 3.13 --with /tmp/wheels/*.whl abxpkg
-    export PATH="/opt/abx/tools/abxpkg/bin:$PATH"
-    uv run --no-project --python /opt/abx/tools/abxpkg/bin/python /tmp/install.py
-'
+runuser -u user --preserve-environment -- bash -e <<'GUEST'
+export HOME=/home/user
+uv tool install --python 3.13 --with /tmp/wheels/abx_plugins-*.whl abxpkg
+# Companion PR wheels can be ahead of the downloader release pin. Use the
+# plugin wheel and the same provider library already installed with it.
+printf "abx-plugins @ file://%s\n" /tmp/wheels/abx_plugins-*.whl > /tmp/overrides.txt
+uv run --no-project --python /opt/abx/tools/abxpkg/bin/python python -c 'from importlib.metadata import version; print("abxpkg==" + version("abxpkg"))' >> /tmp/overrides.txt
+uv tool install --python 3.13 --overrides /tmp/overrides.txt --with /tmp/wheels/abx_plugins-*.whl /tmp/wheels/abx_dl-*.whl
+export PATH="/opt/abx/tools/abxpkg/bin:$PATH"
+uv run --no-project --python /opt/abx/tools/abxpkg/bin/python /tmp/install.py
+GUEST
 apt-get clean
-rm -rf /var/lib/apt/lists/* /root/.cache /tmp/wheels /tmp/install.py
+rm -rf /var/lib/apt/lists/* /root/.cache /tmp/wheels /tmp/install.py /tmp/overrides.txt

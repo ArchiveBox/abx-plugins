@@ -25,7 +25,6 @@ async function main() {
   );
   const sdk = path.dirname(require.resolve("unkernel"));
   const crawl = path.resolve(config.CRAWL_DIR);
-  const plugins = path.resolve(__dirname, "../../..");
   const prefix = `/${randomUUID()}/`;
   const sessions = new Map();
   const jobs = new Map();
@@ -45,7 +44,7 @@ async function main() {
     for await (const chunk of req) chunks.push(chunk);
     return JSON.parse(Buffer.concat(chunks).toString());
   }
-  async function start(directory) {
+  async function start(directory, persona) {
     const root = await fsp.realpath(directory);
     if (root !== crawl && !root.startsWith(crawl + path.sep))
       throw new Error("Snapshot is outside this crawl");
@@ -62,7 +61,7 @@ async function main() {
       ready,
       resolve,
       reject,
-      fs: serveFs(nodeFs, { snapshot: root, plugins }),
+      fs: serveFs(nodeFs, { snapshot: root, persona: path.resolve(persona) }),
     };
     sessions.set(root, session);
     sessions.set(id, session);
@@ -116,7 +115,9 @@ async function main() {
           ? "text/javascript"
           : filename.endsWith(".html")
             ? "text/html"
-            : "application/octet-stream",
+            : filename.endsWith(".css")
+              ? "text/css"
+              : "application/octet-stream",
     );
     if (req.method === "HEAD") res.end();
     else fs.createReadStream(filename, { start, end }).pipe(res);
@@ -129,10 +130,15 @@ async function main() {
       if (!req.url.startsWith(prefix))
         return json(res, { error: "Not found" }, 404);
       const route = req.url.slice(prefix.length);
-      if (route === "stdout.txt")
-        return await serveFile(req, res, path.join(crawl, "unkernel/stdout.txt"));
+      const terminalAssets = {
+        "xterm.js": require.resolve("@xterm/xterm"),
+        "xterm.css": path.join(path.dirname(require.resolve("@xterm/xterm")), "../css/xterm.css"),
+        "addon-fit.js": require.resolve("@xterm/addon-fit"),
+      };
+      if (terminalAssets[route]) return await serveFile(req, res, terminalAssets[route]);
       if (route === "start") {
-        const session = await start((await body(req)).snapshot);
+        const data = await body(req);
+        const session = await start(data.snapshot, data.persona);
         return json(res, { id: session.id });
       }
       if (route === "stop") {
@@ -152,8 +158,7 @@ async function main() {
         const session = await start(data.snapshot);
         jobs.set(data.id, { session, res });
         res.writeHead(200, { "Content-Type": "application/x-ndjson" });
-        // The original stdout bytes remain the runner's readiness boundary.
-        // A killed transport cannot leave its guest process writing artifacts.
+        // A killed transport cannot leave its guest CLI writing artifacts.
         res.on("close", () => {
           if (jobs.delete(data.id))
             session.control.send(
@@ -286,7 +291,10 @@ async function main() {
   page = await browser.newPage();
   page.on("pageerror", (error) => console.error(error));
   await page.goto(endpoint + "index.html");
-  const statePath = path.join(crawl, "unkernel/session.json");
+  const statePath = path.join(crawl, ".abx-dl/unkernel/session.json");
+  // Keep ephemeral session state with the runner bookkeeping so final-file
+  // hooks hash only retained snapshot artifacts.
+  await fsp.mkdir(path.dirname(statePath), { recursive: true });
   await fsp.writeFile(statePath, JSON.stringify({ endpoint }), { mode: 0o600 });
   shutdown(async () => {
     if (stopping) return;

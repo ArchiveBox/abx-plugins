@@ -7,6 +7,7 @@ repo=$(cd "$plugin/../../.." && pwd)
 context=$(mktemp -d)
 trap 'rm -rf -- "$context"' EXIT
 uv build --wheel --out-dir "$context/wheels" "$repo"
+uv build --wheel --out-dir "$context/wheels" "${3:-$repo/../abx-dl}"
 cp "$base" "$context/debian.erofs"
 cp "$plugin"/{Dockerfile,install.py,provision.sh} "$context/"
 docker buildx build --platform linux/arm64 --output "type=local,dest=$output" "$context"
