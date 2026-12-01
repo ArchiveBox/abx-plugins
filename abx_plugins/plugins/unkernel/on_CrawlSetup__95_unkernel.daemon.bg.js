@@ -129,6 +129,8 @@ async function main() {
       if (!req.url.startsWith(prefix))
         return json(res, { error: "Not found" }, 404);
       const route = req.url.slice(prefix.length);
+      if (route === "stdout.txt")
+        return await serveFile(req, res, path.join(crawl, "unkernel/stdout.txt"));
       if (route === "start") {
         const session = await start((await body(req)).snapshot);
         return json(res, { id: session.id });
