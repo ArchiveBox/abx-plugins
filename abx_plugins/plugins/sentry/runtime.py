@@ -579,6 +579,10 @@ def initialize(config):
             dsn=config.SENTRY_DSN.strip(),
             environment=config.SENTRY_ENVIRONMENT,
             release=release,
+            # Installed packages live in site-packages, where the SDK otherwise
+            # marks our request/capture stacks as library code and hides them
+            # from application-only CPU profiles and error stacks.
+            in_app_include=["archivebox", "abx_plugins", "abx_dl", "abxpkg", "abxbus"],
             integrations=integrations,
             auto_enabling_integrations=False,
             send_default_pii=config.SENTRY_SEND_DEFAULT_PII,
