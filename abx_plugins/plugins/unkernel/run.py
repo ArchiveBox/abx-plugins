@@ -23,7 +23,6 @@ def request(route, data):
             data=json.dumps(data).encode(),
             headers={"Content-Type": "application/json"},
         ),
-        timeout=300,
     )
 
 

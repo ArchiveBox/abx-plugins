@@ -163,7 +163,6 @@ try {
         pty: false,
         cwd: request.cwd,
         env: request.env,
-        timeout: config.timeout,
       });
       children.set(request.id, child);
       if (signals.has(request.id)) child.kill(signals.get(request.id));
