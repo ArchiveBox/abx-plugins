@@ -29,11 +29,7 @@ def template_context(slot, context):
     def resolved_root():
         # Linux resolves through pinned descriptors; other platforms reuse the
         # canonical root across the metadata and image reads in this render.
-        return (
-            None
-            if hasattr(os, "O_PATH") and Path("/proc/self/fd").is_dir()
-            else root.resolve()
-        )
+        return None if hasattr(os, "O_PATH") else root.resolve()
 
     def read(path, limit=262144):
         if path not in files:
