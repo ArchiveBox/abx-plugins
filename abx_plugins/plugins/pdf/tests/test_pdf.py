@@ -48,7 +48,7 @@ TEST_URL = "https://example.com"
 def ensure_pdf_test_prereqs(ensure_chrome_test_prereqs):
     """Install the declared renderer before measuring PDF capture deadlines."""
     renderer = install_required_binary_from_config(
-        PLUGIN_DIR,
+        PLUGIN_DIR.parent / "pdftoppm",
         "pdftoppm",
         env=get_test_env(),
     )
@@ -117,7 +117,24 @@ def test_extracts_pdf_from_example_com(chrome_test_url):
         # Check PDF magic bytes
         pdf_data = pdf_file.read_bytes()
         assert pdf_data[:4] == b"%PDF", "Should be valid PDF file"
-        preview_file = pdf_dir / "preview.png"
+        assert not (pdf_dir / "preview.png").exists()
+        renderer = PLUGIN_DIR.parent / "pdftoppm/on_Snapshot__70_pdftoppm.py"
+        # PDF capture can finish with no native converter. Its independent
+        # consumer runs after Chrome has disconnected and owns the PNG output.
+        rendered = subprocess.run(
+            [str(renderer), f"--url={chrome_test_url}"],
+            cwd=pdf_dir.parent,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert rendered.returncode == 0, rendered.stderr
+        preview_record = parse_jsonl_output(rendered.stdout)
+        assert preview_record and preview_record["status"] == "succeeded", (
+            rendered.stdout
+        )
+        preview_file = pdf_dir.parent / "pdftoppm/pdf/output.pdf.png"
         assert preview_file.is_file(), "First PDF page should have a card preview"
         assert preview_file.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 

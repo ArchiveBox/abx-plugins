@@ -36,6 +36,7 @@
   "output_mimetypes": [
     "text/html",
     "text/plain",
+    "text/markdown",
     "application/json"
   ],
   "properties": {

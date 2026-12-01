@@ -33,6 +33,7 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 os.chdir(OUTPUT_DIR)
 HTML_FILE = "content.html"
 TEXT_FILE = "content.txt"
+MARKDOWN_FILE = "content.md"
 METADATA_FILE = "article.json"
 
 _PARSER_API_SCRIPT = r"""
@@ -131,7 +132,15 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
             metadata = {
                 key: value
                 for key, value in parsed.items()
-                if key not in {"content", "html", "textContent", "text", "markdown"}
+                if key
+                not in {
+                    "content",
+                    "html",
+                    "textContent",
+                    "text",
+                    "markdown",
+                    "contentMarkdown",
+                }
             }
         elif raw_output:
             text_content = raw_output
@@ -153,6 +162,10 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
         )
         write_text_atomic(output_dir / HTML_FILE, html_content)
         write_text_atomic(output_dir / TEXT_FILE, text_content)
+        if isinstance(parsed, dict) and parsed.get("contentMarkdown"):
+            title = " ".join(str(parsed.get("title") or "").split())
+            markdown = (f"# {title}\n\n" if title else "") + parsed["contentMarkdown"]
+            write_text_atomic(output_dir / MARKDOWN_FILE, markdown)
         write_text_atomic(output_dir / METADATA_FILE, json.dumps(metadata, indent=2))
 
         return "succeeded", f"{PLUGIN_DIR}/{HTML_FILE}"

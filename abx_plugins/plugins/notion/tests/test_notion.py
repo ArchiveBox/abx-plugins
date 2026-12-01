@@ -142,13 +142,33 @@ const utils = require(process.argv[1]);
     manifest = json.loads((output / "downloads.json").read_text())
     assert manifest["title"] == "Notion Cookie Tables"
     files = {item["format"]: output / item["path"] for item in manifest["files"]}
-    assert set(files) == {"html", "md"}
+    assert set(files) == {"html"}
+    # Capture owns HTML only. Run the ordinary consumer separately and verify
+    # the same complete document, including rows absent from the live DOM.
+    defuddle_output = chrome.parent / "defuddle"
+    assert not defuddle_output.exists()
+    converted = subprocess.run(
+        [
+            str(HOOK.parent.parent / "defuddle/on_Snapshot__66_defuddle.py"),
+            f"--url={URL}",
+        ],
+        cwd=chrome.parent,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert converted.returncode == 0, converted.stderr
+    conversion_record = parse_jsonl_output(converted.stdout)
+    assert conversion_record and conversion_record["status"] == "succeeded", (
+        converted.stdout
+    )
     for item in manifest["files"]:
         data = (output / item["path"]).read_bytes()
         assert len(data) == item["size"] > 10000
         assert hashlib.sha256(data).hexdigest() == item["sha256"]
     html = files["html"].read_text()
-    markdown = files["md"].read_text()
+    markdown = (defuddle_output / "content.md").read_text()
     for text in (html, markdown):
         assert "Notion Cookie Tables" in text
         assert "These Cookie Tables provide additional information" in text
@@ -185,7 +205,10 @@ const utils = require(process.argv[1]);
         "](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/sticky-sessions.html)"
         in markdown
     )
-    output.rename(chrome.parent / f"notion-{pnpm_converter}-{scrolled}")
+    output.rename(chrome.parent.parent / f"notion-{pnpm_converter}-{scrolled}")
+    defuddle_output.rename(
+        chrome.parent.parent / f"defuddle-{pnpm_converter}-{scrolled}",
+    )
 
 
 def test_unrelated_url_with_browser(tmp_path, ensure_chrome_test_prereqs):

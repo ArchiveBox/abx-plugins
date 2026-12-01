@@ -1898,6 +1898,16 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
     ]
 
     for base in (Path.cwd(), Path.cwd().parent):
+        # Provider exports include virtualized content that the current DOM may
+        # omit (for example Notion tables), so prefer their published HTML.
+        for manifest in sorted(base.glob("*/downloads.json")):
+            for match in sorted((manifest.parent / "files").rglob("*")):
+                if (
+                    match.suffix.lower() in {".html", ".htm"}
+                    and match.is_file()
+                    and match.stat().st_size
+                ):
+                    return str(match)
         for pattern in search_patterns:
             for match in base.glob(pattern):
                 if match.is_file() and match.stat().st_size > 0:

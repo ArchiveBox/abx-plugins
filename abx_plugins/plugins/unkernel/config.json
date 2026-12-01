@@ -80,6 +80,7 @@
         "parse_netscape_urls",
         "parse_rss_urls",
         "parse_txt_urls",
+        "pdftoppm",
         "podcast_archiver",
         "readability",
         "sourcemaps",

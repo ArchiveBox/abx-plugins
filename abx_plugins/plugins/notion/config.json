@@ -1,17 +1,15 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Notion",
-  "description": "Save rendered public Notion pages as HTML and Markdown.",
+  "description": "Save rendered public Notion pages as HTML.",
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [
-    "chrome",
-    "defuddle"
+    "chrome"
   ],
   "required_binaries": [],
   "output_mimetypes": [
     "text/html",
-    "text/markdown",
     "application/json"
   ],
   "properties": {
@@ -25,7 +23,7 @@
       "default": 120,
       "minimum": 5,
       "x-fallback": "TIMEOUT",
-      "description": "Total public-page capture and conversion timeout in seconds"
+      "description": "Total public-page capture timeout in seconds"
     }
   },
   "category": "text",
