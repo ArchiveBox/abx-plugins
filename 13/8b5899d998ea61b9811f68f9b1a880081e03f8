@@ -1,0 +1,19 @@
+abx_plugins/plugins/pdf/templates/card.html
+  s_6b1f64d0babf1d::t_7dc10a13709037 5,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "138b5899d998ea61b9811f68f9b1a880081e03f8",
+  "prompts": {},
+  "sessions": {
+    "s_6b1f64d0babf1d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22ee0-705d-7ca1-a5b1-0e482fbc12b6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
