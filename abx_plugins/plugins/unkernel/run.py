@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+# /// script
+# ///
 """Transport one unchanged hook's argv, output and signals to its snapshot VM."""
 
 import base64
@@ -54,6 +56,11 @@ def main():
         CRAWL_DIR=guest,
         DATA_DIR=guest,
         TMP_DIR="/tmp/abx",
+        # Node/Bun use the inherited temporary directory without Python's
+        # fallback when the host's macOS /var/folders path is absent in Linux.
+        TMPDIR="/tmp",
+        TMP="/tmp",
+        TEMP="/tmp",
         ABXPKG_LIB_DIR="/opt/abx/lib",
         PYTHONPATH="/mnt/plugins",
         HOME="/home/user",

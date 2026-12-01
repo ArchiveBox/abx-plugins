@@ -1,4 +1,6 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+# /// script
+# ///
 """Own one snapshot VM until the existing background cleanup stops it."""
 
 import json
@@ -7,7 +9,7 @@ import signal
 import threading
 from pathlib import Path
 
-from run import request
+from abx_plugins.plugins.unkernel.run import request
 
 stopped = threading.Event()
 for signum in (signal.SIGINT, signal.SIGTERM):

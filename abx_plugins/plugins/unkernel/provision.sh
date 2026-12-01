@@ -10,11 +10,16 @@ curl -fsSL https://astral.sh/uv/install.sh | sh
 curl -fsSL https://github.com/pnpm/pnpm/releases/download/v10.19.0/pnpm-linux-arm64 -o /opt/abx/bin/pnpm
 printf '%s  %s\n' e5f28a9894b8ca58d063cfa8e5fbb34ee732729a6f1b267c487185df9868f32c /opt/abx/bin/pnpm | sha256sum -c
 chmod 755 /opt/abx/bin/pnpm
-uv tool install --python 3.13 --with /tmp/wheels/*.whl abxpkg
-export PATH="/opt/abx/tools/abxpkg/bin:$PATH"
+# abxpkg fingerprints executable ownership. Install as the guest user instead
+# of chowning afterwards, which invalidates the preinstalled binary cache.
+chown -R user:user /opt/abx
 # Installation uses plugin manifests verbatim, including their pinned versions
 # and provider patches, so each snapshot starts with these dependencies present.
-uv run --no-project --python /opt/abx/tools/abxpkg/bin/python /tmp/install.py
+runuser -u user --preserve-environment -- bash -c '
+    export HOME=/home/user
+    uv tool install --python 3.13 --with /tmp/wheels/*.whl abxpkg
+    export PATH="/opt/abx/tools/abxpkg/bin:$PATH"
+    uv run --no-project --python /opt/abx/tools/abxpkg/bin/python /tmp/install.py
+'
 apt-get clean
 rm -rf /var/lib/apt/lists/* /root/.cache /tmp/wheels /tmp/install.py
-chown -R user:user /opt/abx
