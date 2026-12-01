@@ -13,7 +13,7 @@ chmod 755 /opt/abx/bin/pnpm
 uv tool install --python 3.13 --with /tmp/wheels/*.whl abxpkg
 export PATH="/opt/abx/tools/abxpkg/bin:$PATH"
 # Installation uses plugin manifests verbatim, including their pinned versions
-# and provider patches. Nothing is installed when a crawl starts.
+# and provider patches, so each snapshot starts with these dependencies present.
 uv run --no-project --python /opt/abx/tools/abxpkg/bin/python /tmp/install.py
 apt-get clean
 rm -rf /var/lib/apt/lists/* /root/.cache /tmp/wheels /tmp/install.py
