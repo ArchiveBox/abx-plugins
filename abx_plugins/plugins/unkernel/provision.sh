@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates curl wget git ffmpeg tesseract-ocr imagemagick libjxl-tools poppler-utils default-jre-headless unzip xz-utils
+export PATH="/opt/abx/bin:$PATH"
+export UV_INSTALL_DIR=/opt/abx/bin UV_NO_MODIFY_PATH=1 UV_TOOL_DIR=/opt/abx/tools UV_TOOL_BIN_DIR=/opt/abx/bin UV_PYTHON_INSTALL_DIR=/opt/abx/python ABXPKG_LIB_DIR=/opt/abx/lib
+mkdir -p /opt/abx/bin
+curl -fsSL https://astral.sh/uv/install.sh | sh
+curl -fsSL https://github.com/pnpm/pnpm/releases/download/v10.19.0/pnpm-linux-arm64 -o /opt/abx/bin/pnpm
+printf '%s  %s\n' e5f28a9894b8ca58d063cfa8e5fbb34ee732729a6f1b267c487185df9868f32c /opt/abx/bin/pnpm | sha256sum -c
+chmod 755 /opt/abx/bin/pnpm
+uv tool install --python 3.13 --with /tmp/wheels/*.whl abxpkg
+export PATH="/opt/abx/tools/abxpkg/bin:$PATH"
+# Installation uses plugin manifests verbatim, including their pinned versions
+# and provider patches. Nothing is installed when a crawl starts.
+uv run --no-project --python /opt/abx/tools/abxpkg/bin/python /tmp/install.py
+apt-get clean
+rm -rf /var/lib/apt/lists/* /root/.cache /tmp/wheels /tmp/install.py
+chown -R user:user /opt/abx
