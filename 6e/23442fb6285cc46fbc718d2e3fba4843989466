@@ -1,0 +1,27 @@
+abx_plugins/plugins/unkernel/run.py
+  s_6b1f64d0babf1d::t_59926dc6285971 1-3
+  s_6b1f64d0babf1d::t_ba951514a4c039 59-63
+abx_plugins/plugins/unkernel/provision.sh
+  s_6b1f64d0babf1d::t_64100ad16a758e 13-15,18-23
+abx_plugins/plugins/unkernel/config.json
+  s_6b1f64d0babf1d::t_d0296427137f65 13
+abx_plugins/plugins/unkernel/on_Snapshot__00_unkernel.daemon.bg.py
+  s_6b1f64d0babf1d::t_59926dc6285971 1-3
+  s_6b1f64d0babf1d::t_5c578f34b49861 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e23442fb6285cc46fbc718d2e3fba4843989466",
+  "prompts": {},
+  "sessions": {
+    "s_6b1f64d0babf1d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22ee0-705d-7ca1-a5b1-0e482fbc12b6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
