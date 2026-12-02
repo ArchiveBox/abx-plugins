@@ -1,0 +1,19 @@
+abx_plugins/plugins/drawio/on_Snapshot__53_drawio.js
+  s_1cccbdc93e7585::t_5b7ced7901c791 134-151,161-169,184,194-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c14588cd830af7e8dc04d56e6a5772d76118e8d0",
+  "prompts": {},
+  "sessions": {
+    "s_1cccbdc93e7585": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c67-b0ab-77c1-addc-8c01d1cdde40",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
