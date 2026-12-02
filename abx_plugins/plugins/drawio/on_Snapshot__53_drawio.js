@@ -131,15 +131,24 @@ async function main() {
           visible: true,
           timeout: remaining(),
         });
-        await click(".geMenubar ::-p-text(File)");
-        phase = "Waiting for Export as menu";
-        const exportMenu = await page.waitForSelector("::-p-text(Export as)", {
-          visible: true,
-          timeout: remaining(),
-        });
-        phase = "Opening Export as submenu";
-        await exportMenu.hover();
-        await click("::-p-text(SVG...)");
+        const fileButton = '::-p-aria([name="File"][role="button"])';
+        await click((await page.$(fileButton)) ? fileButton : ".geMenubar ::-p-text(File)");
+        // Current editors choose the format inside Export. Classic editors
+        // choose it in the File menu before showing the SVG options.
+        await page.waitForSelector('table[role="menu"]', { visible: true, timeout: remaining() });
+        const formatDialog = await page.$('::-p-aria([name="Export..."][role="menuitem"])');
+        if (formatDialog) {
+          await formatDialog.click();
+          await click('.geDialog button[data-format="svg"]');
+        } else {
+          phase = "Waiting for Export as menu";
+          const exportMenu = await page.waitForSelector("::-p-text(Export as)", {
+            visible: true,
+            timeout: remaining(),
+          });
+          await exportMenu.hover();
+          await click("::-p-text(SVG...)");
+        }
         phase = "Waiting for SVG options";
         await page.waitForSelector('.geDialog input[type="checkbox"]', {
           timeout: remaining(),
@@ -149,7 +158,15 @@ async function main() {
         let include = await page.$(includeSelector);
         const previewDialog = ".geDialog .geExportDialog.gePreviewTemplate";
         const hasPreviewDialog = Boolean(await page.$(previewDialog));
-        if (!include && hasPreviewDialog) {
+        if (!include && formatDialog) {
+          await click(".geDialog button.geSmExportMore");
+          // The visible switch label also contains help text. Follow its
+          // native label association to inspect the actual editable-copy input.
+          const label = await page.waitForSelector(".geSmExportSwitch label ::-p-text(Include a copy of my diagram)", {
+            timeout: remaining(),
+          });
+          include = (await label.evaluateHandle(el => el.closest("label").control)).asElement();
+        } else if (!include && hasPreviewDialog) {
           // The preview dialog hides the editable export option under More
           // options, so it does not appear in the accessibility tree yet.
           await click(
@@ -164,7 +181,7 @@ async function main() {
         // The preview's "Export SVG" button shares the dialog with an
         // "Export" heading. Target the primary action, not the heading.
         await click(
-          hasPreviewDialog
+          formatDialog ? '::-p-aria([name="Export SVG"][role="button"])' : hasPreviewDialog
             ? `${previewDialog} button.gePrimaryBtn`
             : ".geDialog ::-p-text(Export)",
         );
@@ -174,7 +191,8 @@ async function main() {
           { timeout: remaining() },
         );
         await page.select(".geDialog select", "download");
-        await click(".geDialog ::-p-text(OK)");
+        // Selecting Download changes the primary action from Save to Download.
+        await click(formatDialog ? '.geDialog button.gePrimaryBtn' : ".geDialog ::-p-text(OK)");
       },
     });
     if (
