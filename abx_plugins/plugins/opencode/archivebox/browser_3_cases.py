@@ -89,33 +89,40 @@ const config = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
         await page.waitForSelector(welcome, {hidden: true});
         await page.goto(config.url, {waitUntil: 'domcontentloaded'});
         assert.equal(await page.$eval(welcome, element => element.hidden), true);
+        // OpenCode scopes projects by server URL. Keep an existing project in
+        // each scope so seeding the ArchiveBox workspace cannot replace either.
+        const serverKey = new URL('/admin/agent/opencode', config.url).href;
+        assert.equal(await page.evaluate(() => localStorage.getItem('opencode.settings.dat:defaultServerUrl')), serverKey);
         const existing = {
           list: [{type: 'http', http: {url: 'http://other.example'}}],
           projects: {
-            local: [{worktree: '/other-project', expanded: false}],
+            local: [{worktree: '/local-project', expanded: true}],
+            [serverKey]: [{worktree: '/other-project', expanded: false}],
             'http://other.example': [{worktree: '/remote-project', expanded: true}],
           },
           lastProject: {'http://other.example': '/remote-project'},
         };
         await page.evaluate(value => localStorage.setItem('opencode.global.dat:server', JSON.stringify(value)), existing);
         await page.goto(config.url, {waitUntil: 'domcontentloaded'});
-        await page.waitForFunction(workdir => {
+        await page.waitForFunction((workdir, key) => {
           const state = JSON.parse(localStorage.getItem('opencode.global.dat:server'));
-          return state.projects.local?.some(project => project.worktree === workdir);
-        }, {}, config.workdir);
+          return state.projects[key]?.some(project => project.worktree === workdir);
+        }, {}, config.workdir, serverKey);
         const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('opencode.global.dat:server')));
         assert.deepEqual(saved.list, existing.list);
         assert.deepEqual(saved.projects['http://other.example'], existing.projects['http://other.example']);
         assert.equal(saved.lastProject['http://other.example'], '/remote-project');
-        const projects = saved.projects.local;
+        assert.deepEqual(saved.projects.local, existing.projects.local);
+        assert.equal(saved.lastProject[serverKey], config.workdir);
+        const projects = saved.projects[serverKey];
         assert.ok(Array.isArray(projects), JSON.stringify({url: page.url(), saved, existing}));
         assert.deepEqual(projects.find(project => project.worktree === '/other-project'), {worktree: '/other-project', expanded: false});
         assert.equal(projects.filter(project => project.worktree === config.workdir).length, 1);
         await page.goto(config.url, {waitUntil: 'domcontentloaded'});
-        assert.equal(await page.evaluate(workdir => {
+        assert.equal(await page.evaluate((workdir, key) => {
           const state = JSON.parse(localStorage.getItem('opencode.global.dat:server'));
-          return state.projects.local.filter(project => project.worktree === workdir).length;
-        }, config.workdir), 1);
+          return state.projects[key].filter(project => project.worktree === workdir).length;
+        }, config.workdir, serverKey), 1);
 
         // Fill the actual browser quota; do not replace or intercept Storage methods.
         const failure = await page.evaluate(() => {
