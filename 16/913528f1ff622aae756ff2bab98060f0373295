@@ -1,0 +1,20 @@
+abx_plugins/plugins/proxy/hub/README.md
+  s_b4f4c3614ee29b::t_caf7b87517ce3b 1-100,107-193
+  s_b4f4c3614ee29b::t_0bff149805ec78 101-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "16913528f1ff622aae756ff2bab98060f0373295",
+  "prompts": {},
+  "sessions": {
+    "s_b4f4c3614ee29b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23e04-0516-7911-b935-08cbe6e9b923",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
