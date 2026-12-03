@@ -158,6 +158,9 @@ async function load() {
   const current = controller;
   try {
     const response = await fetch(`data/?${new URLSearchParams(state)}`, { signal: current.signal, cache: "no-store" });
+    // The host can reject requests before Django with a plain-text response,
+    // for example when its HTTP workers reach their resource limit.
+    if (!response.ok && !response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`Storage request failed (${response.status})`);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `Storage request failed (${response.status})`);
     data = result;

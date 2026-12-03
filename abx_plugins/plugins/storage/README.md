@@ -40,6 +40,7 @@ by using the backend upload time as the file modification time. A recursive
 with a bulk listing. Configure those mount options according to your timestamp
 requirements; the plugin does not change rclone settings. Completed inventories
 are local, so browsing and sorting do not contact B2.
+Refresh subfolders separately on large collections to bound rclone's memory use.
 
 `config.json` registers the plugin in the utility catalog alongside Network
 Graph and Bandwidth. `screenshot.json` supplies the existing gallery collector
