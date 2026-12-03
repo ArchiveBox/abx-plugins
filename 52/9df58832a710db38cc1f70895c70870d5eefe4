@@ -1,0 +1,22 @@
+abx_plugins/plugins/chrome/tests/test_navigation_failure_diagnostics.py
+  s_1cccbdc93e7585::t_3fd291296d3fdf 29-39,41-42
+  s_1cccbdc93e7585::t_6db50903cb5050 40
+abx_plugins/plugins/chrome/tests/chrome_test_helpers.py
+  s_1cccbdc93e7585::t_28102e570ffdb4 1879-1899,2071,2077-2083
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "529df58832a710db38cc1f70895c70870d5eefe4",
+  "prompts": {},
+  "sessions": {
+    "s_1cccbdc93e7585": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c67-b0ab-77c1-addc-8c01d1cdde40",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
