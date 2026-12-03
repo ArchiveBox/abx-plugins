@@ -25,7 +25,7 @@ function details(entry) {
   $("details").querySelector("h2").textContent = name(entry);
   const list = $("details").querySelector("dl");
   list.replaceChildren();
-  for (const [label, value] of [["Path", entry.path || "/"], ["Type", entry.type], ["Disk", size(entry.disk)], ["Apparent", size(entry.apparent)], ["Items", entry.entries.toLocaleString()], ["Modified", date(entry.mtime)], ["Unreadable", entry.errors.toLocaleString()]]) {
+  for (const [label, value] of [["Path", entry.path || "/"], ["Type", entry.type], ["Disk", size(entry.disk)], ["Apparent", size(entry.apparent)], ["Items", entry.entries.toLocaleString()], ["Unreadable", entry.errors.toLocaleString()]]) {
     list.append(el("dt", label), el("dd", value));
   }
   $("open").hidden = entry.type !== "dir";
@@ -99,7 +99,7 @@ function renderContents() {
       bar.className = "storage-bar";
       bar.style.width = `${100 * entry[state.metric] / Math.max(1, data.entry[state.metric])}%`;
       cell.append(bar);
-      row.append(cell, el("td", size(entry[state.metric])), el("td", entry.entries.toLocaleString()), el("td", date(entry.mtime)));
+      row.append(cell, el("td", size(entry[state.metric])), el("td", entry.entries.toLocaleString()));
       body.append(row);
     }
   }
