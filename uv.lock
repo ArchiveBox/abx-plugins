@@ -15,7 +15,7 @@ uv = "2026-10-23T00:00:00Z"
 
 [[package]]
 name = "abx-plugins"
-version = "1.13.969"
+version = "1.13.970"
 source = { editable = "." }
 dependencies = [
     { name = "abxbus" },
