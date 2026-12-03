@@ -2,6 +2,7 @@ import base64
 import hashlib
 import html
 import json
+import os
 import posixpath
 import re
 import stat
@@ -10,6 +11,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote, urljoin, urlsplit
 
 from abx_plugins.plugins.base.html import Resources
+from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from typing import Any
 
 
@@ -60,9 +62,13 @@ def _encoded_responses_image_url(image_url: str, page_url: str | None) -> str | 
     return quote(absolute_url, safe="").replace("%", "_")
 
 
-def _saved_response_records(index: Path) -> list[dict]:
+def _saved_response_records(index: Path) -> list[dict] | None:
     records = []
-    with index.open(errors="replace") as lines:
+    try:
+        lines = index.open(errors="replace")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    with lines:
         for line in lines:
             try:
                 record = json.loads(line)
@@ -80,7 +86,7 @@ def _index_responses_paths_for_html_images(
     records: list[dict] | None = None,
 ) -> dict[str, str]:
     responses_root = snapshot_root / "responses"
-    if not encoded_urls or not responses_root.is_dir():
+    if not encoded_urls:
         return {}
 
     best_matches: dict[str, str] = {}
@@ -90,11 +96,13 @@ def _index_responses_paths_for_html_images(
     # Legacy captures without an index still use the filename lookup below.
     # The index retains complete URLs even when response filenames are shortened.
     index = responses_root / "index.jsonl"
-    if index.is_file():
-        resolved_root = responses_root.resolve()
+    if records is None:
+        records = _saved_response_records(index)
+    if records is not None:
+        # Portable systems lack O_PATH; retain their per-view parent resolution
+        # rather than resolving every ancestor for every response body.
+        resolved_root = None if hasattr(os, "O_PATH") else responses_root.resolve()
         resolved_parents = {responses_root: resolved_root}
-        if records is None:
-            records = _saved_response_records(index)
         for record in records:
             try:
                 if record.get("method") != "GET" or record.get("status") != 200:
@@ -112,29 +120,41 @@ def _index_responses_paths_for_html_images(
                 matches = encoded_urls & urls
                 if not matches:
                     continue
-                path = responses_root / record.get("path", "")
-                parent = resolved_parents.get(path.parent)
-                if parent is None:
-                    parent = resolved_parents[path.parent] = path.parent.resolve()
-                candidate = parent / path.name
-                if not candidate.is_relative_to(resolved_root):
-                    continue
-                # Each path component can require a network lookup on a
-                # mounted archive. Resolve shared directories once per view,
-                # while still resolving and checking containment of symlinks.
-                try:
-                    mode = candidate.lstat().st_mode
-                except (FileNotFoundError, NotADirectoryError):
-                    continue
-                if stat.S_ISLNK(mode):
-                    candidate = candidate.resolve()
-                    if (
-                        not candidate.is_relative_to(resolved_root)
-                        or not candidate.is_file()
-                    ):
+                if hasattr(os, "O_PATH"):
+                    # Linux checks the opened inode once, without a separate
+                    # parent walk and lstat for every image in the document.
+                    try:
+                        with resolve_contained_file(
+                            responses_root,
+                            record.get("path", ""),
+                        ) as (source, _info):
+                            candidate = Path(os.readlink(source))
+                    except (OSError, ValueError, RuntimeError):
                         continue
-                elif not stat.S_ISREG(mode):
-                    continue
+                else:
+                    path = responses_root / record.get("path", "")
+                    parent = resolved_parents.get(path.parent)
+                    if parent is None:
+                        parent = resolved_parents[path.parent] = path.parent.resolve()
+                    candidate = parent / path.name
+                    if not candidate.is_relative_to(resolved_root):
+                        continue
+                    # Each path component can require a network lookup on a
+                    # mounted archive. Resolve shared directories once per view,
+                    # while still resolving and checking containment of symlinks.
+                    try:
+                        mode = candidate.lstat().st_mode
+                    except (FileNotFoundError, NotADirectoryError):
+                        continue
+                    if stat.S_ISLNK(mode):
+                        candidate = candidate.resolve()
+                        if (
+                            not candidate.is_relative_to(resolved_root)
+                            or not candidate.is_file()
+                        ):
+                            continue
+                    elif not stat.S_ISREG(mode):
+                        continue
                 for encoded in matches:
                     best_matches[encoded] = posixpath.relpath(
                         candidate,
@@ -149,6 +169,11 @@ def _index_responses_paths_for_html_images(
         return best_matches
     image_suffixes = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico"}
     for candidate in responses_root.rglob("*"):
+        if not any(
+            f"__GET__{encoded}" in candidate.name
+            for encoded in encoded_urls - image_matches
+        ):
+            continue
         if not candidate.is_file():
             continue
         try:
@@ -237,10 +262,9 @@ def _rewrite_html_image_sources_to_responses(
         except (OSError, ValueError):
             pass
 
-    records = None
     index = snapshot_root / "responses" / "index.jsonl"
-    if index.is_file():
-        records = _saved_response_records(index)
+    records = _saved_response_records(index)
+    if records is not None:
         for record in records:
             # Response HTML can be a different page from the snapshot URL.
             if (
@@ -276,20 +300,21 @@ def _rewrite_html_image_sources_to_responses(
                 ):
                     record_alias(original, proxy)
 
-    dom = snapshot_root / "dom" / "output.html"
-    if dom.is_file() and dom.stat().st_size <= 10 * 1024 * 1024:
-        if isinstance(resources, _ResponseResources):
-            for original, proxy in resources.image_aliases:
-                record_alias(original, proxy)
-        else:
-            # Display text may be HTML-unescaped or rendered Markdown. Read
-            # canonical aliases from the actual DOM, not transformed text.
-            dom_html = (
-                source_html
-                if html_rel_path == "dom/output.html" and source_html is not None
-                else dom.read_text(errors="replace")
-            )
-            ImageAliases().feed(dom_html)
+    if isinstance(resources, _ResponseResources):
+        for original, proxy in resources.image_aliases:
+            record_alias(original, proxy)
+    elif html_rel_path == "dom/output.html" and source_html is not None:
+        ImageAliases().feed(source_html)
+    else:
+        # Read the optional artifact directly. A bounded read preserves the
+        # size limit without separate is_file/stat round trips to remote storage.
+        try:
+            with (snapshot_root / "dom" / "output.html").open("rb") as stream:
+                dom_bytes = stream.read(10 * 1024 * 1024 + 1)
+            if len(dom_bytes) <= 10 * 1024 * 1024:
+                ImageAliases().feed(dom_bytes.decode("utf-8", errors="replace"))
+        except (FileNotFoundError, NotADirectoryError):
+            pass
     response_paths = _index_responses_paths_for_html_images(
         snapshot_root,
         html_rel_path,
@@ -311,9 +336,11 @@ def _rewrite_html_image_sources_to_responses(
             stylesheet = snapshot_root / posixpath.normpath(
                 posixpath.join(posixpath.dirname(html_rel_path), local_path),
             )
-            if stylesheet.stat().st_size <= 10 * 1024 * 1024:
+            with stylesheet.open("rb") as stream:
+                stylesheet_bytes = stream.read(10 * 1024 * 1024 + 1)
+            if len(stylesheet_bytes) <= 10 * 1024 * 1024:
                 stylesheet_body, changed_stylesheet = _rewrite_css_sources_to_responses(
-                    stylesheet.read_text(errors="replace"),
+                    stylesheet_bytes.decode("utf-8", errors="replace"),
                     snapshot_root,
                     posixpath.normpath(
                         posixpath.join(posixpath.dirname(html_rel_path), local_path),
@@ -359,9 +386,9 @@ def _rewrite_css_sources_to_responses(
     rel_path: str,
 ) -> tuple[str, int]:
     index = snapshot_root / "responses" / "index.jsonl"
-    if not index.is_file():
-        return css_text, 0
     records = _saved_response_records(index)
+    if records is None:
+        return css_text, 0
     page_url = next(
         (
             record.get("url")

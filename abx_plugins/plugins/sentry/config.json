@@ -105,7 +105,7 @@
     "SENTRY_ENABLE_METRICS": {
       "type": "boolean",
       "default": false,
-      "description": "Send span counts and duration distributions, plus browser page-load metrics.",
+      "description": "Send custom metrics and browser page-load metrics.",
       "x-scope": "server"
     },
     "SENTRY_BROWSER_ENABLED": {

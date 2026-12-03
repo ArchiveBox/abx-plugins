@@ -579,6 +579,10 @@ def initialize(config):
             dsn=config.SENTRY_DSN.strip(),
             environment=config.SENTRY_ENVIRONMENT,
             release=release,
+            # Installed packages live in site-packages, where the SDK otherwise
+            # marks our request/capture stacks as library code and hides them
+            # from application-only CPU profiles and error stacks.
+            in_app_include=["archivebox", "abx_plugins", "abx_dl", "abxpkg", "abxbus"],
             integrations=integrations,
             auto_enabling_integrations=False,
             send_default_pii=config.SENTRY_SEND_DEFAULT_PII,
@@ -678,35 +682,9 @@ def initialize(config):
                     span.set_attribute("sentry.profiler_id", profiler_id)
 
         _provider.add_span_processor(ProfileContextProcessor())
-        if config.SENTRY_ENABLE_METRICS:
-
-            class MetricsProcessor(tracing.SpanProcessor):
-                def on_end(self, span):
-                    attributes = {
-                        "scope": span.instrumentation_scope.name,
-                        "status": span.status.status_code.name,
-                        **{
-                            key: span.attributes[key]
-                            for key in PROCESS_ATTRIBUTES
-                            if key in span.attributes
-                        },
-                    }
-                    # on_end can run after the caller has detached this span.
-                    # Keep its native trace context on metrics about that span.
-                    with trace_api.use_span(trace_api.NonRecordingSpan(span.context)):
-                        sentry.metrics.count(
-                            "archivebox.spans",
-                            1,
-                            attributes=attributes,
-                        )
-                        sentry.metrics.distribution(
-                            "archivebox.span.duration",
-                            (span.end_time - span.start_time) / 1_000_000,
-                            unit="millisecond",
-                            attributes=attributes,
-                        )
-
-            _provider.add_span_processor(MetricsProcessor())
+        # Counts and durations are already queryable from the exported spans.
+        # Emitting two metrics per span duplicates their attributes and adds
+        # serialization/GIL contention to every traced request and SQL query.
         for module, name in (
             ("sqlite3", "SQLite3Instrumentor"),
             ("requests", "RequestsInstrumentor"),

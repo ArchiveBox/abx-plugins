@@ -46,6 +46,9 @@ def test_runtime_loads_sdk_from_configured_library_root(tmp_path):
                 import sentry_sdk
                 assert Path(sentry_sdk.__file__).is_relative_to(library), sentry_sdk.__file__
                 assert sentry_sdk.VERSION == "2.75.0"
+                assert set(sentry_sdk.get_client().options["in_app_include"]) >= {
+                    "archivebox", "abx_plugins", "abx_dl", "abxpkg", "abxbus",
+                }
                 assert not any(thread.name.startswith("sentry.profiler.") for thread in threading.enumerate())
                 import opentelemetry.instrumentation.asgi
                 assert Path(opentelemetry.instrumentation.asgi.__file__).is_relative_to(library)

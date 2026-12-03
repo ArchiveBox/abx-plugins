@@ -131,40 +131,63 @@ async function main() {
           visible: true,
           timeout: remaining(),
         });
-        await click(".geMenubar ::-p-text(File)");
-        phase = "Waiting for Export as menu";
-        const exportMenu = await page.waitForSelector("::-p-text(Export as)", {
-          visible: true,
-          timeout: remaining(),
-        });
-        phase = "Opening Export as submenu";
-        await exportMenu.hover();
-        await click("::-p-text(SVG...)");
+        const fileButton = '::-p-aria([name="File"][role="button"])';
+        await click((await page.$(fileButton)) ? fileButton : ".geMenubar ::-p-text(File)");
+        // Current editors choose the format inside Export. Classic editors
+        // choose it in the File menu before showing the SVG options.
+        await page.waitForSelector('table[role="menu"]', { visible: true, timeout: remaining() });
+        const formatDialog = await page.$('::-p-aria([name="Export..."][role="menuitem"])');
+        if (formatDialog) {
+          await formatDialog.click();
+          await click('.geDialog button[data-format="svg"]');
+        } else {
+          phase = "Waiting for Export as menu";
+          const exportMenu = await page.waitForSelector("::-p-text(Export as)", {
+            visible: true,
+            timeout: remaining(),
+          });
+          await exportMenu.hover();
+          await click("::-p-text(SVG...)");
+        }
         phase = "Waiting for SVG options";
         await page.waitForSelector('.geDialog input[type="checkbox"]', {
           timeout: remaining(),
         });
-        const includeSelector =
-          '::-p-aria([name="Include a copy of my diagram"])';
-        let include = await page.$(includeSelector);
         const previewDialog = ".geDialog .geExportDialog.gePreviewTemplate";
         const hasPreviewDialog = Boolean(await page.$(previewDialog));
-        if (!include && hasPreviewDialog) {
-          // The preview dialog hides the editable export option under More
-          // options, so it does not appear in the accessibility tree yet.
-          await click(
-            `${previewDialog} .gePreviewOptions > .geCollapsibleTitle[aria-expanded="false"]`,
-          );
-          include = await page.$(includeSelector);
+        // Both dialog layouts keep their native checkbox when the advanced
+        // section is collapsed. The modern editor also mirrors it in a switch.
+        // Inspect both before looking for a disclosure specific to one layout.
+        const editableCopySelected = await page.$$eval(".geDialog label", (labels) => {
+          const controls = labels
+            .filter((label) => label.textContent.trim().startsWith("Include a copy of my diagram"))
+            .map((label) => label.control)
+            .filter((control) => control?.type === "checkbox");
+          return controls.length > 0 && controls.every((control) => control.checked);
+        });
+        if (!editableCopySelected) {
+          const includeSelector = '::-p-aria([name="Include a copy of my diagram"])';
+          let include = await page.$(includeSelector);
+          if (!include) {
+            const disclosure = await page.$(".geDialog button.geSmExportMore");
+            if (disclosure) {
+              await disclosure.click();
+              const label = await page.waitForSelector(".geSmExportSwitch label ::-p-text(Include a copy of my diagram)", {
+                timeout: remaining(),
+              });
+              include = (await label.evaluateHandle((el) => el.closest("label").control)).asElement();
+            } else if (hasPreviewDialog) {
+              await click(`${previewDialog} .gePreviewOptions > .geCollapsibleTitle[aria-expanded="false"]`);
+              include = await page.$(includeSelector);
+            }
+          }
+          if (!include) throw new Error("Editable SVG export option is unavailable");
+          if (!(await include.evaluate((el) => el.checked))) await include.click();
         }
-        if (!include)
-          throw new Error("Editable SVG export option is unavailable");
-        if (!(await include.evaluate((el) => el.checked)))
-          await include.click();
         // The preview's "Export SVG" button shares the dialog with an
         // "Export" heading. Target the primary action, not the heading.
         await click(
-          hasPreviewDialog
+          formatDialog ? '::-p-aria([name="Export SVG"][role="button"])' : hasPreviewDialog
             ? `${previewDialog} button.gePrimaryBtn`
             : ".geDialog ::-p-text(Export)",
         );
@@ -174,7 +197,8 @@ async function main() {
           { timeout: remaining() },
         );
         await page.select(".geDialog select", "download");
-        await click(".geDialog ::-p-text(OK)");
+        // Selecting Download changes the primary action from Save to Download.
+        await click(formatDialog ? '.geDialog button.gePrimaryBtn' : ".geDialog ::-p-text(OK)");
       },
     });
     if (

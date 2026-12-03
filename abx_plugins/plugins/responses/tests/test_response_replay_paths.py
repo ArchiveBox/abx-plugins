@@ -1,4 +1,6 @@
 import json
+import os
+import sys
 from pathlib import Path
 
 from abx_plugins.plugins.responses.presentation import (
@@ -8,7 +10,7 @@ from abx_plugins.plugins.responses.presentation import (
 )
 
 
-def test_indexed_replay_resolves_common_parent_once(tmp_path, monkeypatch):
+def test_indexed_replay_resolves_common_parent_once(tmp_path):
     responses = tmp_path / "responses"
     saved = responses / "all"
     saved.mkdir(parents=True)
@@ -43,26 +45,35 @@ def test_indexed_replay_resolves_common_parent_once(tmp_path, monkeypatch):
         assert key is not None
         encoded.append(key)
 
-    original_resolve = Path.resolve
     resolved = []
 
-    def track_resolve(self, *args, **kwargs):
-        resolved.append(self)
-        return original_resolve(self, *args, **kwargs)
+    def observe(code, offset, callee, arg0):
+        if callee is Path.resolve:
+            resolved.append(arg0)
 
-    monkeypatch.setattr(Path, "resolve", track_resolve)
-    actual = _index_responses_paths_for_html_images(
-        tmp_path,
-        "dom/output.html",
-        set(encoded),
-        records=records,
-    )
+    tool_id = next(tool for tool in range(6) if sys.monitoring.get_tool(tool) is None)
+    sys.monitoring.use_tool_id(tool_id, "response-path-lookups")
+    sys.monitoring.register_callback(tool_id, sys.monitoring.events.CALL, observe)
+    sys.monitoring.set_events(tool_id, sys.monitoring.events.CALL)
+    try:
+        actual = _index_responses_paths_for_html_images(
+            tmp_path,
+            "dom/output.html",
+            set(encoded),
+            records=records,
+        )
+    finally:
+        sys.monitoring.set_events(tool_id, 0)
+        sys.monitoring.register_callback(tool_id, sys.monitoring.events.CALL, None)
+        sys.monitoring.free_tool_id(tool_id)
 
     assert actual == {
         **dict(zip(encoded[:40], (f"../responses/all/{path}" for path in paths))),
         encoded[40]: "../responses/all/0.png",
     }
-    assert resolved.count(saved) == 1
+    # Linux opens each inode directly; portable systems resolve shared parents
+    # once. Neither should rewalk the ancestors for every ordinary response.
+    assert resolved.count(saved) == (0 if hasattr(os, "O_PATH") else 1)
     assert not any(path in resolved for path in (saved / name for name in paths))
 
 

@@ -231,7 +231,7 @@ jobs:
         if: >-
           github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@b122cf9148883a3d37873740d324697871cbff94
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
         with:
           proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
           ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
@@ -264,6 +264,10 @@ jobs:
         env:
           ARTIFACT_KIND: ${{ matrix.artifact }}
         run: |
+          # Publication checks and uv resolution need the current package index.
+          # Forced cache retention can otherwise hide a newly published pin.
+          export NO_PROXY="${NO_PROXY:+$NO_PROXY,}pypi.org"
+          export no_proxy="${no_proxy:+$no_proxy,}pypi.org"
           uv run --no-cache --no-project python - <<'PY'
           import json
           import os
@@ -450,7 +454,7 @@ jobs:
 
       - name: Set up archivebox-proxy for the vendor download
         if: steps.chrome-archive.outputs.cache-hit != 'true'
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@b122cf9148883a3d37873740d324697871cbff94
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
         with:
           proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
           ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
@@ -516,7 +520,7 @@ jobs:
         if: >-
           github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@b122cf9148883a3d37873740d324697871cbff94
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
         with:
           proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
           ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
