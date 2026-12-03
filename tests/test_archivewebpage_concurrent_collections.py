@@ -2298,15 +2298,24 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         });
       }
     });
-    const workerResponse = page.waitForResponse(
-      (response) => {
-        let pathname = "";
-        try { pathname = new URL(response.url()).pathname; } catch {}
-        return pathname === "/replay/" &&
-          response.status() === 200 && response.fromServiceWorker();
-      },
-      { timeout: 30000 }
-    ).then(
+    // Several frames request the same replay shell. Chrome can replace one
+    // after headers arrive and never finish its body. Observe a completed
+    // worker response before asking CDP for the bytes of that exact request.
+    const workerResponse = new Promise((resolve, reject) => {
+      const finished = (request) => {
+        const response = request.response();
+        if (new URL(request.url()).pathname !== "/replay/" ||
+            response?.status() !== 200 || !response.fromServiceWorker()) return;
+        clearTimeout(timer);
+        page.off("requestfinished", finished);
+        resolve(response);
+      };
+      const timer = setTimeout(() => {
+        page.off("requestfinished", finished);
+        reject(new Error("No completed replay shell response from the service worker"));
+      }, 30000);
+      page.on("requestfinished", finished);
+    }).then(
       async (response) => {
         progress("service-worker response received; reading body");
         return {
