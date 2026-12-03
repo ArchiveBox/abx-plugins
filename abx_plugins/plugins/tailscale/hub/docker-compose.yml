@@ -1,0 +1,35 @@
+services:
+  tailscale:
+    image: tailscale/tailscale:v1.106.3@sha256:c5566a976f36ba480daa74c8cb059eba6004e902c9998c08ab876a643ce050b4
+    profiles: [tailscale]
+    restart: unless-stopped
+    labels:
+      org.opencontainers.image.title: Tailscale
+      org.opencontainers.image.source: https://github.com/tailscale/tailscale
+    environment:
+      TS_AUTHKEY: "${TS_AUTHKEY:-}"
+      TS_AUTH_ONCE: "true"
+      TS_HOSTNAME: "${TS_HOSTNAME:-archivebox-hub}"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "false"
+      # Docker DNS resolves proxy:8080; tailnet DNS must not replace it.
+      TS_ACCEPT_DNS: "false"
+      TS_EXTRA_ARGS: --advertise-exit-node
+      TS_SERVE_CONFIG: /etc/tailscale/serve.json
+    volumes:
+      - ./data:/var/lib/tailscale
+      # Watch the directory so atomic Serve configuration updates remain visible.
+      - ./etc/tailscale:/etc/tailscale:ro
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.forwarding: "1"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run
+    mem_limit: 256m
+    cpus: 1
+    pids_limit: 64

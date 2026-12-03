@@ -1,0 +1,23 @@
+services:
+  search_backend_sonic:
+    image: valeriansaliou/sonic:v1.10.2
+    profiles: [search_backend_sonic]
+    restart: unless-stopped
+    environment:
+      SONIC_CHANNEL__AUTH_PASSWORD: ${SONIC_CHANNEL__AUTH_PASSWORD:?Set SONIC_CHANNEL__AUTH_PASSWORD before enabling search_backend_sonic}
+    labels:
+      org.opencontainers.image.title: Sonic
+      org.opencontainers.image.source: https://github.com/valeriansaliou/sonic
+    command: [sonic, -c, /etc/sonic.cfg]
+    volumes:
+      - ./etc/sonic.cfg:/etc/sonic.cfg:ro
+      - ./data:/var/lib/sonic
+    ports:
+      - name: search_backend_sonic
+        target: 1491
+        published: "5786"
+        host_ip: 127.0.0.1
+        app_protocol: tcp
+    cpus: 1
+    mem_limit: 512m
+    pids_limit: 64

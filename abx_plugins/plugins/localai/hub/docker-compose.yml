@@ -1,0 +1,24 @@
+services:
+  localai:
+    image: ${LOCALAI_IMAGE:-localai/localai:v5.1.1}
+    profiles: [localai]
+    init: true
+    restart: unless-stopped
+    environment:
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:?Set LOCALAI_API_KEY before enabling localai}
+    labels:
+      org.opencontainers.image.title: LocalAI
+      org.opencontainers.image.source: https://github.com/mudler/LocalAI
+    volumes:
+      - ./data/models:/models
+      - ./data/backends:/backends
+      - ./data/configuration:/configuration
+      - ./data/localai:/data
+    ports:
+      - name: localai
+        target: 8080
+        published: "5784"
+        app_protocol: http
+    cpus: ${LOCALAI_CPUS:-2}
+    mem_limit: ${LOCALAI_MEMORY:-4g}
+    pids_limit: 512

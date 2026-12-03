@@ -62,6 +62,7 @@ def verifier(tmp_path, request):
         ),
     ).decode()
     verifier_image = os.environ.get("TLSNOTARY_TEST_VERIFIER_IMAGE")
+    gateway_image = f"tlsnotary-gateway-test-{uuid.uuid4().hex}"
     empty_env = tmp_path / "compose.env"
     empty_env.touch()
     # Production disables Docker logs for private captures. These tests use
@@ -76,20 +77,22 @@ def verifier(tmp_path, request):
                         **(
                             {
                                 # CI must test this checkout before its image is published.
-                                "image": f"tlsnotary-gateway-test-{uuid.uuid4().hex}",
+                                "image": gateway_image,
                                 "pull_policy": "build",
                                 "build": {
-                                    "context": str(PLUGIN_DIR / "server"),
+                                    "context": str(PLUGIN_DIR / "hub"),
                                     "dockerfile": "Dockerfile",
                                 },
                             }
                             if name == "gateway"
+                            else {"image": gateway_image, "pull_policy": "never"}
+                            if name == "signing-key"
                             else {"image": verifier_image, "pull_policy": "never"}
                             if verifier_image
                             else {}
                         ),
                     }
-                    for name in ("verifier", "gateway")
+                    for name in ("verifier", "gateway", "signing-key")
                 },
             },
         ),
@@ -102,7 +105,7 @@ def verifier(tmp_path, request):
         "--project-name",
         f"tlsnotary-test-{uuid.uuid4().hex}",
         "--file",
-        str(PLUGIN_DIR / "server" / "docker-compose.yml"),
+        str(PLUGIN_DIR / "hub" / "docker-compose.yml"),
         "--file",
         str(logging_override),
     ]
@@ -313,10 +316,10 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(tmp_
     assert npm_binary.is_file(), f"npm is missing beside {node_binary}"
     env["PATH"] = f"{node_binary.parent}{os.pathsep}{env.get('PATH', '')}"
 
-    server_dir = tmp_path / "server"
+    server_dir = tmp_path / "hub"
     server_dir.mkdir()
     for name in ("server.mjs", "memory.cjs", "package.json", "package-lock.json"):
-        shutil.copy2(PLUGIN_DIR / "server" / name, server_dir / name)
+        shutil.copy2(PLUGIN_DIR / "hub" / name, server_dir / name)
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     shutil.copy2(

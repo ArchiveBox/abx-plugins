@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createRequire } from "node:module";
 
-const require = createRequire(new URL("../server/package.json", import.meta.url));
+const require = createRequire(new URL("../hub/package.json", import.meta.url));
 const { WebSocket } = require("ws");
 
 async function freePort() {
@@ -30,7 +30,7 @@ await test("gateway refuses an unavailable memory reserve before opening a proof
   await writeFile(signingKey, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
   const port = await freePort();
   const webhookPort = await freePort();
-  const server = spawn(process.execPath, [new URL("../server/server.mjs", import.meta.url).pathname], {
+  const server = spawn(process.execPath, [new URL("../hub/server.mjs", import.meta.url).pathname], {
     env: {
       ...process.env, SIGNING_KEY: signingKey, PORT: String(port), WEBHOOK_PORT: String(webhookPort),
       // Exercise the real host-memory reader and admission path without deliberately
@@ -88,7 +88,7 @@ await test("gateway reports a real verifier connection refusal and releases the 
   const webhookPort = await freePort();
   const verifierPort = await freePort();
   const receiptId = randomBytes(32).toString("hex");
-  const server = spawn(process.execPath, [new URL("../server/server.mjs", import.meta.url).pathname], {
+  const server = spawn(process.execPath, [new URL("../hub/server.mjs", import.meta.url).pathname], {
     env: {
       ...process.env, SIGNING_KEY: signingKey, PORT: String(port), WEBHOOK_PORT: String(webhookPort),
       VERIFIER_URL: `ws://127.0.0.1:${verifierPort}`,

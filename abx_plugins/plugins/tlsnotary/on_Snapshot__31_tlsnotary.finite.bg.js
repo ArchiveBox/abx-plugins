@@ -28,7 +28,7 @@ const {
   memoryHeadroomBytes,
   PROOF_START_HEADROOM_BYTES: PROOF_START_HEADROOM,
   PROOF_STOP_HEADROOM_BYTES: PROOF_STOP_HEADROOM,
-} = require("./server/memory.cjs");
+} = require("./hub/memory.cjs");
 const config = loadConfig();
 const output = path.join(path.resolve(config.SNAP_DIR), "tlsnotary");
 let browser, caller, callerTargetId, server, extensionId, releaseLock;
@@ -533,7 +533,7 @@ async function capture() {
   logPhase("receipt");
   receipt.blinder = Buffer.from(opening.blinder).toString("base64");
   const { verifyReceipt, TRUSTED_PUBLIC_KEY } = await import(
-    "./server/web/verify.mjs"
+    "./hub/web/verify.mjs"
   );
   const trustedKey = config.TLSNOTARY_TRUSTED_KEY || TRUSTED_PUBLIC_KEY;
   const verified = await verifyReceipt(receipt, response, trustedKey);

@@ -221,7 +221,7 @@ jobs:
       # The OCI source label links the package to this repository's permissions.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: abx_plugins/plugins/tlsnotary/server
+          context: abx_plugins/plugins/tlsnotary/hub
           push: true
           platforms: linux/amd64
           tags: |

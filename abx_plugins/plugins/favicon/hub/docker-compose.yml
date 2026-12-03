@@ -1,0 +1,32 @@
+services:
+  besticon:
+    image: matthiasluedtke/iconserver:v3.23.0
+    restart: unless-stopped
+    environment:
+      PORT: "8080"
+      SERVER_MODE: download
+      CACHE_SIZE_MB: "32"
+      HTTP_CLIENT_TIMEOUT: 10s
+      HTTP_MAX_AGE_DURATION: 24h
+    cpus: 1
+    mem_limit: 256m
+    pids_limit: 64
+    security_opt: [no-new-privileges:true]
+  favicon:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on: [besticon]
+    labels:
+      org.opencontainers.image.title: Favicon
+      org.opencontainers.image.source: https://github.com/mat/besticon
+    volumes:
+      - ./etc/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./data:/var/cache/nginx
+    ports:
+      - name: favicon
+        target: 80
+        published: "5783"
+        app_protocol: http
+    cpus: 0.5
+    mem_limit: 128m
+    pids_limit: 64

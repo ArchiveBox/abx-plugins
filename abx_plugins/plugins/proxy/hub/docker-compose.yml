@@ -1,0 +1,42 @@
+services:
+  proxy:
+    # Pin the version that rejects cached Set-Cookie responses in shared mode.
+    build:
+      context: https://github.com/ArchiveBox/archivebox-proxy.git#6e9063f63cb665f5403365e1fb7a3abfc57b971c
+    profiles: [proxy]
+    init: true
+    restart: unless-stopped
+    labels:
+      org.opencontainers.image.title: ArchiveBox Proxy
+      org.opencontainers.image.source: https://github.com/ArchiveBox/archivebox-proxy
+    command:
+      - --http
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --worker-bind
+      - 127.0.0.1
+      - --data
+      - /data
+      - --no-record
+      - --no-replay
+      - --cache-ttl
+      - "86400"
+      - --cache-key-headers
+      - "*"
+      - --cache-respect-headers
+      - --public-only
+    volumes:
+      - ./data:/data
+    ports:
+      # A forward proxy uses CONNECT, not HTTP reverse-proxy routing. Workers
+      # reach this loopback listener through an authenticated SSH/VPN tunnel.
+      - name: proxy
+        target: 8080
+        published: "5785"
+        host_ip: 127.0.0.1
+        app_protocol: tcp
+    cpus: 2
+    mem_limit: 1g
+    pids_limit: 128

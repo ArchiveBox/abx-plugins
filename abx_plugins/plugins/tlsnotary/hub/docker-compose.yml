@@ -1,4 +1,38 @@
 services:
+  signing-key:
+    image: "${TLSNOTARY_GATEWAY_IMAGE:-ghcr.io/archivebox/tlsnotary-gateway:latest}"
+    platform: linux/amd64
+    user: root
+    environment:
+      TLSNOTARY_UID: "${TLSNOTARY_UID:-1000}"
+      TLSNOTARY_GID: "${TLSNOTARY_GID:-1000}"
+    # Publish a complete key atomically, and never replace an existing identity.
+    command:
+      - node
+      - -e
+      - |
+        const fs = require('node:fs');
+        const crypto = require('node:crypto');
+        fs.mkdirSync('/state', {recursive: true});
+        const key = '/state/signing.pem';
+        if (!fs.existsSync(key)) {
+          const temporary = '/state/.signing-' + crypto.randomUUID() + '.pem';
+          try {
+            const {privateKey} = crypto.generateKeyPairSync('ed25519');
+            fs.writeFileSync(temporary, privateKey.export({type: 'pkcs8', format: 'pem'}), {flag: 'wx', mode: 0o600});
+            fs.chownSync(temporary, Number(process.env.TLSNOTARY_UID), Number(process.env.TLSNOTARY_GID));
+            fs.linkSync(temporary, key);
+          } finally {
+            if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+          }
+        }
+        crypto.createPrivateKey(fs.readFileSync(key));
+    volumes: ["${TLSNOTARY_STATE_DIR:-./state}:/state"]
+    network_mode: none
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    mem_limit: 128m
+    pids_limit: 32
   verifier:
     platform: linux/amd64
     image: ghcr.io/tlsnotary/tlsn-extension/demo-verifier-server@sha256:1240f4d63f2f92026be89cf208b6761ba6873959bb8d14a3e3f2fc26baf8483c
@@ -29,7 +63,18 @@ services:
     environment:
       TLSNOTARY_MIN_AVAILABLE_MEMORY_MB: "${TLSNOTARY_MIN_AVAILABLE_MEMORY_MB:-1024}"
       TLSNOTARY_MAX_SESSIONS: "${TLSNOTARY_MAX_SESSIONS:-1}"
-    ports: ["127.0.0.1:${TLSNOTARY_PORT:-7047}:7047"]
+    labels:
+      org.opencontainers.image.title: TLSNotary
+      org.opencontainers.image.source: https://github.com/ArchiveBox/abx-plugins/tree/main/abx_plugins/plugins/tlsnotary/hub
+    ports:
+      - name: tlsnotary
+        target: 7047
+        published: "${TLSNOTARY_PORT:-5781}"
+        host_ip: 127.0.0.1
+        app_protocol: http
+    depends_on:
+      signing-key:
+        condition: service_completed_successfully
     volumes: ["${TLSNOTARY_STATE_DIR:-./state}:/state:ro"]
     networks: [private, public]
     cap_drop: [ALL]

@@ -90,7 +90,7 @@ nor an independent timestamp. Local archives can still contain sensitive data.
 
 ## Run the verifier
 
-The self-contained [server directory](server/README.md) includes Compose, example
+The self-contained [server directory](hub/README.md) includes Compose, example
 environment/tunnel configuration, and complete deployment instructions.
 
 ```bash
@@ -101,7 +101,7 @@ export TLSNOTARY_UID="$(id -u)"
 export TLSNOTARY_GID="$(id -g)"
 openssl genpkey -algorithm ED25519 -out "$TLSNOTARY_STATE_DIR/signing.pem"
 chmod 600 "$TLSNOTARY_STATE_DIR/signing.pem"
-cd abx_plugins/plugins/tlsnotary/server
+cd abx_plugins/plugins/tlsnotary/hub
 verifier_project="tlsnotary-example-$$"
 trap 'docker compose -p "$verifier_project" down --volumes --remove-orphans; rm -rf "$TLSNOTARY_STATE_DIR"' EXIT
 docker compose -p "$verifier_project" up -d --wait verifier gateway
@@ -115,7 +115,7 @@ curl -fsS "$verifier_url/key"
 ```
 
 This example stops its verifier and removes its temporary signing key on exit.
-For a persistent deployment, follow [the server instructions](server/README.md)
+For a persistent deployment, follow [the server instructions](hub/README.md)
 and choose a durable `TLSNOTARY_STATE_DIR`.
 
 Use that independently obtained `publicKey` as `TLSNOTARY_TRUSTED_KEY`; point
@@ -144,7 +144,7 @@ the pinned upstream extension. This plugin does not certify video prefixes.
 
 The public hostname for the endpoint and verification UI is
 https://tlsnotary.archivebox.io/. It is a Cloudflare CNAME alias to the existing
-verifier service; see the [server routing requirements](server/README.md#publish-through-cloudflare-tunnel).
+verifier service; see the [server routing requirements](hub/README.md#publish-through-cloudflare-tunnel).
 
 For an offline check with Node 22+, obtain this plugin and its public key from an
 independently trusted source, then run (no network access is used):
@@ -160,7 +160,7 @@ Replace the real public Hacker News fixture path with your snapshot's
 `tlsnotary` directory. Replace the key for a different trusted server.
 
 This checks the real signature and response and also asserts that five altered
-versions are rejected. The public key is pinned in `server/web/verify.mjs`; do not trust
+versions are rejected. The public key is pinned in `hub/web/verify.mjs`; do not trust
 code or keys supplied only by the archive you are investigating.
 
 ## Hashing and timestamping the evidence

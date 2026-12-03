@@ -5,7 +5,7 @@ it needs no ArchiveBox checkout, Node installation, Rust toolchain, or files fro
 its parent directory. The gateway serves the public verification UI and signs
 compact receipts after the pinned official TLSNotary verifier completes MPC.
 
-Install Docker with Compose v2, OpenSSL, and curl. The published gateway and official
+Install Docker with Compose v2.26 or newer and curl. The published gateway and official
 verifier images are amd64, so an ARM host needs Docker's amd64 emulation. Allow up to 3 GiB
 for the verifier, 256 MiB for the gateway, and another 128 MiB for cloudflared
 when using the `public` profile, plus memory for the host OS. One session runs at a
@@ -26,18 +26,18 @@ unrelated processes. This is experimental public-service software.
 ## Start locally
 
 From this directory, copy `.env.example` to `.env`. Its defaults use `./state` for
-the signing key and bind the gateway to loopback port 7047. Set `TLSNOTARY_UID`
-and `TLSNOTARY_GID` in `.env` to the output of `id -u` and `id -g` for the account
-creating the key. The gateway runs with that identity, so it can read a private
-mode-600 key with all Linux capabilities dropped. Generate the key once:
-`mkdir -p state && openssl genpkey -algorithm ED25519 -out state/signing.pem && chmod 600 state/signing.pem`.
-Back up this key securely; replacing it changes which receipts your server can
-sign. Do not regenerate it during upgrades.
+the signing key and bind the gateway to loopback port 5781. Set `TLSNOTARY_UID`
+and `TLSNOTARY_GID` in `.env` to the owner of an existing signing key, or keep
+the defaults for a new installation. On first startup, the `signing-key` service
+creates an Ed25519 key with mode 600 and assigns it to the gateway identity.
+The gateway runs with that identity and all Linux capabilities dropped. Existing
+keys are preserved on every startup. Back up `state/signing.pem` securely;
+replacing it changes which receipts your server can sign.
 
 Run `docker compose pull && docker compose up -d --no-build`, then check
-`curl -fsS http://127.0.0.1:7047/health` and
-`curl -fsS http://127.0.0.1:7047/key` once the gateway is ready.
-Open <http://127.0.0.1:7047/> for the verification UI. Select `receipt.json` and
+`curl -fsS http://127.0.0.1:5781/health` and
+`curl -fsS http://127.0.0.1:5781/key` once the gateway is ready.
+Open <http://127.0.0.1:5781/> for the verification UI. Select `receipt.json` and
 `response.http` together; signature and response validation run in the browser,
 without uploading those files. Compose intentionally disables persistent Docker
 logging, so `docker compose logs` cannot retrieve historical lifecycle errors.
@@ -78,7 +78,7 @@ JSON at `cloudflared/credentials.json`. The cloudflared container runs as UID/GI
 Route the public hostname's DNS to that tunnel before advertising it. Start with
 `docker compose --profile public pull && docker compose --profile public up -d --no-build`. Check
 `https://YOUR_HOSTNAME/health`, `/key`, and `/` from outside the server.
-Alternatively, use any HTTPS reverse proxy in front of `127.0.0.1:7047` that
+Alternatively, use any HTTPS reverse proxy in front of `127.0.0.1:5781` that
 supports WebSockets and connections lasting at least 180 seconds.
 
 Our public hostname is `tlsnotary.archivebox.io`, a proxied CNAME to

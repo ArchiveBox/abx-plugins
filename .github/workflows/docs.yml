@@ -181,8 +181,8 @@ jobs:
           for name in TLSNOTARY_STATE_DIR TLSNOTARY_UID TLSNOTARY_GID TLSNOTARY_PORT TLSNOTARY_DOCS_PROJECT TLSNOTARY_GATEWAY_IMAGE TLSNOTARY_TRUSTED_KEY; do
             printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
           done
-          docker build --platform linux/amd64 -t "$TLSNOTARY_GATEWAY_IMAGE" abx_plugins/plugins/tlsnotary/server
-          compose=(docker compose --env-file /dev/null --project-name "$TLSNOTARY_DOCS_PROJECT" --file abx_plugins/plugins/tlsnotary/server/docker-compose.yml)
+          docker build --platform linux/amd64 -t "$TLSNOTARY_GATEWAY_IMAGE" abx_plugins/plugins/tlsnotary/hub
+          compose=(docker compose --env-file /dev/null --project-name "$TLSNOTARY_DOCS_PROJECT" --file abx_plugins/plugins/tlsnotary/hub/docker-compose.yml)
           "${compose[@]}" up --detach --no-build --wait verifier gateway
           TLSNOTARY_VERIFIER_URL="http://$("${compose[@]}" port gateway 7047)"
           export TLSNOTARY_VERIFIER_URL
@@ -287,7 +287,7 @@ jobs:
         run: |
           if [[ -n "${TLSNOTARY_DOCS_PROJECT:-}" ]]; then
             docker compose --env-file /dev/null --project-name "$TLSNOTARY_DOCS_PROJECT" \
-              --file abx_plugins/plugins/tlsnotary/server/docker-compose.yml down --volumes --remove-orphans
+              --file abx_plugins/plugins/tlsnotary/hub/docker-compose.yml down --volumes --remove-orphans
           fi
           rm -rf "$RUNNER_TEMP/docs-tlsnotary"
 

@@ -17,7 +17,7 @@ It does not install toolchains or start services.
 
 Outputs are `tlsn-verifier-server`, `extension/` and `extension.zip`. Run the
 native binary with the upstream verifier configuration used by the existing
-[gateway](../server/README.md). Keep the gateway, signing key, private verifier
+[gateway](../hub/README.md). Keep the gateway, signing key, private verifier
 network and resource limits. This is an alternative source build, not a command
 to replace a running deployment.
 

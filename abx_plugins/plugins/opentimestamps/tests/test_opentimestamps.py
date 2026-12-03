@@ -82,7 +82,7 @@ def test_proof_cards_keep_full_viewers_separate():
 
 
 def test_tlsnotary_card_keeps_complete_receipt_verification():
-    verifier = (PLUGINS / "tlsnotary/server/web/verify.mjs").read_text().strip()
+    verifier = (PLUGINS / "tlsnotary/hub/web/verify.mjs").read_text().strip()
     card = (PLUGINS / "tlsnotary/templates/card.html").read_text()
     assert verifier in card
 

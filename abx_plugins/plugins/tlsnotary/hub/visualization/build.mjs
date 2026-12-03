@@ -12,5 +12,5 @@ writeFileSync(index, html);
 const template = path.resolve(import.meta.dirname, '../../templates/full.html');
 if (existsSync(template)) writeFileSync(template, html.replace(
   'Keep the verifier markup in sync with templates/full.html.',
-  'Keep the verifier markup in sync with server/web/index.html.',
+  'Keep the verifier markup in sync with hub/web/index.html.',
 ));
