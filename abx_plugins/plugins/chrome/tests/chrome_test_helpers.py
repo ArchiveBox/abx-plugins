@@ -1876,6 +1876,27 @@ def launch_snapshot_tab(
         ) from exc
 
 
+def _navigation_metadata(chrome_dir: Path) -> str:
+    # Share only navigation outcomes. Provider URLs can contain signing keys.
+    try:
+        navigation = json.loads((chrome_dir / "navigation.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(navigation, dict):
+        return ""
+    metadata = {
+        key: navigation[key]
+        for key in ("status", "attempts", "elapsed", "retry_after_ms")
+        if isinstance(navigation.get(key), (int, float))
+    }
+    metadata["challenge_detected"] = navigation.get("challenge") in (
+        "cleared",
+        "unsolved",
+    )
+    metadata["challenge_cleared"] = navigation.get("challenge") == "cleared"
+    return f"Navigation metadata: {json.dumps(metadata)}"
+
+
 @contextmanager
 def chrome_session(
     tmpdir: Path,
@@ -2046,42 +2067,20 @@ def chrome_session(
                     env=tab_env,
                 )
                 if result.returncode != 0:
-                    navigation_metadata = ""
-                    try:
-                        navigation = json.loads(
-                            (snapshot_chrome_dir / "navigation.json").read_text(),
-                        )
-                    except (OSError, ValueError):
-                        navigation = None
-                    if isinstance(navigation, dict):
-                        metadata = {
-                            key: navigation[key]
-                            for key in (
-                                "status",
-                                "attempts",
-                                "elapsed",
-                                "retry_after_ms",
-                            )
-                            if isinstance(navigation.get(key), (int, float))
-                        }
-                        metadata["challenge_detected"] = navigation.get(
-                            "challenge",
-                        ) in ("cleared", "unsolved")
-                        metadata["challenge_cleared"] = (
-                            navigation.get("challenge") == "cleared"
-                        )
-                        navigation_metadata = (
-                            f"\nNavigation metadata: {json.dumps(metadata)}"
-                        )
-                    kill_chromium_session(chrome_launch_process, chrome_dir)
                     raise RuntimeError(
-                        f"Navigation failed: {result.stderr}{navigation_metadata}",
+                        f"Navigation failed: {result.stderr}\n{_navigation_metadata(snapshot_chrome_dir)}",
                     )
             except subprocess.TimeoutExpired:
                 kill_chromium_session(chrome_launch_process, chrome_dir)
                 raise RuntimeError("Navigation timed out after 120s")
 
-        yield chrome_launch_process, chrome_pid, snapshot_chrome_dir, env
+        try:
+            yield chrome_launch_process, chrome_pid, snapshot_chrome_dir, env
+        except Exception as error:
+            # Export hooks can fail after navigation completed successfully.
+            if metadata := _navigation_metadata(snapshot_chrome_dir):
+                error.add_note(metadata)
+            raise
     finally:
         if tab_process:
             tab_process.send_signal(signal.SIGTERM)
