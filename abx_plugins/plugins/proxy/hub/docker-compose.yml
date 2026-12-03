@@ -1,8 +1,8 @@
 services:
-  proxy:
-    # Pin the version that rejects cached Set-Cookie responses in shared mode.
+  proxy: &proxy
+    # Includes shared-cache session isolation and transparent WireGuard TLS SNI.
     build:
-      context: https://github.com/ArchiveBox/archivebox-proxy.git#6e9063f63cb665f5403365e1fb7a3abfc57b971c
+      context: https://github.com/ArchiveBox/archivebox-proxy.git#4be20afea96a676996f092a812bc5f3859de75ca
     profiles: [proxy]
     init: true
     restart: unless-stopped
@@ -40,3 +40,42 @@ services:
     cpus: 2
     mem_limit: 1g
     pids_limit: 128
+
+  proxy-wireguard:
+    <<: *proxy
+    profiles: [proxy-wireguard]
+    labels:
+      org.opencontainers.image.title: ArchiveBox Proxy WireGuard
+      org.opencontainers.image.source: https://github.com/ArchiveBox/archivebox-proxy
+    command:
+      - --wireguard
+      - --wireguard-endpoint
+      - ${PROXY_WIREGUARD_ENDPOINT:-}
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --worker-bind
+      - 127.0.0.1
+      - --data
+      - /data
+      - --no-record
+      - --no-replay
+      - --cache-ttl
+      - "86400"
+      - --cache-key-headers
+      - "*"
+      - --cache-respect-headers
+      - --public-only
+    # Each proxy instance generates one WireGuard peer. Separate its keys and
+    # cache from the HTTP service; workers on one host can share one sidecar.
+    volumes:
+      - ./data/wireguard:/data
+    ports:
+      # WireGuard authenticates UDP peers itself and bypasses HTTP nginx ingress.
+      - name: proxy-wireguard
+        target: 8080
+        published: "5787"
+        host_ip: 0.0.0.0
+        protocol: udp
+        app_protocol: wireguard
