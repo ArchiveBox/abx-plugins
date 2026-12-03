@@ -32,15 +32,16 @@
 #storage-map button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: -4px; }
 #storage-map strong { font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #storage-map span { font: 13px ui-monospace, monospace; white-space: nowrap; }
-#storage-files { overflow-x: auto; }
-#storage-files table { width: 100%; border-collapse: collapse; }
-#storage-files th, #storage-files td { background: transparent; color: var(--text); border: 0; border-bottom: 1px solid var(--line); padding: 10px; text-align: right; white-space: nowrap; }
-#storage-files th:first-child, #storage-files td:first-child { text-align: left; width: 60%; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
-#storage-files th { color: var(--muted); font-weight: 500; }
-#storage-files td:not(:first-child) { font: 12px ui-monospace, monospace; }
-#storage-files tr[aria-selected="true"] { background: #354453; }
-#storage-files td button { border: 0; padding: 0; text-align: left; }
-#storage-files .storage-bar { display: block; height: 3px; margin-top: 5px; background: var(--accent); border-radius: 2px; }
+#storage-ui #storage-files { overflow-x: auto; }
+#storage-ui #storage-files :is(table, thead, tbody, tr) { background: transparent; }
+#storage-ui #storage-files table { width: 100%; border-collapse: collapse; }
+#storage-ui #storage-files th, #storage-ui #storage-files td { background: transparent; color: var(--text); border: 0; border-bottom: 1px solid var(--line); padding: 10px; text-align: right; white-space: nowrap; }
+#storage-ui #storage-files th:first-child, #storage-ui #storage-files td:first-child { text-align: left; width: 60%; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+#storage-ui #storage-files th { color: var(--muted); font-weight: 500; }
+#storage-ui #storage-files td:not(:first-child) { font: 12px ui-monospace, monospace; }
+#storage-ui #storage-files tr[aria-selected="true"] { background: #354453; }
+#storage-ui #storage-files td button { border: 0; padding: 0; text-align: left; }
+#storage-ui #storage-files .storage-bar { display: block; height: 3px; margin-top: 5px; background: var(--accent); border-radius: 2px; }
 #storage-details { width: 260px; flex-shrink: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; overflow-wrap: anywhere; }
 #storage-details h2 { color: var(--text); background: none; padding: 0; margin: 10px 0 22px; font-size: 16px; }
 #storage-details dt { color: var(--muted); margin-top: 16px; }
@@ -64,7 +65,7 @@
   #storage-ui .storage-workspace { flex-direction: column; }
   #storage-details { width: 100%; }
   #storage-map { height: 430px; }
-  #storage-files th:first-child, #storage-files td:first-child { max-width: 180px; }
+  #storage-ui #storage-files th:first-child, #storage-ui #storage-files td:first-child { max-width: 180px; }
   #storage-map strong { font-size: 12px; }
   #storage-map span { font-size: 11px; }
 }
