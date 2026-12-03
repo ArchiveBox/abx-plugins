@@ -43,7 +43,7 @@ services:
 
   proxy-wireguard:
     <<: *proxy
-    profiles: [proxy-wireguard]
+    profiles: [proxy]
     labels:
       org.opencontainers.image.title: ArchiveBox Proxy WireGuard
       org.opencontainers.image.source: https://github.com/ArchiveBox/archivebox-proxy

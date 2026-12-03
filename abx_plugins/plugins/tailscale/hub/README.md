@@ -8,14 +8,15 @@ access rules control who can connect; no host port or Tailscale Funnel is enable
 On a Linux Docker host with `/dev/net/tun`, add these settings to the hub's `.env`:
 
 ```dotenv
-HUB_PROFILES=proxy,tailscale
+HUB_PLUGINS_ENABLED=gatus,tlsnotary,favicon,proxy,tailscale
+# ... include any other plugin deployments needed by this hub.
 TS_HOSTNAME=archivebox-hub
 TS_AUTHKEY=tskey-auth-REPLACE_WITH_YOUR_AUTH_KEY
 ```
 
 Use an [auth key](https://tailscale.com/kb/1085/auth-keys) for the intended tailnet,
-then run `docker compose up -d --build` in the hub checkout. If you set
-`HUB_PLUGINS`, include both `proxy` and `tailscale`. The node identity persists in
+then run `docker compose up -d --build` in the hub checkout. Keep both `proxy` and `tailscale` in
+`HUB_PLUGINS_ENABLED` to provide the exit node and proxy access. The node identity persists in
 `data/plugins/tailscale/hub/data/`; `TS_AUTH_ONCE=true` reuses it after restart.
 Remove `TS_AUTHKEY` from `.env` after enrollment and recreate the hub container to
 remove the key from its environment. Without an auth key, the Tailscale container

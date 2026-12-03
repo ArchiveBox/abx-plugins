@@ -1,6 +1,6 @@
 # ArchiveBox Proxy
 
-The hub offers an HTTP proxy on loopback port 5785 and an optional authenticated
+The hub offers an HTTP proxy on loopback port 5785 and an authenticated
 WireGuard endpoint on UDP port 5787. Both use ArchiveBox Proxy's shared cache:
 recording and archive replay are disabled, request cookies and authorization
 headers separate cache entries, and responses with `Set-Cookie`, `private`, or
@@ -28,16 +28,17 @@ flowchart LR
 
 ### 1. Start the hub
 
-On the hub, enable the profile in `/opt/archivebox.hub/.env`:
+On the hub, enable the plugin in `/opt/archivebox.hub/.env`:
 
 ```dotenv
 HUB_BASE_URL=https://hub.yourdomain.com
-HUB_PROFILES=proxy-wireguard
+HUB_PLUGINS_ENABLED=gatus,tlsnotary,favicon,proxy
+# ... include any other plugin deployments needed by this hub.
 # Defaults to HUB_BASE_URL's hostname and port 5787; override for a direct UDP hostname.
 PROXY_WIREGUARD_ENDPOINT=hub.yourdomain.com:5787
 ```
 
-- Keep other enabled profiles in the list; include `proxy` in `HUB_PLUGINS` if set.
+- `proxy` starts both HTTP CONNECT and WireGuard listeners; the list selects the hub’s enabled plugins.
 - Point the endpoint directly at the hub and allow inbound **UDP 5787**.
 - UDP reaches the proxy directly. nginx/Cloudflare HTTP ingress handles web services.
 
@@ -187,7 +188,7 @@ Verified with a real Hacker News capture through WireGuard: `title`, `wget`
 
 ## 🌐 HTTP proxy
 
-- Enable the `proxy` profile for HTTP CONNECT on hub loopback `127.0.0.1:5785`.
+- Include `proxy` in `HUB_PLUGINS_ENABLED` for HTTP CONNECT on hub loopback `127.0.0.1:5785`.
 - Remote workers connect through SSH or the hub's Tailscale service.
 - Export the CA from `proxy`, which has separate state from `proxy-wireguard`.
 - Configure `HTTP_PROXY`/`HTTPS_PROXY` and trust that CA in the client.
