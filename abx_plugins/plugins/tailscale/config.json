@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Tailscale",
-  "description": "Route worker traffic through the hub and share its proxy over a tailnet.",
+  "description": "Route worker traffic through the hub's Tailscale exit node.",
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [],

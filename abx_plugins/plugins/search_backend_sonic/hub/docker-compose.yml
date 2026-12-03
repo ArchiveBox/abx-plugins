@@ -1,16 +1,55 @@
 services:
+  sonic-config:
+    # The Sonic image contains only its binary. Initialize its native config
+    # separately so the server keeps using the upstream image unchanged.
+    image: busybox:1.37@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+    environment:
+      SONIC_CHANNEL__AUTH_PASSWORD: ${SONIC_CHANNEL__AUTH_PASSWORD:-}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        umask 077
+        if [ -n "$${SONIC_CHANNEL__AUTH_PASSWORD:-}" ] || [ ! -e /var/lib/sonic/password ]; then
+          sonic_password_file=$$(mktemp /var/lib/sonic/.password.XXXXXX)
+          if [ -n "$${SONIC_CHANNEL__AUTH_PASSWORD:-}" ]; then
+            printf '%s' "$$SONIC_CHANNEL__AUTH_PASSWORD" > "$$sonic_password_file"
+          else
+            head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$$sonic_password_file"
+          fi
+          mv "$$sonic_password_file" /var/lib/sonic/password
+        fi
+        test -s /var/lib/sonic/password
+        sonic_password=$$(cat /var/lib/sonic/password)
+        # START authenticates with one protocol token, so whitespace is invalid.
+        case "$$sonic_password" in *[[:space:]]*) echo 'Sonic passwords must not contain whitespace' >&2; exit 1;; esac
+        sonic_escaped=$$(printf '%s' "$$sonic_password" | sed 's/\\/\\\\/g;s/"/\\"/g')
+        sonic_config_file=$$(mktemp /var/lib/sonic/.sonic.cfg.XXXXXX)
+        while IFS= read -r sonic_line; do
+          if [ "$$sonic_line" = 'auth_password = ""' ]; then
+            printf 'auth_password = "%s"\n' "$$sonic_escaped"
+          else
+            printf '%s\n' "$$sonic_line"
+          fi
+        done < /etc/sonic.cfg > "$$sonic_config_file"
+        mv "$$sonic_config_file" /var/lib/sonic/sonic.cfg
+    volumes:
+      - ./etc/sonic.cfg:/etc/sonic.cfg:ro
+      - ./data:/var/lib/sonic
+    network_mode: none
+    read_only: true
+    mem_limit: 32m
+    pids_limit: 16
   search_backend_sonic:
     image: valeriansaliou/sonic:v1.10.2
-    profiles: [search_backend_sonic]
     restart: unless-stopped
-    environment:
-      SONIC_CHANNEL__AUTH_PASSWORD: ${SONIC_CHANNEL__AUTH_PASSWORD:?Set SONIC_CHANNEL__AUTH_PASSWORD before enabling search_backend_sonic}
     labels:
       org.opencontainers.image.title: Sonic
       org.opencontainers.image.source: https://github.com/valeriansaliou/sonic
-    command: [sonic, -c, /etc/sonic.cfg]
+    command: [sonic, -c, /var/lib/sonic/sonic.cfg]
+    depends_on:
+      sonic-config:
+        condition: service_completed_successfully
     volumes:
-      - ./etc/sonic.cfg:/etc/sonic.cfg:ro
       - ./data:/var/lib/sonic
     ports:
       - name: search_backend_sonic

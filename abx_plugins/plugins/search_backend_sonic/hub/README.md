@@ -1,7 +1,9 @@
 # Shared Sonic index example
 
-This opt-in Compose example runs Sonic for future shared search experiments.
-Set `SONIC_CHANNEL__AUTH_PASSWORD` and enable the `search_backend_sonic` hub profile. Its
+This Compose example runs Sonic for future shared search experiments. On first
+start it generates a random password in `data/password` with mode 600 and keeps
+it across restarts. Set `SONIC_CHANNEL__AUTH_PASSWORD` to replace that password
+explicitly; passwords must be one token without whitespace. Its
 Sonic protocol listener binds to `127.0.0.1:5786`; use an authenticated tunnel
 for remote access. Sonic uses its native password authentication and persists
 the index in `data/`.

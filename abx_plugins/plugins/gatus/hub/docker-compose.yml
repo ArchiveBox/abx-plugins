@@ -1,13 +1,27 @@
 services:
+  gatus-config:
+    image: python:3.13-alpine
+    restart: "no"
+    command: [python, /configure.py]
+    environment:
+      HUB_BASE_URL: ${HUB_BASE_URL:?Set HUB_BASE_URL}
+    volumes:
+      - ./configure.py:/configure.py:ro
+      - ${HUB_DATA_DIR:?Set HUB_DATA_DIR to the hub data directory}/services.json:/hub/services.json:ro
+      - ./data/config:/config
+    mem_limit: 64m
+    cpus: 0.25
   gatus:
     image: twinproduction/gatus:v5.37.0
     restart: unless-stopped
+    depends_on:
+      gatus-config:
+        condition: service_completed_successfully
     labels:
       org.opencontainers.image.title: Gatus
       org.opencontainers.image.source: https://github.com/TwiN/gatus
     volumes:
-      # The hub generates endpoints from the enabled Compose services and base URL.
-      - ${HUB_DATA_DIR:?Set HUB_DATA_DIR to the hub data directory}/gatus:/config:ro
+      - ./data/config:/config:ro
       - ./data:/data
     ports:
       - name: gatus

@@ -1,11 +1,29 @@
 services:
   localai:
     image: ${LOCALAI_IMAGE:-localai/localai:v5.1.1}
-    profiles: [localai]
     init: true
     restart: unless-stopped
     environment:
-      LOCALAI_API_KEY: ${LOCALAI_API_KEY:?Set LOCALAI_API_KEY before enabling localai}
+      LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
+    # Keep first-start credentials across image updates, then let the image's
+    # own entrypoint prepare storage and drop root privileges as usual.
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        umask 077
+        mkdir -p /data
+        if [ -n "$${LOCALAI_API_KEY:-}" ] || [ ! -e /data/api_key ]; then
+          localai_key_file=$$(mktemp /data/.api_key.XXXXXX)
+          if [ -n "$${LOCALAI_API_KEY:-}" ]; then
+            printf '%s' "$$LOCALAI_API_KEY" > "$$localai_key_file"
+          else
+            openssl rand -hex 32 > "$$localai_key_file"
+          fi
+          mv "$$localai_key_file" /data/api_key
+        fi
+        test -s /data/api_key
+        export LOCALAI_API_KEY=$$(cat /data/api_key)
+        exec /entrypoint.sh
     labels:
       org.opencontainers.image.title: LocalAI
       org.opencontainers.image.source: https://github.com/mudler/LocalAI

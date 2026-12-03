@@ -1,7 +1,7 @@
 # ArchiveBox Proxy
 
-The hub offers an HTTP proxy on loopback port 5785 and an authenticated
-WireGuard endpoint on UDP port 5787. Both use ArchiveBox Proxy's shared cache:
+This plugin runs ArchiveBox Proxy's HTTP listener on loopback port 5785 and its
+authenticated WireGuard listener on UDP port 5787. Both use the shared cache:
 recording and archive replay are disabled, request cookies and authorization
 headers separate cache entries, and responses with `Set-Cookie`, `private`, or
 `no-store` are excluded. The configured 24-hour lifetime applies when the origin
@@ -22,23 +22,26 @@ does not specify a stricter cache policy.
 ```mermaid
 flowchart LR
     A["ArchiveBox<br/>network_mode: service:wireguard"] --> W["WireGuard sidecar"]
-    W -->|Encrypted UDP 5787| H["Hub: archivebox-proxy --wireguard"]
+    W -->|Encrypted UDP 5787| H["Proxy plugin<br/>archivebox-proxy --wireguard"]
     H -->|HTTPS + shared cache| S["Upstream websites"]
 ```
 
 ### 1. Start the hub
 
-On the hub, enable the plugin in `/opt/archivebox.hub/.env`:
+The hub enables installed plugins by default. To choose a subset, include `proxy`
+in `/opt/archivebox.hub/.env`:
 
 ```dotenv
 HUB_BASE_URL=https://hub.yourdomain.com
 HUB_PLUGINS_ENABLED=gatus,tlsnotary,favicon,proxy
 # ... include any other plugin deployments needed by this hub.
-# Defaults to HUB_BASE_URL's hostname and port 5787; override for a direct UDP hostname.
-PROXY_WIREGUARD_ENDPOINT=hub.yourdomain.com:5787
+# The proxy derives its client endpoint from HUB_BASE_URL and its port 5787.
+# For a different UDP hostname, set the proxy endpoint and advertised URL:
+# PROXY_WIREGUARD_ENDPOINT=vpn.yourdomain.com:5787
+# HUB_SERVICE_URLS={"proxy-wireguard":"wireguard://vpn.yourdomain.com:5787"}
 ```
 
-- `proxy` starts both HTTP CONNECT and WireGuard listeners; the list selects the hub’s enabled plugins.
+- `proxy` starts both HTTP CONNECT and WireGuard listeners independently of Tailscale.
 - Point the endpoint directly at the hub and allow inbound **UDP 5787**.
 - UDP reaches the proxy directly. nginx/Cloudflare HTTP ingress handles web services.
 
@@ -188,7 +191,22 @@ Verified with a real Hacker News capture through WireGuard: `title`, `wget`
 
 ## 🌐 HTTP proxy
 
-- Include `proxy` in `HUB_PLUGINS_ENABLED` for HTTP CONNECT on hub loopback `127.0.0.1:5785`.
-- Remote workers connect through SSH or the hub's Tailscale service.
+- The `proxy` plugin provides HTTP CONNECT on hub loopback `127.0.0.1:5785`.
+- Remote workers connect through SSH or explicitly configured Tailscale Serve.
 - Export the CA from `proxy`, which has separate state from `proxy-wireguard`.
 - Configure `HTTP_PROXY`/`HTTPS_PROXY` and trust that CA in the client.
+
+To expose this listener to your tailnet, run both independent plugins and
+[enroll Tailscale](../../tailscale/hub/README.md). Then opt in explicitly:
+
+```console
+docker compose -p archivebox-hub-plugins -f data/compose.json exec tailscale \
+  tailscale serve --bg --tcp=5785 tcp://proxy:8080
+```
+
+- Permit the intended peers to reach TCP 5785 in your tailnet access policy.
+- Clients use `http://<tailscale-hostname>:5785`; selecting an exit node is separate.
+- `--bg` persists Serve configuration. The proxy and Tailscale work independently
+  until the operator configures this forwarding.
+- Optionally advertise that client URL using the generic hub setting
+  `HUB_SERVICE_URLS={"proxy":"http://archivebox-hub:5785"}`.

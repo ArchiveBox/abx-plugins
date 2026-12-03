@@ -3,7 +3,6 @@ services:
     # Includes shared-cache session isolation and transparent WireGuard TLS SNI.
     build:
       context: https://github.com/ArchiveBox/archivebox-proxy.git#4be20afea96a676996f092a812bc5f3859de75ca
-    profiles: [proxy]
     init: true
     restart: unless-stopped
     labels:
@@ -43,14 +42,31 @@ services:
 
   proxy-wireguard:
     <<: *proxy
-    profiles: [proxy]
     labels:
       org.opencontainers.image.title: ArchiveBox Proxy WireGuard
       org.opencontainers.image.source: https://github.com/ArchiveBox/archivebox-proxy
+    environment:
+      HUB_BASE_URL: ${HUB_BASE_URL:-}
+      PROXY_WIREGUARD_ENDPOINT: ${PROXY_WIREGUARD_ENDPOINT:-}
+    # The proxy owns its listener and client configuration; the generic hub
+    # only discovers the standard Compose port below. Preserve explicit endpoints.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -z "$${PROXY_WIREGUARD_ENDPOINT}" ]; then
+          case "$${HUB_BASE_URL}" in
+            http://*|https://*) proxy_host="$${HUB_BASE_URL#*://}"; proxy_host="$${proxy_host%/}" ;;
+            *) echo 'Set HUB_BASE_URL or PROXY_WIREGUARD_ENDPOINT' >&2; exit 1 ;;
+          esac
+          case "$${proxy_host}" in
+            ''|*[!a-zA-Z0-9.-]*) echo 'HUB_BASE_URL must contain a DNS hostname without a path or port' >&2; exit 1 ;;
+          esac
+          PROXY_WIREGUARD_ENDPOINT="$${proxy_host}:5787"
+        fi
+        exec archivebox-proxy --wireguard --wireguard-endpoint "$${PROXY_WIREGUARD_ENDPOINT}" "$$@"
+      - archivebox-proxy
     command:
-      - --wireguard
-      - --wireguard-endpoint
-      - ${PROXY_WIREGUARD_ENDPOINT:-}
       - --bind
       - 0.0.0.0
       - --port
