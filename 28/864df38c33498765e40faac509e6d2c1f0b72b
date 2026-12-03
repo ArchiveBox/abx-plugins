@@ -1,0 +1,31 @@
+.github/workflows/claude.yml
+  s_1cccbdc93e7585::t_554856ec13ffbd 39-42
+.github/workflows/docs.yml
+  s_1cccbdc93e7585::t_d45327b19b00a8 26-29,56-59,314-317
+.github/workflows/pages.yml
+  s_1cccbdc93e7585::t_e0ad0da3582ef8 31-34,94-97
+.github/workflows/release.yml
+  s_1cccbdc93e7585::t_1705bfbc57aeea 31-34,89-92,209-212
+.github/workflows/test-parallel.yml
+  s_1cccbdc93e7585::t_ca36f0184c7fc4 53-56,138-141,175-178,242-245,462-465,539-542,770-773
+.github/workflows/test-providers.yml
+  s_1cccbdc93e7585::t_87f31e5d4e2d45 37-40,77-80,219-222
+.github/workflows/tlsnotary-beta1-artifacts.yml
+  s_1cccbdc93e7585::t_645e2f60a899d8 25-28,66-69,120-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "28864df38c33498765e40faac509e6d2c1f0b72b",
+  "prompts": {},
+  "sessions": {
+    "s_1cccbdc93e7585": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c67-b0ab-77c1-addc-8c01d1cdde40",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
