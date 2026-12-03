@@ -48,8 +48,9 @@ def scan(root, binary, destination, *, timeout=300, threads=2):
             tempfile.TemporaryFile() as errors,
         ):
             db.execute(
-                "CREATE TABLE entries (path TEXT PRIMARY KEY, parent TEXT, data TEXT)",
+                "CREATE TABLE entries (path TEXT PRIMARY KEY, parent INTEGER, data TEXT)",
             )
+            db.execute("PRAGMA user_version = 1")
             db.execute("CREATE TABLE metadata (name TEXT PRIMARY KEY, data TEXT)")
             command = [
                 str(binary),
@@ -105,6 +106,17 @@ def scan(root, binary, destination, *, timeout=300, threads=2):
                             parent = None if not relative else path.parent.as_posix()
                             if parent == ".":
                                 parent = ""
+                            if parent is not None:
+                                # dfdu emits parents before their children. Using
+                                # their rowids avoids repeating long parent paths
+                                # in every child and both directory sort indexes.
+                                parent_row = db.execute(
+                                    "SELECT rowid FROM entries WHERE path = ?",
+                                    (parent,),
+                                ).fetchone()
+                                if parent_row is None:
+                                    raise ValueError("dfdu entry precedes its parent")
+                                parent = parent_row[0]
                             # Preserve dfdu's sizes, hard-link accounting, error
                             # counts and classification; only paths become relative.
                             # Long capture paths dominate large inventories. Store
@@ -258,16 +270,23 @@ def browse(
     # open captured contents, follow symlinks, or supply scanner arguments.
     with closing(connect(cached)) as db:
         selected = db.execute(
-            "SELECT path, data FROM entries WHERE path = ?",
+            "SELECT rowid, path, data FROM entries WHERE path = ?",
             (path,),
         ).fetchone()
         if selected is None:
             raise ValueError("Folder not found")
+        # Older disposable inventories used parent paths. Keep them readable
+        # until the next successful rescan publishes the compact format.
+        parent = (
+            selected["rowid"]
+            if db.execute("PRAGMA user_version").fetchone()[0]
+            else path
+        )
         selected = {**json.loads(selected["data"]), "path": selected["path"]}
         if selected["type"] != "dir":
             raise ValueError("Select a folder")
         where = "parent = ?"
-        args = [path]
+        args = [parent]
         if view == "largest":
             where = "json_extract(data, '$.type') = 'file'"
             args = []
