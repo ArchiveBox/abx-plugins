@@ -49,6 +49,5 @@
   },
   "snapshot_output_group": "images",
   "category": "main",
-  "display_order": 31,
-  "default_output_path": "pdf/output.pdf.png"
+  "display_order": 31
 }
