@@ -69,6 +69,7 @@ function renderContents() {
   const body = files.querySelector("tbody");
   body.replaceChildren();
   const entries = data.entries;
+  $("empty").textContent = "No matching files";
   $("empty").hidden = entries.length > 0;
   $("more").hidden = data.next === null;
   if (state.view === "map") {
@@ -125,11 +126,23 @@ function render() {
   $("error").hidden = !data.error;
   $("error").textContent = data.error || "";
   $("rescan").disabled = data.scanning;
-  if (!data.entry) { $("status").textContent = data.scanning ? "● Scanning…" : "Scan failed"; return; }
+  $("cancel").hidden = !data.scanning;
+  const progress = data.progress || {};
+  const scanning = `● Scanning · ${(progress.entries || 0).toLocaleString()} items · ${progress.batches || 0} batches · ${Math.floor((progress.elapsed_ms || 0) / 1000)} s`;
+  if (!data.entry) {
+    $("map").hidden = !data.scanning;
+    $("files").hidden = true;
+    root.dataset.ready = "true";
+    $("status").textContent = data.scanning ? scanning : data.error ? "Scan stopped" : "Ready";
+    $("status").title = data.scanning ? progress.path || "/" : "";
+    $("empty").hidden = data.scanning || !!data.error;
+    $("empty").textContent = "Rescan to inspect storage";
+    return;
+  }
   root.dataset.ready = "true";
   const summary = data.summary;
-  $("status").textContent = `${data.scanning ? "● Scanning…" : summary.complete ? "● Done" : "● Incomplete"} · ${data.entry.entries.toLocaleString()} items · ${size(data.entry[state.metric])}${summary.totals.errors ? ` · ${summary.totals.errors} unreadable` : ""}`;
-  $("status").title = `Scanned ${date(data.scanned_at)} in ${(summary.elapsed_ms / 1000).toFixed(1)} s`;
+  $("status").textContent = data.scanning ? scanning : `${summary.complete ? "● Done" : "● Incomplete"} · ${data.entry.entries.toLocaleString()} items · ${size(data.entry[state.metric])}${summary.totals.errors ? ` · ${summary.totals.errors} unreadable` : ""}`;
+  $("status").title = data.scanning ? progress.path || "/" : `Scanned ${date(data.scanned_at)} in ${(summary.elapsed_ms / 1000).toFixed(1)} s`;
   const trail = $("path");
   trail.replaceChildren();
   const parts = state.path ? state.path.split("/") : [];
@@ -140,8 +153,8 @@ function render() {
     button.addEventListener("click", () => navigate(parts.slice(0, index).join("/")));
     trail.append(button);
   });
-  const { used, total, free } = data.capacity;
-  $("capacity").textContent = `${size(free)} free of ${size(total)}`;
+  const { used, total, free } = data.capacity || {};
+  $("capacity").textContent = data.capacity ? `${size(free)} free of ${size(total)}` : "";
   $("meter").value = total ? used / total : 0;
   if (!selected) $("selection").textContent = `${entriesLabel()} · ${size(data.entry[state.metric])}`;
   renderContents();
@@ -195,11 +208,11 @@ $("hidden").addEventListener("change", () => { state.hidden = $("hidden").checke
 $("more").addEventListener("click", () => { state.offset = data.next; load(); });
 $("open").addEventListener("click", () => navigate(selected.path));
 $("close").addEventListener("click", () => { selected = null; $("details").hidden = true; render(); });
-$("rescan").addEventListener("click", async () => {
+for (const action of ["rescan", "cancel"]) $(action).addEventListener("click", async () => {
   $("rescan").disabled = true;
   try {
-    const response = await fetch("data/", { method: "POST", headers: { "X-CSRFToken": root.querySelector("[name=csrfmiddlewaretoken]").value } });
-    if (!response.ok) throw new Error(`Rescan failed (${response.status})`);
+    const response = await fetch("data/", { method: "POST", headers: { "X-CSRFToken": root.querySelector("[name=csrfmiddlewaretoken]").value }, body: new URLSearchParams({ action }) });
+    if (!response.ok) throw new Error(`Storage request failed (${response.status})`);
     await load();
   } catch (error) { $("error").hidden = false; $("error").textContent = error.message; $("rescan").disabled = false; }
 });

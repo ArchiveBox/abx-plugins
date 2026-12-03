@@ -36,6 +36,20 @@
       "minimum": 1,
       "maximum": 8,
       "description": "dfdu filesystem scanning threads."
+    },
+    "STORAGE_BATCH_SIZE": {
+      "type": "integer",
+      "default": 1024,
+      "minimum": 16,
+      "maximum": 4096,
+      "description": "Maximum entries in each native scanner batch."
+    },
+    "STORAGE_MEMORY_MB": {
+      "type": "integer",
+      "default": 256,
+      "minimum": 64,
+      "maximum": 1024,
+      "description": "Resident memory limit in MiB for a storage scan and its scanner."
     }
   }
 }

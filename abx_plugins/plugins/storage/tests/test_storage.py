@@ -133,3 +133,107 @@ def test_directory_paging_filter_and_background_refresh(tmp_path):
         scan.browse(config, query="260.html")["entries"][0]["apparent"]
         == (collection / "260.html").stat().st_size
     )
+
+
+def test_batches_progress_cancellation_and_limits(binary, tmp_path):
+    collection = tmp_path / "collection"
+    collection.mkdir()
+    config = {
+        "DATA_DIR": str(collection),
+        "TMP_DIR": str(tmp_path / "cache"),
+        "ABXPKG_LIB_DIR": str(tmp_path / "lib"),
+        "STORAGE_BATCH_SIZE": 16,
+    }
+    destination = scan.cache_dir(config) / "scan.sqlite3"
+    (collection / "index.html").write_bytes(
+        (ROOT / "templates/index.html").read_bytes(),
+    )
+    scan.scan(collection, binary, destination)
+    previous = destination.read_bytes()
+    for i in range(80):
+        folder = collection / str(i)
+        folder.mkdir()
+        for j in range(8):
+            (folder / f"{j}.html").write_bytes(
+                (ROOT / "templates/index.html").read_bytes(),
+            )
+    # A hard link crossing native batches must still contribute only once.
+    os.link(collection / "0/0.html", collection / "79/shared.html")
+    scan.start(config, refresh=True)
+    observations = []
+    current = scan.status(config)
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        current = scan.status(config)
+        observations.append(current["progress"])
+        if current["progress"].get("batches", 0) >= 2:
+            assert current["scanning"]
+            break
+        time.sleep(0.02)
+    else:
+        pytest.fail(f"No batch progress: {current}")
+    assert destination.read_bytes() == previous
+    scan.cancel(config)
+    while scan.status(config)["scanning"] and time.monotonic() < deadline:
+        time.sleep(0.02)
+    stopped = scan.status(config)
+    assert not stopped["scanning"] and stopped["error"] == "Scan cancelled", stopped
+    assert destination.read_bytes() == previous
+    indexed = [item.get("entries", 0) for item in observations]
+    assert indexed == sorted(indexed) and indexed[-1] > indexed[0]
+    scan.start(config, refresh=True)
+    while scan.status(config)["scanning"] and time.monotonic() < deadline:
+        time.sleep(0.02)
+    complete = scan.browse(config)
+    assert not complete["scanning"] and not complete["error"], complete
+    assert complete["progress"]["batches"] == 80
+    assert complete["entry"]["entries"] == 723
+    native = subprocess.run(
+        [
+            str(binary),
+            "scan",
+            "--format",
+            "ndjson",
+            "--no-history",
+            "--no-rules",
+            "--measure-workers",
+            "0",
+            str(collection),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    expected = next(
+        json.loads(line)
+        for line in native.stdout.splitlines()
+        if json.loads(line)["record"] == "summary"
+    )["totals"]
+    assert {key: complete["entry"][key] for key in ("disk", "apparent", "entries")} == {
+        key: expected[key] for key in ("disk", "apparent", "entries")
+    }
+    previous = destination.read_bytes()
+    with pytest.raises(MemoryError, match="memory limit"):
+        scan.scan(collection, binary, destination, memory_mb=1, batch_size=16)
+    assert destination.read_bytes() == previous
+    with pytest.raises(TimeoutError, match="timed out"):
+        scan.scan(collection, binary, destination, timeout=0.01, batch_size=16)
+    assert destination.read_bytes() == previous
+
+
+def test_cache_inside_collection_does_not_scan_its_own_output(binary, tmp_path):
+    collection = tmp_path / "collection"
+    collection.mkdir()
+    (collection / "index.html").write_bytes(
+        (ROOT / "templates/index.html").read_bytes(),
+    )
+    config = {"DATA_DIR": str(collection), "TMP_DIR": str(collection / "tmp")}
+    directory = scan.cache_dir(config)
+    scan.scan(collection, binary, directory / "scan.sqlite3", batch_size=16)
+    first = scan.browse(config)
+    assert first["entry"]["entries"] < 20
+    scan.scan(collection, binary, directory / "scan.sqlite3", batch_size=16)
+    second = scan.browse(config, view="largest")
+    assert any(row["path"].endswith("/scan.sqlite3") for row in second["entries"])
+    assert not any("batch.sqlite3" in row["path"] for row in second["entries"])
+    assert second["entry"]["entries"] < 20

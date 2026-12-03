@@ -7,7 +7,8 @@ import fcntl
 import json
 import os
 import platform
-import shutil
+import signal
+import sys
 import sqlite3
 import subprocess
 import tempfile
@@ -18,7 +19,7 @@ ROOT = Path(__file__).parent
 
 
 def cache_dir(config):
-    root = str(Path(config["DATA_DIR"]).resolve())
+    root = os.path.abspath(config["DATA_DIR"])
     directory = (
         Path(config.get("TMP_DIR") or tempfile.gettempdir())
         / "storage"
@@ -34,7 +35,108 @@ def connect(path):
     return connection
 
 
-def scan(root, binary, destination, *, timeout=300, threads=2):
+def scan(
+    root,
+    binary,
+    destination,
+    *,
+    timeout: float = 300,
+    threads=2,
+    batch_size=1024,
+    memory_mb=256,
+    lock_fd=None,
+):
+    """Supervise filesystem work outside the HTTP process, including blocked listings."""
+    import psutil
+
+    destination = Path(destination)
+    directory = destination.parent
+    if not Path(binary).is_file():
+        raise FileNotFoundError(binary)
+    if timeout <= 0:
+        raise TimeoutError("Storage scan timed out")
+    # The worker owns all remote filesystem calls. A blocked readdir/stat must
+    # never tie up an HTTP worker or prevent the user from cancelling a scan.
+    with tempfile.TemporaryDirectory(dir=directory) as temporary:
+        work = Path(temporary)
+        command = [
+            sys.executable,
+            str(ROOT / "worker.py"),
+            str(root),
+            str(binary),
+            str(work),
+            str(directory),
+            str(timeout),
+            str(threads),
+            str(batch_size),
+            str(memory_mb),
+            str(lock_fd if lock_fd is not None else -1),
+        ]
+        with (work / "errors").open("w+b") as errors:
+            process = subprocess.Popen(
+                command,
+                stdout=subprocess.DEVNULL,
+                stderr=errors,
+                start_new_session=True,
+                pass_fds=() if lock_fd is None else (lock_fd,),
+            )
+            started = time.monotonic()
+            try:
+                while process.poll() is None:
+                    if (directory / "cancel").exists():
+                        raise InterruptedError("Scan cancelled")
+                    if time.monotonic() - started >= timeout:
+                        raise TimeoutError("Storage scan timed out")
+                    try:
+                        worker = psutil.Process(process.pid)
+                        resident = sum(
+                            child.memory_info().rss
+                            for child in [worker, *worker.children(recursive=True)]
+                        )
+                        if resident > memory_mb * 1024 * 1024:
+                            raise MemoryError("Storage scan reached its memory limit")
+                    except psutil.NoSuchProcess:
+                        pass
+                    time.sleep(0.1)
+                if (directory / "cancel").exists():
+                    raise InterruptedError("Scan cancelled")
+                if time.monotonic() - started >= timeout:
+                    raise TimeoutError("Storage scan timed out")
+                if process.returncode:
+                    failure = work / "error.txt"
+                    raise RuntimeError(
+                        failure.read_text()
+                        if failure.exists()
+                        else f"Storage worker exited with status {process.returncode}",
+                    )
+                # Only the supervisor publishes: cancellation and resource-limit
+                # failures cannot race a worker replacing the last good inventory.
+                os.replace(work / "scan.sqlite3", destination)
+            finally:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                process.wait()
+
+
+def cancel(config):
+    """Request cancellation without signalling a PID read from a stale file."""
+    directory = cache_dir(config)
+    if status(config)["scanning"]:
+        (directory / "cancel").touch()
+
+
+def native_scan(
+    root,
+    binary,
+    destination,
+    *,
+    timeout: float = 300,
+    threads=2,
+    max_entries=1024,
+    lock_fd=None,
+):
     """Publish only a finished dfdu scan; a failed refresh preserves the last scan."""
     root = Path(root).resolve()
     destination = Path(destination)
@@ -75,6 +177,7 @@ def scan(root, binary, destination, *, timeout=300, threads=2):
                 command,
                 stdout=subprocess.PIPE,
                 stderr=errors,
+                pass_fds=() if lock_fd is None else (lock_fd,),
             ) as process:
                 # A blocked scanner must also time out while readline waits for
                 # its first record. Killing the child closes the pipe and reaps it.
@@ -82,6 +185,7 @@ def scan(root, binary, destination, *, timeout=300, threads=2):
                 timer.start()
                 summary = None
                 header = None
+                entries = 0
                 try:
                     stream = process.stdout
                     assert stream is not None
@@ -99,6 +203,11 @@ def scan(root, binary, destination, *, timeout=300, threads=2):
                                 raise ValueError("Unsupported dfdu scan header")
                             header = record
                         elif kind == "entry":
+                            entries += 1
+                            if entries > max_entries:
+                                raise ValueError(
+                                    "Storage batch grew beyond its entry limit",
+                                )
                             path = Path(record["path"]).relative_to(root)
                             if ".." in path.parts:
                                 raise ValueError("dfdu entry outside collection")
@@ -144,6 +253,8 @@ def scan(root, binary, destination, *, timeout=300, threads=2):
                     if (
                         not header
                         or not summary
+                        or not summary.get("complete")
+                        or summary.get("totals", {}).get("errors")
                         or not db.execute(
                             "SELECT 1 FROM entries WHERE path = ''",
                         ).fetchone()
@@ -189,6 +300,8 @@ def start(config, *, refresh=False):
         lock.close()
         return
     (directory / "error.txt").unlink(missing_ok=True)
+    (directory / "cancel").unlink(missing_ok=True)
+    (directory / "progress.json").unlink(missing_ok=True)
 
     def run():
         try:
@@ -228,6 +341,9 @@ def start(config, *, refresh=False):
                 directory / "scan.sqlite3",
                 timeout=resolved.STORAGE_TIMEOUT,
                 threads=resolved.STORAGE_THREADS,
+                batch_size=resolved.STORAGE_BATCH_SIZE,
+                memory_mb=resolved.STORAGE_MEMORY_MB,
+                lock_fd=lock.fileno(),
             )
         except Exception as error:
             (directory / "error.txt").write_text(str(error))
@@ -246,7 +362,23 @@ def status(config):
         except BlockingIOError:
             running = True
     error = directory / "error.txt"
-    return {"scanning": running, "error": error.read_text() if error.exists() else ""}
+    progress_file = directory / "progress.json"
+    # A POST can clear these between checking existence and reading a file.
+    try:
+        progress = json.loads(progress_file.read_text())
+    except FileNotFoundError:
+        progress = {}
+    try:
+        failure = error.read_text()
+    except FileNotFoundError:
+        failure = ""
+    if running and progress.get("started_at"):
+        progress["elapsed_ms"] = int((time.time() - progress["started_at"]) * 1000)
+    return {
+        "scanning": running,
+        "error": failure,
+        "progress": progress,
+    }
 
 
 def browse(
@@ -315,6 +447,12 @@ def browse(
                 ).fetchone()[0],
             ),
             scanned_at=cached.stat().st_mtime,
-            capacity=shutil.disk_usage(config["DATA_DIR"])._asdict(),
+            capacity=json.loads(row[0])
+            if (
+                row := db.execute(
+                    "SELECT data FROM metadata WHERE name = 'capacity'",
+                ).fetchone()
+            )
+            else None,
         )
     return result

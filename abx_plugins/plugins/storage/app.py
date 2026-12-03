@@ -57,7 +57,17 @@ def view(request, *, host, data=False, asset=None):
         if request.method == "POST":
             # Use the host's normal CSRF middleware for this state-changing
             # request, just like the other admin forms.
-            scan.start(config, refresh=True)
+            action = request.POST.get("action", "rescan")
+            if action == "cancel":
+                scan.cancel(config)
+            elif action == "rescan":
+                scan.start(config, refresh=True)
+            else:
+                return JsonResponse(
+                    {"error": "Invalid storage action"},
+                    status=400,
+                    headers=headers,
+                )
             return JsonResponse(scan.status(config), status=202, headers=headers)
         try:
             path = request.GET.get("path", "")
@@ -73,7 +83,6 @@ def view(request, *, host, data=False, asset=None):
                 or len(query) > 256
             ):
                 raise ValueError("Invalid storage query")
-            scan.start(config)
             result = scan.browse(
                 config,
                 path=path,
