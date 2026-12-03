@@ -11,7 +11,7 @@
     {
       "name": "{NODE_BINARY}",
       "binproviders": "env,node,apt,brew",
-      "min_version": "26.0.0",
+      "min_version": "22.12.0",
       "overrides": {
         "apt": {
           "install_args": [

@@ -586,20 +586,11 @@ jobs:
         run: |
           uv sync --locked --dev --no-sources --no-cache
 
-      - name: Resolve the Node.js major version for replay tests
-        id: replay-node
-        if: inputs.replay_tests
-        shell: bash
-        run: |
-          version="$(jq -er '.required_binaries[] | select(.name == "{NODE_BINARY}") | .min_version | split(".")[0]' \
-            abx_plugins/plugins/chrome/config.json)"
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
-
       - name: Install Node.js before isolating tests
         if: inputs.replay_tests
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: ${{ steps.replay-node.outputs.version }}
+          node-version: '26'
 
       # Browser installation can require privileged APT dependencies. Resolve
       # those before the test namespace disables privilege escalation; the
