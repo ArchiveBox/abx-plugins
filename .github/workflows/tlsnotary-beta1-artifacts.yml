@@ -17,7 +17,7 @@ permissions:
 jobs:
   extension:
     name: Browser extension
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     env:
       TLSNOTARY_EXTENSION_BUILD_DIR: /tmp/archivebox-tlsnotary-extension-build
@@ -59,7 +59,7 @@ jobs:
 
   verifier:
     name: Linux amd64 verifier
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -108,7 +108,7 @@ jobs:
 
   matched-proof:
     name: Real browser proof with the matched beta.1 pair
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [extension, verifier]
     timeout-minutes: 20
     steps:

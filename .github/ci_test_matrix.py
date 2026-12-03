@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 SUPPORTED_CELLS = (
-    ("ubuntu-24.04", "3.12"),
-    ("ubuntu-24.04", "3.13"),
-    ("ubuntu-24.04", "3.14"),
+    ("ubuntu-26.04", "3.12"),
+    ("ubuntu-26.04", "3.13"),
+    ("ubuntu-26.04", "3.14"),
     ("macos-15", "3.12"),
     ("macos-15", "3.13"),
     ("macos-15", "3.14"),
@@ -157,7 +157,7 @@ if __name__ == "__main__":
                 {
                     "path": str(test_path),
                     "paths": [str(test_path)],
-                    "os": "ubuntu-24.04",
+                    "os": "ubuntu-26.04",
                     "python": "3.13",
                     "ugnas": runner_requirements.get(str(test_path)) == "ugnas",
                     "workers": 0,
@@ -167,14 +167,14 @@ if __name__ == "__main__":
             )
             continue
         if runner_requirements.get(str(test_path)) == "hosted-linux":
-            os_name = "ubuntu-24.04"
+            os_name = "ubuntu-26.04"
         if platform == "macos":
             if os_name != "macos-15":
                 continue
         else:
             # Every ordinary file runs on Linux on every commit. The original Mac
             # assignments are additional scheduled compatibility coverage.
-            os_name = "ubuntu-24.04"
+            os_name = "ubuntu-26.04"
         expected_tests.append(test_path)
         cells_used.add((os_name, python_version))
         path = str(test_path)
@@ -237,7 +237,7 @@ if __name__ == "__main__":
     eligible = [
         item
         for item in test_matrix
-        if item["os"] == "ubuntu-24.04"
+        if item["os"] == "ubuntu-26.04"
         and not any(path in hosted for path in item["paths"])
     ]
     capacity = int(os.environ.get("UGNAS_CI_MAX_JOBS", "3"))
@@ -247,7 +247,7 @@ if __name__ == "__main__":
         item["ugnas"] = True
 
     for item in test_matrix:
-        item["chrome_vendor_archive"] = item["os"] == "ubuntu-24.04" and any(
+        item["chrome_vendor_archive"] = item["os"] == "ubuntu-26.04" and any(
             uses_shared_chrome_runtime(Path(path)) for path in item["paths"]
         )
 
@@ -271,13 +271,13 @@ if __name__ == "__main__":
             "Test matrix must contain every discovered test file exactly once",
         )
     expected_cells = {
-        ("macos-15" if platform == "macos" else "ubuntu-24.04", python)
+        ("macos-15" if platform == "macos" else "ubuntu-26.04", python)
         for _, python in SUPPORTED_CELLS
     }
     if cells_used != expected_cells:
         raise SystemExit("Tests must cover every supported OS/Python cell")
     if any(
-        item["os"] not in {"ubuntu-24.04", "macos-15"}
+        item["os"] not in {"ubuntu-26.04", "macos-15"}
         or (item["os"], item["python"]) not in SUPPORTED_CELLS
         for item in test_matrix
     ):

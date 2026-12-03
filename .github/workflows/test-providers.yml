@@ -29,7 +29,7 @@ env:
 jobs:
   prepare:
     if: github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       provider-matrix: ${{ steps.matrix.outputs.provider-matrix }}
       public-provider-matrix: ${{ steps.matrix.outputs.public-provider-matrix }}
@@ -194,7 +194,7 @@ jobs:
     name: ${{ matrix.test.api && 'API' || 'Public' }} provider / ${{ matrix.test.path }}
     needs: prepare
     if: needs.prepare.outputs.public-provider-matrix != '[]' && github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     env:
       # Public and model API fixtures never receive a browser persona.
       AUTH_STORAGE_FILE: ""

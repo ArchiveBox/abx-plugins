@@ -161,7 +161,7 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     assert all(item["workers"] == 0 for item in matrix if item["ugnas"])
     cells = [
         (os_name, python)
-        for os_name in ("ubuntu-24.04", "macos-15")
+        for os_name in ("ubuntu-26.04", "macos-15")
         for python in ("3.12", "3.13", "3.14")
     ]
     expected_assignments = []
@@ -171,12 +171,12 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         os_name, python = cells[index % len(cells)]
         header = (REPO_ROOT / path).read_text().splitlines()[:5]
         if "# ci-runner: hosted-linux" in header:
-            os_name = "ubuntu-24.04"
+            os_name = "ubuntu-26.04"
         if platform == "macos":
             if os_name != "macos-15":
                 continue
         else:
-            os_name = "ubuntu-24.04"
+            os_name = "ubuntu-26.04"
         expected_assignments.append((path, os_name, python))
     assert (
         sorted(item for item in assignments if item[0] in ordinary_paths)
@@ -186,7 +186,7 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         assert sorted(path for path, _, _ in assignments) == expected
     for item in matrix:
         if item["ugnas"]:
-            assert item["os"] == "ubuntu-24.04"
+            assert item["os"] == "ubuntu-26.04"
             assert all(
                 not any(
                     line.startswith("# ci-runner: hosted")
