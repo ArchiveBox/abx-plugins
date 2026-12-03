@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "pdftoppm",
+  "description": "Render first-page previews from saved PDFs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required_plugins": [],
+  "required_binaries": [
+    {
+      "name": "{PDFTOPPM_BINARY}",
+      "binproviders": "env,apt,brew",
+      "min_version": null,
+      "overrides": {
+        "apt": {
+          "install_args": [
+            "poppler-utils"
+          ]
+        },
+        "brew": {
+          "install_args": [
+            "poppler"
+          ]
+        }
+      }
+    }
+  ],
+  "wait_for_background_cleanup": true,
+  "output_mimetypes": [
+    "image/png"
+  ],
+  "properties": {
+    "PDFTOPPM_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Render previews from saved PDFs"
+    },
+    "PDFTOPPM_BINARY": {
+      "type": "string",
+      "default": "pdftoppm",
+      "description": "Poppler PDF renderer used for the first-page card thumbnail."
+    },
+    "PDFTOPPM_TIMEOUT": {
+      "type": "integer",
+      "default": 30,
+      "minimum": 1,
+      "x-fallback": "TIMEOUT",
+      "description": "PDF preview rendering timeout in seconds"
+    }
+  },
+  "snapshot_output_group": "images",
+  "category": "main",
+  "display_order": 31,
+  "default_output_path": "pdf/output.pdf.png"
+}

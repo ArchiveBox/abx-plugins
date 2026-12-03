@@ -50,5 +50,6 @@
     "flush": ["search.py", "flush"]
   },
   "x-auto-run": false,
-  "hidden": true
+  "hidden": true,
+  "wait_for_background_cleanup": true
 }

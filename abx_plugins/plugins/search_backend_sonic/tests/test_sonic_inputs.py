@@ -137,7 +137,7 @@ def write_discovery_files(
     return expected
 
 
-@pytest.mark.parametrize("backend,order", [("sonic", "91"), ("sqlite", "90")])
+@pytest.mark.parametrize("backend,order", [("sonic", "99"), ("sqlite", "99")])
 def test_discovery_walks_content_once_and_prunes_runtime_trees(
     tmp_path: Path,
     backend: str,
@@ -286,7 +286,7 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             },
         ),
     }
-    hook = Path(__file__).parents[1] / "on_Snapshot__91_index_sonic.py"
+    hook = Path(__file__).parents[1] / "on_Snapshot__99_index_sonic.py"
     with (tmp_path / "sonic-test.log").open("w") as log:
         daemon = subprocess.Popen(
             shlex.split(worker["command"]),
@@ -578,7 +578,7 @@ def test_unpacked_exports_index_text_and_ocr_end_to_end(tmp_path: Path):
     worker = get_sonic_supervisord_worker(config)
     assert worker
     env = {**os.environ, **config}
-    hook = Path(__file__).parents[1] / "on_Snapshot__91_index_sonic.py"
+    hook = Path(__file__).parents[1] / "on_Snapshot__99_index_sonic.py"
     with (tmp_path / "sonic.log").open("w") as log:
         daemon = subprocess.Popen(
             shlex.split(worker["command"]),
@@ -622,7 +622,7 @@ def test_unpacked_exports_index_text_and_ocr_end_to_end(tmp_path: Path):
             daemon.wait(timeout=10)
 
 
-@pytest.mark.parametrize("backend,order", [("sonic", "91"), ("sqlite", "90")])
+@pytest.mark.parametrize("backend,order", [("sonic", "99"), ("sqlite", "99")])
 def test_embedded_media_is_removed_with_bounded_memory(
     tmp_path,
     backend,

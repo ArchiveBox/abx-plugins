@@ -24,7 +24,7 @@ def test_hooks_do_not_inspect_extra_context():
     assert violations == []
 
 
-@pytest.mark.parametrize(("backend", "order"), [("sqlite", "90"), ("sonic", "91")])
+@pytest.mark.parametrize(("backend", "order"), [("sqlite", "99"), ("sonic", "99")])
 def test_search_hooks_require_explicit_id_even_when_context_contains_one(
     tmp_path,
     backend,
@@ -110,7 +110,7 @@ def test_sqlite_uses_cli_id_and_preserves_large_file_title(tmp_path):
     title_path.write_text(title)
     result = subprocess.run(
         [
-            str(PLUGINS / "search_backend_sqlite" / "on_Snapshot__90_index_sqlite.py"),
+            str(PLUGINS / "search_backend_sqlite" / "on_Snapshot__99_index_sqlite.py"),
             "--url=https://example.com",
             "--snapshot-id=explicit-id",
         ],

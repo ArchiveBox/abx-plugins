@@ -9,7 +9,7 @@ import pytest
 from abx_plugins.plugins.search_backend_sqlite.search import flush
 
 
-HOOK = Path(__file__).parent.parent / "on_Snapshot__90_index_sqlite.py"
+HOOK = Path(__file__).parent.parent / "on_Snapshot__99_index_sqlite.py"
 
 
 def extract_htmltotext(snapshot_dir: Path) -> None:

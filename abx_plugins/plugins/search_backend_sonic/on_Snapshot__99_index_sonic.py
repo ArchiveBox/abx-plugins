@@ -8,7 +8,7 @@ Sonic search backend - indexes snapshot content in Sonic server.
 This hook runs after all extractors and indexes text content in Sonic.
 Skipped when SEARCH_BACKEND_SONIC_ENABLED=False.
 
-Usage: on_Snapshot__91_index_sonic.py --url=<url>
+Usage: on_Snapshot__99_index_sonic.py --url=<url>
 
 Environment variables:
     SEARCH_BACKEND_HOST_NAME: Sonic server host (default: 127.0.0.1)

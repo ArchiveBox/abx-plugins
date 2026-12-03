@@ -8,7 +8,7 @@ SQLite FTS5 search backend - indexes snapshot content for full-text search.
 This hook runs after all extractors and indexes text content in SQLite FTS5.
 Skipped when SEARCH_BACKEND_SQLITE_ENABLED=False.
 
-Usage: on_Snapshot__90_index_sqlite.py --url=<url>
+Usage: on_Snapshot__99_index_sqlite.py --url=<url>
 
 Environment variables:
     SEARCH_BACKEND_SQLITE_ENABLED: Index into SQLite FTS5 (default: true)

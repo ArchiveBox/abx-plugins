@@ -1,8 +1,9 @@
 # Notion
 
-Saves the rendered public Notion page as `files/public-page.html`, then uses the
-existing Defuddle converter to produce `files/public-page.md`. `downloads.json`
-records the title, file sizes, and SHA256 hashes. Uses the existing Chrome session.
+Saves the rendered public Notion page as `files/public-page.html` using the
+existing Chrome session. `downloads.json` records the title, file sizes, and
+SHA256 hashes. When selected, the existing Defuddle hook independently consumes
+the saved HTML and writes Markdown to `defuddle/content.md`.
 
 After attaching to Chrome, the hook recognizes document URLs by their page ID,
 or a published `notion.site` subdomain root with the actual page-content marker.
@@ -21,7 +22,7 @@ branch is used.
 Configure `NOTION_ENABLED` (default true) and `NOTION_TIMEOUT` (seconds, default
 120, with `TIMEOUT` fallback). Disabled capture returns `skipped`; unrelated
 pages return `noresults` after attachment. Recognized-page navigation, content
-capture and conversion errors remain `failed`.
+capture errors remain `failed`.
 
 The public fixture is Notion's own
 [Cookie Tables](https://notion.notion.site/Notion-Cookie-Tables-c38abeb47f8e420a94ade9ac053d90fd).
@@ -42,6 +43,6 @@ Real public capture replayed through ArchiveBox's normal file browser:
 
 [Tablet](https://archivebox.io/screenshots/snapshot-view-notion-tablet.png) · [Mobile](https://archivebox.io/screenshots/snapshot-view-notion-mobile.png).
 
-ArchiveBox defaults to the saved HTML preview, preserving the table layout. Format buttons select the HTML or Markdown original; Download retrieves that selected file. Nested collections or duplicate formats use the file explorer.
+ArchiveBox defaults to the saved HTML preview, preserving the table layout. Download retrieves the saved HTML; converted Markdown is available in the Defuddle output. Nested collections or duplicate formats use the file explorer.
 
 [Live scheduled screenshot gallery](https://archivebox.io/screenshots/#snapshot-view-notion).

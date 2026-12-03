@@ -21,6 +21,7 @@
   "search_order": 300,
   "x-auto-run": false,
   "hidden": true,
+  "wait_for_background_cleanup": true,
   "properties": {
     "NODE_BINARY": {
       "type": "string",
