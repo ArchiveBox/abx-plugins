@@ -107,10 +107,16 @@ def scan(root, binary, destination, *, timeout=300, threads=2):
                                 parent = ""
                             # Preserve dfdu's sizes, hard-link accounting, error
                             # counts and classification; only paths become relative.
-                            record["path"] = relative
+                            # Long capture paths dominate large inventories. Store
+                            # each path in its column, not again inside the JSON.
+                            record.pop("path")
                             db.execute(
                                 "INSERT INTO entries VALUES (?, ?, ?)",
-                                (relative, parent, json.dumps(record)),
+                                (
+                                    relative,
+                                    parent,
+                                    json.dumps(record, separators=(",", ":")),
+                                ),
                             )
                         elif kind == "summary":
                             summary = record
@@ -141,13 +147,14 @@ def scan(root, binary, destination, *, timeout=300, threads=2):
                 [("header", json.dumps(header)), ("summary", json.dumps(summary))],
             )
             # These indexes keep paging and Largest bounded even for millions of
-            # native records. No ArchiveBox database models or migrations are used.
+            # native records. SQLite's implicit rowid breaks size ties without
+            # copying every long path into all four sort indexes.
             for metric in ("disk", "apparent"):
                 db.execute(
-                    f"CREATE INDEX parent_{metric} ON entries(parent, json_extract(data, '$.{metric}') DESC, path)",
+                    f"CREATE INDEX parent_{metric} ON entries(parent, json_extract(data, '$.{metric}') DESC)",
                 )
                 db.execute(
-                    f"CREATE INDEX files_{metric} ON entries(json_extract(data, '$.type'), json_extract(data, '$.{metric}') DESC, path)",
+                    f"CREATE INDEX files_{metric} ON entries(json_extract(data, '$.type'), json_extract(data, '$.{metric}') DESC)",
                 )
             db.commit()
         os.chmod(staging, 0o600)
@@ -251,12 +258,12 @@ def browse(
     # open captured contents, follow symlinks, or supply scanner arguments.
     with closing(connect(cached)) as db:
         selected = db.execute(
-            "SELECT data FROM entries WHERE path = ?",
+            "SELECT path, data FROM entries WHERE path = ?",
             (path,),
         ).fetchone()
         if selected is None:
             raise ValueError("Folder not found")
-        selected = json.loads(selected[0])
+        selected = {**json.loads(selected["data"]), "path": selected["path"]}
         if selected["type"] != "dir":
             raise ValueError("Select a folder")
         where = "parent = ?"
@@ -273,10 +280,12 @@ def browse(
             where += " AND instr(lower(path), lower(?)) > 0"
             args.append(query)
         rows = db.execute(
-            f"SELECT data FROM entries WHERE {where} ORDER BY json_extract(data, '$.{metric}') DESC, path LIMIT 257 OFFSET ?",
+            f"SELECT path, data FROM entries WHERE {where} ORDER BY json_extract(data, '$.{metric}') DESC, rowid LIMIT 257 OFFSET ?",
             [*args, offset],
         ).fetchall()
-        entries = [json.loads(row[0]) for row in rows[:256]]
+        entries = [
+            {**json.loads(row["data"]), "path": row["path"]} for row in rows[:256]
+        ]
         result.update(
             entry=selected,
             entries=entries,
