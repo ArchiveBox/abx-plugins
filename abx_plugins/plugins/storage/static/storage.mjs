@@ -1,0 +1,209 @@
+const root = document.getElementById("storage-ui");
+const $ = (id) => document.getElementById(`storage-${id}`);
+const state = { path: "", view: "map", metric: "disk", q: "", offset: 0, hidden: "1" };
+let data, selected, controller, poll, filterTimer;
+const colors = ["#7aa2f7", "#54b6df", "#ea9148", "#d68cb8", "#a3be8c", "#b5a0da", "#88c0d0", "#c4ab73"];
+const size = (bytes = 0) => {
+  const index = Math.min(5, Math.floor(Math.log2(Math.max(1, bytes)) / 10));
+  return `${(bytes / 1024 ** index).toLocaleString(undefined, { maximumFractionDigits: index ? 1 : 0 })} ${["B", "KiB", "MiB", "GiB", "TiB", "PiB"][index]}`;
+};
+const name = (entry) => entry.path.split("/").pop() || "/";
+const date = (seconds) => seconds ? new Date(seconds * 1000).toLocaleString() : "—";
+const el = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
+
+function navigate(path) {
+  state.path = path;
+  state.offset = 0;
+  selected = null;
+  $("details").hidden = true;
+  load();
+}
+
+function details(entry) {
+  selected = entry;
+  $("details").hidden = false;
+  $("details").querySelector("h2").textContent = name(entry);
+  const list = $("details").querySelector("dl");
+  list.replaceChildren();
+  for (const [label, value] of [["Path", entry.path || "/"], ["Type", entry.type], ["Disk", size(entry.disk)], ["Apparent", size(entry.apparent)], ["Items", entry.entries.toLocaleString()], ["Modified", date(entry.mtime)], ["Unreadable", entry.errors.toLocaleString()]]) {
+    list.append(el("dt", label), el("dd", value));
+  }
+  $("open").hidden = entry.type !== "dir";
+  $("selection").textContent = `${entry.path || "/"} · ${size(entry[state.metric])} · ${entry.entries.toLocaleString()} items`;
+  root.querySelectorAll("#storage-map button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.path === entry.path)));
+  root.querySelectorAll("#storage-files tbody tr").forEach((row) => row.setAttribute("aria-selected", String(row.dataset.path === entry.path)));
+}
+
+function activate(button, entry) {
+  button.addEventListener("click", () => details(entry));
+  button.addEventListener("dblclick", () => { if (entry.type === "dir") navigate(entry.path); });
+  button.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && entry.type === "dir") { event.preventDefault(); navigate(entry.path); }
+  });
+}
+
+// Split by cumulative size along the longer dimension. Rectangles preserve
+// dfdu's measured proportions while staying usable on narrow displays.
+function rectangles(entries, x, y, width, height, draw) {
+  if (!entries.length) return;
+  if (entries.length === 1) { draw(entries[0], x, y, width, height); return; }
+  const total = entries.reduce((sum, entry) => sum + entry[state.metric], 0);
+  let split = 1, sum = entries[0][state.metric];
+  while (split < entries.length - 1 && sum + entries[split][state.metric] / 2 < total / 2) sum += entries[split++][state.metric];
+  const ratio = sum / total;
+  if (width >= height) {
+    rectangles(entries.slice(0, split), x, y, width * ratio, height, draw);
+    rectangles(entries.slice(split), x + width * ratio, y, width * (1 - ratio), height, draw);
+  } else {
+    rectangles(entries.slice(0, split), x, y, width, height * ratio, draw);
+    rectangles(entries.slice(split), x, y + height * ratio, width, height * (1 - ratio), draw);
+  }
+}
+
+function renderContents() {
+  if (!data?.entries) return;
+  const map = $("map"), files = $("files");
+  map.hidden = state.view !== "map";
+  files.hidden = state.view === "map";
+  map.replaceChildren();
+  const body = files.querySelector("tbody");
+  body.replaceChildren();
+  const entries = data.entries;
+  $("empty").hidden = entries.length > 0;
+  $("more").hidden = data.next === null;
+  if (state.view === "map") {
+    const positive = entries.filter((entry) => entry[state.metric] > 0);
+    if (!positive.length) { $("empty").textContent = entries.length ? "0 B in this folder" : "No matching files"; $("empty").hidden = false; }
+    for (const entry of positive) {
+      const button = el("button");
+      const hash = Array.from(entry.path).reduce((sum, char) => ((sum * 31) + char.codePointAt(0)) >>> 0, 0);
+      button.style.background = colors[hash % colors.length];
+      button.dataset.path = entry.path;
+      button.title = `${entry.path}\n${size(entry[state.metric])}`;
+      button.setAttribute("aria-label", `${name(entry)}, ${size(entry[state.metric])}`);
+      button.setAttribute("aria-pressed", String(selected?.path === entry.path));
+      activate(button, entry);
+      map.append(button);
+    }
+    layoutMap();
+  } else {
+    for (const entry of entries) {
+      const row = el("tr");
+      row.dataset.path = entry.path;
+      row.setAttribute("aria-selected", String(selected?.path === entry.path));
+      const cell = el("td"), button = el("button", `${entry.type === "dir" ? "▸ " : ""}${state.view === "largest" ? entry.path : name(entry)}`);
+      button.title = entry.path;
+      activate(button, entry);
+      cell.append(button);
+      const bar = el("span");
+      bar.className = "storage-bar";
+      bar.style.width = `${100 * entry[state.metric] / Math.max(1, data.entry[state.metric])}%`;
+      cell.append(bar);
+      row.append(cell, el("td", size(entry[state.metric])), el("td", entry.entries.toLocaleString()), el("td", date(entry.mtime)));
+      body.append(row);
+    }
+  }
+}
+
+function layoutMap() {
+  if (!data?.entries || state.view !== "map") return;
+  const map = $("map");
+  const buttons = new Map(Array.from(map.children, (button) => [button.dataset.path, button]));
+  // Keep the button elements during resize/selection so focus and a second
+  // click still reach the same directory after its details panel opens.
+  rectangles(data.entries.filter((entry) => entry[state.metric] > 0), 0, 0, map.clientWidth, map.clientHeight, (entry, x, y, width, height) => {
+    const button = buttons.get(entry.path);
+    if (!button) return;
+    Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, padding: width > 55 && height > 32 ? "9px" : "0" });
+    button.replaceChildren();
+    if (width > 55 && height > 32) button.append(el("strong", name(entry) + (entry.type === "dir" ? "/" : "")));
+    if (width > 65 && height > 55) button.append(el("span", size(entry[state.metric])));
+  });
+}
+
+function render() {
+  $("error").hidden = !data.error;
+  $("error").textContent = data.error || "";
+  $("rescan").disabled = data.scanning;
+  if (!data.entry) { $("status").textContent = data.scanning ? "● Scanning…" : "Scan failed"; return; }
+  root.dataset.ready = "true";
+  const summary = data.summary;
+  $("status").textContent = `${data.scanning ? "● Scanning…" : summary.complete ? "● Done" : "● Incomplete"} · ${data.entry.entries.toLocaleString()} items · ${size(data.entry[state.metric])}${summary.totals.errors ? ` · ${summary.totals.errors} unreadable` : ""}`;
+  $("status").title = `Scanned ${date(data.scanned_at)} in ${(summary.elapsed_ms / 1000).toFixed(1)} s`;
+  const trail = $("path");
+  trail.replaceChildren();
+  const parts = state.path ? state.path.split("/") : [];
+  ["/", ...parts].forEach((part, index) => {
+    if (index) trail.append(el("span", "/"));
+    const button = el("button", part);
+    if (!index) { button.textContent = "⌂"; button.setAttribute("aria-label", "Collection root"); button.title = "Collection root"; }
+    button.addEventListener("click", () => navigate(parts.slice(0, index).join("/")));
+    trail.append(button);
+  });
+  const { used, total, free } = data.capacity;
+  $("capacity").textContent = `${size(free)} free of ${size(total)}`;
+  $("meter").value = total ? used / total : 0;
+  if (!selected) $("selection").textContent = `${entriesLabel()} · ${size(data.entry[state.metric])}`;
+  renderContents();
+}
+
+function entriesLabel() {
+  return `${data.entries.length.toLocaleString()} entries shown${state.offset ? ` · from ${(state.offset + 1).toLocaleString()}` : ""}`;
+}
+
+async function load() {
+  clearTimeout(poll);
+  controller?.abort();
+  controller = new AbortController();
+  const current = controller;
+  try {
+    const response = await fetch(`data/?${new URLSearchParams(state)}`, { signal: current.signal, cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `Storage request failed (${response.status})`);
+    data = result;
+    render();
+    if (data.scanning) poll = setTimeout(load, 1500);
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    $("error").hidden = false;
+    $("error").textContent = error.message;
+    $("status").textContent = "Storage unavailable";
+    $("rescan").disabled = false;
+  }
+}
+
+root.querySelectorAll("[data-view]").forEach((button) => button.addEventListener("click", () => {
+  state.view = button.dataset.view;
+  state.offset = 0;
+  root.querySelectorAll("[data-view]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+  load();
+}));
+root.querySelectorAll("[data-metric]").forEach((button) => button.addEventListener("click", () => {
+  state.metric = button.dataset.metric;
+  state.offset = 0;
+  root.querySelectorAll("[data-metric]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
+  load();
+}));
+$("filter").addEventListener("input", () => {
+  clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => { state.q = $("filter").value; state.offset = 0; load(); }, 200);
+});
+$("hidden").addEventListener("change", () => { state.hidden = $("hidden").checked ? "1" : "0"; state.offset = 0; load(); });
+$("more").addEventListener("click", () => { state.offset = data.next; load(); });
+$("open").addEventListener("click", () => navigate(selected.path));
+$("close").addEventListener("click", () => { selected = null; $("details").hidden = true; render(); });
+$("rescan").addEventListener("click", async () => {
+  $("rescan").disabled = true;
+  try {
+    const response = await fetch("data/", { method: "POST", headers: { "X-CSRFToken": root.querySelector("[name=csrfmiddlewaretoken]").value } });
+    if (!response.ok) throw new Error(`Rescan failed (${response.status})`);
+    await load();
+  } catch (error) { $("error").hidden = false; $("error").textContent = error.message; $("rescan").disabled = false; }
+});
+root.addEventListener("keydown", (event) => {
+  if (["INPUT", "TEXTAREA", "BUTTON"].includes(event.target.tagName)) return;
+  if (["1", "2", "3"].includes(event.key)) root.querySelectorAll("[data-view]")[Number(event.key) - 1].click();
+  if (event.key === "/") { event.preventDefault(); $("filter").focus(); }
+});
+new ResizeObserver(layoutMap).observe($("map"));
+load();

@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Storage",
+  "description": "Explore collection disk usage with dfdu's scanner, file browser, and treemap.",
+  "type": "object",
+  "additionalProperties": false,
+  "app_module": "abx_plugins.plugins.storage.app",
+  "screenshot": "screenshot.json",
+  "category": "utilities",
+  "display_order": 1020,
+  "required_plugins": [],
+  "required_binaries": [],
+  "output_mimetypes": [],
+  "x-auto-run": false,
+  "properties": {
+    "STORAGE_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Show collection storage usage in the admin."
+    },
+    "DFDU_BINARY": {
+      "type": "string",
+      "default": "dfdu",
+      "description": "Path to the dfdu scanner."
+    },
+    "STORAGE_TIMEOUT": {
+      "type": "integer",
+      "default": 300,
+      "minimum": 1,
+      "maximum": 3600,
+      "description": "Maximum seconds for a storage scan."
+    },
+    "STORAGE_THREADS": {
+      "type": "integer",
+      "default": 2,
+      "minimum": 1,
+      "maximum": 8,
+      "description": "dfdu filesystem scanning threads."
+    }
+  }
+}

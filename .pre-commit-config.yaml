@@ -92,6 +92,8 @@ repos:
       - id: forbid-submodules
       - id: check-added-large-files
         args: ["--maxkb=600"]
+        # Vendored dfdu executables are verified against their pinned SHA-256 sums.
+        exclude: ^abx_plugins/plugins/storage/vendor/(linux|darwin)/(arm64|x86_64)/dfdu$
       - id: name-tests-test
         args: ["--pytest-test-first"]
         exclude: tests/.*_helpers\.py$

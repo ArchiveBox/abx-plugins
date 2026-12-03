@@ -1,0 +1,8 @@
+{
+  "view": "Storage",
+  "app_page": {
+    "path": "/admin/storage/",
+    "source": "templates/index.html",
+    "wait_for_selector": "#storage-ui[data-ready='true'] #storage-map button"
+  }
+}
