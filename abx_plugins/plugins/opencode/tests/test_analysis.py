@@ -53,8 +53,8 @@ def test_saved_capture_without_selected_model_is_skipped(
         f"{plugin.upper()}_MODEL": "",
     }
     hook = next((PLUGIN.parent / plugin).glob("on_Snapshot__*.py"))
-    # Standalone analysis uses the native CLI, not the optional web proxy.
-    # Install the package without dev dependencies or the opencode extra.
+    # Install the core wheel alone. The lock records the published dependency
+    # artifacts, including releases too recent for a runner's cached index.
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
     result = subprocess.run(
@@ -62,9 +62,10 @@ def test_saved_capture_without_selected_model_is_skipped(
             "uv",
             "run",
             "--isolated",
-            "--no-project",
-            "--no-cache",
-            "--with",
+            "--locked",
+            "--no-default-groups",
+            "--no-editable",
+            "--project",
             str(PLUGIN.parents[2]),
             "python",
             "-c",
