@@ -1,0 +1,29 @@
+.github/workflows/test-parallel.yml
+  s_e992494a266dfb::t_edf919edcbbda6 589,594
+.github/workflows/tlsnotary-beta1-artifacts.yml
+  s_e992494a266dfb::t_db3853932af297 30
+abx_plugins/plugins/chrome/config.json
+  s_e992494a266dfb::t_e344ade6548406 35,42
+abx_plugins/plugins/claudecode/config.json
+  s_e992494a266dfb::t_f6092d9923d46d 12,19
+abx_plugins/plugins/opencode/config.json
+  s_e992494a266dfb::t_29ebd47028b901 14,21
+abx_plugins/plugins/ytdlp/config.json
+  s_e992494a266dfb::t_44b83ed3b9611c 33,40,173-176,179-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8477e5f870c3c038f5cbfc0dbafaf46c441fb835",
+  "prompts": {},
+  "sessions": {
+    "s_e992494a266dfb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21b00-614e-76e3-8c96-eb0b6a9dc69d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
