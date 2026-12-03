@@ -1,16 +1,16 @@
 services:
-  statuspage:
+  gatus:
     image: twinproduction/gatus:v5.37.0
     restart: unless-stopped
     labels:
-      org.opencontainers.image.title: Status
+      org.opencontainers.image.title: Gatus
       org.opencontainers.image.source: https://github.com/TwiN/gatus
     volumes:
       # The hub generates endpoints from the enabled Compose services and base URL.
       - ${HUB_DATA_DIR:?Set HUB_DATA_DIR to the hub data directory}/gatus:/config:ro
       - ./data:/data
     ports:
-      - name: statuspage
+      - name: gatus
         target: 8080
         published: "5780"
         app_protocol: http
