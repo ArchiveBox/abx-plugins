@@ -25,14 +25,17 @@ unrelated processes. This is experimental public-service software.
 
 ## Start locally
 
-From this directory, copy `.env.example` to `.env`. Its defaults use `./state` for
-the signing key and bind the gateway to loopback port 5781. Set `TLSNOTARY_UID`
-and `TLSNOTARY_GID` in `.env` to the owner of an existing signing key, or keep
-the defaults for a new installation. On first startup, the `signing-key` service
-creates an Ed25519 key with mode 600 and assigns it to the gateway identity.
-The gateway runs with that identity and all Linux capabilities dropped. Existing
-keys are preserved on every startup. Back up `state/signing.pem` securely;
-replacing it changes which receipts your server can sign.
+From this directory, run Docker Compose. The gateway listens on loopback port
+5781 and reads `/data/signing.pem` from the mounted `./data/tlsnotary/` directory.
+ArchiveBox Hub supplies its shared `HUB_DATA_DIR`, keeping the same relative
+`tlsnotary/` directory under the hub's `data/`. On first startup, `signing-key`
+creates an Ed25519 key with mode 600. The gateway runs as UID/GID 911 with all
+Linux capabilities dropped. Existing keys retain their bytes and public identity;
+the initializer updates their ownership to 911 and their permissions to 600.
+For an existing deployment, move `state/signing.pem` to
+`data/tlsnotary/signing.pem` before starting. Back up that file securely;
+replacing it changes which receipts your server can sign. Optional image and
+capacity settings are listed in `.env.example`.
 
 Run `docker compose pull && docker compose up -d --no-build`, then check
 `curl -fsS http://127.0.0.1:5781/health` and
@@ -53,7 +56,7 @@ gateway limit, upstream close, and browser close after a failed proof; a close
 code of 1005 alone does not identify the initiator.
 
 `docker compose config --quiet` checks the configuration before startup.
-`docker compose down` stops the service without deleting `state/`.
+`docker compose down` stops the service without deleting `data/tlsnotary/`.
 For upgrades, replace the Compose configuration from the release and run
 `docker compose pull && docker compose up -d --no-build`. The normal abx-plugins
 release publishes `ghcr.io/archivebox/tlsnotary-gateway` after full CI passes, from

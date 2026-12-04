@@ -66,5 +66,5 @@ if __name__ == "__main__":
             Path(os.environ.get("HUB_SERVICES", "/hub/services.json")).read_text(),
         ),
         os.environ["HUB_BASE_URL"],
-        Path(os.environ.get("GATUS_CONFIG_PATH", "/config/config.yaml")),
+        Path(os.environ.get("GATUS_CONFIG_PATH", "/data/config.yaml")),
     )

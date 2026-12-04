@@ -1,12 +1,12 @@
 # Shared Sonic index example
 
 This Compose example runs Sonic for future shared search experiments. On first
-start it generates a random password in `data/password` with mode 600 and keeps
-it across restarts. Set `SONIC_CHANNEL__AUTH_PASSWORD` to replace that password
+start it generates a random password in `data/search_backend_sonic/password`
+with mode 600 and keeps it across restarts. Set `SONIC_CHANNEL__AUTH_PASSWORD` to replace that password
 explicitly; passwords must be one token without whitespace. Its
 Sonic protocol listener binds to `127.0.0.1:5786`; use an authenticated tunnel
 for remote access. Sonic uses its native password authentication and persists
-the index in `data/`.
+the index in `data/search_backend_sonic/`.
 
 ArchiveBox does not yet support shared results across servers. Before using
 this index for multiple ArchiveBox servers, every indexed record needs a stable

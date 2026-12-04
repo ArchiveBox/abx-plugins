@@ -16,7 +16,7 @@ const maxSessions = Number(process.env.TLSNOTARY_MAX_SESSIONS || 1);
 if (!Number.isSafeInteger(maxSessions) || maxSessions < 1)
   throw new Error("TLSNOTARY_MAX_SESSIONS must be a positive integer");
 const key = createPrivateKey(
-  fs.readFileSync(process.env.SIGNING_KEY || "/state/signing.pem")
+  fs.readFileSync(process.env.SIGNING_KEY || "/data/signing.pem")
 );
 const publicKey = createPublicKey(key)
   .export({ type: "spki", format: "der" })

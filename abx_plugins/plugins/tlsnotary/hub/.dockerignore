@@ -1,5 +1,6 @@
 .env
 state/
+data/
 cloudflared/
 node_modules/
 *.pem

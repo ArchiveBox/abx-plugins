@@ -95,15 +95,11 @@ environment/tunnel configuration, and complete deployment instructions.
 
 ```bash
 set -euo pipefail
-export TLSNOTARY_STATE_DIR="$(mktemp -d)"
-export TLSNOTARY_PORT="${TLSNOTARY_PORT:-7047}"
-export TLSNOTARY_UID="$(id -u)"
-export TLSNOTARY_GID="$(id -g)"
-openssl genpkey -algorithm ED25519 -out "$TLSNOTARY_STATE_DIR/signing.pem"
-chmod 600 "$TLSNOTARY_STATE_DIR/signing.pem"
+export HUB_DATA_DIR="$(mktemp -d)"
+mkdir -p "$HUB_DATA_DIR/tlsnotary"
 cd abx_plugins/plugins/tlsnotary/hub
 verifier_project="tlsnotary-example-$$"
-trap 'docker compose -p "$verifier_project" down --volumes --remove-orphans; rm -rf "$TLSNOTARY_STATE_DIR"' EXIT
+trap 'docker compose -p "$verifier_project" down --volumes --remove-orphans; rm -rf "$HUB_DATA_DIR"' EXIT
 docker compose -p "$verifier_project" up -d --wait verifier gateway
 verifier_url="http://$(docker compose -p "$verifier_project" port gateway 7047)"
 deadline=$((SECONDS + 30))
@@ -116,7 +112,7 @@ curl -fsS "$verifier_url/key"
 
 This example stops its verifier and removes its temporary signing key on exit.
 For a persistent deployment, follow [the server instructions](hub/README.md)
-and choose a durable `TLSNOTARY_STATE_DIR`.
+and keep its `data/tlsnotary/` directory on durable storage.
 
 Use that independently obtained `publicKey` as `TLSNOTARY_TRUSTED_KEY`; point
 `TLSNOTARY_VERIFIER_URL` at the HTTPS service. Loopback HTTP is allowed for local

@@ -5,6 +5,8 @@ services:
       context: https://github.com/ArchiveBox/archivebox-proxy.git#4be20afea96a676996f092a812bc5f3859de75ca
     init: true
     restart: unless-stopped
+    # Both transports run in userspace; use the hub's storage owner for keys/cache.
+    user: "911:911"
     labels:
       org.opencontainers.image.title: ArchiveBox Proxy
       org.opencontainers.image.source: https://github.com/ArchiveBox/archivebox-proxy
@@ -27,7 +29,7 @@ services:
       - --cache-respect-headers
       - --public-only
     volumes:
-      - ./data:/data
+      - ${HUB_DATA_DIR:-./data}/proxy:/data
     ports:
       # A forward proxy uses CONNECT, not HTTP reverse-proxy routing. Workers
       # reach this loopback listener through an authenticated SSH/VPN tunnel.
@@ -86,7 +88,7 @@ services:
     # Each proxy instance generates one WireGuard peer. Separate its keys and
     # cache from the HTTP service; workers on one host can share one sidecar.
     volumes:
-      - ./data/wireguard:/data
+      - ${HUB_DATA_DIR:-./data}/proxy/wireguard:/data
     ports:
       # WireGuard authenticates UDP peers itself and bypasses HTTP nginx ingress.
       - name: proxy-wireguard

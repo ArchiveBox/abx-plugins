@@ -1,19 +1,23 @@
 services:
   gatus-config:
     image: python:3.13-alpine
+    user: "911:911"
     restart: "no"
     command: [python, /configure.py]
     environment:
       HUB_BASE_URL: ${HUB_BASE_URL:?Set HUB_BASE_URL}
     volumes:
       - ./configure.py:/configure.py:ro
-      - ${HUB_DATA_DIR:?Set HUB_DATA_DIR to the hub data directory}/services.json:/hub/services.json:ro
-      - ./data/config:/config
+      - ${HUB_DATA_DIR:-./data}/services.json:/hub/services.json:ro
+      - ${HUB_DATA_DIR:-./data}/gatus:/data
     mem_limit: 64m
     cpus: 0.25
   gatus:
     image: twinproduction/gatus:v5.37.0
+    user: "911:911"
     restart: unless-stopped
+    environment:
+      GATUS_CONFIG_PATH: /data/config.yaml
     depends_on:
       gatus-config:
         condition: service_completed_successfully
@@ -21,8 +25,7 @@ services:
       org.opencontainers.image.title: Gatus
       org.opencontainers.image.source: https://github.com/TwiN/gatus
     volumes:
-      - ./data/config:/config:ro
-      - ./data:/data
+      - ${HUB_DATA_DIR:-./data}/gatus:/data
     ports:
       - name: gatus
         target: 8080

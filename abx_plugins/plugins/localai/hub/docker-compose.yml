@@ -1,12 +1,17 @@
 services:
   localai:
     image: ${LOCALAI_IMAGE:-localai/localai:v5.1.1}
+    user: "911:911"
     init: true
     restart: unless-stopped
     environment:
       LOCALAI_API_KEY: ${LOCALAI_API_KEY:-}
-    # Keep first-start credentials across image updates, then let the image's
-    # own entrypoint prepare storage and drop root privileges as usual.
+      LOCALAI_MODELS_PATH: /data/models
+      LOCALAI_BACKENDS_PATH: /data/backends
+      LOCALAI_CONFIG_DIR: /data/configuration
+      LOCALAI_DOWNLOAD_STAGING_PATH: /data/downloading
+      LOCALAI_DATA_PATH: /data
+    # LocalAI accepts the key through its environment, not a credential file.
     entrypoint: [/bin/sh, -ec]
     command:
       - |
@@ -28,10 +33,7 @@ services:
       org.opencontainers.image.title: LocalAI
       org.opencontainers.image.source: https://github.com/mudler/LocalAI
     volumes:
-      - ./data/models:/models
-      - ./data/backends:/backends
-      - ./data/configuration:/configuration
-      - ./data/localai:/data
+      - ${HUB_DATA_DIR:-./data}/localai:/data
     ports:
       - name: localai
         target: 8080

@@ -4,5 +4,5 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server.mjs memory.cjs ./
 COPY web ./web
-USER node
+USER 911:911
 CMD ["node", "server.mjs"]

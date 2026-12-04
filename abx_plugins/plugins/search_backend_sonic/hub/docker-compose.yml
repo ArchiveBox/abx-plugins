@@ -9,21 +9,21 @@ services:
     command:
       - |
         umask 077
-        if [ -n "$${SONIC_CHANNEL__AUTH_PASSWORD:-}" ] || [ ! -e /var/lib/sonic/password ]; then
-          sonic_password_file=$$(mktemp /var/lib/sonic/.password.XXXXXX)
+        if [ -n "$${SONIC_CHANNEL__AUTH_PASSWORD:-}" ] || [ ! -e /data/password ]; then
+          sonic_password_file=$$(mktemp /data/.password.XXXXXX)
           if [ -n "$${SONIC_CHANNEL__AUTH_PASSWORD:-}" ]; then
             printf '%s' "$$SONIC_CHANNEL__AUTH_PASSWORD" > "$$sonic_password_file"
           else
             head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$$sonic_password_file"
           fi
-          mv "$$sonic_password_file" /var/lib/sonic/password
+          mv "$$sonic_password_file" /data/password
         fi
-        test -s /var/lib/sonic/password
-        sonic_password=$$(cat /var/lib/sonic/password)
+        test -s /data/password
+        sonic_password=$$(cat /data/password)
         # START authenticates with one protocol token, so whitespace is invalid.
         case "$$sonic_password" in *[[:space:]]*) echo 'Sonic passwords must not contain whitespace' >&2; exit 1;; esac
         sonic_escaped=$$(printf '%s' "$$sonic_password" | sed 's/\\/\\\\/g;s/"/\\"/g')
-        sonic_config_file=$$(mktemp /var/lib/sonic/.sonic.cfg.XXXXXX)
+        sonic_config_file=$$(mktemp /data/.sonic.cfg.XXXXXX)
         while IFS= read -r sonic_line; do
           if [ "$$sonic_line" = 'auth_password = ""' ]; then
             printf 'auth_password = "%s"\n' "$$sonic_escaped"
@@ -31,26 +31,29 @@ services:
             printf '%s\n' "$$sonic_line"
           fi
         done < /etc/sonic.cfg > "$$sonic_config_file"
-        mv "$$sonic_config_file" /var/lib/sonic/sonic.cfg
+        mv "$$sonic_config_file" /data/sonic.cfg
+        chown 911:911 /data/password /data/sonic.cfg
+        chmod 600 /data/password /data/sonic.cfg
     volumes:
       - ./etc/sonic.cfg:/etc/sonic.cfg:ro
-      - ./data:/var/lib/sonic
+      - ${HUB_DATA_DIR:-./data}/search_backend_sonic:/data
     network_mode: none
     read_only: true
     mem_limit: 32m
     pids_limit: 16
   search_backend_sonic:
     image: valeriansaliou/sonic:v1.10.2
+    user: "911:911"
     restart: unless-stopped
     labels:
       org.opencontainers.image.title: Sonic
       org.opencontainers.image.source: https://github.com/valeriansaliou/sonic
-    command: [sonic, -c, /var/lib/sonic/sonic.cfg]
+    command: [sonic, -c, /data/sonic.cfg]
     depends_on:
       sonic-config:
         condition: service_completed_successfully
     volumes:
-      - ./data:/var/lib/sonic
+      - ${HUB_DATA_DIR:-./data}/search_backend_sonic:/data
     ports:
       - name: search_backend_sonic
         target: 1491

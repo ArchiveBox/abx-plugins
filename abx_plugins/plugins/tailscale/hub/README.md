@@ -20,7 +20,7 @@ Use an [auth key](https://tailscale.com/kb/1085/auth-keys) for the intended tail
 then run `docker compose up -d --build` in the hub checkout. If you choose a
 `HUB_PLUGINS_ENABLED` list, include `tailscale` alongside any other plugins you
 want, such as `gatus,tlsnotary,favicon,...`. The node identity persists in
-`data/plugins/tailscale/hub/data/`; `TS_AUTH_ONCE=true` reuses it after restart.
+`data/tailscale/`, mounted at `/data`; `TS_AUTH_ONCE=true` reuses it after restart.
 Remove `TS_AUTHKEY` from `.env` after enrollment and recreate the hub container to
 remove the key from its environment. Without an auth key, the Tailscale container
 prints a browser login URL; complete login during its startup window.

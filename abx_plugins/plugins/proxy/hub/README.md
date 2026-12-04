@@ -61,8 +61,11 @@ chmod 600 wg0.conf
 
 - Substitute your Compose project name if changed from `archivebox-hub`.
 - Securely transfer `wg0.conf` and the public `proxy-ca.crt` to the worker.
-- Preserve hub state in `data/plugins/proxy/hub/data/wireguard/`, including its CA
-  and WireGuard private keys.
+- Preserve `data/proxy/` for HTTP state and `data/proxy/wireguard/` for WireGuard
+  state, including their separate CA and private keys. Both run as UID/GID **911:911**;
+  the hub prepares these directories with matching ownership.
+- For standalone use of this plugin's Compose file, first run
+  `mkdir -p ./data/proxy/wireguard && sudo chown -R 911:911 ./data/proxy`.
 
 ### 2. Configure the worker
 
@@ -175,7 +178,7 @@ docker compose exec --user archivebox archivebox \
 ```
 
 - Open the snapshot to verify saved HTML and screenshot output.
-- Hub `data/plugins/proxy/hub/data/wireguard/proxy.log` records `MISS`, `STORED`,
+- Hub `data/proxy/wireguard/proxy.log` records `MISS`, `STORED`,
   and `HIT`. HN's front page is private; its public `/y18.svg` exercises cache reuse.
 - Stop/recreate both worker services together: `docker compose down && docker compose up -d`.
   Startup waits for tunnel health. Keep its routes installed while captures run;

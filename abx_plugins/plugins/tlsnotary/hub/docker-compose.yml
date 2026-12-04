@@ -3,9 +3,6 @@ services:
     image: "${TLSNOTARY_GATEWAY_IMAGE:-ghcr.io/archivebox/tlsnotary-gateway:latest}"
     platform: linux/amd64
     user: root
-    environment:
-      TLSNOTARY_UID: "${TLSNOTARY_UID:-1000}"
-      TLSNOTARY_GID: "${TLSNOTARY_GID:-1000}"
     # Publish a complete key atomically, and never replace an existing identity.
     command:
       - node
@@ -13,21 +10,25 @@ services:
       - |
         const fs = require('node:fs');
         const crypto = require('node:crypto');
-        fs.mkdirSync('/state', {recursive: true});
-        const key = '/state/signing.pem';
+        fs.mkdirSync('/data', {recursive: true});
+        const key = '/data/signing.pem';
         if (!fs.existsSync(key)) {
-          const temporary = '/state/.signing-' + crypto.randomUUID() + '.pem';
+          const temporary = '/data/.signing-' + crypto.randomUUID() + '.pem';
           try {
             const {privateKey} = crypto.generateKeyPairSync('ed25519');
             fs.writeFileSync(temporary, privateKey.export({type: 'pkcs8', format: 'pem'}), {flag: 'wx', mode: 0o600});
-            fs.chownSync(temporary, Number(process.env.TLSNOTARY_UID), Number(process.env.TLSNOTARY_GID));
             fs.linkSync(temporary, key);
           } finally {
             if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
           }
         }
         crypto.createPrivateKey(fs.readFileSync(key));
-    volumes: ["${TLSNOTARY_STATE_DIR:-./state}:/state"]
+        // Preserve existing key bytes while allowing the fixed gateway identity
+        // to read keys migrated from deployments with a different UID/GID.
+        fs.chownSync(key, 911, 911);
+        fs.chmodSync(key, 0o600);
+        fs.chmodSync('/data', 0o755);
+    volumes: ["${HUB_DATA_DIR:-./data}/tlsnotary:/data"]
     network_mode: none
     security_opt: [no-new-privileges:true]
     read_only: true
@@ -59,8 +60,9 @@ services:
   gateway:
     image: "${TLSNOTARY_GATEWAY_IMAGE:-ghcr.io/archivebox/tlsnotary-gateway:latest}"
     platform: linux/amd64
-    user: "${TLSNOTARY_UID:-1000}:${TLSNOTARY_GID:-1000}"
+    user: "911:911"
     environment:
+      SIGNING_KEY: /data/signing.pem
       TLSNOTARY_MIN_AVAILABLE_MEMORY_MB: "${TLSNOTARY_MIN_AVAILABLE_MEMORY_MB:-1024}"
       TLSNOTARY_MAX_SESSIONS: "${TLSNOTARY_MAX_SESSIONS:-1}"
     labels:
@@ -69,13 +71,13 @@ services:
     ports:
       - name: tlsnotary
         target: 7047
-        published: "${TLSNOTARY_PORT:-5781}"
+        published: "5781"
         host_ip: 127.0.0.1
         app_protocol: http
     depends_on:
       signing-key:
         condition: service_completed_successfully
-    volumes: ["${TLSNOTARY_STATE_DIR:-./state}:/state:ro"]
+    volumes: ["${HUB_DATA_DIR:-./data}/tlsnotary:/data:ro"]
     networks: [private, public]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

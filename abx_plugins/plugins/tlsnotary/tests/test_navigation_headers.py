@@ -45,7 +45,7 @@ pytest_plugins = ["tests.test_archivewebpage_concurrent_collections"]
 @pytest.fixture
 def verifier(tmp_path, request):
     """Each proof owns the shipped gateway, real verifier, key and session state."""
-    state = tmp_path / "verifier-state"
+    state = tmp_path / "tlsnotary"
     state.mkdir()
     signing_key = state / "signing.pem"
     subprocess.run(
@@ -97,6 +97,11 @@ def verifier(tmp_path, request):
             },
         ),
     )
+    # Tests can run concurrently without making the deployment port configurable.
+    ports_override = tmp_path / "compose.ports.yml"
+    ports_override.write_text(
+        'services:\n  gateway:\n    ports: !override ["127.0.0.1::7047"]\n',
+    )
     compose = [
         "docker",
         "compose",
@@ -108,13 +113,12 @@ def verifier(tmp_path, request):
         str(PLUGIN_DIR / "hub" / "docker-compose.yml"),
         "--file",
         str(logging_override),
+        "--file",
+        str(ports_override),
     ]
     env: dict[str, str] = {
         **os.environ,
-        "TLSNOTARY_STATE_DIR": str(state),
-        "TLSNOTARY_UID": str(os.getuid()),
-        "TLSNOTARY_GID": str(os.getgid()),
-        "TLSNOTARY_PORT": "0",
+        "HUB_DATA_DIR": str(tmp_path),
         "TLSNOTARY_MIN_AVAILABLE_MEMORY_MB": "1024",
         "COMPOSE_PROFILES": "",
     }
@@ -131,6 +135,24 @@ def verifier(tmp_path, request):
             timeout=180,
         )
         assert started.returncode == 0, started.stdout + started.stderr
+        identity = json.loads(
+            subprocess.check_output(
+                [
+                    *compose,
+                    "exec",
+                    "-T",
+                    "gateway",
+                    "node",
+                    "-e",
+                    "const s=require('node:fs').statSync('/data/signing.pem');"
+                    "console.log(JSON.stringify([process.getuid(),process.getgid(),s.uid,s.gid,s.mode&0o777]))",
+                ],
+                env=env,
+                text=True,
+                timeout=10,
+            ),
+        )
+        assert identity == [911, 911, 911, 911, 0o600]
         binding = subprocess.check_output(
             [*compose, "port", "gateway", "7047"],
             env=env,

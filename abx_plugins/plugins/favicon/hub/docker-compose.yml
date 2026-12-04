@@ -1,6 +1,7 @@
 services:
   besticon:
     image: matthiasluedtke/iconserver:v3.23.0
+    user: "911:911"
     restart: unless-stopped
     environment:
       PORT: "8080"
@@ -13,7 +14,10 @@ services:
     pids_limit: 64
     security_opt: [no-new-privileges:true]
   favicon:
-    image: nginx:stable-alpine
+    # This image keeps its PID and temporary files in /tmp, so the cache service
+    # can share the hub's data owner without a privileged nginx master process.
+    image: nginx/nginx-unprivileged:1.30.8-alpine
+    user: "911:911"
     restart: unless-stopped
     depends_on: [besticon]
     labels:
@@ -21,10 +25,10 @@ services:
       org.opencontainers.image.source: https://github.com/mat/besticon
     volumes:
       - ./etc/nginx/conf.d:/etc/nginx/conf.d:ro
-      - ./data:/var/cache/nginx
+      - ${HUB_DATA_DIR:-./data}/favicon:/data
     ports:
       - name: favicon
-        target: 80
+        target: 8080
         published: "5783"
         app_protocol: http
     cpus: 0.5
