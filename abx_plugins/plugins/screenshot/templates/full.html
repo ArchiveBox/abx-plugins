@@ -6,7 +6,8 @@
     <title>Screenshot</title>
     <style>
         html, body { margin: 0; background: #fff; }
-        .screenshot-fullscreen { display: block; flex: none; max-width: 100%; width: auto; height: auto; margin: 0 auto; }
+        /* Fill the preview frame even when its width exceeds the capture viewport. */
+        .screenshot-fullscreen { display: block; flex: none; width: 100%; height: auto; margin: 0; }
     </style>
 </head>
 <body>
