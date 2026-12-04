@@ -44,7 +44,9 @@ async function connectStagehand() {
   const { Stagehand, localBrowser } = await import(pathToFileURL(stagehandModule).href);
   browser = await localBrowser.connect({cdpUrl: connection.browser.wsEndpoint()});
   disconnect = () => browser.disconnect();
-  client = await Stagehand.create({browser});
+  // CI's browser is discarded after capture, so retain the native startup
+  // phases there to identify which CDP operation stalled during initialization.
+  client = await Stagehand.create({browser, logging: {level: process.env.CI ? "debug" : "info"}});
   const pages = (await browser.context.pages()).filter(candidate => candidate.pageId === connection.targetId);
   if (pages.length !== 1) throw new Error("Snapshot tab is no longer available");
   page = pages[0];
