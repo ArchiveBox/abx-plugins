@@ -50,7 +50,10 @@
     const byId = id => document.getElementById(id);
     byId('files').href = new URL('./?files=1', output).href;
     byId('receipt').href = receiptURL.href; byId('response').href = responseURL.href;
-    byId('key').value = TRUSTED_PUBLIC_KEY;
+    // Trust comes from the operator's configuration, never the saved receipt.
+    // Match the capture hook when this server uses its own verifier.
+    {% firstof request.archivebox_config.TLSNOTARY_TRUSTED_KEY CONFIG.TLSNOTARY_TRUSTED_KEY "" as tlsnotary_trusted_key %}
+    byId('key').value = '{{ tlsnotary_trusted_key|escapejs }}' || TRUSTED_PUBLIC_KEY;
     const keyDetails = byId('verifier-key'), contentDetails = byId('content'), captureMetadata = byId('capture-metadata');
     const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = String(text); if (cls) node.className = cls; return node; };
     function savedLink(text, url) { const a = el('a', text), target = new URL(url); target.search = '?preview=1&raw=1'; a.href = target.href; return a; }

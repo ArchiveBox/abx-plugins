@@ -221,7 +221,10 @@ try {
   const receipt=await receiptResponse.json(),response=new Uint8Array(await responseResponse.arrayBuffer()),metadata=await metadataResponse.json();
   const verifier=metadata.verifier_url ? new URL(metadata.verifier_url) : null;
   if (verifier && !['http:','https:'].includes(verifier.protocol)) throw Error('Invalid verifier URL');
-  const result=await verifyReceipt(receipt,response,TRUSTED_PUBLIC_KEY);
+  // Use the operator's configured key, as the capture hook does; archived
+  // metadata cannot establish which verifier this server trusts.
+  {% firstof request.archivebox_config.TLSNOTARY_TRUSTED_KEY CONFIG.TLSNOTARY_TRUSTED_KEY "" as tlsnotary_trusted_key %}
+  const result=await verifyReceipt(receipt,response,'{{ tlsnotary_trusted_key|escapejs }}' || TRUSTED_PUBLIC_KEY);
   status.textContent='Content signed + attested to by '+(verifier?.host || 'trusted verifier key');status.classList.add('success');
   hash.textContent=result.hash;hash.title=result.hash;
 } catch(error) {status.textContent='Verification failed: '+error.message;status.classList.add('failed');}
