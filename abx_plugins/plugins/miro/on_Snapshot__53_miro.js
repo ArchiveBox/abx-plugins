@@ -93,8 +93,15 @@ async function main() {
       const ready = await page
         .waitForFunction(
           (selector, acceptLogin) => {
-            if (acceptLogin && location.origin === "https://miro.com" && /^\/login\/?$/.test(location.pathname)) {
-              return "login";
+            if (acceptLogin && location.origin === "https://miro.com") {
+              // Miro can require sign-in inside the board without redirecting.
+              // Only a visible provider dialog proves that prerequisite; missing
+              // export controls alone must still fail rather than hide errors.
+              const login = document.querySelector('[data-testid="signin-popup-container"]');
+              const loginBox = login?.getBoundingClientRect();
+              if (/^\/login\/?$/.test(location.pathname) || (loginBox?.width > 0 && loginBox?.height > 0 && getComputedStyle(login).visibility !== "hidden")) {
+                return "login";
+              }
             }
             const el = document.querySelector(selector);
             if (!el) return false;
@@ -113,7 +120,7 @@ async function main() {
     };
     const settings = '[data-testid="board-settings__toggle-icon"]';
     const settingsControl = await waitForControl(settings, response?.ok() === true);
-    if (!settingsControl && response?.ok() && /^https:\/\/miro\.com\/login\/?(?:[?#]|$)/.test(page.url())) {
+    if (!settingsControl && response?.ok()) {
       return loginRequired();
     }
     await waitForControl("#main-canvas");
