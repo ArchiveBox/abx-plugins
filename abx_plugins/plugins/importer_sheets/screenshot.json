@@ -1,4 +1,4 @@
 {
-  "view": "Spreadsheet importer settings",
-  "config": true
+  "url": "https://docs.google.com/spreadsheets/d/1g8eYhbeu55Z5rLpvRSjdPZVVYYBq5gSb4Isl6vmcAa0/edit",
+  "output_plugin": "screenshot"
 }

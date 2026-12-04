@@ -1,4 +1,8 @@
 {
-  "view": "Browser importer settings",
-  "config": true
+  "view": "Browser importers",
+  "app_page": {
+    "path": "/admin/importers/",
+    "source": "../opencode/templates/importers_actions.html",
+    "wait_for_selector": ".custom-importer"
+  }
 }

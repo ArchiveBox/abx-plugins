@@ -67,8 +67,10 @@ def test_gallery_cards_include_screenshots_without_a_plugin_allowlist(
         )
         slug = re.sub(r"[^a-z0-9]+", "-", view.lower()).strip("-")
         summary = card.split("</summary>", maxsplit=1)[0]
+        profile = recipe.get("profile", "desktop")
+        assert profile in {"desktop", "tablet", "mobile"}
         assert (
-            f'src="https://archivebox.io/screenshots/{slug}-desktop.png"' in summary
+            f'src="https://archivebox.io/screenshots/{slug}-{profile}.png"' in summary
         ), plugin_dir.name
         for breakpoint in ("desktop", "tablet", "mobile"):
             image = f"{slug}-{breakpoint}.png"

@@ -193,6 +193,7 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
             "public_lane",
             "settings_example",
             "wait_for_frame_text",
+            "profile",
         }, recipe_path
         assert not (recipe.get("url") and recipe.get("view")), recipe_path
         if "importer" in recipe:

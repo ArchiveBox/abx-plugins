@@ -523,6 +523,7 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     return {
         "name": plugin_dir.name,
         "display_title": display_title,
+        "screenshot_profile": screenshot.get("profile", "desktop"),
         "screenshots": [(screenshot_slug, screenshot.get("view", "Snapshot view"))]
         if screenshot
         or "Fullscreen" in template_labels

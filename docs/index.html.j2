@@ -1362,7 +1362,7 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
                 </div>
                 {% if plugin.screenshots %}
                 {% set filename, feature = plugin.screenshots[0] %}
-                <img class="plugin-card__screenshot" src="https://archivebox.io/screenshots/{{ filename }}-desktop.png" alt="{{ plugin.display_title }} — {{ feature }}" loading="lazy" decoding="async" width="1600" height="1000">
+                <img class="plugin-card__screenshot" src="https://archivebox.io/screenshots/{{ filename }}-{{ plugin.screenshot_profile }}.png" alt="{{ plugin.display_title }} — {{ feature }}" loading="lazy" decoding="async">
                 {% endif %}
               </summary>
 
