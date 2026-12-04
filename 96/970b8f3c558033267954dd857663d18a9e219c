@@ -1,0 +1,25 @@
+abx_plugins/plugins/stagehand/README.md
+  s_c3ced55da049e9::t_0f14002e7e5b04 3
+abx_plugins/plugins/stagehand/browser_skill.md
+  s_c3ced55da049e9::t_74b6cf6c7aade0 2
+abx_plugins/plugins/stagehand/config.json
+  s_c3ced55da049e9::t_5e7201d83cef5c 15,22,26
+abx_plugins/plugins/stagehand/tests/test_stagehand.py
+  s_c3ced55da049e9::t_e0a59b72b4a27e 31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "96970b8f3c558033267954dd857663d18a9e219c",
+  "prompts": {},
+  "sessions": {
+    "s_c3ced55da049e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f95-2c41-79d0-b57a-4353188a0d35",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
