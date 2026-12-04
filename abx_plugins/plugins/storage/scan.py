@@ -108,7 +108,8 @@ def scan(
     import psutil
 
     destination = Path(destination)
-    directory = destination.parent
+    work = destination.parent
+    directory = work.parent
     if not Path(binary).is_file():
         raise FileNotFoundError(binary)
     if timeout <= 0:
@@ -119,7 +120,6 @@ def scan(
         raise InterruptedError("Scan cancelled")
     # The worker owns all remote filesystem calls. A blocked readdir/stat must
     # never tie up an HTTP worker or prevent the user from cancelling a scan.
-    work = directory / "pending"
     work.mkdir(exist_ok=True, mode=0o700)
     command = [
         sys.executable,
@@ -184,10 +184,6 @@ def scan(
                     if failure.exists()
                     else f"Storage worker exited with status {process.returncode}",
                 )
-            # Only the supervisor publishes: cancellation and resource-limit
-            # failures cannot race a worker replacing the last good inventory.
-            os.replace(work / "scan.sqlite3", destination)
-            shutil.rmtree(work)
         finally:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -368,21 +364,13 @@ def start(config, *, refresh=False):
         # Wait for that process to release its lock; never run two inventories.
         fcntl.flock(lock, fcntl.LOCK_EX)
         lifetime = config.get("STORAGE_CACHE_TTL", 43200)
-        cached = directory / "scan.sqlite3"
-        if (
-            not refresh
-            and cached.exists()
-            and not (directory / "pending").exists()
-            and time.time() - cached.stat().st_mtime < lifetime
-        ):
-            return None
-        # Completed directory transactions survive page disconnects. Trust their
-        # sizes for the cache lifetime instead of listing unchanged files again.
+        # Keep one gradually updated inventory. Reopening resumes its queue;
+        # finishing only marks it complete, without copying or swapping files.
         progress = directory / "progress.json"
-        fresh = (
-            progress.exists()
-            and time.time() - json.loads(progress.read_text())["started_at"] < lifetime
-        )
+        saved = json.loads(progress.read_text()) if progress.exists() else {}
+        fresh = bool(saved) and time.time() - saved["started_at"] < lifetime
+        if not refresh and fresh and saved.get("complete"):
+            return None
         if refresh or not fresh:
             if (directory / "pending").exists():
                 shutil.rmtree(directory / "pending")
@@ -461,7 +449,7 @@ def supervise(config, directory, lock_fd):
     scan(
         config["DATA_DIR"],
         binary.abspath,
-        directory / "scan.sqlite3",
+        directory / "pending" / "scan.sqlite3",
         timeout=resolved.STORAGE_TIMEOUT,
         threads=resolved.STORAGE_THREADS,
         batch_size=resolved.STORAGE_BATCH_SIZE,
@@ -521,34 +509,13 @@ def browse(
         raise ValueError("Invalid storage grouping")
     directory = cache_dir(config)
     result = status(config)
-    cached = directory / "scan.sqlite3"
+    cached = directory / "pending" / "scan.sqlite3"
     if not cached.exists():
-        # First scans expose committed batches from the existing scratch index.
-        # A refresh keeps serving the last complete inventory until publication.
-        index = result["progress"].get("index", "")
-        if not index or Path(index).name != index:
-            return result
-        cached = directory / index / "scan.sqlite3"
-        if not cached.is_file():
-            return result
-    # Paths only select cached records; requests never choose filesystem roots,
-    # open captured contents, follow symlinks, or supply scanner arguments.
-    try:
-        connection = connect(cached)
-    except sqlite3.OperationalError:
-        # Publication can rename the scratch index between path selection and
-        # opening it. Retry only that known transition to the completed file.
-        published = directory / "scan.sqlite3"
-        if cached == published:
-            raise
-        if not published.exists():
-            if not cached.exists():
-                return status(config)
-            raise
-        connection = connect(published)
-        cached = published
-    with closing(connection) as db:
-        db.execute("BEGIN")
+        return result
+    # The UI accepts gradually changing totals. Keep reads short instead of
+    # holding a transaction across metadata, grouping and page queries.
+    with closing(connect(cached)) as db:
+        db.execute("PRAGMA cache_size = -2048")
         if not db.execute(
             "SELECT 1 FROM sqlite_master WHERE name = 'metadata'",
         ).fetchone():
@@ -560,16 +527,16 @@ def browse(
 
         averages = {}
         if samples.get("count"):
-            for metric in ("disk", "apparent"):
-                average = samples[metric] / samples["count"]
-                averages[metric] = {"snapshot": average}
+            for size_metric in ("disk", "apparent"):
+                average = samples[size_metric] / samples["count"]
+                averages[size_metric] = {"snapshot": average}
                 for level in reversed(LEVELS[:-1]):
                     observations = samples.get("directories", {}).get(level, {})
                     if not observations.get("count"):
                         average = 0
                     else:
                         average *= observations["children"] / observations["count"]
-                    averages[metric][level] = average
+                    averages[size_metric][level] = average
 
         def estimate(entry):
             if not entry.get("pending"):
@@ -631,6 +598,7 @@ def browse(
                 offset=offset,
                 hidden=hidden,
                 estimate=estimate,
+                samples=samples,
             )
             selected, entries = grouped["entry"], grouped["entries"]
             next_offset = grouped["next"]
@@ -666,11 +634,7 @@ def browse(
                     "SELECT data FROM metadata WHERE name = 'summary'",
                 ).fetchone()[0],
             ),
-            scanned_at=(
-                result["progress"].get("started_at", 0)
-                if cached.parent != directory
-                else cached.stat().st_mtime
-            ),
+            scanned_at=result["progress"].get("started_at", 0),
             capacity=json.loads(row[0])
             if (
                 row := db.execute(

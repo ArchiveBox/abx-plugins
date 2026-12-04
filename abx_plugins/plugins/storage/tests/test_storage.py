@@ -1,4 +1,4 @@
-"""Exercise bundled dfdu, actual filesystem scans, paging and atomic refreshes."""
+"""Exercise bundled dfdu, actual filesystem scans, paging and incremental progress."""
 
 from hashlib import sha256
 from pathlib import Path
@@ -137,7 +137,7 @@ def test_real_scan_preserves_dfdu_sizes_and_isolates_paths(binary, tmp_path):
     (outside / "private.txt").write_text("outside collection")
     (collection / "external").symlink_to(outside, target_is_directory=True)
     config = {"DATA_DIR": str(collection), "TMP_DIR": str(tmp_path / "cache")}
-    destination = scan.cache_dir(config) / "scan.sqlite3"
+    destination = scan.cache_dir(config) / "pending" / "scan.sqlite3"
     scan.scan(collection, binary, destination)
     upstream = subprocess.run(
         [str(binary), "scan", "--format", "ndjson", "--no-history", str(collection)],
@@ -225,12 +225,12 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
         "ABXPKG_LIB_DIR": str(tmp_path / "lib"),
         "STORAGE_BATCH_SIZE": 16,
     }
-    destination = scan.cache_dir(config) / "scan.sqlite3"
+    destination = scan.cache_dir(config) / "pending" / "scan.sqlite3"
     (collection / "index.html").write_bytes(
         (ROOT / "templates/index.html").read_bytes(),
     )
     scan.scan(collection, binary, destination)
-    previous = destination.read_bytes()
+    previous = scan.browse(config)["entry"]["entries"]
     for i in range(80):
         folder = collection / str(i)
         folder.mkdir()
@@ -254,16 +254,17 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
         time.sleep(0.02)
     else:
         pytest.fail(f"No batch progress: {current}")
-    assert destination.read_bytes() == previous
+    assert scan.browse(config)["entry"]["entries"] > previous
     scan.cancel(config)
     while scan.status(config)["scanning"] and time.monotonic() < deadline:
         time.sleep(0.02)
     stopped = scan.status(config)
     assert not stopped["scanning"] and not stopped["error"], stopped
-    assert destination.read_bytes() == previous
+    retained = scan.browse(config)["entry"]["entries"]
+    assert retained > previous
     indexed = [item.get("entries", 0) for item in observations]
     assert indexed == sorted(indexed) and indexed[-1] > indexed[0]
-    process = scan.start(config, refresh=True)
+    process = scan.start(config)
     assert process is not None
     while scan.status(config)["scanning"] and time.monotonic() < deadline:
         time.sleep(0.02)
@@ -312,11 +313,11 @@ def test_cache_inside_collection_does_not_scan_its_own_output(binary, tmp_path):
     )
     config = {"DATA_DIR": str(collection), "TMP_DIR": str(collection / "tmp")}
     directory = scan.cache_dir(config)
-    scan.scan(collection, binary, directory / "scan.sqlite3", batch_size=16)
+    scan.scan(collection, binary, directory / "pending" / "scan.sqlite3", batch_size=16)
     first = scan.browse(config)
     assert first["entry"]["entries"] < 20
-    scan.scan(collection, binary, directory / "scan.sqlite3", batch_size=16)
+    scan.scan(collection, binary, directory / "pending" / "scan.sqlite3", batch_size=16)
     second = scan.browse(config, view="largest")
-    assert any(row["path"].endswith("/scan.sqlite3") for row in second["entries"])
+    assert not any(row["path"].endswith("/scan.sqlite3") for row in second["entries"])
     assert not any("batch.sqlite3" in row["path"] for row in second["entries"])
     assert second["entry"]["entries"] < 20

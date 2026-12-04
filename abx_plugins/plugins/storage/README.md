@@ -18,7 +18,7 @@ select another scan root. Scans include local and network mounts inside the
 collection; symlinks are not followed. Cleanup rules and shared-extent probing
 are disabled to keep scans focused on filesystem metadata rather than file
 contents. Unreadable entries, changed directories, and incomplete batches stop
-the scan without replacing the saved inventory.
+the scan while retaining completed directory batches.
 
 `STORAGE_ENABLED` defaults to true. `STORAGE_TIMEOUT` defaults to 300 seconds
 without completing a directory, `STORAGE_THREADS` to 2, `STORAGE_BATCH_SIZE` to 1024 entries, and
@@ -41,7 +41,8 @@ connection to a separate supervisor, so disconnecting also stops blocked
 filesystem work. A collection-scoped OS lock prevents concurrent scans across
 web workers. A lower-priority process lists one directory at a time. Breadth-first
 listing counts users, days, domains, and snapshots; interleaved depth-first probes
-sample up to 1000 snapshots and their plugin outputs. Averages at each level
+sample up to 1000 snapshots and their plugin outputs. Sampled plugin shares
+also estimate outputs in unexplored days, domains, and snapshots. Averages at each level
 estimate unexplored branches until measured counts and sizes replace them.
 The first scan displays committed folders as they arrive, with estimated
 sizes in italics and measured sizes in regular text. Leaf directories within `STORAGE_BATCH_SIZE` use dfdu.
@@ -54,9 +55,8 @@ worker and scanner. A supervisor enforces the directory timeout and
 resident-memory limits;
 Linux also caps each process's address space at four times the resident-memory
 setting. The index is limited to 4 GiB. Native records are streamed into a
-disposable SQLite index under `TMP_DIR/storage/` (the system temporary directory
-when unset). Only completed output replaces the previous inventory; a failed
-refresh preserves it. Directory pages return at most 256 entries and Largest
+disposable SQLite WAL index under `TMP_DIR/storage/` (the system temporary directory
+when unset). Views read the growing inventory without holding up directory writes. Directory pages return at most 256 entries and Largest
 searches files below the selected folder. Disk sizes retain dfdu's allocation
 and hard-link accounting. The capacity meter describes the filesystem containing
 the collection at scan time. **Rescan** uses a CSRF-protected POST.

@@ -41,6 +41,7 @@ def inventory(
         "path": "",
         "elapsed_ms": 0,
         "started_at": time.time(),
+        "complete": False,
     }
     last_report = 0
     directory_started = started
@@ -65,6 +66,11 @@ def inventory(
     with closing(sqlite3.connect(work / "scan.sqlite3")) as db:
         # Keep both the pending work and hard-link identities on disk. Neither
         # Python memory nor a native scan grows with the full collection tree.
+        # Grouping reads must never block directory commits. This disposable
+        # cache is local to TMP_DIR; WAL lets readers use the committed pages
+        # while this single worker appends new ones.
+        db.execute("PRAGMA journal_mode = WAL")
+        db.execute("PRAGMA synchronous = NORMAL")
         db.execute("PRAGMA cache_size = -8192")
         db.execute("PRAGMA temp_store = FILE")
         db.execute("PRAGMA max_page_count = 1048576")
@@ -441,6 +447,7 @@ def inventory(
                 probe = candidate[0] if candidate else None
 
         db.commit()
+        progress["complete"] = True
         report(root, force=True)
     os.chmod(work / "scan.sqlite3", 0o600)
 

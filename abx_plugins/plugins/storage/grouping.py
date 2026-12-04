@@ -24,7 +24,20 @@ def dimensions(path, kind):
     return json.dumps([f"{day[:4]}-{day[4:6]}-{day[6:]}", domain or "", plugin or ""])
 
 
-def browse(db, root, *, path, order, values, metric, query, offset, hidden, estimate):
+def browse(
+    db,
+    root,
+    *,
+    path,
+    order,
+    values,
+    metric,
+    query,
+    offset,
+    hidden,
+    estimate,
+    samples,
+):
     if tuple(sorted(order)) != tuple(sorted(FIELDS)) or len(values) > 5:
         raise ValueError("Invalid storage grouping")
     started = time.monotonic()
@@ -45,6 +58,17 @@ def browse(db, root, *, path, order, values, metric, query, offset, hidden, esti
     if not hidden:
         where += " AND e.path NOT LIKE '.%' AND e.path NOT LIKE '%/.%'"
     args.append(str(root).rstrip("/") + "/")
+    # Unlisted days/domains/snapshots have no plugin component yet. Allocate
+    # their existing size estimates using measured plugin shares, including
+    # snapshots where a plugin was absent. Otherwise Plugin silently drops
+    # almost all unexplored storage and looks like a tiny completed inventory.
+    shares = {
+        plugin: {
+            metric: values[metric] / max(1, samples[metric])
+            for metric in ("disk", "apparent")
+        }
+        for plugin, values in samples.get("plugins", {}).items()
+    }
     # Date occupies three consecutive navigation levels wherever the user puts
     # it in the grouping order. Reuse the indexed date; never inspect mtimes.
     fields = []
@@ -58,6 +82,25 @@ def browse(db, root, *, path, order, values, metric, query, offset, hidden, esti
             if field == "date"
             else [expression],
         )
+    visible_fields = fields[: len(values) + 1]
+    # Collapse to the dimensions this page actually needs before allocating
+    # missing plugin outputs. Plugin-first needs dozens of rows, not every
+    # unlisted domain multiplied by every sampled plugin on each refresh.
+    aggregate = (
+        "SELECT path, type, dimensions, sum(disk) AS disk, sum(apparent) AS apparent, "
+        "sum(entries) AS entries, estimated FROM ungrouped GROUP BY "
+        + ", ".join([*visible_fields, "estimated"])
+        if len(values) < len(fields)
+        else "SELECT * FROM ungrouped"
+    )
+    args.append(
+        json.dumps(
+            shares
+            if any("'$[2]'" in field for field in visible_fields)
+            and len(values) < len(fields)
+            else {},
+        ),
+    )
     selected = []
     for field, value in zip(fields, values, strict=False):
         selected.append(f"{field} = ?")
@@ -69,7 +112,7 @@ def browse(db, root, *, path, order, values, metric, query, offset, hidden, esti
     selected_where = " AND ".join(selected) or "1"
     if len(values) < len(fields):
         groups = f"""SELECT {fields[len(values)]} AS name,
-            sum(disk) AS disk, sum(apparent) AS apparent, count(*) AS entries, max(estimated) AS estimated,
+            sum(disk) AS disk, sum(apparent) AS apparent, sum(entries) AS entries, max(estimated) AS estimated,
             'dir' AS type FROM selected GROUP BY name"""
     else:
         groups = "SELECT path AS name, disk, apparent, 1 AS entries, estimated, type FROM selected WHERE type != 'dir'"
@@ -84,22 +127,37 @@ def browse(db, root, *, path, order, values, metric, query, offset, hidden, esti
             AND NOT EXISTS (SELECT 1 FROM entries c WHERE c.parent = e.rowid)
           THEN storage_estimate(e.data, e.path) ELSE e.data END AS sized
         FROM entries e WHERE {where}
-    ), records AS MATERIALIZED (
+    ), ungrouped AS MATERIALIZED (
         SELECT e.path, json_extract(e.data, '$.type') AS type,
           storage_dimensions(? || e.path, json_extract(e.data, '$.type')) AS dimensions,
           json_extract(e.sized, '$.disk') - CASE WHEN json_extract(e.data, '$.type') = 'dir'
             THEN coalesce((SELECT sum(json_extract(c.data, '$.disk')) FROM entries c WHERE c.parent = e.rowid), 0) ELSE 0 END AS disk,
           json_extract(e.sized, '$.apparent') - CASE WHEN json_extract(e.data, '$.type') = 'dir'
             THEN coalesce((SELECT sum(json_extract(c.data, '$.apparent')) FROM entries c WHERE c.parent = e.rowid), 0) ELSE 0 END AS apparent,
-          coalesce(json_extract(e.sized, '$.estimated'), 0) AS estimated
+          1 AS entries, coalesce(json_extract(e.sized, '$.estimated'), 0) AS estimated
         FROM projected e
+    ), measured AS MATERIALIZED ({aggregate}), shares AS MATERIALIZED (
+        SELECT key AS plugin, json_extract(value, '$.disk') AS disk,
+          json_extract(value, '$.apparent') AS apparent FROM json_each(?)
+    ), records AS MATERIALIZED (
+        SELECT path, type, dimensions,
+          disk * CASE WHEN estimated AND json_extract(dimensions, '$[2]') = ''
+            THEN 1 - coalesce((SELECT sum(disk) FROM shares), 0) ELSE 1 END AS disk,
+          apparent * CASE WHEN estimated AND json_extract(dimensions, '$[2]') = ''
+            THEN 1 - coalesce((SELECT sum(apparent) FROM shares), 0) ELSE 1 END AS apparent,
+          entries, estimated FROM measured
+        UNION ALL
+        SELECT m.path, 'dir', json_set(m.dimensions, '$[2]', s.plugin),
+          m.disk * s.disk, m.apparent * s.apparent, m.entries, 1
+        FROM measured m CROSS JOIN shares s
+        WHERE m.estimated AND json_extract(m.dimensions, '$[2]') = ''
     ), selected AS MATERIALIZED (SELECT * FROM records WHERE {selected_where}),
     grouped AS ({groups}),
     page AS (SELECT * FROM grouped WHERE instr(lower(name), lower(?)) > 0
              ORDER BY {metric} DESC, name LIMIT 257 OFFSET ?)
     SELECT (SELECT coalesce(sum(disk), 0) FROM selected),
            (SELECT coalesce(sum(apparent), 0) FROM selected),
-           (SELECT count(*) FROM selected),
+           (SELECT coalesce(sum(entries), 0) FROM selected),
            (SELECT coalesce(max(estimated), 0) FROM selected),
            (SELECT json_group_array(json_object('name', name, 'disk', disk,
                'apparent', apparent, 'entries', entries, 'estimated', estimated, 'type', type)) FROM page)
@@ -131,5 +189,5 @@ def browse(db, root, *, path, order, values, metric, query, offset, hidden, esti
     # A full grouping query is local but still costs CPU. Space live refreshes
     # according to its measured cost rather than repeatedly regrouping the
     # entire inventory while captures and the scan need the same server.
-    result["poll_after"] = max(2, (time.monotonic() - started) * 20)
+    result["poll_after"] = max(15, (time.monotonic() - started) * 20)
     return result
