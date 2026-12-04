@@ -167,28 +167,14 @@ worker.onmessage = ({ data }) => {
     requestLayout();
     return;
   }
-  const columnSizes = new Map(), columnOffsets = new Map();
-  if (snapshot)
-    for (const n of nodes.values())
-      columnSizes.set(n.column, (columnSizes.get(n.column) || 0) + 1);
   for (const row of data.nodes) {
     const n = nodes.get(row.id);
     if (!n) continue;
-    if (snapshot) row.radius = n.column === 0 ? 10 : 5;
     Object.assign(n, {
       rank: row.rank,
       radius: row.radius,
       community: row.community,
     });
-    if (snapshot) {
-      const offset = columnOffsets.get(n.column) || 0;
-      columnOffsets.set(n.column, offset + 1);
-      row.x = n.column * 185;
-      const count = columnSizes.get(n.column);
-      const spacing = Math.max(26, Math.min(65, 520 / count));
-      row.y = (offset - (count - 1) / 2) * spacing;
-      row.z = 0;
-    }
     n.target = { ...row, dimensions: data.dimensions };
     if (n.sprite) n.sprite.scale.set(row.radius * 1.5, row.radius * 1.5, 1);
     if ((snapshot && !n.placement) || !Number.isFinite(n.x)) {
@@ -248,6 +234,7 @@ function sendLayout() {
       return {
         id: n.id,
         count: n.count || 0,
+        column: n.column,
         position: position && { x: position.x, y: position.y, z: position.z },
       };
     }),
@@ -257,10 +244,12 @@ function sendLayout() {
       value: l.value,
     })),
     dimensions: dimensionality,
+    snapshot: Boolean(snapshot),
   });
 }
 const end = (value) => value.id || value;
-const focused = () => selected;
+let snapshotRoot;
+const focused = () => selected || snapshotRoot;
 const incomingColor = "#a22d66";
 const outgoingColor = "#087764";
 const incident = (l) =>
@@ -268,9 +257,7 @@ const incident = (l) =>
   end(l.source) === focused().id ||
   end(l.target) === focused().id;
 const linkColor = (l) =>
-  snapshot && !selected
-    ? (nodes.get(end(l.target))?.column <= 0 ? incomingColor : outgoingColor)
-    : !incident(l)
+  !incident(l)
     ? "#cbd7e3"
     : !focused()
     ? color(end(l.source))
@@ -300,7 +287,7 @@ const graph = new window.ForceGraph3D($("graph"), {
       : "#beccd9"
   )
   .nodeOpacity(0.95)
-  .linkOpacity(0.65)
+  .linkOpacity(snapshot ? 0.42 : 0.65)
   .linkWidth((l) =>
     l.emphasized ? Math.min(2, 0.75 + Math.log2(l.value + 1) * 0.4) : 0
   )
@@ -682,6 +669,7 @@ function merge(data, source, catalog = false) {
     if (!n) {
       n = { ...row, captures: new Map() };
       nodes.set(row.id, n);
+      if (snapshot && row.column === 0) snapshotRoot = n;
       changed = true;
     } else {
       if (row.count != null || (row.favicon && row.favicon !== n.favicon))
@@ -769,7 +757,8 @@ function layout() {
       (l) => visibleIds.has(end(l.source)) && visibleIds.has(end(l.target))
     )
     .map((l) => {
-      l.emphasized = Boolean(snapshot || (selected && incident(l)));
+      // Keep the links around the focus legible and draw the rest in one batch.
+      l.emphasized = Boolean(focused() && incident(l));
       l.source = nodes.get(end(l.source));
       l.target = nodes.get(end(l.target));
       return l;
@@ -829,10 +818,13 @@ function layout() {
     ? `${visibleLinks.length.toLocaleString()}/${activeLinks.length.toLocaleString()}`
     : visibleLinks.length.toLocaleString();
   $("snapshot-count").textContent = sampled.toLocaleString();
-  const labelPriority = (n) => snapshot && n.column !== 1 ? 1 : 0;
+  const labelPriority = (n) =>
+    !snapshot ? 0 : n === focused() ? 2 : Math.abs(n.column) === 1 ? 1 : 0;
+  const labelDistance = (n) => Math.hypot(n.target.x, n.target.y, n.target.z);
   const byDegree = [...visible].sort(
     (a, b) => labelPriority(b) - labelPriority(a) ||
-      b.incoming + b.outgoing - a.incoming - a.outgoing
+      b.incoming + b.outgoing - a.incoming - a.outgoing ||
+      (snapshot ? labelDistance(b) - labelDistance(a) : 0)
   );
   const labeled = new Map(byDegree.slice(0, 20).map((n) => [n.id, 0]));
   for (const { id, count } of communityLabels
@@ -1261,7 +1253,9 @@ function positionLabels() {
   const camera = graph.camera();
   const width = graph.width(),
     height = graph.height();
-  for (const { n, el } of labelNodes) {
+  const placed = snapshot ? [] : null;
+  for (const label of labelNodes) {
+    const { n, el } = label;
     projected.set(n.x, n.y, n.z).project(camera);
     const x = ((projected.x + 1) * width) / 2;
     const y = ((1 - projected.y) * height) / 2;
@@ -1273,6 +1267,22 @@ function positionLabels() {
       y < 65 ||
       y > height - 30;
     if (el.hidden) continue;
+    if (placed) {
+      // Labels are ordered by priority, so a neighbor cannot cover the focus
+      // or intercept a click on its label.
+      if (label.canvasWidth !== width) {
+        label.canvasWidth = width;
+        label.width = el.offsetWidth;
+        label.height = el.offsetHeight;
+      }
+      const left = x - label.width / 2, right = x + label.width / 2;
+      const top = y + 15, bottom = top + label.height;
+      if (placed.some((r) => left < r.right && right > r.left && top < r.bottom && bottom > r.top)) {
+        el.hidden = true;
+        continue;
+      }
+      placed.push({ left, right, top, bottom });
+    }
     const isNear =
       !focused() || focused() === n || adjacency.get(focused().id)?.has(n.id);
     el.style.opacity = isNear ? "1" : ".15";

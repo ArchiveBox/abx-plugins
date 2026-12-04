@@ -22,6 +22,26 @@ function publishLayout(dimensions, nodes, clusters) {
     communities: clusters.map(({ id, members }) => ({ id, count: members.length })),
   });
 }
+function layoutSnapshot(dimensions, nodes) {
+  const spacing = 24;
+  const direct = nodes.filter((n) => Math.abs(n.column) === 1).length;
+  const starts = [0, 30, Math.hypot(30, spacing * Math.sqrt(direct)) + spacing];
+  const offsets = [0, 0, 0];
+  for (const n of nodes) {
+    const hop = Math.abs(n.column);
+    const i = offsets[hop]++;
+    // Area grows with the number of URLs. The first-hop coordinates don't
+    // depend on the total, so later stream frames can add nodes in place.
+    const distance = Math.hypot(starts[hop], spacing * Math.sqrt(i));
+    const angle = (i + 0.5 * hop) * 2.3999632297;
+    n.x = Math.cos(angle) * distance;
+    n.y = Math.sin(angle) * distance;
+    n.z = dimensions === 3 ? Math.sin(i * 2.25) * distance * 0.5 : 0;
+    n.radius = hop === 0 ? 10 : 5;
+    n.community = URL.canParse(n.id) ? new URL(n.id).hostname : n.id;
+  }
+  publishLayout(dimensions, nodes, []);
+}
 onmessage = ({ data }) => {
   const { dimensions } = data;
   const spatial = dimensions === 3;
@@ -55,6 +75,10 @@ onmessage = ({ data }) => {
     if (error < 1e-7) break;
   }
   for (let i = 0; i < count; i++) allNodes[i].rank = rank[i];
+  if (data.snapshot) {
+    layoutSnapshot(dimensions, allNodes);
+    return;
+  }
   const nodes = allNodes;
   const links = allLinks;
   const network = new graphology.DirectedGraph();

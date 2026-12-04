@@ -72,6 +72,12 @@ def is_boilerplate_url(url):
     except ValueError:
         return False
     path = parts.path.rstrip("/")
+    # Snapshot links carry full URLs and bypass the collection's domain filter.
+    if any(
+        hostname == domain or hostname.endswith("." + domain)
+        for domain in METADATA_DOMAINS
+    ):
+        return True
     if hostname in ASSET_HOSTS or path.lower().endswith(ASSET_SUFFIXES):
         return True
     if path in BOILERPLATE_PATHS.get(hostname, ()):
@@ -437,7 +443,16 @@ def snapshot_neighborhood(host, request, root_capture):
                 )
             for url, capture_id in links:
                 target = graph_url(url)
-                if not target or target == source:
+                if (
+                    not target
+                    or target == source
+                    # Saved outlinks have already been filtered by the reader.
+                    or (
+                        direction == -1
+                        and target != root
+                        and is_boilerplate_url(target)
+                    )
+                ):
                     continue
                 if target not in seen[direction]:
                     seen[direction].add(target)

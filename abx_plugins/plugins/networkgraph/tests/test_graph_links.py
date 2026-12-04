@@ -3,6 +3,11 @@ from abx_plugins.plugins.networkgraph.app import is_boilerplate_url
 
 def test_graph_ignores_shared_assets_and_widget_links():
     for url in (
+        "http://www.w3.org/2000/svg",
+        "http://www.w3.org/1999/xlink",
+        "https://www.w3.org/",
+        "https://www.w3.org/assets/logos/w3c/w3c-no-bars.svg",
+        "https://schema.org/",
         "https://getbootstrap.com/",
         "https://disqus.com/?ref_noscript",
         "https://disqus.com/privacy-policy",
@@ -22,5 +27,6 @@ def test_graph_ignores_shared_assets_and_widget_links():
         "https://creativecommons.org/who-we-are/",
         "https://dl.acm.org/doi/10.1145/3607844",
         "https://www.reddit.com/r/MistralAI/",
+        "https://www.w3.org.example.com/2000/svg",
     ):
         assert not is_boilerplate_url(url), url
