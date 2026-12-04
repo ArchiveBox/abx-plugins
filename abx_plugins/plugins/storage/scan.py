@@ -112,6 +112,10 @@ def scan(
         raise FileNotFoundError(binary)
     if timeout <= 0:
         raise TimeoutError("Storage scan timed out")
+    # A page can disconnect during binary discovery; do not start filesystem
+    # work for a connection that has already closed.
+    if connected and select.select([sys.stdin], [], [], 0)[0]:
+        raise InterruptedError("Scan cancelled")
     # The worker owns all remote filesystem calls. A blocked readdir/stat must
     # never tie up an HTTP worker or prevent the user from cancelling a scan.
     with tempfile.TemporaryDirectory(dir=directory) as temporary:
@@ -411,14 +415,23 @@ def supervise(config, directory, lock_fd):
         platform.machine().lower(),
     )
     vendor_path = ROOT / "vendor" / platform.system().lower() / machine
+    configured = Path(resolved.DFDU_BINARY).expanduser()
+    # Binary normalizes its name to a basename. Keep an explicitly configured
+    # path's directory so discovery checks that executable, not the bundled one.
+    search_path = (
+        str(configured.absolute().parent)
+        if os.sep in resolved.DFDU_BINARY
+        else os.pathsep.join((str(vendor_path), os.environ.get("PATH", "")))
+    )
     binary = Binary(
         name=resolved.DFDU_BINARY,
         binproviders=[
             EnvProvider(
-                PATH=str(vendor_path),
-                install_root=Path(resolved.ABXPKG_LIB_DIR) / "env"
-                if resolved.ABXPKG_LIB_DIR
-                else None,
+                PATH=search_path,
+                # Loading an already bundled executable must not publish links,
+                # derived.env, or change ownership in the shared package tree.
+                install_root=None,
+                bin_dir=None,
             ),
         ],
         min_version=SemVer("0.6.0"),

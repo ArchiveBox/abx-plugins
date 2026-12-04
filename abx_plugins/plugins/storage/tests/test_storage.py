@@ -6,6 +6,7 @@ import json
 import os
 import platform
 import subprocess
+import sys
 import time
 
 import pytest
@@ -26,13 +27,91 @@ def binary():
     vendor = ROOT / "vendor" / platform.system().lower() / machine
     loaded = Binary(
         name="dfdu",
-        binproviders=[EnvProvider(PATH=str(vendor))],
+        binproviders=[EnvProvider(PATH=str(vendor), install_root=None, bin_dir=None)],
         min_version=SemVer("0.6.0"),
         max_version=SemVer("0.6.0"),
     ).load()
     assert loaded is not None and loaded.abspath is not None
     assert str(loaded.version) == "0.6.0"
     return loaded.abspath
+
+
+@pytest.mark.parametrize(
+    "configured",
+    ["bundled", "absolute", "symlink", "relative", "name"],
+)
+def test_supervisor_discovers_binary_without_publishing(binary, tmp_path, configured):
+    library = tmp_path / "lib"
+    (library / "env" / "bin").mkdir(parents=True)
+    alias = tmp_path / "storage-dfdu"
+    alias.symlink_to(binary)
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    selected = {
+        "bundled": "dfdu",
+        "absolute": str(binary),
+        "symlink": str(alias),
+        "relative": "./" + alias.name,
+        "name": alias.name,
+    }[configured]
+
+    def metadata():
+        # Ownership and ctime catch chmod/chown even when bytes stay identical.
+        return {
+            str(path): (
+                path.lstat().st_uid,
+                path.lstat().st_gid,
+                path.lstat().st_mode,
+                path.lstat().st_ctime_ns,
+            )
+            for path in [library, *library.rglob("*"), binary, alias]
+        }
+
+    before = metadata()
+    config = {
+        "DATA_DIR": str(ROOT),
+        "ABXPKG_LIB_DIR": str(library),
+        "DFDU_BINARY": selected,
+    }
+    # Trace real subprocesses, without replacing any provider or scanner. EOF
+    # represents a disconnected page: discovery runs, but no inventory starts.
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+import json, runpy, sys
+def audit(event, args):
+    if event == "subprocess.Popen":
+        print(json.dumps(args[1]), flush=True)
+sys.addaudithook(audit)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+""",
+            str(ROOT / "scan.py"),
+            str(cache),
+            "-1",
+        ],
+        cwd=tmp_path,
+        input=json.dumps(config) + "\n",
+        text=True,
+        capture_output=True,
+        timeout=15,
+        env={
+            **os.environ,
+            **config,
+            "PYTHONPATH": str(ROOT.parents[2]),
+            "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+        },
+    )
+    assert result.returncode == 0, (result.stdout, result.stderr, list(cache.iterdir()))
+    commands = [json.loads(line) for line in result.stdout.splitlines()]
+    expected = binary if configured in {"bundled", "absolute"} else alias
+    assert commands and all(
+        command == [str(expected), "--version"] for command in commands
+    ), commands
+    assert metadata() == before
+    assert list(cache.iterdir()) == []
 
 
 def test_bundled_releases_match_checksums():

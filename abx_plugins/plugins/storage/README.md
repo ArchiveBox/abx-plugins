@@ -26,7 +26,7 @@ without completing a directory, `STORAGE_THREADS` to 2, `STORAGE_BATCH_SIZE` to 
 `DFDU_BINARY` can select an existing dfdu 0.6.0. The plugin bundles upstream
 0.6.0 executables for Linux (musl) and macOS, each on arm64 and amd64.
 EnvProvider receives the matching `vendor/<os>/<arch>/` directory through its
-existing `PATH` argument and checks the binary version. No installer, Rust
+existing `PATH` argument and checks the binary version with read-only discovery. No installer, Rust
 toolchain, or binary download is needed. Executable hashes are recorded in
 `vendor/SHA256SUMS`; the original release archive hashes are in
 `vendor/ARCHIVE_SHA256SUMS`. The upstream MIT license is in `vendor/LICENSE`.
