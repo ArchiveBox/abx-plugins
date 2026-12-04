@@ -150,6 +150,7 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     # package releases. Local URL handling and export correctness still gate them.
     assert {
         "abx_plugins/plugins/miro/tests/test_miro.py",
+        "abx_plugins/plugins/papersdl/tests/test_papersdl_public.py",
         "abx_plugins/plugins/canva/tests/test_canva_public.py",
         "abx_plugins/plugins/figma/tests/test_figma_public.py",
         "abx_plugins/plugins/googledocs/tests/test_googledocs_live.py",
@@ -162,6 +163,7 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     if platform == "linux":
         assert {
             "abx_plugins/plugins/canva/tests/test_canva.py",
+            "abx_plugins/plugins/papersdl/tests/test_papersdl.py",
             "abx_plugins/plugins/figma/tests/test_figma.py",
             "abx_plugins/plugins/googledocs/tests/test_googledocs.py",
             "tests/test_provider_noresults.py",
