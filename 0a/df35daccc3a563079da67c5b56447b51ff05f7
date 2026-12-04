@@ -1,0 +1,28 @@
+abx_plugins/plugins/storage/scan.py
+  s_133c3f58e380f3::t_220dfbd2cc3191 597-598
+  s_133c3f58e380f3::t_0c7589f1955b2e 501,542-545,579-581,584-596,599-603,629,656-671,673
+abx_plugins/plugins/storage/README.md
+  s_133c3f58e380f3::t_9bd6342ac37e39 45-47
+abx_plugins/plugins/storage/app.py
+  s_133c3f58e380f3::t_b14814444e775c 105,120,136
+abx_plugins/plugins/storage/grouping.py
+  s_133c3f58e380f3::t_bfd625e4fa275d 40,55,61,68-74,98-101,104,134-136,142-143,150-151,154-164,173,177
+abx_plugins/plugins/storage/static/storage.mjs
+  s_133c3f58e380f3::t_ca7bd8aee14942 5,192,308-318
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0adf35daccc3a563079da67c5b56447b51ff05f7",
+  "prompts": {},
+  "sessions": {
+    "s_133c3f58e380f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d2e-7f7a-79a1-b667-48fb3f10f9c3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
