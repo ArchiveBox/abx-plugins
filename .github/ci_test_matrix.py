@@ -145,6 +145,13 @@ if __name__ == "__main__":
         paid_captcha = environments.get(str(test_path)) == "provider-paid-manual"
         if paid_captcha and not run_paid_captcha:
             continue
+        # Public website checks keep their per-commit coverage independently of
+        # releases. Paid APIs and authenticated sessions retain their existing
+        # scheduled/manual cadence instead of running after every source push.
+        if os.environ.get("CI_TEST_EVENT") == "push" and environments.get(
+            str(test_path),
+        ) in {"provider-api", "provider-capture"}:
+            continue
         os_name, python_version = next(targets)
         if str(test_path) in environments:
             expected_tests.append(test_path)

@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Export a publicly published document using the real Proton Docs menu."""
 
 import hashlib

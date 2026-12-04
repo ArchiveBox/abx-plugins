@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Export an official public draw.io diagram using its real export menu."""
 
 import hashlib

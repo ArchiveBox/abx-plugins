@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Export a real public Excalidraw scene through its browser controls."""
 
 import base64

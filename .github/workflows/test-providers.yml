@@ -4,6 +4,8 @@ name: Live Provider Tests
 # paid API credits produce warnings through the shared classifier), but
 # are independent of Parallel Tests and its release/cascade success gate.
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '47 4,12,20 * * *'
   workflow_dispatch:
@@ -17,8 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   PYTHONIOENCODING: utf-8
@@ -257,10 +259,19 @@ jobs:
         if: runner.environment == 'github-hosted'
         env:
           ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
+          TEST_PATH: ${{ matrix.test.path }}
         run: |
           chrome_sandbox="$(uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py)"
           sudo install -o root -g root -m 4755 "$chrome_sandbox" /usr/local/sbin/archivebox-chrome-sandbox
           echo 'CHROME_DEVEL_SANDBOX=/usr/local/sbin/archivebox-chrome-sandbox' >> "$GITHUB_ENV"
+          # Preserve the WebGL configuration these public tests used in Parallel
+          # Tests. Routing 2D PDF export through the emulated GPU stalls Figma.
+          case "$TEST_PATH" in
+            abx_plugins/plugins/figma/*|abx_plugins/plugins/canva/*)
+              args="$(jq -c '. + ["--use-gl=angle","--use-angle=swiftshader-webgl","--enable-unsafe-swiftshader"]' <<<"${CHROME_ARGS_EXTRA:-[]}")"
+              printf 'CHROME_ARGS_EXTRA=%s\n' "$args" >> "$GITHUB_ENV"
+              ;;
+          esac
       - name: Run real hosted provider acceptance
         env:
           # Supply only the relevant credential inside its external API test step.

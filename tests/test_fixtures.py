@@ -141,6 +141,31 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         assert item["ugnas"] == (REPO_ROOT / item["path"] in pinned_providers)
         assert item["workers"] == 0
     ordinary_paths = {path for item in matrix for path in item["paths"]}
+    public_paths = {
+        path
+        for item in json.loads(outputs["public-provider-matrix"])
+        for path in item["paths"]
+    }
+    # Provider availability must remain a real failing check without preventing
+    # package releases. Local URL handling and export correctness still gate them.
+    assert {
+        "abx_plugins/plugins/miro/tests/test_miro.py",
+        "abx_plugins/plugins/canva/tests/test_canva_public.py",
+        "abx_plugins/plugins/figma/tests/test_figma_public.py",
+        "abx_plugins/plugins/googledocs/tests/test_googledocs_live.py",
+        "abx_plugins/plugins/googledrive/tests/test_googledrive.py",
+        "abx_plugins/plugins/protondocs/tests/test_protondocs.py",
+        "abx_plugins/plugins/protondrive/tests/test_protondrive.py",
+        "tests/test_provider_noresults_public.py",
+    } <= public_paths
+    assert public_paths.isdisjoint(ordinary_paths)
+    if platform == "linux":
+        assert {
+            "abx_plugins/plugins/canva/tests/test_canva.py",
+            "abx_plugins/plugins/figma/tests/test_figma.py",
+            "abx_plugins/plugins/googledocs/tests/test_googledocs.py",
+            "tests/test_provider_noresults.py",
+        } <= ordinary_paths
     matrix += [item for output in outputs.values() for item in json.loads(output)]
     expected = sorted(
         path.relative_to(REPO_ROOT).as_posix()
@@ -194,6 +219,34 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
                 )
                 for path in item["paths"]
             )
+
+
+def test_public_provider_pushes_preserve_scheduled_api_and_session_checks():
+    matrices = {}
+    for event in ("push", "schedule"):
+        result = subprocess.run(
+            ["uv", "run", "--no-project", "python", ".github/ci_test_matrix.py"],
+            cwd=REPO_ROOT,
+            env={**os.environ, "CI_TEST_EVENT": event, "CI_TEST_PLATFORM": "linux"},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        matrices[event] = {
+            name: json.loads(value)
+            for name, value in (
+                line.split("=", 1) for line in result.stdout.splitlines()
+            )
+        }
+    assert matrices["push"]["provider-matrix"] == []
+    assert matrices["schedule"]["provider-matrix"]
+    public = matrices["push"]["public-provider-matrix"]
+    scheduled = matrices["schedule"]["public-provider-matrix"]
+    assert public and all(not item["api"] for item in public)
+    assert any(item["api"] for item in scheduled)
+    assert {item["path"] for item in public} == {
+        item["path"] for item in scheduled if not item["api"]
+    }
 
 
 @pytest.fixture

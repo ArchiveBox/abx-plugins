@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Live exports of public Google documents; no OAuth setup.
 
 Sources: developers.google.com/workspace/{docs,sheets,slides}/api/quickstart

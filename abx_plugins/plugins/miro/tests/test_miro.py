@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Exercise public provider export restrictions with a real browser session."""
 
 import subprocess

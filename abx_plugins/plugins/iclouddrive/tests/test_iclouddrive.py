@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Download the actual public PDF linked by its author's fundraiser."""
 
 import hashlib
