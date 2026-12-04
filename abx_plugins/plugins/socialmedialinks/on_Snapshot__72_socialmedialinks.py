@@ -20,6 +20,7 @@ Examples:
 import sys
 import json
 import os
+import re
 from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -84,7 +85,6 @@ SOCIAL_HOSTS = (
     "threads.com",
     "bsky.app",
     "bsky.social",
-    "bluesky.social",
     "tumblr.com",
     "flickr.com",
     "vimeo.com",
@@ -111,7 +111,6 @@ SOCIAL_HOSTS = (
     "serverfault.com",
     "askubuntu.com",
     "news.ycombinator.com",
-    "lobsters.com",
     "lobste.rs",
     "pastebin.com",
     "paste.rs",
@@ -143,9 +142,7 @@ SOCIAL_HOSTS = (
     "mastodon.online",
     "mastodon.art",
     "mastodon.cloud",
-    "mastodon.host",
     "mastodon.world",
-    "mastodon.live",
     "mstdn.social",
     "mas.to",
     "fosstodon.org",
@@ -159,8 +156,6 @@ SOCIAL_HOSTS = (
     "click.bio",
     "lio.to",
     "mint.do",
-    "plink.co",
-    "sprout.bio",
     "lnkd.in",
     "bit.ly",
     "tinyurl.com",
@@ -233,15 +228,65 @@ def is_social_url(url: str) -> bool:
     return host_matches_social(host)
 
 
+BASE_HREF_REGEX = re.compile(
+    r'<base\s[^>]*?href\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
+    re.IGNORECASE,
+)
+
+
+def find_base_href(text):
+    """Return the document's <base href>, if any, from the first bytes of the source."""
+    match = BASE_HREF_REGEX.search(text)
+    if not match:
+        return None
+    return match.group(1) or match.group(2) or match.group(3) or None
+
+
+def peek_base_href(path, limit=65536):
+    try:
+        with path.open("rb") as reader:
+            head = reader.read(limit)
+    except OSError:
+        return None
+    return find_base_href(head.decode("utf-8", errors="replace"))
+
+
+def resolve_base_url(base_href, root_url):
+    """Resolve the document <base href> against the document URL."""
+    if not base_href:
+        return root_url
+    base_href = base_href.strip()
+    if not base_href:
+        return root_url
+    try:
+        resolved = urljoin(root_url, base_href)
+    except ValueError:
+        return root_url
+    if resolved.lower().startswith(HTTP_PREFIXES):
+        return resolved
+    return root_url
+
+
 class HrefParser(HTMLParser):
     """Extract href URLs and explicit absolute URLs while streaming one HTML source."""
 
-    def __init__(self, *, root_url: str, urls_found: set[str]):
+    def __init__(
+        self,
+        *,
+        root_url: str,
+        urls_found: set[str],
+        base_url: str | None = None,
+    ):
         super().__init__()
         self.root_url = root_url
         # root_url is usually Chrome's encoded URI (/%C3%BCber) while hrefs
         # stay IRIs (/über); compare both in URI form to spot self-links.
-        self.root_uri = iri_to_uri(root_url)
+        # Normalize the root the same way as candidates so slash/case/fragment
+        # differences do not leak the page's own URL into the results.
+        self.root_uri = iri_to_uri(normalize_url(root_url))
+        # Relative links resolve against the document <base href> when one
+        # is present, matching browser behavior; otherwise the root URL.
+        self.base_url = base_url or root_url
         self.urls_found = urls_found
         self.raw_tail = ""
 
@@ -273,7 +318,7 @@ class HrefParser(HTMLParser):
 
     def _add_url(self, url: str) -> None:
         try:
-            normalized = normalize_url(url, root_url=self.root_url)
+            normalized = normalize_url(url, root_url=self.base_url)
             if not normalized.lower().startswith(HTTP_PREFIXES):
                 return
             if not is_social_url(normalized):
@@ -318,8 +363,15 @@ class HrefParser(HTMLParser):
         self.raw_tail = "" if final else text[max(0, carry_start - 6) :]
 
 
-def extract_urls_from_reader(reader, *, root_url: str, urls_found: set[str]) -> None:
-    parser = HrefParser(root_url=root_url, urls_found=urls_found)
+def extract_urls_from_reader(
+    reader,
+    *,
+    root_url: str,
+    urls_found: set[str],
+    base_href: str | None = None,
+) -> None:
+    base_url = resolve_base_url(base_href, root_url) if base_href else root_url
+    parser = HrefParser(root_url=root_url, base_url=base_url, urls_found=urls_found)
     while True:
         chunk = reader.read(READ_CHUNK_SIZE)
         if not chunk:
@@ -328,6 +380,14 @@ def extract_urls_from_reader(reader, *, root_url: str, urls_found: set[str]) -> 
         parser.scan_raw_chunk(chunk)
     parser.close()
     parser.scan_raw_chunk("", final=True)
+
+
+def _within_snap_dir(resolved: Path) -> bool:
+    try:
+        resolved.relative_to(SNAP_DIR)
+    except ValueError:
+        return False
+    return True
 
 
 def iter_html_source_paths():
@@ -349,6 +409,9 @@ def iter_html_source_paths():
     seen_paths: set[Path] = set()
     for source_path in iter_staticfile_text_inputs(SNAP_DIR):
         resolved = source_path.resolve()
+        if not _within_snap_dir(resolved):
+            # Globbed/imported inputs must not follow symlinks outside SNAP_DIR.
+            continue
         if resolved not in seen_paths:
             seen_paths.add(resolved)
             yield resolved
@@ -359,6 +422,8 @@ def iter_html_source_paths():
                 if not match.is_file() or match.stat().st_size == 0:
                     continue
                 resolved = match.resolve()
+                if not _within_snap_dir(resolved):
+                    continue
                 if resolved in seen_paths:
                     continue
                 seen_paths.add(resolved)
@@ -366,6 +431,8 @@ def iter_html_source_paths():
 
 
 def get_final_url_from_json(data: dict) -> str | None:
+    if not isinstance(data, dict):
+        return None
     final_url = (
         data.get("final_url") or data.get("response_url") or data.get("finalUrl")
     )
@@ -451,10 +518,12 @@ def main(
     try:
         if source_paths:
             for source_path in source_paths:
+                base_href = peek_base_href(source_path)
                 with source_path.open(encoding="utf-8", errors="replace") as reader:
                     extract_urls_from_reader(
                         reader,
                         root_url=root_url,
+                        base_href=base_href,
                         urls_found=urls_found,
                     )
         elif (file_content := read_file_url_text(url)) is not None:
@@ -464,6 +533,7 @@ def main(
                 extract_urls_from_reader(
                     reader,
                     root_url=root_url,
+                    base_href=find_base_href(file_content[:65536]),
                     urls_found=urls_found,
                 )
         elif url.startswith(
@@ -485,15 +555,15 @@ def main(
                 HTTP_PREFIXES,
             ):
                 root_url = final_url
-            reader_cm = io.TextIOWrapper(
-                response,
-                encoding="utf-8",
-                errors="replace",
-            )
-            with reader_cm as reader:
+            # Read the page once so a <base href> in the head can resolve
+            # relative links; the live URL path is a fallback for a single page.
+            body = response.read().decode("utf-8", errors="replace")
+            base_href = find_base_href(body[:65536])
+            with io.StringIO(body) as reader:
                 extract_urls_from_reader(
                     reader,
                     root_url=root_url,
+                    base_href=base_href,
                     urls_found=urls_found,
                 )
         else:

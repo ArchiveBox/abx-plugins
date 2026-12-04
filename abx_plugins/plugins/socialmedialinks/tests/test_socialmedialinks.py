@@ -141,8 +141,14 @@ class TestSocialMediaLinks:
         assert "https://example.com/plain" not in urls
 
     def test_failed_live_url_emits_noresults(self, tmp_path):
-        # Unroutable port on localhost: connection refused, hook must exit 0.
-        result = run_hook(tmp_path, "http://127.0.0.1:1/unreachable")
+        # Bind an ephemeral port then close it: the hook must get a refused
+        # connection, not a port that happens to be in use.
+        import socket
+
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        result = run_hook(tmp_path, f"http://127.0.0.1:{port}/unreachable")
         assert result.returncode == 0, result.stdout + result.stderr
         records = parse_records(result)
         status = next(row for row in records if row["type"] == "ArchiveResult")
@@ -236,3 +242,106 @@ class TestSocialMediaLinks:
             "https://threads.com/@user/post/abc",
             "https://wa.me/1234567890",
         }
+
+    def test_relative_link_resolving_to_social_host_is_extracted(self, tmp_path):
+        # Root comes from headers.json; the relative href resolves to a social host.
+        headers_dir = tmp_path / "headers"
+        headers_dir.mkdir()
+        (headers_dir / "headers.json").write_text(
+            json.dumps({"final_url": "https://x.com/user/status/1"}),
+        )
+        source = tmp_path / "singlefile/singlefile.html"
+        source.parent.mkdir()
+        source.write_text(
+            '<a href="/user/status/2">relative-to-social</a>',
+        )
+        result = run_hook(tmp_path, "https://example.com/page")
+        assert result.returncode == 0, result.stdout + result.stderr
+        urls = {
+            row["url"] for row in parse_records(result) if row["type"] == "Snapshot"
+        }
+        assert "https://x.com/user/status/2" in urls
+
+    def test_html_base_href_resolves_relative_links(self, tmp_path):
+        source = tmp_path / "singlefile/singlefile.html"
+        source.parent.mkdir()
+        source.write_text(
+            '<head><base href="https://x.com/"></head>'
+            '<body><a href="/user/status/3">relative</a>'
+            '<a href="https://example.com/plain">plain</a></body>',
+        )
+        result = run_hook(tmp_path, "https://example.com/page")
+        assert result.returncode == 0, result.stdout + result.stderr
+        urls = {
+            row["url"] for row in parse_records(result) if row["type"] == "Snapshot"
+        }
+        assert "https://x.com/user/status/3" in urls
+        assert "https://example.com/plain" not in urls
+
+    def test_self_link_excluded_after_slash_normalization(self, tmp_path):
+        # Root URL has no path; the candidate adds a trailing slash.
+        source = tmp_path / "singlefile/singlefile.html"
+        source.parent.mkdir()
+        source.write_text('<a href="https://example.com/">root-with-trailing-slash</a>')
+        result = run_hook(tmp_path, "https://example.com")
+        assert result.returncode == 0, result.stdout + result.stderr
+        urls = {
+            row["url"] for row in parse_records(result) if row["type"] == "Snapshot"
+        }
+        assert urls == set()
+
+    def test_self_link_excluded_after_fragment_normalization(self, tmp_path):
+        # Root URL carries a fragment; the candidate drops it.
+        source = tmp_path / "singlefile/singlefile.html"
+        source.parent.mkdir()
+        source.write_text(
+            '<a href="https://example.com/page">root-without-fragment</a>',
+        )
+        result = run_hook(tmp_path, "https://example.com/page#frag")
+        assert result.returncode == 0, result.stdout + result.stderr
+        urls = {
+            row["url"] for row in parse_records(result) if row["type"] == "Snapshot"
+        }
+        assert urls == set()
+
+    def test_globbed_source_symlink_outside_snap_dir_is_ignored(self, tmp_path):
+        outside = tmp_path.parent / f"{tmp_path.name}-outside"
+        outside.mkdir(exist_ok=True)
+        target = outside / "singlefile.html"
+        target.write_text('<a href="https://twitter.com/user">outside</a>')
+        link = tmp_path / "singlefile"
+        link.symlink_to(outside)
+        result = run_hook(tmp_path, "https://example.com/")
+        assert result.returncode == 0, result.stdout + result.stderr
+        urls = {
+            row["url"] for row in parse_records(result) if row["type"] == "Snapshot"
+        }
+        assert urls == set()
+
+    def test_non_object_headers_json_does_not_crash(self, tmp_path):
+        headers_dir = tmp_path / "headers"
+        headers_dir.mkdir()
+        (headers_dir / "headers.json").write_text('["not-an-object"]')
+        source = tmp_path / "singlefile/singlefile.html"
+        source.parent.mkdir()
+        source.write_text('<a href="https://twitter.com/user">ok</a>')
+        result = run_hook(tmp_path, "https://example.com/")
+        assert result.returncode == 0, result.stdout + result.stderr
+        urls = {
+            row["url"] for row in parse_records(result) if row["type"] == "Snapshot"
+        }
+        assert urls == {"https://twitter.com/user"}
+
+    def test_non_object_navigation_json_does_not_crash(self, tmp_path):
+        chrome_dir = tmp_path / "chrome"
+        chrome_dir.mkdir()
+        (chrome_dir / "navigation.json").write_text('{"url": 42}')
+        source = tmp_path / "singlefile/singlefile.html"
+        source.parent.mkdir()
+        source.write_text('<a href="https://twitter.com/user">ok</a>')
+        result = run_hook(tmp_path, "https://example.com/")
+        assert result.returncode == 0, result.stdout + result.stderr
+        urls = {
+            row["url"] for row in parse_records(result) if row["type"] == "Snapshot"
+        }
+        assert urls == {"https://twitter.com/user"}
