@@ -28,7 +28,7 @@
       "default": 300,
       "minimum": 1,
       "maximum": 3600,
-      "description": "Maximum seconds for a storage scan."
+      "description": "Maximum seconds without completing a directory during a storage scan."
     },
     "STORAGE_THREADS": {
       "type": "integer",

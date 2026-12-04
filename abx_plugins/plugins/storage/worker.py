@@ -13,7 +13,13 @@ import sys
 import time
 
 from abx_plugins.plugins.base.utils import write_text_atomic
-from abx_plugins.plugins.storage.scan import connect, native_scan
+from abx_plugins.plugins.storage.scan import (
+    LEVELS,
+    connect,
+    directory_level,
+    native_scan,
+    snapshot_root,
+)
 
 
 def inventory(
@@ -37,13 +43,15 @@ def inventory(
         "started_at": time.time(),
     }
     last_report = 0
+    directory_started = started
+    progress["index"] = work.name
 
     def report(path, *, force=False):
         nonlocal last_report
         if (directory / "cancel").exists():
             raise InterruptedError("Scan cancelled")
         now = time.monotonic()
-        if now - started >= timeout:
+        if now - directory_started >= timeout:
             raise TimeoutError("Storage scan timed out")
         if force or now - last_report >= 0.25:
             progress.update(
@@ -64,12 +72,100 @@ def inventory(
             "CREATE TABLE entries (path TEXT PRIMARY KEY, parent INTEGER, data TEXT)",
         )
         db.execute("CREATE INDEX parents ON entries(parent)")
+        for metric in ("disk", "apparent"):
+            db.execute(
+                f"CREATE INDEX parent_{metric} ON entries(parent, json_extract(data, '$.{metric}') DESC)",
+            )
+            db.execute(
+                f"CREATE INDEX files_{metric} ON entries(json_extract(data, '$.type'), json_extract(data, '$.{metric}') DESC)",
+            )
         db.execute("CREATE TABLE metadata (name TEXT PRIMARY KEY, data TEXT)")
-        db.execute("CREATE TABLE pending (path TEXT PRIMARY KEY)")
+        db.execute(
+            "CREATE TABLE pending (path TEXT PRIMARY KEY, depth INTEGER, snapshot INTEGER, priority INTEGER, probe INTEGER)",
+        )
+        db.execute("CREATE INDEX pending_order ON pending(snapshot, priority, depth)")
         db.execute(
             "CREATE TABLE links (device TEXT, inode TEXT, PRIMARY KEY(device, inode))",
         )
-        db.execute("INSERT INTO pending VALUES ('')")
+        metrics = (
+            "disk",
+            "apparent",
+            "du",
+            "entries",
+            "errors",
+            "pending",
+            "snapshots",
+            "sampled",
+            "snapshot_disk",
+            "snapshot_apparent",
+            "sampled_disk",
+            "sampled_apparent",
+        )
+        samples: dict[str, Any] = {
+            "count": 0,
+            "disk": 0,
+            "apparent": 0,
+            "plugins": {},
+            "directories": {},
+        }
+        capacity = shutil.disk_usage(root)._asdict()
+
+        def enqueue(path):
+            relative = path.relative_to(root).as_posix()
+            relative = "" if relative == "." else relative
+            db.execute(
+                "INSERT INTO pending VALUES (?, ?, ?, ?, ?)",
+                (
+                    relative,
+                    len(path.parts) - len(root.parts),
+                    int(snapshot_root(path) == path),
+                    0
+                    if relative == "archive" or relative.startswith("archive/")
+                    else 1,
+                    int(directory_level(path) is not None),
+                ),
+            )
+
+        def add(target, values):
+            for key in metrics:
+                target[key] = target.get(key, 0) + values.get(key, 0)
+            for level, count in values.get("remaining", {}).items():
+                remaining = target.setdefault("remaining", {})
+                remaining[level] = remaining.get(level, 0) + count
+                if remaining[level] == 0:
+                    del remaining[level]
+
+        def save_progress():
+            totals = json.loads(
+                db.execute("SELECT data FROM entries WHERE path = ''").fetchone()[0],
+            )
+            db.executemany(
+                "INSERT OR REPLACE INTO metadata VALUES (?, ?)",
+                [
+                    (
+                        "summary",
+                        json.dumps(
+                            {
+                                "complete": not totals["pending"],
+                                "elapsed_ms": int((time.monotonic() - started) * 1000),
+                                "totals": {
+                                    key: totals[key]
+                                    for key in (
+                                        "disk",
+                                        "apparent",
+                                        "du",
+                                        "entries",
+                                        "errors",
+                                    )
+                                },
+                            },
+                        ),
+                    ),
+                    ("samples", json.dumps(samples)),
+                    ("capacity", json.dumps(capacity)),
+                ],
+            )
+            db.commit()
 
         def put(path, info, record=None):
             relative = path.relative_to(root).as_posix()
@@ -101,7 +197,7 @@ def inventory(
                 }
             )
             # Native directory totals overlap across batches. Store their own
-            # allocation first, then aggregate children once, from leaves upward.
+            # allocation first, then add each completed directory batch once.
             if kind == "dir":
                 record.update(
                     disk=info.st_blocks * 512,
@@ -122,19 +218,64 @@ def inventory(
             record.pop("path", None)
             record.pop("mtime", None)
             record.update(entries=1, errors=0)
+            if kind == "dir":
+                record.update(pending=1, snapshots=int(snapshot_root(path) == path))
+                level = directory_level(path)
+                if level is not None and level != "snapshot":
+                    record["remaining"] = {level: 1}
+            if snapshot_root(path) is not None:
+                record.update(
+                    snapshot_disk=record["disk"],
+                    snapshot_apparent=record["apparent"],
+                )
             db.execute(
                 "INSERT INTO entries VALUES (?, ?, ?)",
                 (relative, parent, json.dumps(record, separators=(",", ":"))),
             )
             progress["entries"] += 1
+            return record
 
-        while row := db.execute(
-            "SELECT path FROM pending ORDER BY rowid DESC LIMIT 1",
-        ).fetchone():
+        put(root, root.lstat())
+        enqueue(root)
+        save_progress()
+        probe = None
+        breadth = 32
+        while True:
+            row = None
+            if probe is not None:
+                # A probe is still serial shallow listings. Only its scheduling
+                # is depth-first; no recursive remote refresh or native fan-out.
+                prefix = probe + "/" if probe else ""
+                row = db.execute(
+                    "SELECT path FROM pending WHERE path = ? OR (path >= ? AND path < ?) ORDER BY depth DESC, rowid DESC LIMIT 1",
+                    (probe, prefix, prefix + "\uffff"),
+                ).fetchone()
+                if row is None:
+                    probe = None
+            if row is None:
+                row = db.execute(
+                    "SELECT path FROM pending WHERE snapshot = 0 ORDER BY priority, depth, rowid LIMIT 1",
+                ).fetchone()
+                if breadth >= 32 or row is None:
+                    # Interleave probes with breadth-first discovery, spreading
+                    # the first 1000 samples across the snapshots found so far.
+                    order = "random()" if samples["count"] < 1000 else "rowid"
+                    candidate = db.execute(
+                        f"SELECT path FROM pending WHERE probe = 1 ORDER BY {order} LIMIT 1",
+                    ).fetchone()
+                    if candidate is not None:
+                        row = candidate
+                        probe = row[0]
+                        breadth = 0
+                if row is None:
+                    break
+            if probe is None:
+                breadth += 1
             path = root / row[0]
+            directory_started = time.monotonic()
             report(path, force=True)
             info = path.lstat()
-            put(path, info)
+            delta: dict[str, Any] = {"pending": -1}
             found = {path: info}
             leaf = True
             # ArchiveBox already shards its archive into small directories.
@@ -151,26 +292,24 @@ def inventory(
                     info = child.stat(follow_symlinks=False)
                     if stat.S_ISDIR(info.st_mode):
                         leaf = False
-                        db.execute(
-                            "INSERT INTO pending VALUES (?)",
-                            (entry.relative_to(root).as_posix(),),
-                        )
+                        add(delta, put(entry, info))
+                        enqueue(entry)
                     elif leaf and len(found) < batch_size:
                         found[entry] = info
                     else:
                         leaf = False
-                        put(entry, info)
+                        add(delta, put(entry, info))
                     if not leaf:
                         for file, metadata in found.items():
                             if file != path:
-                                put(file, metadata)
+                                add(delta, put(file, metadata))
                         found.clear()
             if not leaf:
                 # The excluded scratch directory may be the last entry; flush
                 # any files buffered before it without handing that tree to dfdu.
                 for file, metadata in found.items():
                     if file != path:
-                        put(file, metadata)
+                        add(delta, put(file, metadata))
                 found.clear()
             if leaf:
                 # Only a leaf directory goes to dfdu: its immediate entries are
@@ -181,7 +320,7 @@ def inventory(
                     path,
                     binary,
                     batch,
-                    timeout=max(0.01, timeout - (time.monotonic() - started)),
+                    timeout=max(0.01, timeout - (time.monotonic() - directory_started)),
                     threads=threads,
                     max_entries=batch_size,
                     lock_fd=lock_fd,
@@ -195,64 +334,95 @@ def inventory(
                         if entry not in found:
                             raise ValueError("Directory changed during storage scan")
                         if relative:
-                            put(entry, found[entry], json.loads(data))
+                            add(delta, put(entry, found[entry], json.loads(data)))
                         count += 1
                     if count != len(found):
                         raise ValueError("Directory changed during storage scan")
                 batch.unlink()
-            # The queue is a stack so each subtree finishes before another is
-            # opened. Cancellation is checked before the next directory starts.
-            progress["batches"] += 1
-            db.execute("DELETE FROM pending WHERE path = ?", (row[0],))
-            db.commit()
-            report(path, force=True)
-
-        # Parents are inserted before children, so reverse rowid order gives a
-        # disk-backed postorder without a Python tree or a recursive SQL stack.
-        for (rowid,) in db.execute("SELECT rowid FROM entries ORDER BY rowid DESC"):
-            parent, raw = db.execute(
-                "SELECT parent, data FROM entries WHERE rowid = ?",
-                (rowid,),
-            ).fetchone()
-            record = json.loads(raw)
-            if parent is not None:
-                raw_parent = db.execute(
-                    "SELECT data FROM entries WHERE rowid = ?",
+            level = directory_level(path)
+            if level is not None and level != "snapshot":
+                # Listing one branch replaces its extrapolated child count with
+                # the observed count, even while most sibling branches are unknown.
+                next_level = LEVELS[LEVELS.index(level) + 1]
+                observations = samples["directories"].setdefault(
+                    level,
+                    {"count": 0, "children": 0},
+                )
+                observations["count"] += 1
+                observations["children"] += (
+                    delta.get("snapshots", 0)
+                    if next_level == "snapshot"
+                    else delta.get("remaining", {}).get(next_level, 0)
+                )
+                delta.setdefault("remaining", {})[level] = -1
+            # Commit complete directory batches and their ancestor totals
+            # together. Readers see a consistent growing tree, never half a
+            # native batch, and final aggregation needs no second full pass.
+            current = row[0]
+            while True:
+                parent, raw = db.execute(
+                    "SELECT parent, data FROM entries WHERE path = ?",
+                    (current,),
+                ).fetchone()
+                record = json.loads(raw)
+                add(record, delta)
+                if (
+                    snapshot_root(root / current) == root / current
+                    and record["pending"] == 0
+                ):
+                    completed = {
+                        "sampled": 1,
+                        "sampled_disk": record["disk"],
+                        "sampled_apparent": record["apparent"],
+                    }
+                    add(record, completed)
+                    add(delta, completed)
+                    if samples["count"] < 1000:
+                        samples["count"] += 1
+                        for metric in ("disk", "apparent"):
+                            samples[metric] += record[metric]
+                        snapshot_id = db.execute(
+                            "SELECT rowid FROM entries WHERE path = ?",
+                            (current,),
+                        ).fetchone()[0]
+                        for child_path, child_raw in db.execute(
+                            "SELECT path, data FROM entries WHERE parent = ?",
+                            (snapshot_id,),
+                        ):
+                            child = json.loads(child_raw)
+                            if child["type"] == "dir":
+                                plugin = samples["plugins"].setdefault(
+                                    Path(child_path).name,
+                                    {"count": 0, "disk": 0, "apparent": 0},
+                                )
+                                plugin["count"] += 1
+                                for metric in ("disk", "apparent"):
+                                    plugin[metric] += child[metric]
+                db.execute(
+                    "UPDATE entries SET data = ? WHERE path = ?",
+                    (json.dumps(record, separators=(",", ":")), current),
+                )
+                if parent is None:
+                    break
+                current = db.execute(
+                    "SELECT path FROM entries WHERE rowid = ?",
                     (parent,),
                 ).fetchone()[0]
-                aggregate = json.loads(raw_parent)
-                for key in ("disk", "apparent", "du", "entries", "errors"):
-                    aggregate[key] += record[key]
-                db.execute(
-                    "UPDATE entries SET data = ? WHERE rowid = ?",
-                    (json.dumps(aggregate, separators=(",", ":")), parent),
-                )
-            report(root)
-        totals = json.loads(
-            db.execute("SELECT data FROM entries WHERE path = ''").fetchone()[0],
-        )
-        summary = {
-            "complete": True,
-            "elapsed_ms": int((time.monotonic() - started) * 1000),
-            "totals": {
-                key: totals[key]
-                for key in ("disk", "apparent", "du", "entries", "errors")
-            },
-        }
-        db.executemany(
-            "INSERT INTO metadata VALUES (?, ?)",
-            [
-                ("summary", json.dumps(summary)),
-                ("capacity", json.dumps(shutil.disk_usage(root)._asdict())),
-            ],
-        )
-        for metric in ("disk", "apparent"):
-            db.execute(
-                f"CREATE INDEX parent_{metric} ON entries(parent, json_extract(data, '$.{metric}') DESC)",
-            )
-            db.execute(
-                f"CREATE INDEX files_{metric} ON entries(json_extract(data, '$.type'), json_extract(data, '$.{metric}') DESC)",
-            )
+            progress["batches"] += 1
+            progress["samples"] = samples["count"]
+            db.execute("DELETE FROM pending WHERE path = ?", (row[0],))
+            save_progress()
+            report(path, force=True)
+            if probe is not None and snapshot_root(path) is None:
+                # Before reaching a snapshot, descend through just one sampled
+                # child per level. Do not exhaust an entire user/day as a probe.
+                prefix = row[0] + "/" if row[0] else ""
+                candidate = db.execute(
+                    "SELECT path FROM pending WHERE probe = 1 AND depth = ? AND path >= ? AND path < ? ORDER BY random() LIMIT 1",
+                    (len(path.parts) - len(root.parts) + 1, prefix, prefix + "\uffff"),
+                ).fetchone()
+                probe = candidate[0] if candidate else None
+
         db.execute("DROP TABLE pending")
         db.execute("DROP TABLE links")
         db.execute("DROP INDEX parents")
@@ -274,10 +444,9 @@ if __name__ == "__main__":
                 (memory_arg * 4 * 1024**2, memory_arg * 4 * 1024**2),
             )
         resource.setrlimit(resource.RLIMIT_FSIZE, (4 * 1024**3, 4 * 1024**3))
-        resource.setrlimit(
-            resource.RLIMIT_CPU,
-            (int(timeout_arg) + 1, int(timeout_arg) + 1),
-        )
+        # Yield CPU to captures and HTTP workers. Wall-clock limits apply to
+        # each directory, so steady progress on a large collection can finish.
+        os.nice(10)
         inventory(
             root_arg,
             binary_arg,

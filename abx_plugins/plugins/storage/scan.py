@@ -14,8 +14,63 @@ import subprocess
 import tempfile
 import threading
 import time
+from uuid import UUID
 
 ROOT = Path(__file__).parent
+
+
+def snapshot_root(path):
+    # Use the existing ArchiveBox snapshots/date/domain/UUID layout.
+    # Absolute paths also recognize a real subtree used for verification.
+    for index, part in enumerate(path.parts[:-3]):
+        if part != "snapshots":
+            continue
+        date, _, identifier = path.parts[index + 1 : index + 4]
+        if len(date) != 8 or not date.isdigit():
+            continue
+        try:
+            UUID(identifier)
+        except ValueError:
+            continue
+        return Path(*path.parts[: index + 4])
+    return None
+
+
+# These are the existing collection path components, not a separate index or
+# inferred file format. Unknown layouts retain measured sizes while scanning.
+LEVELS = ("archive", "users", "user", "snapshots", "day", "domain", "snapshot")
+
+
+def directory_level(path):
+    snapshot = snapshot_root(path)
+    if snapshot is not None:
+        # Captured URL paths may themselves contain archive/users components.
+        # Everything below a snapshot is output, never another collection level.
+        return "snapshot" if snapshot == path else None
+    parts = path.parts
+    for index, part in enumerate(parts):
+        if part != "archive":
+            continue
+        tail = parts[index + 1 :]
+        if not tail:
+            return "archive"
+        if tail[0] != "users":
+            continue
+        if len(tail) <= 2:
+            return "users" if len(tail) == 1 else "user"
+        if tail[2] != "snapshots":
+            continue
+        if len(tail) == 3:
+            return "snapshots"
+        if len(tail[3]) != 8 or not tail[3].isdigit():
+            continue
+        if len(tail) == 4:
+            return "day"
+        if len(tail) == 5:
+            return "domain"
+        if len(tail) == 6 and snapshot_root(path) == path:
+            return "snapshot"
+    return None
 
 
 def cache_dir(config):
@@ -80,12 +135,22 @@ def scan(
                 start_new_session=True,
                 pass_fds=() if lock_fd is None else (lock_fd,),
             )
-            started = time.monotonic()
+            advanced = time.monotonic()
+            batches = 0
             try:
                 while process.poll() is None:
                     if (directory / "cancel").exists():
                         raise InterruptedError("Scan cancelled")
-                    if time.monotonic() - started >= timeout:
+                    # Only completed folders reset the deadline: a heartbeat
+                    # from a stuck listing must not keep a stalled scan alive.
+                    try:
+                        progress = json.loads((directory / "progress.json").read_text())
+                    except FileNotFoundError:
+                        progress = {}
+                    completed = progress.get("batches", 0)
+                    if completed != batches:
+                        batches, advanced = completed, time.monotonic()
+                    if time.monotonic() - advanced >= timeout:
                         raise TimeoutError("Storage scan timed out")
                     try:
                         worker = psutil.Process(process.pid)
@@ -100,8 +165,6 @@ def scan(
                     time.sleep(0.1)
                 if (directory / "cancel").exists():
                     raise InterruptedError("Scan cancelled")
-                if time.monotonic() - started >= timeout:
-                    raise TimeoutError("Storage scan timed out")
                 if process.returncode:
                     failure = work / "error.txt"
                     raise RuntimeError(
@@ -397,10 +460,90 @@ def browse(
     result = status(config)
     cached = directory / "scan.sqlite3"
     if not cached.exists():
-        return result
+        # First scans expose committed batches from the existing scratch index.
+        # A refresh keeps serving the last complete inventory until publication.
+        index = result["progress"].get("index", "")
+        if not result["scanning"] or not index or Path(index).name != index:
+            return result
+        cached = directory / index / "scan.sqlite3"
+        if not cached.is_file():
+            return result
     # Paths only select cached records; requests never choose filesystem roots,
     # open captured contents, follow symlinks, or supply scanner arguments.
-    with closing(connect(cached)) as db:
+    try:
+        connection = connect(cached)
+    except sqlite3.OperationalError:
+        # Publication can rename the scratch index between path selection and
+        # opening it. Retry only that known transition to the completed file.
+        published = directory / "scan.sqlite3"
+        if cached == published:
+            raise
+        if not published.exists():
+            if not cached.exists():
+                return status(config)
+            raise
+        connection = connect(published)
+        cached = published
+    with closing(connection) as db:
+        db.execute("BEGIN")
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'metadata'",
+        ).fetchone():
+            return result
+        sample_row = db.execute(
+            "SELECT data FROM metadata WHERE name = 'samples'",
+        ).fetchone()
+        samples = json.loads(sample_row[0]) if sample_row else {}
+
+        averages = {}
+        if samples.get("count"):
+            for metric in ("disk", "apparent"):
+                average = samples[metric] / samples["count"]
+                averages[metric] = {"snapshot": average}
+                for level in reversed(LEVELS[:-1]):
+                    observations = samples.get("directories", {}).get(level, {})
+                    if not observations.get("count"):
+                        average = 0
+                    else:
+                        average *= observations["children"] / observations["count"]
+                    averages[metric][level] = average
+
+        def estimate(entry):
+            if not entry.get("pending"):
+                return entry
+            entry["estimated"] = True
+            count = samples.get("count", 0)
+            if count:
+                absolute = Path(config["DATA_DIR"]) / entry["path"]
+                snapshot = snapshot_root(absolute)
+                plugin = (
+                    samples.get("plugins", {}).get(absolute.name)
+                    if snapshot == absolute.parent
+                    else None
+                )
+                for metric in ("disk", "apparent"):
+                    expected = entry[metric]
+                    if plugin:
+                        expected = plugin[metric] / plugin["count"]
+                    elif entry.get("snapshots") or entry.get("remaining"):
+                        # Keep exact completed snapshots and non-snapshot files;
+                        # extrapolate unfinished snapshots and unexplored levels
+                        # using the observed branching averages at each level.
+                        expected = (
+                            entry[metric]
+                            - entry.get("snapshot_" + metric, 0)
+                            + entry.get("sampled_" + metric, 0)
+                            + samples[metric]
+                            / count
+                            * (entry.get("snapshots", 0) - entry.get("sampled", 0))
+                            + sum(
+                                number * averages[metric].get(level, 0)
+                                for level, number in entry.get("remaining", {}).items()
+                            )
+                        )
+                    entry[metric] = max(entry[metric], round(expected))
+            return entry
+
         selected = db.execute(
             "SELECT rowid, path, data FROM entries WHERE path = ?",
             (path,),
@@ -438,15 +581,19 @@ def browse(
             {**json.loads(row["data"]), "path": row["path"]} for row in rows[:256]
         ]
         result.update(
-            entry=selected,
-            entries=entries,
+            entry=estimate(selected),
+            entries=[estimate(entry) for entry in entries],
             next=offset + 256 if len(rows) > 256 else None,
             summary=json.loads(
                 db.execute(
                     "SELECT data FROM metadata WHERE name = 'summary'",
                 ).fetchone()[0],
             ),
-            scanned_at=cached.stat().st_mtime,
+            scanned_at=(
+                result["progress"].get("started_at", 0)
+                if cached.parent != directory
+                else cached.stat().st_mtime
+            ),
             capacity=json.loads(row[0])
             if (
                 row := db.execute(

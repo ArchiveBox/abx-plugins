@@ -7,6 +7,7 @@ const size = (bytes = 0) => {
   const index = Math.min(5, Math.floor(Math.log2(Math.max(1, bytes)) / 10));
   return `${(bytes / 1024 ** index).toLocaleString(undefined, { maximumFractionDigits: index ? 1 : 0 })} ${["B", "KiB", "MiB", "GiB", "TiB", "PiB"][index]}`;
 };
+const entrySize = (entry, metric = state.metric) => `${entry.estimated ? "≈ " : ""}${size(entry[metric])}`;
 const name = (entry) => entry.path.split("/").pop() || "/";
 const date = (seconds) => seconds ? new Date(seconds * 1000).toLocaleString() : "—";
 const el = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
@@ -25,11 +26,11 @@ function details(entry) {
   $("details").querySelector("h2").textContent = name(entry);
   const list = $("details").querySelector("dl");
   list.replaceChildren();
-  for (const [label, value] of [["Path", entry.path || "/"], ["Type", entry.type], ["Disk", size(entry.disk)], ["Apparent", size(entry.apparent)], ["Items", entry.entries.toLocaleString()], ["Unreadable", entry.errors.toLocaleString()]]) {
+  for (const [label, value] of [["Path", entry.path || "/"], ["Type", entry.type], ["Disk", entrySize(entry, "disk")], ["Apparent", entrySize(entry, "apparent")], ["Items", entry.entries.toLocaleString()], ["Unreadable", entry.errors.toLocaleString()]]) {
     list.append(el("dt", label), el("dd", value));
   }
   $("open").hidden = entry.type !== "dir";
-  $("selection").textContent = `${entry.path || "/"} · ${size(entry[state.metric])} · ${entry.entries.toLocaleString()} items`;
+  $("selection").textContent = `${entry.path || "/"} · ${entrySize(entry)} · ${entry.entries.toLocaleString()} items`;
   root.querySelectorAll("#storage-map button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.path === entry.path)));
   root.querySelectorAll("#storage-files tbody tr").forEach((row) => row.setAttribute("aria-selected", String(row.dataset.path === entry.path)));
 }
@@ -80,8 +81,8 @@ function renderContents() {
       const hash = Array.from(entry.path).reduce((sum, char) => ((sum * 31) + char.codePointAt(0)) >>> 0, 0);
       button.style.background = colors[hash % colors.length];
       button.dataset.path = entry.path;
-      button.title = `${entry.path}\n${size(entry[state.metric])}`;
-      button.setAttribute("aria-label", `${name(entry)}, ${size(entry[state.metric])}`);
+      button.title = `${entry.path}\n${entrySize(entry)}`;
+      button.setAttribute("aria-label", `${name(entry)}, ${entrySize(entry)}`);
       button.setAttribute("aria-pressed", String(selected?.path === entry.path));
       activate(button, entry);
       map.append(button);
@@ -100,7 +101,7 @@ function renderContents() {
       bar.className = "storage-bar";
       bar.style.width = `${100 * entry[state.metric] / Math.max(1, data.entry[state.metric])}%`;
       cell.append(bar);
-      row.append(cell, el("td", size(entry[state.metric])), el("td", entry.entries.toLocaleString()));
+      row.append(cell, el("td", entrySize(entry)), el("td", entry.entries.toLocaleString()));
       body.append(row);
     }
   }
@@ -118,7 +119,7 @@ function layoutMap() {
     Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, padding: width > 55 && height > 32 ? "9px" : "0" });
     button.replaceChildren();
     if (width > 55 && height > 32) button.append(el("strong", name(entry) + (entry.type === "dir" ? "/" : "")));
-    if (width > 65 && height > 55) button.append(el("span", size(entry[state.metric])));
+    if (width > 65 && height > 55) button.append(el("span", entrySize(entry)));
   });
 }
 
@@ -128,7 +129,7 @@ function render() {
   $("rescan").disabled = data.scanning;
   $("cancel").hidden = !data.scanning;
   const progress = data.progress || {};
-  const scanning = `● Scanning · ${(progress.entries || 0).toLocaleString()} items · ${progress.batches || 0} folders · ${Math.floor((progress.elapsed_ms || 0) / 1000)} s`;
+  const scanning = `● Scanning${data.entry ? ` · ${entrySize(data.entry)}` : ""} · ${(progress.entries || 0).toLocaleString()} items · ${progress.batches || 0} folders · ${Math.floor((progress.elapsed_ms || 0) / 1000)} s`;
   if (!data.entry) {
     $("map").hidden = !data.scanning;
     $("files").hidden = true;
@@ -141,7 +142,7 @@ function render() {
   }
   root.dataset.ready = "true";
   const summary = data.summary;
-  $("status").textContent = data.scanning ? scanning : `${summary.complete ? "● Done" : "● Incomplete"} · ${data.entry.entries.toLocaleString()} items · ${size(data.entry[state.metric])}${summary.totals.errors ? ` · ${summary.totals.errors} unreadable` : ""}`;
+  $("status").textContent = data.scanning ? scanning : `${summary.complete ? "● Done" : "● Incomplete"} · ${data.entry.entries.toLocaleString()} items · ${entrySize(data.entry)}${summary.totals.errors ? ` · ${summary.totals.errors} unreadable` : ""}`;
   $("status").title = data.scanning ? progress.path || "/" : `Scanned ${date(data.scanned_at)} in ${(summary.elapsed_ms / 1000).toFixed(1)} s`;
   const trail = $("path");
   trail.replaceChildren();
@@ -156,7 +157,7 @@ function render() {
   const { used, total, free } = data.capacity || {};
   $("capacity").textContent = data.capacity ? `${size(free)} free of ${size(total)}` : "";
   $("meter").value = total ? used / total : 0;
-  if (!selected) $("selection").textContent = `${entriesLabel()} · ${size(data.entry[state.metric])}`;
+  if (!selected) $("selection").textContent = `${entriesLabel()} · ${entrySize(data.entry)}`;
   renderContents();
 }
 
@@ -177,6 +178,9 @@ async function load() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `Storage request failed (${response.status})`);
     data = result;
+    // Estimated directory sizes can outrank measured entries before the index
+    // is complete. Keep the current page ordered by what the user sees.
+    data.entries?.sort((a, b) => b[state.metric] - a[state.metric]);
     render();
     if (data.scanning) poll = setTimeout(load, 1500);
   } catch (error) {

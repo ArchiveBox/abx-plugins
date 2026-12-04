@@ -17,8 +17,8 @@ are disabled to keep scans focused on filesystem metadata rather than file
 contents. Unreadable entries, changed directories, and incomplete batches stop
 the scan without replacing the saved inventory.
 
-`STORAGE_ENABLED` defaults to true. `STORAGE_TIMEOUT` defaults to 300 seconds,
-`STORAGE_THREADS` to 2, `STORAGE_BATCH_SIZE` to 1024 entries, and
+`STORAGE_ENABLED` defaults to true. `STORAGE_TIMEOUT` defaults to 300 seconds
+without completing a directory, `STORAGE_THREADS` to 2, `STORAGE_BATCH_SIZE` to 1024 entries, and
 `STORAGE_MEMORY_MB` to 256 MiB of combined worker/scanner resident memory.
 `DFDU_BINARY` can select an existing dfdu 0.6.0. The plugin bundles upstream
 0.6.0 executables for Linux (musl) and macOS, each on arm64 and amd64.
@@ -30,13 +30,19 @@ toolchain, or binary download is needed. Executable hashes are recorded in
 
 **Rescan** starts a background scan; opening the page reads only the saved
 inventory. A collection-scoped OS lock prevents concurrent scans across web
-workers. A separate process lists one directory at a time, finishing each subtree
-before opening the next. Leaf directories within `STORAGE_BATCH_SIZE` use dfdu.
+workers. A lower-priority process lists one directory at a time. Breadth-first
+listing counts users, days, domains, and snapshots; interleaved depth-first probes
+sample up to 1000 snapshots and their plugin outputs. Averages at each level
+estimate unexplored branches until measured counts and sizes replace them.
+The first scan displays committed folders as they arrive, with `≈` on estimated
+sizes in the existing views. Leaf directories within `STORAGE_BATCH_SIZE` use dfdu.
 Files alongside subdirectories or in larger directories use their filesystem
-sizes. Pending directories and hard-link identities stay in SQLite. The active scan's scratch directory is excluded when
-`TMP_DIR` is inside the collection. Progress reports indexed items, completed
+sizes. Pending directories and hard-link identities stay in SQLite. The active
+scan's scratch directory is excluded when `TMP_DIR` is inside the collection.
+Progress reports indexed items, completed
 directories, elapsed time, and the current folder. **Cancel** stops the
-worker and scanner. A supervisor enforces the time and resident-memory limits;
+worker and scanner. A supervisor enforces the directory timeout and
+resident-memory limits;
 Linux also caps each process's address space at four times the resident-memory
 setting. The index is limited to 4 GiB. Native records are streamed into a
 disposable SQLite index under `TMP_DIR/storage/` (the system temporary directory
