@@ -43,7 +43,7 @@
       }
 
       .hero .ab-container {
-        max-width: none;
+        max-width: 1600px;
       }
 
       .hero__layout {
@@ -77,30 +77,33 @@
       .hero__actions {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--ab-s-3);
+        align-items: center;
+        gap: var(--ab-s-5);
         margin-top: var(--ab-s-4);
       }
 
+      .hero__actions > a:not(.ab-btn) {
+        font-size: var(--ab-size-sm);
+        font-weight: 500;
+        text-underline-offset: 4px;
+      }
+
       .hero__product-actions {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: var(--ab-s-3);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 24px;
         margin-top: var(--ab-s-5);
       }
 
       .product-cta {
         --product-accent: #9b2854;
-        display: grid;
-        grid-template-columns: 34px minmax(0, 1fr);
+        display: inline-flex;
         align-items: center;
-        column-gap: 12px;
-        row-gap: 3px;
-        padding: var(--ab-s-3);
-        border: 1px solid var(--ab-rule);
-        border-radius: var(--ab-r-3);
-        background: var(--ab-bg-elev);
+        gap: 8px;
+        padding: 4px 0;
         color: var(--ab-fg);
         text-decoration: none;
+        white-space: nowrap;
       }
 
       .product-cta[href*="abx-dl"] { --product-accent: #326d8f; }
@@ -110,93 +113,83 @@
 
       .product-cta:hover,
       .product-cta:focus-visible {
-        background: color-mix(in srgb, var(--product-accent) 5%, var(--ab-bg-elev));
-        border-color: var(--product-accent);
-        color: var(--ab-fg);
+        color: var(--product-accent);
+        text-decoration: underline;
+        text-underline-offset: 4px;
       }
 
       .product-cta > svg,
       .product-cta > img {
-        grid-row: 1 / 3;
-        width: 34px;
-        height: 34px;
+        flex: 0 0 24px;
+        width: 24px;
+        height: 24px;
         color: var(--product-accent);
-        border-radius: 8px;
+        border-radius: 5px;
       }
 
       .product-cta strong {
         color: inherit;
         font-size: var(--ab-size-sm);
-        line-height: 1.2;
-        overflow-wrap: anywhere;
-      }
-
-      .product-cta span {
-        color: var(--ab-fg-muted);
-        font-size: var(--ab-size-xs);
-        line-height: 1.35;
+        font-weight: 500;
+        line-height: 1.4;
       }
 
       .hero__support {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px;
-        margin-top: var(--ab-s-3);
+        gap: 4px 0;
+        margin-top: var(--ab-s-4);
+        color: var(--ab-fg-muted);
+        font-size: var(--ab-size-sm);
       }
 
-      .hero__support code {
-        font-size: 11px;
-        padding: 4px 8px;
-        background: var(--ab-bg-sunken);
-        border: 1px solid var(--ab-rule);
-        border-radius: var(--ab-r-2);
+      .hero__support span + span::before {
+        content: "·";
+        margin: 0 8px;
+        color: var(--ab-fg-faint);
       }
 
       .hero__workflow {
         counter-reset: workflow;
         display: grid;
         grid-template-columns: 1fr;
-        gap: var(--ab-s-3);
-        margin-top: var(--ab-s-5);
-        padding: 0;
+        gap: var(--ab-s-4);
+        margin: var(--ab-s-5) 0 0;
+        padding: var(--ab-s-5) 0 0;
+        border-top: 1px solid var(--ab-rule);
         list-style: none;
       }
 
       .workflow-step {
-        border: 1px solid var(--ab-rule);
-        border-radius: var(--ab-r-3);
-        background: var(--ab-bg);
-        padding: var(--ab-s-3) var(--ab-s-4);
+        position: relative;
+        padding-left: 28px;
         counter-increment: workflow;
       }
 
-      .workflow-step strong {
-        display: flex;
-        align-items: center;
-        gap: var(--ab-s-2);
-        margin-bottom: 4px;
-        color: var(--ab-fg);
+      .workflow-step::before {
+        content: counter(workflow);
+        position: absolute;
+        left: 0;
+        top: 0;
+        color: var(--ab-fg-faint);
+        font-size: var(--ab-size-sm);
+        line-height: 1.5;
       }
 
-      .workflow-step strong::before {
-        content: counter(workflow);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 20px;
-        height: 20px;
-        border-radius: var(--ab-r-pill);
-        background: var(--ab-accent-wash);
-        color: var(--ab-accent);
-        font-family: var(--ab-font-mono);
-        font-size: 10px;
+      .workflow-step strong {
+        display: block;
+        margin-bottom: 2px;
+        color: var(--ab-fg);
+        font-size: var(--ab-size-sm);
+        font-weight: 600;
+        line-height: 1.5;
       }
 
       .workflow-step span {
         display: block;
         color: var(--ab-fg-muted);
         font-size: var(--ab-size-sm);
-        line-height: 1.45;
+        line-height: 1.5;
       }
 
       .hero__quickstart {
@@ -1085,10 +1078,6 @@
           grid-template-columns: 1fr;
         }
 
-        .hero__product-actions {
-          grid-template-columns: 1fr;
-        }
-
         .catalog-toolbar {
           position: static;
         }
@@ -1141,63 +1130,57 @@
         <div class="ab-container">
           <div class="hero__layout">
             <div class="hero__intro">
-              <span class="ab-eyebrow">ArchiveBox plugin gallery</span>
               <h1 class="hero__title">ArchiveBox Plugins</h1>
               <p class="hero__copy">
                 Browse plugins for saving pages, media, and metadata. Open a plugin for commands, dependencies, and output previews.
               </p>
               <div class="hero__product-actions" aria-label="ArchiveBox apps and tools">
-                <a class="product-cta" href="https://pypi.org/project/archivebox/" target="_blank" rel="noreferrer">
+                <a class="product-cta" href="https://pypi.org/project/archivebox/" target="_blank" rel="noreferrer" title="Use plugins in full web archives">
                   <img src="./assets/icon.png" width="34" height="34" alt="">
                   <strong>ArchiveBox</strong>
-                  <span>Use plugins in full web archives</span>
                 </a>
-                <a class="product-cta" href="https://pypi.org/project/abx-dl/" target="_blank" rel="noreferrer">
+                <a class="product-cta" href="https://pypi.org/project/abx-dl/" target="_blank" rel="noreferrer" title="Run plugin pipelines directly">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m6 8 4 4-4 4m7 0h5"/></svg>
                   <strong>abx-dl</strong>
-                  <span>Run plugin pipelines directly</span>
                 </a>
-                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-js" target="_blank" rel="noreferrer">
+                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-js" target="_blank" rel="noreferrer" title="Run plugins in your browser">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#f2df92"/><text x="12" y="17" text-anchor="middle" fill="#594719" font-family="var(--ab-font-mono)" font-size="12" font-weight="700">JS</text></svg>
                   <strong>archivebox-js</strong>
-                  <span>Run plugins in your browser</span>
                 </a>
-                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-chat-bot" target="_blank" rel="noreferrer">
+                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-chat-bot" target="_blank" rel="noreferrer" title="Archive links from your chats">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H3l2.2-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="3"/></svg>
                   <strong>archivebox-chat-bot</strong>
-                  <span>Archive links from your chats</span>
                 </a>
-                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-hub" target="_blank" rel="noreferrer">
+                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-hub" target="_blank" rel="noreferrer" title="Share services across servers">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="6" rx="2"/><path d="M12 8v5M5 17v-4h14v4"/><rect x="2" y="17" width="6" height="5" rx="1.5"/><rect x="16" y="17" width="6" height="5" rx="1.5"/></svg>
                   <strong>archivebox-hub</strong>
-                  <span>Share services across servers</span>
                 </a>
               </div>
               <div class="hero__actions">
-                <a class="ab-btn ab-btn--primary ab-btn--lg" href="#browser">Find a plugin</a>
-                <a class="ab-btn ab-btn--lg" href="#quickstart-heading">See command example</a>
+                <a class="ab-btn ab-btn--primary" href="#browser">Find a plugin</a>
+                <a href="#quickstart-heading">See command example</a>
               </div>
               <div class="hero__support">
-                <code>screenshot</code>
-                <code>pdf</code>
-                <code>media</code>
-                <code>metadata</code>
-                <code>search</code>
-                <code>html/text</code>
-                <code>url parsing</code>
+                <span>screenshot</span>
+                <span>pdf</span>
+                <span>media</span>
+                <span>metadata</span>
+                <span>search</span>
+                <span>html/text</span>
+                <span>url parsing</span>
               </div>
               <ol class="hero__workflow" aria-label="How the plugin gallery works">
                 <li class="workflow-step">
-                  <strong>Pick some capabilities</strong>
-                  <span>Filter by features, output types, dependencies, hook phases, or config keys.</span>
+                  <strong>Choose a plugin</strong>
+                  <span>Search by name, feature, or output format.</span>
                 </li>
                 <li class="workflow-step">
-                  <strong>Run the generated command</strong>
-                  <span>Open a plugin and copy an abx-dl or ArchiveBox command with the right plugin selected.</span>
+                  <strong>Run a command</strong>
+                  <span>Open its details for an abx-dl or ArchiveBox command.</span>
                 </li>
                 <li class="workflow-step">
-                  <strong>Get standard outputs</strong>
-                  <span>Use known file formats and declared dependencies instead of wiring each extractor by hand.</span>
+                  <strong>Use the output</strong>
+                  <span>Save pages, media, and metadata in standard file formats.</span>
                 </li>
               </ol>
             </div>
