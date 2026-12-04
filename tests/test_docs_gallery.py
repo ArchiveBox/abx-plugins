@@ -48,6 +48,10 @@ def test_gallery_cards_include_screenshots_without_a_plugin_allowlist(
         )[0]
         view = recipe.get("view", f"Snapshot View ({plugin_dir.name})")
         slug = re.sub(r"[^a-z0-9]+", "-", view.lower()).strip("-")
+        summary = card.split("</summary>", maxsplit=1)[0]
+        assert (
+            f'src="https://archivebox.io/screenshots/{slug}-desktop.png"' in summary
+        ), plugin_dir.name
         for breakpoint in ("desktop", "tablet", "mobile"):
             image = f"{slug}-{breakpoint}.png"
             assert (

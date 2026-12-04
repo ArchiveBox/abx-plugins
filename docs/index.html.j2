@@ -82,41 +82,57 @@
       }
 
       .hero__product-actions {
-        --ab-brand-red: #b4232a;
-        --ab-brand-red-hover: #951b22;
         display: grid;
-        grid-template-columns: repeat(2, minmax(180px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
         gap: var(--ab-s-3);
         margin-top: var(--ab-s-5);
-        max-width: 560px;
       }
 
       .product-cta {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        padding: var(--ab-s-3) var(--ab-s-4);
-        border: 1px solid var(--ab-brand-red);
+        --product-accent: #9b2854;
+        display: grid;
+        grid-template-columns: 34px minmax(0, 1fr);
+        align-items: center;
+        column-gap: 12px;
+        row-gap: 3px;
+        padding: var(--ab-s-3);
+        border: 1px solid var(--ab-rule);
         border-radius: var(--ab-r-3);
-        background: var(--ab-brand-red);
-        color: #fff;
+        background: var(--ab-bg-elev);
+        color: var(--ab-fg);
         text-decoration: none;
       }
 
-      .product-cta:hover {
-        background: var(--ab-brand-red-hover);
-        border-color: var(--ab-brand-red-hover);
-        color: #fff;
+      .product-cta[href*="abx-dl"] { --product-accent: #326d8f; }
+      .product-cta[href*="archivebox-js"] { --product-accent: #8a6816; }
+      .product-cta[href*="archivebox-chat-bot"] { --product-accent: #487650; }
+      .product-cta[href*="archivebox-hub"] { --product-accent: #71559b; }
+
+      .product-cta:hover,
+      .product-cta:focus-visible {
+        background: color-mix(in srgb, var(--product-accent) 5%, var(--ab-bg-elev));
+        border-color: var(--product-accent);
+        color: var(--ab-fg);
+      }
+
+      .product-cta > svg,
+      .product-cta > img {
+        grid-row: 1 / 3;
+        width: 34px;
+        height: 34px;
+        color: var(--product-accent);
+        border-radius: 8px;
       }
 
       .product-cta strong {
         color: inherit;
-        font-size: var(--ab-size-base);
+        font-size: var(--ab-size-sm);
         line-height: 1.2;
+        overflow-wrap: anywhere;
       }
 
       .product-cta span {
-        color: rgba(255, 255, 255, .82);
+        color: var(--ab-fg-muted);
         font-size: var(--ab-size-xs);
         line-height: 1.35;
       }
@@ -139,7 +155,7 @@
       .hero__workflow {
         counter-reset: workflow;
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: 1fr;
         gap: var(--ab-s-3);
         margin-top: var(--ab-s-5);
         padding: 0;
@@ -203,16 +219,21 @@
       .plugin-stack li:nth-child(4n + 3) { --tilt: -5deg; }
       .plugin-stack li:nth-child(4n) { --tilt: 10deg; }
 
-      .plugin-stack a {
-        position: relative;
+      /* Keep gallery logos on the same white icon tiles as the featured stack. */
+      .plugin-stack .abx-platform,
+      .plugin-icon.abx-platform {
         display: grid;
-        width: 68px;
-        height: 68px;
         place-items: center;
         border: 1px solid hsl(339 7% 94%);
         border-radius: 20px;
         background: #fff;
         box-shadow: 0 7px 18px #21192114;
+      }
+
+      .plugin-stack a {
+        position: relative;
+        width: 68px;
+        height: 68px;
         transform: rotate(var(--tilt));
       }
 
@@ -497,7 +518,7 @@
 
       .plugin-title-row {
         min-height: 36px;
-        padding-right: 48px;
+        padding-right: 68px;
         display: flex;
         align-items: baseline;
         gap: var(--ab-s-3);
@@ -535,16 +556,10 @@
         position: absolute;
         top: var(--ab-s-4);
         right: var(--ab-s-4);
-        width: 36px;
-        height: 36px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border: 1px solid var(--ab-rule-strong);
-        background: var(--ab-bg-sunken);
+        width: 52px;
+        height: 52px;
         color: var(--ab-accent);
-        padding: 6px;
-        border-radius: var(--ab-r-2);
+        padding: 9px;
       }
 
       .plugin-icon svg,
@@ -553,6 +568,20 @@
         display: block;
         width: 100%;
         height: 100%;
+      }
+
+      .plugin-card__screenshot {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 10;
+        object-fit: contain;
+        background: #fff;
+        border-top: 1px solid var(--ab-rule);
+      }
+
+      .plugin-card__screenshot[hidden] {
+        display: none;
       }
 
       .plugin-order {
@@ -1117,16 +1146,33 @@
               <span class="ab-eyebrow">ArchiveBox plugin gallery</span>
               <h1 class="hero__title">Plugins for archiving the web with ArchiveBox or abx-dl.</h1>
               <p class="hero__copy">
-                This gallery collects the workflows that usually take time to wire up by hand: browsers, media tools, parsers, metadata extractors, search indexes, and format-specific outputs. Choose a plugin to see how to run it, what it depends on, and what it produces.
+                Browse plugins for saving pages, media, and metadata. Open a plugin for commands, dependencies, and output previews.
               </p>
-              <div class="hero__product-actions" aria-label="ArchiveBox plugin runners">
+              <div class="hero__product-actions" aria-label="ArchiveBox apps and tools">
                 <a class="product-cta" href="https://pypi.org/project/archivebox/" target="_blank" rel="noreferrer">
+                  <img src="./assets/icon.png" width="34" height="34" alt="">
                   <strong>ArchiveBox</strong>
                   <span>Use plugins in full web archives</span>
                 </a>
                 <a class="product-cta" href="https://pypi.org/project/abx-dl/" target="_blank" rel="noreferrer">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="4"/><path d="m6 8 4 4-4 4m7 0h5"/></svg>
                   <strong>abx-dl</strong>
                   <span>Run plugin pipelines directly</span>
+                </a>
+                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-js" target="_blank" rel="noreferrer">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5" fill="#f2df92"/><text x="12" y="17" text-anchor="middle" fill="#594719" font-family="var(--ab-font-mono)" font-size="12" font-weight="700">JS</text></svg>
+                  <strong>archivebox-js</strong>
+                  <span>Run plugins in your browser</span>
+                </a>
+                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-chat-bot" target="_blank" rel="noreferrer">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H3l2.2-4A8.5 8.5 0 1 1 21 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01" stroke-width="3"/></svg>
+                  <strong>archivebox-chat-bot</strong>
+                  <span>Archive links from your chats</span>
+                </a>
+                <a class="product-cta" href="https://github.com/ArchiveBox/archivebox-hub" target="_blank" rel="noreferrer">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="6" rx="2"/><path d="M12 8v5M5 17v-4h14v4"/><rect x="2" y="17" width="6" height="5" rx="1.5"/><rect x="16" y="17" width="6" height="5" rx="1.5"/></svg>
+                  <strong>archivebox-hub</strong>
+                  <span>Share services across servers</span>
                 </a>
               </div>
               <div class="hero__actions">
@@ -1142,20 +1188,34 @@
                 <code>html/text</code>
                 <code>url parsing</code>
               </div>
+              <ol class="hero__workflow" aria-label="How the plugin gallery works">
+                <li class="workflow-step">
+                  <strong>Pick some capabilities</strong>
+                  <span>Filter by features, output types, dependencies, hook phases, or config keys.</span>
+                </li>
+                <li class="workflow-step">
+                  <strong>Run the generated command</strong>
+                  <span>Open a plugin and copy an abx-dl or ArchiveBox command with the right plugin selected.</span>
+                </li>
+                <li class="workflow-step">
+                  <strong>Get standard outputs</strong>
+                  <span>Use known file formats and declared dependencies instead of wiring each extractor by hand.</span>
+                </li>
+              </ol>
             </div>
 
             <div class="hero__quickstart">
               <ul class="plugin-stack" aria-label="Featured plugins">
-                <li><a href="#chrome" aria-label="Chrome plugin" title="Chrome"><img src="./assets/plugins/chrome.svg" width="44" height="44" alt=""></a></li>
-                <li><a href="#ublock" aria-label="uBlock Origin plugin" title="uBlock Origin"><img src="./assets/plugins/ublock.svg" width="44" height="44" alt=""></a></li>
-                <li><a href="#git" aria-label="GitHub / Git plugin" title="GitHub / Git"><img src="./assets/plugins/github.svg" width="44" height="44" alt=""></a></li>
-                <li><a href="#archivedotorg" aria-label="Internet Archive plugin" title="Internet Archive"><img src="./assets/plugins/archive-org.svg" width="44" height="44" alt=""></a></li>
-                <li><a href="#claudecode" aria-label="Claude / Anthropic plugin" title="Claude / Anthropic"><img src="./assets/plugins/claude.svg" width="44" height="44" alt=""></a></li>
-                <li><a href="#archivewebpage" aria-label="Webrecorder plugin" title="Webrecorder"><img src="./assets/plugins/webrecorder.svg" width="44" height="44" alt=""></a></li>
-                <li><a href="#singlefile" aria-label="SingleFile plugin" title="SingleFile"><img src="./assets/plugins/singlefile.png" width="44" height="44" alt=""></a></li>
-                <li><a href="#ytdlp" aria-label="YouTube / yt-dlp plugin" title="YouTube / yt-dlp"><img src="./assets/plugins/youtube.svg" width="44" height="44" alt=""></a></li>
-                <li><a href="https://tailscale.com/" aria-label="Tailscale" title="Tailscale"><img src="./assets/plugins/tailscale.svg" width="44" height="44" alt=""></a></li>
-                <li><a href="https://tlsnotary.archivebox.io/" aria-label="TLSNotary" title="TLSNotary"><img src="./assets/plugins/tlsnotary.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="#chrome" aria-label="Chrome plugin" title="Chrome"><img src="./assets/plugins/chrome.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="#ublock" aria-label="uBlock Origin plugin" title="uBlock Origin"><img src="./assets/plugins/ublock.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="#git" aria-label="GitHub / Git plugin" title="GitHub / Git"><img src="./assets/plugins/github.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="#archivedotorg" aria-label="Internet Archive plugin" title="Internet Archive"><img src="./assets/plugins/archive-org.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="#claudecode" aria-label="Claude / Anthropic plugin" title="Claude / Anthropic"><img src="./assets/plugins/claude.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="#archivewebpage" aria-label="Webrecorder plugin" title="Webrecorder"><img src="./assets/plugins/webrecorder.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="#singlefile" aria-label="SingleFile plugin" title="SingleFile"><img src="./assets/plugins/singlefile.png" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="#ytdlp" aria-label="YouTube / yt-dlp plugin" title="YouTube / yt-dlp"><img src="./assets/plugins/youtube.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="https://tailscale.com/" aria-label="Tailscale" title="Tailscale"><img src="./assets/plugins/tailscale.svg" width="44" height="44" alt=""></a></li>
+                <li><a class="abx-platform abx-integration" href="https://tlsnotary.archivebox.io/" aria-label="TLSNotary" title="TLSNotary"><img src="./assets/plugins/tlsnotary.svg" width="44" height="44" alt=""></a></li>
               </ul>
               <section class="hero-example" aria-labelledby="quickstart-heading">
                 <div class="hero-example-header">
@@ -1210,21 +1270,6 @@ abx-dl 'https://example.com'</code></pre>
               </section>
             </div>
           </div>
-
-          <ol class="hero__workflow" aria-label="How the plugin gallery works">
-            <li class="workflow-step">
-              <strong>Pick some capabilities</strong>
-              <span>Filter by features, output types, dependencies, hook phases, or config keys.</span>
-            </li>
-            <li class="workflow-step">
-              <strong>Run the generated command</strong>
-              <span>Open a plugin and copy an abx-dl or ArchiveBox command with the right plugin selected.</span>
-            </li>
-            <li class="workflow-step">
-              <strong>Get standard outputs</strong>
-              <span>Use known file formats and declared dependencies instead of wiring each extractor by hand.</span>
-            </li>
-          </ol>
         </div>
       </section>
 
@@ -1275,7 +1320,7 @@ abx-dl 'https://example.com'</code></pre>
             >
               <summary>
                 <div class="plugin-card__frame">
-                  <div class="plugin-icon" aria-hidden="true">{{ plugin.icon_html }}</div>
+                  <div class="plugin-icon abx-platform abx-integration" aria-hidden="true">{{ plugin.icon_html }}</div>
                   <div class="plugin-main">
                     <div class="plugin-title-row">
                       <h2>{{ plugin.display_title }}</h2>
@@ -1335,6 +1380,10 @@ abx-dl 'https://example.com'</code></pre>
                     {% endif %}
                   </div>
                 </div>
+                {% if plugin.screenshots %}
+                {% set filename, feature = plugin.screenshots[0] %}
+                <img class="plugin-card__screenshot" src="https://archivebox.io/screenshots/{{ filename }}-desktop.png" alt="{{ plugin.display_title }} — {{ feature }}" loading="lazy" decoding="async" width="1600" height="1000">
+                {% endif %}
               </summary>
 
               <div class="plugin-body">
@@ -1710,6 +1759,11 @@ abx-dl 'https://example.com'</code></pre>
     <script>
       const searchInput = document.getElementById("plugin-search");
       const cards = Array.from(document.querySelectorAll(".plugin-card"));
+      // Screenshot publication can lag a new plugin; keep its card usable until the image exists.
+      document.querySelectorAll(".plugin-card__screenshot").forEach((img) => {
+        img.addEventListener("error", () => { img.hidden = true; });
+        if (img.complete && !img.naturalWidth) img.hidden = true;
+      });
       const visibleCount = document.getElementById("visible-count");
       const emptyState = document.getElementById("empty-state");
       const selectedPluginName = document.getElementById("selected-plugin-name");
