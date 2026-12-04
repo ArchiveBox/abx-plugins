@@ -30,12 +30,12 @@ toolchain, or binary download is needed. Executable hashes are recorded in
 
 **Rescan** starts a background scan; opening the page reads only the saved
 inventory. A collection-scoped OS lock prevents concurrent scans across web
-workers. A separate process inspects at most one batch before scanning it with
-dfdu; larger trees are split into smaller directories. Direct files in oversized
-directories use their filesystem sizes. Pending directories and hard-link
-identities stay in SQLite. The active scan's scratch directory is excluded when
+workers. A separate process lists one directory at a time, finishing each subtree
+before opening the next. Leaf directories within `STORAGE_BATCH_SIZE` use dfdu.
+Files alongside subdirectories or in larger directories use their filesystem
+sizes. Pending directories and hard-link identities stay in SQLite. The active scan's scratch directory is excluded when
 `TMP_DIR` is inside the collection. Progress reports indexed items, completed
-native batches, elapsed time, and the current folder. **Cancel** stops the
+directories, elapsed time, and the current folder. **Cancel** stops the
 worker and scanner. A supervisor enforces the time and resident-memory limits;
 Linux also caps each process's address space at four times the resident-memory
 setting. The index is limited to 4 GiB. Native records are streamed into a

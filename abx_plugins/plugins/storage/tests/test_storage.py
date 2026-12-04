@@ -186,7 +186,7 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
         time.sleep(0.02)
     complete = scan.browse(config)
     assert not complete["scanning"] and not complete["error"], complete
-    assert complete["progress"]["batches"] == 80
+    assert complete["progress"]["batches"] == 81
     assert complete["entry"]["entries"] == 723
     native = subprocess.run(
         [

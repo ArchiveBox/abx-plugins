@@ -40,6 +40,8 @@ def inventory(
 
     def report(path, *, force=False):
         nonlocal last_report
+        if (directory / "cancel").exists():
+            raise InterruptedError("Scan cancelled")
         now = time.monotonic()
         if now - started >= timeout:
             raise TimeoutError("Storage scan timed out")
@@ -50,30 +52,6 @@ def inventory(
             )
             write_text_atomic(directory / "progress.json", json.dumps(progress))
             last_report = now
-
-    def preflight(path):
-        # dfdu's --depth only trims output; it does NOT limit traversal. Inspect
-        # at most one batch before deciding whether to scan or split this tree.
-        # TMP_DIR may live inside DATA_DIR. Never let a native subtree include
-        # the index it is building, or each batch would inventory its own output.
-        if work.is_relative_to(path):
-            return None
-        found = {}
-        pending = [path]
-        while pending:
-            current = pending.pop()
-            report(current)
-            found[current] = current.lstat()
-            with os.scandir(current) as children:
-                for child in children:
-                    if len(found) >= batch_size:
-                        return None
-                    entry = Path(child.path)
-                    info = child.stat(follow_symlinks=False)
-                    found[entry] = info
-                    if stat.S_ISDIR(info.st_mode):
-                        pending.append(entry)
-        return found
 
     with closing(sqlite3.connect(work / "scan.sqlite3")) as db:
         # Keep both the pending work and hard-link identities on disk. Neither
@@ -151,29 +129,53 @@ def inventory(
             progress["entries"] += 1
 
         while row := db.execute(
-            "SELECT path FROM pending ORDER BY rowid LIMIT 1",
+            "SELECT path FROM pending ORDER BY rowid DESC LIMIT 1",
         ).fetchone():
             path = root / row[0]
             report(path, force=True)
-            found = preflight(path)
-            if found is None:
-                put(path, path.lstat())
-                # A wide directory is streamed too; never list(scandir(...)).
-                # Files alongside subdirectories need no recursive native job.
-                with os.scandir(path) as children:
-                    for child in children:
-                        if Path(child.path) == work:
-                            continue
-                        info = child.stat(follow_symlinks=False)
-                        if stat.S_ISDIR(info.st_mode):
-                            db.execute(
-                                "INSERT INTO pending VALUES (?)",
-                                (Path(child.path).relative_to(root).as_posix(),),
-                            )
-                        else:
-                            put(Path(child.path), info)
-                        report(path)
-            else:
+            info = path.lstat()
+            put(path, info)
+            found = {path: info}
+            leaf = True
+            # ArchiveBox already shards its archive into small directories.
+            # Read exactly this level, without recursively probing descendants
+            # and then reading the same ancestors again to split the work.
+            with os.scandir(path) as children:
+                for child in children:
+                    report(path)
+                    entry = Path(child.path)
+                    if entry == work:
+                        # A native scan must not include its own growing index.
+                        leaf = False
+                        continue
+                    info = child.stat(follow_symlinks=False)
+                    if stat.S_ISDIR(info.st_mode):
+                        leaf = False
+                        db.execute(
+                            "INSERT INTO pending VALUES (?)",
+                            (entry.relative_to(root).as_posix(),),
+                        )
+                    elif leaf and len(found) < batch_size:
+                        found[entry] = info
+                    else:
+                        leaf = False
+                        put(entry, info)
+                    if not leaf:
+                        for file, metadata in found.items():
+                            if file != path:
+                                put(file, metadata)
+                        found.clear()
+            if not leaf:
+                # The excluded scratch directory may be the last entry; flush
+                # any files buffered before it without handing that tree to dfdu.
+                for file, metadata in found.items():
+                    if file != path:
+                        put(file, metadata)
+                found.clear()
+            if leaf:
+                # Only a leaf directory goes to dfdu: its immediate entries are
+                # the complete native job, with no nested traversal to fan out.
+                report(path, force=True)
                 batch = work / "batch.sqlite3"
                 native_scan(
                     path,
@@ -192,12 +194,15 @@ def inventory(
                         entry = path / relative
                         if entry not in found:
                             raise ValueError("Directory changed during storage scan")
-                        put(entry, found[entry], json.loads(data))
+                        if relative:
+                            put(entry, found[entry], json.loads(data))
                         count += 1
                     if count != len(found):
                         raise ValueError("Directory changed during storage scan")
                 batch.unlink()
-                progress["batches"] += 1
+            # The queue is a stack so each subtree finishes before another is
+            # opened. Cancellation is checked before the next directory starts.
+            progress["batches"] += 1
             db.execute("DELETE FROM pending WHERE path = ?", (row[0],))
             db.commit()
             report(path, force=True)

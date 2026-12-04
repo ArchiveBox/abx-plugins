@@ -128,7 +128,7 @@ function render() {
   $("rescan").disabled = data.scanning;
   $("cancel").hidden = !data.scanning;
   const progress = data.progress || {};
-  const scanning = `● Scanning · ${(progress.entries || 0).toLocaleString()} items · ${progress.batches || 0} batches · ${Math.floor((progress.elapsed_ms || 0) / 1000)} s`;
+  const scanning = `● Scanning · ${(progress.entries || 0).toLocaleString()} items · ${progress.batches || 0} folders · ${Math.floor((progress.elapsed_ms || 0) / 1000)} s`;
   if (!data.entry) {
     $("map").hidden = !data.scanning;
     $("files").hidden = true;
