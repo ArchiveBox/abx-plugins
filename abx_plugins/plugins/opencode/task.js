@@ -102,6 +102,9 @@ async function runTask({
           failure = null;
         child.stdout.setEncoding("utf8");
         child.stderr.setEncoding("utf8");
+        // Hook supervisors may terminate us at the shared deadline. Keep
+        // progress in stderr without exposing prompts, tool inputs, or pages.
+        console.error(`OpenCode started: ${model}, turn ${turns}`);
         child.stderr.on("data", (data) => {
           stderr = (stderr + data).slice(-4000);
         });
@@ -122,6 +125,8 @@ async function runTask({
                   { mode: 0o600 },
                 );
               if (event.type === "text") messages.push(event.part?.text || "");
+              if (event.type === "tool_use")
+                console.error(`OpenCode tool: ${event.part?.tool} ${event.part?.state?.status}`);
               if (event.type === "error") {
                 failure = new Error(
                   "OpenCode provider error: " +
