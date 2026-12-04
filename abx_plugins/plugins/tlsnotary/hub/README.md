@@ -32,8 +32,7 @@ ArchiveBox Hub supplies its shared `HUB_DATA_DIR`, keeping the same relative
 creates an Ed25519 key with mode 600. The gateway runs as UID/GID 911 with all
 Linux capabilities dropped. Existing keys retain their bytes and public identity;
 the initializer updates their ownership to 911 and their permissions to 600.
-For an existing deployment, move `state/signing.pem` to
-`data/tlsnotary/signing.pem` before starting. Back up that file securely;
+Back up `data/tlsnotary/signing.pem` securely;
 replacing it changes which receipts your server can sign. Optional image and
 capacity settings are listed in `.env.example`.
 
