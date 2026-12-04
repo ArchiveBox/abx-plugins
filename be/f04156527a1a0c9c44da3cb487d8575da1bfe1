@@ -1,0 +1,22 @@
+docs/index.html.j2
+  s_c3ced55da049e9::t_6543c5edcf1106 92-99,101-102,106-124,129,131,135,1153,1158,1163,1168,1173
+  s_c3ced55da049e9::t_c8a4290c6550fe 86,158,222-224,231-236,521,559-560,562,573-586,1149,1151,1162,1164-1167,1169-1172,1174-1176,1191-1204,1209-1218,1323,1383-1386,1762-1766
+tests/test_docs_gallery.py
+  s_c3ced55da049e9::t_c8482c34dde476 51-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bef04156527a1a0c9c44da3cb487d8575da1bfe1",
+  "prompts": {},
+  "sessions": {
+    "s_c3ced55da049e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f95-2c41-79d0-b57a-4353188a0d35",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
