@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Sentry",
   "description": "Opt-in errors, traces, logs, metrics and browser monitoring for your own Sentry project.",
   "type": "object",

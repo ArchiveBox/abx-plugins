@@ -1,0 +1,8 @@
+{
+  "url": "https://infinite-scroll.com/demo/full-page/",
+  "output_plugin": "screenshot",
+  "config_overrides": {
+    "SCREENSHOT_RESOLUTION": "1440,10000"
+  },
+  "public_lane": "browser-automation"
+}

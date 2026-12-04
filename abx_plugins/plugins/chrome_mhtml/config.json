@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Chrome MHTML",
   "description": "Save a browser-generated MHTML snapshot of the rendered page.",
   "type": "object",

@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Claude Code",
   "description": "Run Claude Code AI agent on snapshots to extract, analyze, or transform archived content.",
   "type": "object",

@@ -479,7 +479,12 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         config_fields,
         screenshot.get("url") or "https://news.ycombinator.com/",
     )
-    screenshot_view = screenshot.get("view", f"Snapshot View ({plugin_dir.name})")
+    # Library captures can give an output its own title (e.g. automatic tags).
+    # Use that published view name instead of guessing its image filename.
+    screenshot_view = screenshot.get("view") or screenshot.get("library", {}).get(
+        "output_view",
+        f"Snapshot View ({plugin_dir.name})",
+    )
     screenshot_slug = re.sub(r"[^a-z0-9]+", "-", screenshot_view.lower()).strip("-")
     required_plugins = as_string_list(config_schema.get("required_plugins"))
     required_binaries = as_required_binary_list(
@@ -549,6 +554,8 @@ def collect_plugins() -> list[dict[str, Any]]:
     plugins = []
     for plugin_dir in sorted(PLUGINS_DIR.iterdir(), key=lambda path: path.name.lower()):
         if not plugin_dir.is_dir() or plugin_dir.name in EXCLUDED_PLUGIN_DIRS:
+            continue
+        if load_config(plugin_dir).get("hidden"):
             continue
         plugins.append(build_plugin(plugin_dir))
     added = plugin_added_times(REPO_ROOT, PLUGINS_DIR)

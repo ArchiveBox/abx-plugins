@@ -7,5 +7,7 @@
     "settings": {
       "IMPORTER_RSS_URL": "https://news.ycombinator.com/rss"
     }
-  }
+  },
+  "view": "RSS importer settings",
+  "config": true
 }

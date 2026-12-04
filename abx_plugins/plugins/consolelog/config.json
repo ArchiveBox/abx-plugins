@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Console Log",
   "description": "Capture browser console messages emitted while the page loads.",
   "type": "object",

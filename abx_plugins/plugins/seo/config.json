@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "SEO",
   "description": "Capture SEO-related metadata such as meta tags and Open Graph fields.",
   "type": "object",

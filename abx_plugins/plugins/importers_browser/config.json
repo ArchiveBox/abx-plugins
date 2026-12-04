@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Browser importers",
   "description": "Reusable browser discovery scripts learned and repaired by OpenCode with browser-harness and Stagehand.",
   "type": "object",

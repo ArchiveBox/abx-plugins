@@ -1,0 +1,5 @@
+{
+  "url": "https://www.yahoo.com/",
+  "output_plugin": "screenshot",
+  "public_lane": "browser-automation"
+}

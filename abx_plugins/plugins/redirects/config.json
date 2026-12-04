@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Redirects",
   "description": "Capture the redirect chain encountered while loading the page.",
   "type": "object",

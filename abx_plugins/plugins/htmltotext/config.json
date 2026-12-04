@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "HTML to Text",
   "description": "Convert archived HTML from other extractors into plain text for indexing and analysis.",
   "type": "object",

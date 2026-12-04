@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "wget",
   "description": "Archive pages and their requisites with wget, optionally writing WARC captures.",
   "type": "object",

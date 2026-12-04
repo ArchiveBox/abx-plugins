@@ -1,0 +1,8 @@
+{
+  "url": "https://www.bbc.com/news",
+  "output_plugin": "screenshot",
+  "public_lane": "browser-automation",
+  "config_overrides": {
+    "MODALCLOSER_ENABLED": false
+  }
+}

@@ -8,6 +8,19 @@ import shlex
 import subprocess
 
 
+def test_every_visible_plugin_has_an_explicit_screenshot_recipe() -> None:
+    gallery = runpy.run_path("docs/generate.py")
+    visible = {plugin["name"] for plugin in gallery["collect_plugins"]()}
+    for config_path in Path("abx_plugins/plugins").glob("*/config.json"):
+        config = json.loads(config_path.read_text())
+        name = config_path.parent.name
+        assert (name in visible) is not bool(config.get("hidden")), name
+        if name in visible:
+            assert config.get("screenshot"), name
+            recipe = json.loads((config_path.parent / config["screenshot"]).read_text())
+            assert recipe, name
+
+
 def test_gallery_cards_include_screenshots_without_a_plugin_allowlist(
     tmp_path: Path,
 ) -> None:
@@ -48,7 +61,10 @@ def test_gallery_cards_include_screenshots_without_a_plugin_allowlist(
             "</details>",
             maxsplit=1,
         )[0]
-        view = recipe.get("view", f"Snapshot View ({plugin_dir.name})")
+        view = recipe.get("view") or recipe.get("library", {}).get(
+            "output_view",
+            f"Snapshot View ({plugin_dir.name})",
+        )
         slug = re.sub(r"[^a-z0-9]+", "-", view.lower()).strip("-")
         summary = card.split("</summary>", maxsplit=1)[0]
         assert (

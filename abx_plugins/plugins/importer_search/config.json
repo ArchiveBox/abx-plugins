@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Search",
   "description": "Periodically discover result URLs and add newly seen documents through native importers.",
   "type": "object",

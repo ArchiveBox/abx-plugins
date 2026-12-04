@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Modal Closer",
   "description": "Automatically dismiss dialogs, cookie banners, and framework modals while the page is being archived.",
   "type": "object",

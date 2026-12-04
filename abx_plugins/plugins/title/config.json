@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Title",
   "description": "Capture the title from sharing metadata or the rendered page.",
   "type": "object",

@@ -1,0 +1,14 @@
+{
+  "url": "https://2captcha.com/demo/recaptcha-v2",
+  "output_plugin": "screenshot",
+  "public_lane": "browser-automation",
+  "config_overrides": {
+    "TWOCAPTCHA_ENABLED": true,
+    "TWOCAPTCHA_AUTO_SUBMIT": false,
+    "TWOCAPTCHA_TIMEOUT": 180,
+    "PUPPETEER_ENABLED": true,
+    "PUPPETEER_TIMEOUT": 180,
+    "PUPPETEER_SCRIPT": "// Wait for the installed 2Captcha extension to solve the real challenge.\nawait page.waitForFunction(() => (document.querySelector('[name=\"g-recaptcha-response\"]')?.value || '').length > 20, {timeout: 180000});\nawait page.locator('::-p-aria(Check[role=\"button\"])').click();\nawait page.waitForFunction(() => document.body.innerText.includes('Captcha is passed successfully!'));\n",
+    "SCREENSHOT_WAIT_FOR_TEXT": "Captcha is passed successfully!"
+  }
+}

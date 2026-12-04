@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Parse DOM Outlinks",
   "description": "Extract crawlable links from the rendered DOM and emit them as JSONL records.",
   "type": "object",

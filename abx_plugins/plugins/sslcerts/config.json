@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "SSL Certificates",
   "description": "Capture TLS certificate and connection metadata for the loaded page.",
   "type": "object",

@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "DNS",
   "description": "Record DNS activity observed while loading the page in Chrome.",
   "type": "object",
