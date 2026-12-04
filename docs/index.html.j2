@@ -350,7 +350,6 @@
         color: var(--ab-fg-muted);
       }
 
-      .copy-button,
       .run-tab {
         appearance: none;
         border: 1px solid var(--ab-rule-strong);
@@ -364,7 +363,6 @@
         border-radius: var(--ab-r-2);
       }
 
-      .copy-button:hover,
       .run-tab:hover {
         background: var(--ab-bg-sunken);
       }
@@ -1238,7 +1236,6 @@
                       <span class="hero-code-kicker">Quick start</span>
                       <code id="selected-plugin-name">abx-dl</code>
                     </div>
-                    <button type="button" class="copy-button" id="copy-example-button">Copy</button>
                   </div>
                   <div class="ab-terminal">
                     <div class="ab-terminal__bar">
@@ -1263,7 +1260,7 @@
 abx-dl install
 mkdir archive
 cd archive
-abx-dl 'https://example.com'</code></pre>
+abx-dl 'https://news.ycombinator.com/'</code></pre>
                     </div>
                   </div>
                 </details>
@@ -1315,7 +1312,7 @@ abx-dl 'https://example.com'</code></pre>
               class="plugin-card{% if 'Snapshot' in plugin.phases %} plugin-card--snapshot{% elif plugin.phases == ['Crawl'] %} plugin-card--crawl-only{% elif plugin.phases == ['Binary'] %} plugin-card--binary-only{% endif %}"
               data-search="{{ plugin.search_text }}"
               data-hero-plugin="{{ plugin.name }}"
-              data-hero-abx-command="{% if 'Snapshot' in plugin.phases %}uvx abx-dl --plugins {{ plugin.name }} 'https://example.com'{% else %}uvx {{ plugin.commands.abx_dl }}{% endif %}"
+              data-hero-abx-command="uvx {{ plugin.commands.abx_dl }}"
               data-hero-archivebox-command="{{ plugin.commands.archivebox }}"
             >
               <summary>
@@ -1768,10 +1765,7 @@ abx-dl 'https://example.com'</code></pre>
       const emptyState = document.getElementById("empty-state");
       const selectedPluginName = document.getElementById("selected-plugin-name");
       const heroCommandExample = document.getElementById("hero-command-example");
-      const copyExampleButton = document.getElementById("copy-example-button");
       let selectedCard = null;
-      const accumulatedPlugins = [];
-      let copyFeedbackTimer = null;
 
       const escapeHtml = (value) =>
         value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -1820,19 +1814,12 @@ abx-dl 'https://example.com'</code></pre>
       const getHeroExample = (card) => {
         if (!card) return null;
 
-        const plugin = card.dataset.heroPlugin || card.id || "plugin";
-        if (!accumulatedPlugins.includes(plugin)) {
-          accumulatedPlugins.push(plugin);
-        }
-
-        const pluginsFlag = accumulatedPlugins.length
-          ? ` --plugins=${accumulatedPlugins.join(",")}`
-          : "";
-
+        // Opening details selects that plugin's command; unrelated inputs cannot
+        // share one URL just because their cards were visited in the same session.
         return {
-          plugin: accumulatedPlugins.length ? plugin : "abx-dl",
-          abx: `uvx abx-dl${pluginsFlag} 'https://example.com'`,
-          archivebox: card.dataset.heroArchiveboxCommand || "archivebox add 'https://example.com'",
+          plugin: card.dataset.heroPlugin,
+          abx: card.dataset.heroAbxCommand,
+          archivebox: card.dataset.heroArchiveboxCommand,
         };
       };
 
@@ -1845,9 +1832,6 @@ abx-dl 'https://example.com'</code></pre>
         ].join("\n"));
       };
 
-      const heroExampleText = (example) =>
-        ["# abx-dl", example.abx, "", "# ArchiveBox", example.archivebox].join("\n");
-
       const setHeroExample = (card) => {
         const example = getHeroExample(card);
         if (!example) return;
@@ -1855,13 +1839,12 @@ abx-dl 'https://example.com'</code></pre>
         selectedCard = card;
         selectedPluginName.textContent = example.plugin;
         heroCommandExample.innerHTML = renderHeroExample(example);
-        copyExampleButton.dataset.copyText = heroExampleText(example);
       };
 
       const defaultHeroExample = {
         plugin: "abx-dl",
-        abx: "uvx abx-dl 'https://example.com'",
-        archivebox: "archivebox add 'https://example.com'",
+        abx: "uvx abx-dl 'https://news.ycombinator.com/'",
+        archivebox: "archivebox add 'https://news.ycombinator.com/'",
       };
 
       const syncHeroExample = () => {
@@ -1870,17 +1853,8 @@ abx-dl 'https://example.com'</code></pre>
           return;
         }
 
-        if (accumulatedPlugins.length === 0) {
-          selectedPluginName.textContent = defaultHeroExample.plugin;
-          heroCommandExample.innerHTML = renderHeroExample(defaultHeroExample);
-          copyExampleButton.dataset.copyText = heroExampleText(defaultHeroExample);
-          return;
-        }
-
-        const fallback = cards.find((card) => card.open && !card.hidden) || cards.find((card) => !card.hidden) || cards[0];
-        if (fallback) {
-          setHeroExample(fallback);
-        }
+        selectedPluginName.textContent = defaultHeroExample.plugin;
+        heroCommandExample.innerHTML = renderHeroExample(defaultHeroExample);
       };
 
       const applyFilter = () => {
@@ -1929,46 +1903,10 @@ abx-dl 'https://example.com'</code></pre>
         }
       };
 
-      const setCopyButtonLabel = (label) => {
-        copyExampleButton.textContent = label;
-        if (copyFeedbackTimer) {
-          clearTimeout(copyFeedbackTimer);
-        }
-        copyFeedbackTimer = window.setTimeout(() => {
-          copyExampleButton.textContent = "Copy";
-        }, 1600);
-      };
-
-      const copyText = async (text) => {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(text);
-          return;
-        }
-
-        const textarea = document.createElement("textarea");
-        textarea.value = text;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "absolute";
-        textarea.style.left = "-9999px";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        textarea.remove();
-      };
-
       searchInput.addEventListener("input", () => {
         applyFilter();
         syncHeroExample();
         setHash(searchInput.value.trim());
-      });
-
-      copyExampleButton.addEventListener("click", async () => {
-        try {
-          await copyText(copyExampleButton.dataset.copyText || "");
-          setCopyButtonLabel("Copied");
-        } catch (error) {
-          setCopyButtonLabel("Copy failed");
-        }
       });
 
       const modalEl = document.getElementById("plugin-modal");

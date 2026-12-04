@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+import runpy
+import shlex
 import subprocess
 
 
@@ -58,6 +60,18 @@ def test_gallery_cards_include_screenshots_without_a_plugin_allowlist(
                 f'data-screenshot-src="https://archivebox.io/screenshots/{image}"'
                 in card
             ), plugin_dir.name
+
+
+def test_gallery_commands_use_plugin_screenshot_urls() -> None:
+    gallery = runpy.run_path("docs/generate.py")
+    for plugin in gallery["collect_plugins"]():
+        recipe_path = Path("abx_plugins/plugins") / plugin["name"] / "screenshot.json"
+        if "Snapshot" not in plugin["phases"] or not recipe_path.exists():
+            continue
+        url = json.loads(recipe_path.read_text()).get("url")
+        if url:
+            for runner in ("abx_dl", "archivebox"):
+                assert shlex.split(plugin["commands"][runner])[-1] == url
 
 
 def test_marketplace_uses_first_manifest_commit_and_follows_renames(

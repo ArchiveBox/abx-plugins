@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from datetime import UTC, datetime
@@ -327,6 +328,7 @@ def build_commands(
     plugin_name: str,
     hooks: list[dict[str, Any]],
     config_fields: list[dict[str, Any]],
+    url: str,
 ) -> dict[str, str]:
     has_snapshot = any(hook["phase"] == "Snapshot" for hook in hooks)
     has_setup = any(hook["phase"] == "CrawlSetup" for hook in hooks)
@@ -335,17 +337,19 @@ def build_commands(
         None,
     )
     env_prefix = f"{enable_key}=true " if enable_key else ""
+    # Public share URLs can contain shell metacharacters, including apostrophes.
+    quoted_url = shlex.quote(url)
 
     if has_snapshot:
-        archivebox = f"{env_prefix}archivebox add 'https://example.com'"
-        abx_dl = f"abx-dl --plugins={plugin_name} 'https://example.com'"
+        archivebox = f"{env_prefix}archivebox add {quoted_url}"
+        abx_dl = f"abx-dl --plugins={plugin_name} {quoted_url}"
         note = ""
     elif has_setup:
         archivebox = f"archivebox init\n{env_prefix}archivebox install"
         abx_dl = f"abx-dl plugins --install {plugin_name}"
         note = "Setup plugins install dependencies or prepare shared runtime state."
     else:
-        archivebox = "archivebox add 'https://example.com'"
+        archivebox = f"archivebox add {quoted_url}"
         abx_dl = f"abx-dl plugins {plugin_name}"
         note = "Utility plugins are typically consumed indirectly, so the example shows the closest inspection workflow."
 
@@ -456,7 +460,6 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     config_schema = load_config(plugin_dir)
     hooks = collect_hooks(plugin_dir)
     config_fields = collect_config_fields(plugin_dir, config_schema)
-    commands = build_commands(plugin_dir.name, hooks, config_fields)
     phases = plugin_phases(hooks)
     primary_language = dominant_language(hooks)
     display_order = highest_hook_order_for_phase(hooks, "Snapshot")
@@ -468,6 +471,14 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     screenshot = {}
     if config_schema.get("screenshot"):
         screenshot = json.loads((plugin_dir / config_schema["screenshot"]).read_text())
+    # Use the same real input as the plugin's published preview, especially for
+    # downloaders that only accept their provider's share links or a file format.
+    commands = build_commands(
+        plugin_dir.name,
+        hooks,
+        config_fields,
+        screenshot.get("url") or "https://news.ycombinator.com/",
+    )
     screenshot_view = screenshot.get("view", f"Snapshot View ({plugin_dir.name})")
     screenshot_slug = re.sub(r"[^a-z0-9]+", "-", screenshot_view.lower()).strip("-")
     required_plugins = as_string_list(config_schema.get("required_plugins"))
