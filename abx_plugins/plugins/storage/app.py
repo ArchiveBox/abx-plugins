@@ -107,7 +107,7 @@ def view(request, *, host, data=False, asset=None):
             values = json.loads(group_path)
             if (
                 not isinstance(values, list)
-                or len(values) > 3
+                or len(values) > 5
                 or any(not isinstance(value, str) for value in values)
             ):
                 raise ValueError("Invalid storage grouping")

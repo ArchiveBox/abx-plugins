@@ -25,7 +25,7 @@ def dimensions(path, kind):
 
 
 def browse(db, root, *, path, order, values, metric, query, offset, hidden, estimate):
-    if tuple(sorted(order)) != tuple(sorted(FIELDS)) or len(values) > 3:
+    if tuple(sorted(order)) != tuple(sorted(FIELDS)) or len(values) > 5:
         raise ValueError("Invalid storage grouping")
     started = time.monotonic()
     db.create_function("storage_dimensions", 2, dimensions, deterministic=True)
@@ -45,20 +45,30 @@ def browse(db, root, *, path, order, values, metric, query, offset, hidden, esti
     if not hidden:
         where += " AND e.path NOT LIKE '.%' AND e.path NOT LIKE '%/.%'"
     args.append(str(root).rstrip("/") + "/")
+    # Date occupies three consecutive navigation levels wherever the user puts
+    # it in the grouping order. Reuse the indexed date; never inspect mtimes.
+    fields = []
+    for field in order:
+        expression = f"json_extract(dimensions, '$[{FIELDS.index(field)}]')"
+        fields.extend(
+            [
+                f"substr({expression}, {start}, {length})"
+                for start, length in ((1, 4), (6, 2), (9, 2))
+            ]
+            if field == "date"
+            else [expression],
+        )
     selected = []
-    for field, value in zip(order, values, strict=False):
-        selected.append(f"json_extract(dimensions, '$[{FIELDS.index(field)}]') = ?")
+    for field, value in zip(fields, values, strict=False):
+        selected.append(f"{field} = ?")
         args.append(value)
     # Group only entries with this dimension. Collection databases have no
     # snapshot date/domain/plugin and must not swallow the map in an empty group.
-    if len(values) < 3:
-        selected.append(
-            f"json_extract(dimensions, '$[{FIELDS.index(order[len(values)])}]') != ''",
-        )
+    if len(values) < len(fields):
+        selected.append(f"{fields[len(values)]} != ''")
     selected_where = " AND ".join(selected) or "1"
-    if len(values) < 3:
-        dimension = FIELDS.index(order[len(values)])
-        groups = f"""SELECT json_extract(dimensions, '$[{dimension}]') AS name,
+    if len(values) < len(fields):
+        groups = f"""SELECT {fields[len(values)]} AS name,
             sum(disk) AS disk, sum(apparent) AS apparent, count(*) AS entries, max(estimated) AS estimated,
             'dir' AS type FROM selected GROUP BY name"""
     else:
@@ -98,7 +108,7 @@ def browse(db, root, *, path, order, values, metric, query, offset, hidden, esti
     disk, apparent, count, estimated, raw = db.execute(sql, args).fetchone()
     rows = json.loads(raw)
     for entry in rows:
-        if len(values) < 3:
+        if len(values) < len(fields):
             entry["group_path"] = [*values, entry["name"]]
             entry["path"] = "/".join(entry["group_path"])
         else:

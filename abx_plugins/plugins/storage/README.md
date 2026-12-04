@@ -4,8 +4,8 @@ Inspect your collection at `/admin/storage/`, or choose **Storage** on the admin
 home page. Uses [dfdu](https://dfdu.app/?face=gui)'s scanner with browser views
 inspired by its desktop GUI: Files, Map, and Largest, disk and apparent sizes,
 name filtering, hidden files, folder breadcrumbs, and file details. **Group By**
-groups snapshot sizes by Date, Domain, and Plugin within the current folder;
-selecting a duplicate swaps the two positions, and clearing a selection restores
+groups snapshot sizes by Date, Domain, and Plugin within the current folder.
+Date expands as YYYY → MM → DD. Selecting a duplicate swaps the two positions, and clearing a selection restores
 filesystem browsing. Grouping only changes the display. Double-click
 a folder to open it, or select it and choose **Open folder**. **Rescan** refreshes
 the cached inventory. Files are inspected without deletion or content downloads.

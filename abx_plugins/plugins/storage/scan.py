@@ -496,7 +496,7 @@ def browse(
         raise ValueError("Invalid storage query")
     if group and (len(group) != 3 or set(group) != {"date", "domain", "plugin"}):
         raise ValueError("Invalid storage grouping")
-    if len(group_path) > len(group) or any(
+    if len(group_path) > (5 if group else 0) or any(
         not isinstance(value, str) for value in group_path
     ):
         raise ValueError("Invalid storage grouping")
