@@ -173,7 +173,8 @@ def scan(
                     raise InterruptedError("Scan cancelled")
                 if process.returncode:
                     failure = work / "error.txt"
-                    raise RuntimeError(
+                    error = TimeoutError if process.returncode == 124 else RuntimeError
+                    raise error(
                         failure.read_text()
                         if failure.exists()
                         else f"Storage worker exited with status {process.returncode}",

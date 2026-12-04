@@ -459,4 +459,6 @@ if __name__ == "__main__":
         )
     except Exception as error:
         (work_arg / "error.txt").write_text(str(error))
-        sys.exit(1)
+        # Either process can reach the deadline first. Preserve the timeout
+        # exit status so the supervisor reports the same failure in both cases.
+        sys.exit(124 if isinstance(error, TimeoutError) else 1)
