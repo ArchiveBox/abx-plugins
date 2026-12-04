@@ -70,6 +70,53 @@ def test_open_paper_download_does_not_probe_mirrors(tmp_path):
     assert "SciDB" not in result.stderr, result.stderr
 
 
+@pytest.mark.parametrize("no_proxy", ["", "*"])
+def test_papersdl_respects_proxy_environment(tmp_path, no_proxy):
+    binary = require_papersdl_binary()
+    # A closed real port proves the CLI uses the configured proxy rather than
+    # silently making a direct request. NO_PROXY must still allow direct access.
+    with socket.socket() as unavailable:
+        unavailable.bind(("127.0.0.1", 0))
+        proxy = f"http://127.0.0.1:{unavailable.getsockname()[1]}"
+    result = subprocess.run(
+        [
+            binary,
+            "-v",
+            "fetch",
+            "10.21105/joss.01112",
+            "--providers",
+            "unpaywall",
+            "--output",
+            str(tmp_path),
+        ],
+        env={
+            **os.environ,
+            "PYTHONPATH": str(PLUGIN_DIR / "papers-dl-patches"),
+            "UNPAYWALL_EMAIL": "unpaywall-papersdl@archivebox.io",
+            "HTTP_PROXY": proxy,
+            "HTTPS_PROXY": proxy,
+            "http_proxy": proxy,
+            "https_proxy": proxy,
+            "NO_PROXY": no_proxy,
+            "no_proxy": no_proxy,
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    pdfs = list(tmp_path.glob("*.pdf"))
+    if no_proxy:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert len(pdfs) == 1, result.stdout + result.stderr
+        assert pdfs[0].read_bytes().startswith(b"%PDF-")
+        assert pdfs[0].stat().st_size > 10000
+    else:
+        assert result.returncode != 0, result.stdout + result.stderr
+        assert "ClientProxyConnectionError" in result.stderr, result.stderr
+        assert "Cannot connect to host 127.0.0.1" in result.stderr, result.stderr
+        assert not pdfs, pdfs
+
+
 @pytest.mark.parametrize(
     "providers",
     ["publisher", "publisher,unpaywall", "scidb", "scidb,unpaywall"],

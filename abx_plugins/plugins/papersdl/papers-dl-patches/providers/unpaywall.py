@@ -41,6 +41,10 @@ async def get_urls(session, identifier):
                 and urlsplit(location["url_for_pdf"]).scheme in ("http", "https")
             )
         )
-    except (aiohttp.ClientError, asyncio.TimeoutError, ValueError) as error:
+    except (aiohttp.ClientError, asyncio.TimeoutError):
+        # A proxy or provider failure must remain a failed capture, not an
+        # empty successful search. The caller can still try selected providers.
+        raise
+    except ValueError as error:
         logger.info("Couldn't discover an Unpaywall PDF: {}", error)
         return []

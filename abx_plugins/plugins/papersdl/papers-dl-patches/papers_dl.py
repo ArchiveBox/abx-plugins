@@ -21,7 +21,9 @@ async def fetch_paper(args) -> str:
             "User-Agent": args.user_agent,
         }
 
-    async with aiohttp.ClientSession(headers=headers) as sess:
+    # Honor the same HTTP(S)_PROXY / NO_PROXY routing as the parent hook.
+    # aiohttp otherwise silently makes direct requests even on proxied hosts.
+    async with aiohttp.ClientSession(headers=headers, trust_env=True) as sess:
         result = await fetch.fetch(sess, id, providers)
 
     if result is None:
