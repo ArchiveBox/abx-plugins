@@ -44,9 +44,7 @@ async function connectStagehand() {
   const { Stagehand, localBrowser } = await import(pathToFileURL(stagehandModule).href);
   browser = await localBrowser.connect({cdpUrl: connection.browser.wsEndpoint()});
   disconnect = () => browser.disconnect();
-  // CI's browser is discarded after capture, so retain the native startup
-  // phases there to identify which CDP operation stalled during initialization.
-  client = await Stagehand.create({browser, logging: {level: process.env.CI ? "debug" : "info"}});
+  client = await Stagehand.create({browser});
   const pages = (await browser.context.pages()).filter(candidate => candidate.pageId === connection.targetId);
   if (pages.length !== 1) throw new Error("Snapshot tab is no longer available");
   page = pages[0];
@@ -107,6 +105,9 @@ async function run() {
     // One native Stagehand instance owns the extension at a time. Release it
     // before the agent connects, preserving Chrome and the exact capture tab.
     await disconnect();
+    // Native close logs are emitted before disconnect completes. Record the
+    // handoff separately so a model/tool stall is not mistaken for CDP cleanup.
+    console.error("Stagehand disconnected; starting OpenCode task");
     agentResult = await runTask({
       prompt: instructions,
       model: config.STAGEHAND_MODEL,
@@ -123,6 +124,7 @@ async function run() {
           config.STAGEHAND_LLM_MODEL || config.STAGEHAND_MODEL,
       },
     });
+    console.error("OpenCode task completed; reconnecting Stagehand");
     await connectStagehand();
   }
   const result = await evaluate(summaryExpression);
