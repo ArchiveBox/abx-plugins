@@ -69,6 +69,8 @@ async function main() {
   });
   let page = sourcePage;
   let downloads = [];
+  // Report before waiting: the runner's outer deadline can stop the hook
+  // before catch runs, so stderr must retain the pending native UI action.
   let phase = "Checking shared diagram";
   try {
     if (!isDiagram(new URL(url)) && !isDiagram(new URL(page.url()))) {
@@ -92,18 +94,21 @@ async function main() {
     }
     // Export controls must never modify the shared capture tab.
     phase = "Opening background export page";
+    console.error(`draw.io export: ${phase}`);
     page = await openExportPage({
       page: sourcePage,
       chromeSessionDir: path.join(snapshotDir, "chrome"),
       timeoutMs: remaining(),
     });
     phase = "Loading background diagram";
+    console.error(`draw.io export: ${phase}`);
     await page.goto(sourcePage.url(), {
       waitUntil: "domcontentloaded",
       timeout: remaining(),
     });
     const click = async (selector) => {
       phase = `Clicking ${selector}`;
+      console.error(`draw.io export: ${phase}`);
       // Selecting a download destination replaces the dialog's buttons. Let
       // the locator resolve the current element instead of keeping a detached
       // handle. Skip only the two-frame bounds check: background tabs throttle
@@ -123,6 +128,7 @@ async function main() {
         // that makes the diagram container visible, even for empty diagrams.
         // The filename header is optional across editor layouts.
         phase = "Waiting for loaded diagram";
+        console.error(`draw.io export: ${phase}`);
         await page.waitForSelector(".geDiagramContainer", {
           visible: true,
           timeout: remaining(),
@@ -138,6 +144,7 @@ async function main() {
           await click('.geDialog button[data-format="svg"]');
         } else {
           phase = "Waiting for Export as menu";
+          console.error(`draw.io export: ${phase}`);
           const exportMenu = await page.waitForSelector("::-p-text(Export as)", {
             visible: true,
             timeout: remaining(),
@@ -146,6 +153,7 @@ async function main() {
           await click("::-p-text(SVG...)");
         }
         phase = "Waiting for SVG options";
+        console.error(`draw.io export: ${phase}`);
         await page.waitForSelector('.geDialog input[type="checkbox"]', {
           timeout: remaining(),
         });
@@ -188,6 +196,7 @@ async function main() {
             : ".geDialog ::-p-text(Export)",
         );
         phase = "Waiting for download destination";
+        console.error(`draw.io export: ${phase}`);
         await page.waitForSelector(
           '.geDialog select option[value="download"]',
           { timeout: remaining() },
