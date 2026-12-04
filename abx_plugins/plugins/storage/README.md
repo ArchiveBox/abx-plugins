@@ -31,7 +31,8 @@ toolchain, or binary download is needed. Executable hashes are recorded in
 `vendor/SHA256SUMS`; the original release archive hashes are in
 `vendor/ARCHIVE_SHA256SUMS`. The upstream MIT license is in `vendor/LICENSE`.
 
-Opening the page starts scanning; leaving or hiding it stops the scan.
+Opening the page starts scanning; navigating away or closing it stops the scan.
+Switching tabs keeps the current scan running.
 **Rescan** starts it again, and **Cancel** stops it. The page holds an open
 connection to a separate supervisor, so disconnecting also stops blocked
 filesystem work. A collection-scoped OS lock prevents concurrent scans across

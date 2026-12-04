@@ -256,8 +256,8 @@ async function startScan() {
   const current = new AbortController();
   scanController = current;
   if (scanTask) await scanTask;
-  // A second visibility change can arrive while the old connection closes.
-  if (document.hidden || scanController !== current) return;
+  // Cancel or page navigation can arrive while the old connection closes.
+  if (scanController !== current) return;
   $("rescan").disabled = true;
   scanTask = (async () => {
     try {
@@ -288,8 +288,9 @@ $("cancel").addEventListener("click", stopScan);
 window.addEventListener("pagehide", stopScan);
 window.addEventListener("pageshow", (event) => { if (event.persisted) startScan(); });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) stopScan();
-  else startScan();
+  // Switching tabs does not leave the page. Keep its scan connection alive
+  // and refresh the displayed progress when the user returns.
+  if (!document.hidden) load();
 });
 root.addEventListener("keydown", (event) => {
   if (["INPUT", "TEXTAREA", "BUTTON", "SELECT"].includes(event.target.tagName)) return;
