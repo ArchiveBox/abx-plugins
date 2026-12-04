@@ -5,6 +5,7 @@ from pathlib import Path
 import json
 import os
 import platform
+import sqlite3
 import subprocess
 import sys
 import time
@@ -296,12 +297,18 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     assert {key: complete["entry"][key] for key in ("disk", "apparent", "entries")} == {
         key: expected[key] for key in ("disk", "apparent", "entries")
     }
-    previous = destination.read_bytes()
-    with pytest.raises(MemoryError, match="memory limit"):
-        scan.scan(collection, binary, destination, memory_mb=1, batch_size=16)
-    assert destination.read_bytes() == previous
-    with pytest.raises(TimeoutError, match="timed out"):
-        scan.scan(collection, binary, destination, timeout=0.01, batch_size=16)
+    # A completed inventory can be reopened faster than a watchdog interval.
+    # Hold a real exclusive SQLite lock so the filesystem worker cannot finish
+    # before either limit is checked. Rollback journaling makes this lock cover
+    # readers too; the worker normally switches its cache back to WAL on open.
+    with sqlite3.connect(destination) as locked:
+        locked.execute("PRAGMA journal_mode=DELETE")
+        previous = destination.read_bytes()
+        locked.execute("BEGIN EXCLUSIVE")
+        with pytest.raises(MemoryError, match="memory limit"):
+            scan.scan(collection, binary, destination, memory_mb=1, batch_size=16)
+        with pytest.raises(TimeoutError, match="timed out"):
+            scan.scan(collection, binary, destination, timeout=0.1, batch_size=16)
     assert destination.read_bytes() == previous
 
 
