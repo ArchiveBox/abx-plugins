@@ -498,7 +498,6 @@ def browse(
     hidden=True,
     group=(),
     group_path=(),
-    collection_bytes=0,
 ):
     if metric not in {"disk", "apparent"} or view not in {"files", "map", "largest"}:
         raise ValueError("Invalid storage query")
@@ -539,10 +538,6 @@ def browse(
                         average *= observations["children"] / observations["count"]
                     averages[size_metric][level] = average
 
-        scale = {"disk": 1.0, "apparent": 1.0}
-        remaining: dict[str, float | None] = {"disk": None, "apparent": None}
-        root_entry = {}
-
         def estimate(entry):
             if not entry.get("pending"):
                 return entry
@@ -576,30 +571,8 @@ def browse(
                                 for level, number in entry.get("remaining", {}).items()
                             )
                         )
-                    entry[metric] += round(
-                        max(0, expected - entry[metric]) * scale[metric],
-                    )
+                    entry[metric] = max(entry[metric], round(expected))
             return entry
-
-        if collection_bytes:
-            root_entry = json.loads(
-                db.execute("SELECT data FROM entries WHERE path = ''").fetchone()[0],
-            )
-            projected = estimate({**root_entry, "path": ""})
-            for size_metric in ("disk", "apparent"):
-                # The host total describes snapshot output bytes. Keep local
-                # databases and measured output intact; distribute only the
-                # remaining budget. Disk uses the sampled allocation ratio.
-                total = collection_bytes
-                if size_metric == "disk" and samples.get("apparent"):
-                    total *= samples["disk"] / samples["apparent"]
-                remaining[size_metric] = max(
-                    0,
-                    total - root_entry.get("snapshot_" + size_metric, 0),
-                )
-                predicted = projected[size_metric] - root_entry[size_metric]
-                if predicted > 0:
-                    scale[size_metric] = remaining[size_metric] / predicted
 
         selected = db.execute(
             "SELECT rowid, path, data FROM entries WHERE path = ?",
@@ -626,7 +599,6 @@ def browse(
                 hidden=hidden,
                 estimate=estimate,
                 samples=samples,
-                remaining=remaining,
             )
             selected, entries = grouped["entry"], grouped["entries"]
             next_offset = grouped["next"]
@@ -653,24 +625,8 @@ def browse(
                 {**json.loads(row["data"]), "path": row["path"]} for row in rows[:256]
             ]
             next_offset = offset + 256 if len(rows) > 256 else None
-        selected = estimate(selected)
-        if (
-            collection_bytes
-            and not path
-            and not group_path
-            and selected.get("estimated")
-        ):
-            for size_metric in ("disk", "apparent"):
-                measured = (
-                    root_entry.get("snapshot_" + size_metric, 0)
-                    if group
-                    else root_entry[size_metric]
-                )
-                budget = remaining[size_metric]
-                assert budget is not None
-                selected[size_metric] = round(measured + budget)
         result.update(
-            entry=selected,
+            entry=estimate(selected),
             entries=[estimate(entry) for entry in entries],
             next=next_offset,
             summary=json.loads(

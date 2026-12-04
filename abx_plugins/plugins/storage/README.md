@@ -42,9 +42,7 @@ filesystem work. A collection-scoped OS lock prevents concurrent scans across
 web workers. A lower-priority process lists one directory at a time. Breadth-first
 listing counts users, days, domains, and snapshots; interleaved depth-first probes
 sample up to 1000 snapshots and their plugin outputs. Sampled plugin shares
-also estimate outputs in unexplored days, domains, and snapshots. When available,
-the host's cached collection total anchors the remaining bytes; samples determine
-their distribution while measured sizes stay unchanged. Averages at each level
+also estimate outputs in unexplored days, domains, and snapshots. Averages at each level
 estimate unexplored branches until measured counts and sizes replace them.
 The first scan displays committed folders as they arrive, with estimated
 sizes in italics and measured sizes in regular text. Leaf directories within `STORAGE_BATCH_SIZE` use dfdu.
