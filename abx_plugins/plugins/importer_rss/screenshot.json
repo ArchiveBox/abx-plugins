@@ -8,6 +8,6 @@
       "IMPORTER_RSS_URL": "https://news.ycombinator.com/rss"
     }
   },
-  "view": "RSS importer settings",
+  "view": "Add RSS importer",
   "config": true
 }
