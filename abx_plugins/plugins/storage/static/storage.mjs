@@ -2,6 +2,7 @@ const root = document.getElementById("storage-ui");
 const $ = (id) => document.getElementById(`storage-${id}`);
 const state = { path: "", view: "map", metric: "disk", q: "", offset: 0, hidden: "1", group: "", group_path: "[]" };
 let data, selected, controller, poll, filterTimer, scanController, scanTask;
+let collectionBytes = 0;
 const colors = ["#7aa2f7", "#54b6df", "#ea9148", "#d68cb8", "#a3be8c", "#b5a0da", "#88c0d0", "#c4ab73"];
 const size = (bytes = 0) => {
   const index = Math.min(5, Math.floor(Math.log2(Math.max(1, bytes)) / 10));
@@ -188,7 +189,7 @@ async function load() {
   controller = new AbortController();
   const current = controller;
   try {
-    const response = await fetch(`data/?${new URLSearchParams(state)}`, { signal: current.signal, cache: "no-store" });
+    const response = await fetch(`data/?${new URLSearchParams({ ...state, collection_bytes: collectionBytes })}`, { signal: current.signal, cache: "no-store" });
     // The host can reject requests before Django with a plain-text response,
     // for example when its HTTP workers reach their resource limit.
     if (!response.ok && !response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`Storage request failed (${response.status})`);
@@ -304,5 +305,16 @@ root.addEventListener("keydown", (event) => {
   if (event.key === "/") { event.preventDefault(); $("filter").focus(); }
 });
 new ResizeObserver(layoutMap).observe($("map"));
+// Reuse the header's existing cached collection summary. A background read
+// does not schedule a new collection query or touch the archive mount.
+const progressEndpoint = document.getElementById("progress-monitor")?.dataset.progressEndpoint;
+if (progressEndpoint) {
+  try {
+    const url = new URL(progressEndpoint, location.href);
+    url.search = new URLSearchParams({ collection: "1", background: "1", tree: "0", poll: "1" });
+    const response = await fetch(url, { credentials: "same-origin", cache: "no-store" });
+    if (response.ok) collectionBytes = (await response.json()).collection?.bytes || 0;
+  } catch { /* The inventory remains usable when the host summary is unavailable. */ }
+}
 load();
 startScan();

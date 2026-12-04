@@ -102,6 +102,7 @@ def view(request, *, host, data=False, asset=None):
             metric = request.GET.get("metric", "disk")
             query = request.GET.get("q", "")
             offset = int(request.GET.get("offset", "0"))
+            collection_bytes = int(request.GET.get("collection_bytes", "0"))
             group = request.GET.get("group", "")
             group_path = request.GET.get("group_path", "[]")
             if len(group_path) > 4096:
@@ -116,6 +117,7 @@ def view(request, *, host, data=False, asset=None):
             if (
                 mode not in {"files", "map", "largest"}
                 or metric not in {"disk", "apparent"}
+                or not 0 <= collection_bytes <= 2**63 - 1
                 or not 0 <= offset <= 10000000
                 or len(path) > 4096
                 or len(query) > 256
@@ -131,6 +133,7 @@ def view(request, *, host, data=False, asset=None):
                 hidden=request.GET.get("hidden", "1") == "1",
                 group=group.split(",") if group else (),
                 group_path=values,
+                collection_bytes=collection_bytes,
             )
         except ValueError as error:
             return JsonResponse({"error": str(error)}, status=400, headers=headers)

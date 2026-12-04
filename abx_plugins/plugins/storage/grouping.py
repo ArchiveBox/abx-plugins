@@ -37,6 +37,7 @@ def browse(
     hidden,
     estimate,
     samples,
+    remaining,
 ):
     if tuple(sorted(order)) != tuple(sorted(FIELDS)) or len(values) > 5:
         raise ValueError("Invalid storage grouping")
@@ -51,20 +52,26 @@ def browse(
     # worker's Python heap with every file in a large collection.
     db.execute("PRAGMA temp_store = FILE")
     where = "1"
-    args = []
+    args = [str(root).rstrip("/") + "/"]
     if path:
         where += " AND (e.path = ? OR (e.path >= ? AND e.path < ?))"
         args.extend([path, path + "/", path + "/\uffff"])
     if not hidden:
         where += " AND e.path NOT LIKE '.%' AND e.path NOT LIKE '%/.%'"
-    args.append(str(root).rstrip("/") + "/")
+    args.extend([remaining["disk"], remaining["apparent"]])
     # Unlisted days/domains/snapshots have no plugin component yet. Allocate
     # their existing size estimates using measured plugin shares, including
     # snapshots where a plugin was absent. Otherwise Plugin silently drops
     # almost all unexplored storage and looks like a tiny completed inventory.
     shares = {
         plugin: {
-            metric: values[metric] / max(1, samples[metric])
+            metric: values[metric]
+            / max(
+                1,
+                sum(item[metric] for item in samples["plugins"].values())
+                if remaining[metric] is not None
+                else samples[metric],
+            )
             for metric in ("disk", "apparent")
         }
         for plugin, values in samples.get("plugins", {}).items()
@@ -88,10 +95,13 @@ def browse(
     # unlisted domain multiplied by every sampled plugin on each refresh.
     aggregate = (
         "SELECT path, type, dimensions, sum(disk) AS disk, sum(apparent) AS apparent, "
-        "sum(entries) AS entries, estimated FROM ungrouped GROUP BY "
+        "sum(entries) AS entries, sum(disk_estimate) AS disk_estimate, "
+        "sum(apparent_estimate) AS apparent_estimate, estimated FROM sized e WHERE "
+        + where
+        + " GROUP BY "
         + ", ".join([*visible_fields, "estimated"])
         if len(values) < len(fields)
-        else "SELECT * FROM ungrouped"
+        else "SELECT * FROM sized e WHERE " + where
     )
     args.append(
         json.dumps(
@@ -121,22 +131,37 @@ def browse(
     # exactly once, including hard links already accounted for by the scanner.
     # Only unlisted leaf directories receive an estimate. Estimating ancestors
     # as well would count the same unexplored subtree at every nesting level.
+    # Scale only those estimated bytes to the host's remaining collection total.
+    # Do this before filtering/drilling down so every view uses the same budget;
+    # aggregate first where possible to avoid scaling every individual file.
     sql = f"""WITH projected AS MATERIALIZED (
         SELECT e.rowid, e.path, e.data,
           CASE WHEN json_extract(e.data, '$.pending') > 0
             AND NOT EXISTS (SELECT 1 FROM entries c WHERE c.parent = e.rowid)
           THEN storage_estimate(e.data, e.path) ELSE e.data END AS sized
-        FROM entries e WHERE {where}
-    ), ungrouped AS MATERIALIZED (
+        FROM entries e
+    ), sized AS (
         SELECT e.path, json_extract(e.data, '$.type') AS type,
           storage_dimensions(? || e.path, json_extract(e.data, '$.type')) AS dimensions,
           json_extract(e.sized, '$.disk') - CASE WHEN json_extract(e.data, '$.type') = 'dir'
             THEN coalesce((SELECT sum(json_extract(c.data, '$.disk')) FROM entries c WHERE c.parent = e.rowid), 0) ELSE 0 END AS disk,
           json_extract(e.sized, '$.apparent') - CASE WHEN json_extract(e.data, '$.type') = 'dir'
             THEN coalesce((SELECT sum(json_extract(c.data, '$.apparent')) FROM entries c WHERE c.parent = e.rowid), 0) ELSE 0 END AS apparent,
+          json_extract(e.sized, '$.disk') - json_extract(e.data, '$.disk') AS disk_estimate,
+          json_extract(e.sized, '$.apparent') - json_extract(e.data, '$.apparent') AS apparent_estimate,
           1 AS entries, coalesce(json_extract(e.sized, '$.estimated'), 0) AS estimated
         FROM projected e
-    ), measured AS MATERIALIZED ({aggregate}), shares AS MATERIALIZED (
+    ), measured AS MATERIALIZED ({aggregate}), budget AS (
+        SELECT ? AS disk, ? AS apparent,
+          sum(disk_estimate) AS disk_estimate, sum(apparent_estimate) AS apparent_estimate FROM {"measured" if not path and hidden else "sized"}
+    ), anchored AS MATERIALIZED (
+        SELECT e.path, e.type, e.dimensions, e.entries, e.estimated,
+          CASE WHEN b.disk IS NULL THEN e.disk ELSE e.disk - e.disk_estimate
+            + coalesce(e.disk_estimate * b.disk / nullif(b.disk_estimate, 0), 0) END AS disk,
+          CASE WHEN b.apparent IS NULL THEN e.apparent ELSE e.apparent - e.apparent_estimate
+            + coalesce(e.apparent_estimate * b.apparent / nullif(b.apparent_estimate, 0), 0) END AS apparent
+        FROM measured e CROSS JOIN budget b
+    ), shares AS MATERIALIZED (
         SELECT key AS plugin, json_extract(value, '$.disk') AS disk,
           json_extract(value, '$.apparent') AS apparent FROM json_each(?)
     ), records AS MATERIALIZED (
@@ -145,11 +170,11 @@ def browse(
             THEN 1 - coalesce((SELECT sum(disk) FROM shares), 0) ELSE 1 END AS disk,
           apparent * CASE WHEN estimated AND json_extract(dimensions, '$[2]') = ''
             THEN 1 - coalesce((SELECT sum(apparent) FROM shares), 0) ELSE 1 END AS apparent,
-          entries, estimated FROM measured
+          entries, estimated FROM anchored
         UNION ALL
         SELECT m.path, 'dir', json_set(m.dimensions, '$[2]', s.plugin),
           m.disk * s.disk, m.apparent * s.apparent, m.entries, 1
-        FROM measured m CROSS JOIN shares s
+        FROM anchored m CROSS JOIN shares s
         WHERE m.estimated AND json_extract(m.dimensions, '$[2]') = ''
     ), selected AS MATERIALIZED (SELECT * FROM records WHERE {selected_where}),
     grouped AS ({groups}),
