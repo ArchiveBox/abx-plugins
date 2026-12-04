@@ -1,0 +1,19 @@
+abx_plugins/plugins/socialmedialinks/on_Snapshot__72_socialmedialinks.py
+  s_c3ced55da049e9::t_92edabe307e575 23,231-269,273-279,284-289,321,366-374,385-392,412-414,425-426,434-435,521,526,536,558-562,566
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "36fce998d04122d08809f18133cd65e8c6b794ad",
+  "prompts": {},
+  "sessions": {
+    "s_c3ced55da049e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f95-2c41-79d0-b57a-4353188a0d35",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
