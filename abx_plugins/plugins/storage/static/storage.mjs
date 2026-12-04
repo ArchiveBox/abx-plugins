@@ -75,12 +75,12 @@ function renderContents() {
   const body = files.querySelector("tbody");
   body.replaceChildren();
   const entries = data.entries;
-  $("empty").textContent = "No matching files";
+  $("empty").textContent = data.scanning ? "Scanning…" : "No matching files";
   $("empty").hidden = entries.length > 0;
   $("more").hidden = data.next === null;
   if (state.view === "map") {
     const positive = entries.filter((entry) => entry[state.metric] > 0);
-    if (!positive.length) { $("empty").textContent = entries.length ? "0 B in this folder" : "No matching files"; $("empty").hidden = false; }
+    if (!positive.length) { $("empty").textContent = entries.length ? "0 B in this folder" : data.scanning ? "Scanning…" : "No matching files"; $("empty").hidden = false; }
     for (const entry of positive) {
       const button = el("button");
       const hash = Array.from(entry.path).reduce((sum, char) => ((sum * 31) + char.codePointAt(0)) >>> 0, 0);

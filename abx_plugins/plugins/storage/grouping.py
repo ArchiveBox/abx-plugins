@@ -7,7 +7,7 @@ import re
 
 FIELDS = ("date", "domain", "plugin")
 SNAPSHOT = re.compile(
-    r"/snapshots/(\d{8})/([^/]+)/[0-9a-fA-F-]{32,36}(?:/([^/]+)(/.*)?)?$",
+    r"/snapshots/(\d{8})(?:/([^/]+)(?:/[0-9a-fA-F-]{32,36}(?:/([^/]+)(/.*)?)?)?)?$",
 )
 
 
@@ -17,50 +17,72 @@ def dimensions(path, kind):
     if not match:
         return '["","",""]'
     day, domain, plugin, nested = match.groups()
-    # Files directly inside a snapshot are not plugin directories. Keep them
-    # in the unassigned group, together with collection metadata outside it.
+    # Date and domain folders are useful as soon as BFS discovers them; a
+    # snapshot UUID or plugin listing is not needed to classify their estimates.
+    # Files directly inside a snapshot are not plugin directories.
     plugin = plugin if nested or kind == "dir" else ""
-    return json.dumps([f"{day[:4]}-{day[4:6]}-{day[6:]}", domain, plugin or ""])
+    return json.dumps([f"{day[:4]}-{day[4:6]}-{day[6:]}", domain or "", plugin or ""])
 
 
-def browse(db, root, *, path, order, values, metric, query, offset, hidden):
+def browse(db, root, *, path, order, values, metric, query, offset, hidden, estimate):
     if tuple(sorted(order)) != tuple(sorted(FIELDS)) or len(values) > 3:
         raise ValueError("Invalid storage grouping")
     started = time.monotonic()
     db.create_function("storage_dimensions", 2, dimensions, deterministic=True)
+
+    def projected(data, path):
+        return json.dumps(estimate({**json.loads(data), "path": path}))
+
+    db.create_function("storage_estimate", 2, projected)
     # SQLite spills temporary grouping data to disk rather than growing an HTTP
     # worker's Python heap with every file in a large collection.
     db.execute("PRAGMA temp_store = FILE")
     where = "1"
-    args = [str(root).rstrip("/") + "/"]
+    args = []
     if path:
         where += " AND (e.path = ? OR (e.path >= ? AND e.path < ?))"
         args.extend([path, path + "/", path + "/\uffff"])
     if not hidden:
         where += " AND e.path NOT LIKE '.%' AND e.path NOT LIKE '%/.%'"
+    args.append(str(root).rstrip("/") + "/")
     selected = []
     for field, value in zip(order, values, strict=False):
         selected.append(f"json_extract(dimensions, '$[{FIELDS.index(field)}]') = ?")
         args.append(value)
+    # Group only entries with this dimension. Collection databases have no
+    # snapshot date/domain/plugin and must not swallow the map in an empty group.
+    if len(values) < 3:
+        selected.append(
+            f"json_extract(dimensions, '$[{FIELDS.index(order[len(values)])}]') != ''",
+        )
     selected_where = " AND ".join(selected) or "1"
     if len(values) < 3:
         dimension = FIELDS.index(order[len(values)])
         groups = f"""SELECT json_extract(dimensions, '$[{dimension}]') AS name,
-            sum(disk) AS disk, sum(apparent) AS apparent, count(*) AS entries,
+            sum(disk) AS disk, sum(apparent) AS apparent, count(*) AS entries, max(estimated) AS estimated,
             'dir' AS type FROM selected GROUP BY name"""
     else:
-        groups = "SELECT path AS name, disk, apparent, 1 AS entries, type FROM selected WHERE type != 'dir'"
+        groups = "SELECT path AS name, disk, apparent, 1 AS entries, estimated, type FROM selected WHERE type != 'dir'"
     # Directory records contain subtree totals. Subtract their immediate children
     # before regrouping so every allocated byte and inventory item contributes
     # exactly once, including hard links already accounted for by the scanner.
-    sql = f"""WITH records AS MATERIALIZED (
+    # Only unlisted leaf directories receive an estimate. Estimating ancestors
+    # as well would count the same unexplored subtree at every nesting level.
+    sql = f"""WITH projected AS MATERIALIZED (
+        SELECT e.rowid, e.path, e.data,
+          CASE WHEN json_extract(e.data, '$.pending') > 0
+            AND NOT EXISTS (SELECT 1 FROM entries c WHERE c.parent = e.rowid)
+          THEN storage_estimate(e.data, e.path) ELSE e.data END AS sized
+        FROM entries e WHERE {where}
+    ), records AS MATERIALIZED (
         SELECT e.path, json_extract(e.data, '$.type') AS type,
           storage_dimensions(? || e.path, json_extract(e.data, '$.type')) AS dimensions,
-          json_extract(e.data, '$.disk') - CASE WHEN json_extract(e.data, '$.type') = 'dir'
+          json_extract(e.sized, '$.disk') - CASE WHEN json_extract(e.data, '$.type') = 'dir'
             THEN coalesce((SELECT sum(json_extract(c.data, '$.disk')) FROM entries c WHERE c.parent = e.rowid), 0) ELSE 0 END AS disk,
-          json_extract(e.data, '$.apparent') - CASE WHEN json_extract(e.data, '$.type') = 'dir'
-            THEN coalesce((SELECT sum(json_extract(c.data, '$.apparent')) FROM entries c WHERE c.parent = e.rowid), 0) ELSE 0 END AS apparent
-        FROM entries e WHERE {where}
+          json_extract(e.sized, '$.apparent') - CASE WHEN json_extract(e.data, '$.type') = 'dir'
+            THEN coalesce((SELECT sum(json_extract(c.data, '$.apparent')) FROM entries c WHERE c.parent = e.rowid), 0) ELSE 0 END AS apparent,
+          coalesce(json_extract(e.sized, '$.estimated'), 0) AS estimated
+        FROM projected e
     ), selected AS MATERIALIZED (SELECT * FROM records WHERE {selected_where}),
     grouped AS ({groups}),
     page AS (SELECT * FROM grouped WHERE instr(lower(name), lower(?)) > 0
@@ -68,27 +90,28 @@ def browse(db, root, *, path, order, values, metric, query, offset, hidden):
     SELECT (SELECT coalesce(sum(disk), 0) FROM selected),
            (SELECT coalesce(sum(apparent), 0) FROM selected),
            (SELECT count(*) FROM selected),
+           (SELECT coalesce(max(estimated), 0) FROM selected),
            (SELECT json_group_array(json_object('name', name, 'disk', disk,
-               'apparent', apparent, 'entries', entries, 'type', type)) FROM page)
+               'apparent', apparent, 'entries', entries, 'estimated', estimated, 'type', type)) FROM page)
     """
     args.extend([query, offset])
-    disk, apparent, count, raw = db.execute(sql, args).fetchone()
+    disk, apparent, count, estimated, raw = db.execute(sql, args).fetchone()
     rows = json.loads(raw)
     for entry in rows:
         if len(values) < 3:
             entry["group_path"] = [*values, entry["name"]]
-            entry["name"] = entry["name"] or "—"
-            entry["path"] = "/".join(value or "—" for value in entry["group_path"])
+            entry["path"] = "/".join(entry["group_path"])
         else:
             entry["path"] = entry.pop("name")
         entry["errors"] = 0
     result = {
         "entry": {
-            "path": "/".join(value or "—" for value in values),
+            "path": "/".join(values),
             "type": "dir",
             "disk": disk,
             "apparent": apparent,
             "entries": count,
+            "estimated": bool(estimated),
             "errors": 0,
         },
         "entries": rows[:256],

@@ -597,6 +597,7 @@ def browse(
                 query=query,
                 offset=offset,
                 hidden=hidden,
+                estimate=estimate,
             )
             selected, entries = grouped["entry"], grouped["entries"]
             next_offset = grouped["next"]
