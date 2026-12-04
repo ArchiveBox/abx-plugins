@@ -62,8 +62,6 @@ def test_public_schema_diagram(
 ):
     assert HOOK.is_file(), "drawio hook is missing"
     with chrome_session(tmp_path, test_url=url, timeout=60) as (_, _, chrome, env):
-        if url == EMPTY_URL:
-            env = dict(env, DRAWIO_TIMEOUT="12")
         markers = {
             name: (chrome / name).read_bytes()
             for name in ("target_id.txt", "navigation.json")
