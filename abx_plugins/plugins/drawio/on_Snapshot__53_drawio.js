@@ -104,18 +104,14 @@ async function main() {
     });
     const click = async (selector) => {
       phase = `Clicking ${selector}`;
-      // These menus/dialog buttons have static bounds once visible. Locator's
-      // two-frame stability wait costs seconds on Linux background tabs, where
-      // requestAnimationFrame runs at 1Hz despite focus emulation.
-      const element = await page.waitForSelector(selector, {
-        visible: true,
-        timeout: remaining(),
-      });
-      try {
-        await element.click();
-      } finally {
-        await element.dispose();
-      }
+      // Selecting a download destination replaces the dialog's buttons. Let
+      // the locator resolve the current element instead of keeping a detached
+      // handle. Skip only the two-frame bounds check: background tabs throttle
+      // requestAnimationFrame, while these controls already have static bounds.
+      await page.locator(selector)
+        .setTimeout(remaining())
+        .setWaitForStableBoundingBox(false)
+        .click();
     };
     downloads = await captureBrowserDownloads({
       browser,
