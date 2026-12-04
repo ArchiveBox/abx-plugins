@@ -3,7 +3,10 @@
 Inspect your collection at `/admin/storage/`, or choose **Storage** on the admin
 home page. Uses [dfdu](https://dfdu.app/?face=gui)'s scanner with browser views
 inspired by its desktop GUI: Files, Map, and Largest, disk and apparent sizes,
-name filtering, hidden files, folder breadcrumbs, and file details. Double-click
+name filtering, hidden files, folder breadcrumbs, and file details. **Group By**
+reorders Date, Domain, and Plugin within the current folder using indexed sizes;
+selecting a duplicate swaps the two positions, and clearing a selection restores
+filesystem browsing. Grouping only changes the display. Double-click
 a folder to open it, or select it and choose **Open folder**. **Rescan** refreshes
 the cached inventory. Files are inspected without deletion or content downloads.
 
@@ -28,9 +31,11 @@ toolchain, or binary download is needed. Executable hashes are recorded in
 `vendor/SHA256SUMS`; the original release archive hashes are in
 `vendor/ARCHIVE_SHA256SUMS`. The upstream MIT license is in `vendor/LICENSE`.
 
-**Rescan** starts a background scan; opening the page reads only the saved
-inventory. A collection-scoped OS lock prevents concurrent scans across web
-workers. A lower-priority process lists one directory at a time. Breadth-first
+Opening the page starts scanning; leaving or hiding it stops the scan.
+**Rescan** starts it again, and **Cancel** stops it. The page holds an open
+connection to a separate supervisor, so disconnecting also stops blocked
+filesystem work. A collection-scoped OS lock prevents concurrent scans across
+web workers. A lower-priority process lists one directory at a time. Breadth-first
 listing counts users, days, domains, and snapshots; interleaved depth-first probes
 sample up to 1000 snapshots and their plugin outputs. Averages at each level
 estimate unexplored branches until measured counts and sizes replace them.

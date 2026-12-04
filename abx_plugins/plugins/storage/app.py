@@ -2,6 +2,8 @@
 
 from functools import partial
 from pathlib import Path
+import json
+import asyncio
 
 from . import scan
 
@@ -34,6 +36,7 @@ def view(request, *, host, data=False, asset=None):
         HttpResponseForbidden,
         HttpResponseNotAllowed,
         JsonResponse,
+        StreamingHttpResponse,
     )
     from django.template import engines
     from django.views.static import serve
@@ -55,26 +58,59 @@ def view(request, *, host, data=False, asset=None):
     headers = {"Cache-Control": "private, no-store"}
     if data:
         if request.method == "POST":
-            # Use the host's normal CSRF middleware for this state-changing
-            # request, just like the other admin forms.
+            # The POST stream is the page's lifetime, not a durable background
+            # job. Django cancels the iterator on disconnect, closing the pipe.
             action = request.POST.get("action", "rescan")
             if action == "cancel":
                 scan.cancel(config)
-            elif action == "rescan":
-                scan.start(config, refresh=True)
-            else:
+                return JsonResponse(scan.status(config), status=202, headers=headers)
+            if action != "rescan":
                 return JsonResponse(
                     {"error": "Invalid storage action"},
                     status=400,
                     headers=headers,
                 )
-            return JsonResponse(scan.status(config), status=202, headers=headers)
+
+            async def watch():
+                scan.cancel(config)
+                starting = asyncio.create_task(
+                    asyncio.to_thread(scan.start, config, refresh=True),
+                )
+                try:
+                    process = await asyncio.shield(starting)
+                    assert process is not None
+                    while process.poll() is None:
+                        yield b".\n"
+                        await asyncio.sleep(0.5)
+                finally:
+                    # Even a disconnect during startup must close the new pipe.
+                    process = await starting
+                    assert process is not None and process.stdin is not None
+                    process.stdin.close()
+                    await asyncio.to_thread(process.wait)
+
+            return StreamingHttpResponse(
+                watch(),
+                content_type="text/plain",
+                headers={**headers, "X-Accel-Buffering": "no"},
+            )
         try:
             path = request.GET.get("path", "")
             mode = request.GET.get("view", "files")
             metric = request.GET.get("metric", "disk")
             query = request.GET.get("q", "")
             offset = int(request.GET.get("offset", "0"))
+            group = request.GET.get("group", "")
+            group_path = request.GET.get("group_path", "[]")
+            if len(group_path) > 4096:
+                raise ValueError("Invalid storage grouping")
+            values = json.loads(group_path)
+            if (
+                not isinstance(values, list)
+                or len(values) > 3
+                or any(not isinstance(value, str) for value in values)
+            ):
+                raise ValueError("Invalid storage grouping")
             if (
                 mode not in {"files", "map", "largest"}
                 or metric not in {"disk", "apparent"}
@@ -91,6 +127,8 @@ def view(request, *, host, data=False, asset=None):
                 query=query,
                 offset=offset,
                 hidden=request.GET.get("hidden", "1") == "1",
+                group=group.split(",") if group else (),
+                group_path=values,
             )
         except ValueError as error:
             return JsonResponse({"error": str(error)}, status=400, headers=headers)

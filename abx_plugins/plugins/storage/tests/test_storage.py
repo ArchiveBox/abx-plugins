@@ -112,7 +112,8 @@ def test_directory_paging_filter_and_background_refresh(tmp_path):
         "TMP_DIR": str(tmp_path / "cache"),
         "ABXPKG_LIB_DIR": str(tmp_path / "lib"),
     }
-    scan.start(config)
+    process = scan.start(config)
+    assert process is not None
     deadline = time.monotonic() + 30
     while scan.status(config)["scanning"] and time.monotonic() < deadline:
         time.sleep(0.05)
@@ -126,7 +127,8 @@ def test_directory_paging_filter_and_background_refresh(tmp_path):
     assert [row["path"] for row in filtered["entries"]] == ["259.html"]
     assert scan.browse(config, query="%'")["entries"] == []
     (collection / "260.html").write_bytes((ROOT / "static/storage.mjs").read_bytes())
-    scan.start(config, refresh=True)
+    process = scan.start(config, refresh=True)
+    assert process is not None
     while scan.status(config)["scanning"] and time.monotonic() < deadline:
         time.sleep(0.05)
     assert (
@@ -159,7 +161,8 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
             )
     # A hard link crossing native batches must still contribute only once.
     os.link(collection / "0/0.html", collection / "79/shared.html")
-    scan.start(config, refresh=True)
+    process = scan.start(config, refresh=True)
+    assert process is not None
     observations = []
     current = scan.status(config)
     deadline = time.monotonic() + 30
@@ -177,11 +180,12 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     while scan.status(config)["scanning"] and time.monotonic() < deadline:
         time.sleep(0.02)
     stopped = scan.status(config)
-    assert not stopped["scanning"] and stopped["error"] == "Scan cancelled", stopped
+    assert not stopped["scanning"] and not stopped["error"], stopped
     assert destination.read_bytes() == previous
     indexed = [item.get("entries", 0) for item in observations]
     assert indexed == sorted(indexed) and indexed[-1] > indexed[0]
-    scan.start(config, refresh=True)
+    process = scan.start(config, refresh=True)
+    assert process is not None
     while scan.status(config)["scanning"] and time.monotonic() < deadline:
         time.sleep(0.02)
     complete = scan.browse(config)

@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 import platform
+import select
 import signal
 import sys
 import sqlite3
@@ -100,6 +101,7 @@ def scan(
     batch_size=1024,
     memory_mb=256,
     lock_fd=None,
+    connected=False,
 ):
     """Supervise filesystem work outside the HTTP process, including blocked listings."""
     import psutil
@@ -139,6 +141,8 @@ def scan(
             batches = 0
             try:
                 while process.poll() is None:
+                    if connected and select.select([sys.stdin], [], [], 0)[0]:
+                        raise InterruptedError("Scan cancelled")
                     if (directory / "cancel").exists():
                         raise InterruptedError("Scan cancelled")
                     # Only completed folders reset the deadline: a heartbeat
@@ -163,6 +167,8 @@ def scan(
                     except psutil.NoSuchProcess:
                         pass
                     time.sleep(0.1)
+                if connected and select.select([sys.stdin], [], [], 0)[0]:
+                    raise InterruptedError("Scan cancelled")
                 if (directory / "cancel").exists():
                     raise InterruptedError("Scan cancelled")
                 if process.returncode:
@@ -348,72 +354,88 @@ def native_scan(
 
 
 def start(config, *, refresh=False):
+    """Start a supervisor whose lifetime is bounded by the caller's open pipe."""
     directory = cache_dir(config)
-    lock = (directory / "scan.lock").open("a")
-    try:
-        # The file lock is held for the entire scan, across web workers. An
-        # interrupted worker releases it automatically, allowing recovery.
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        lock.close()
-        return
-    if not refresh and (
-        (directory / "scan.sqlite3").exists() or (directory / "error.txt").exists()
-    ):
-        lock.close()
-        return
-    (directory / "error.txt").unlink(missing_ok=True)
-    (directory / "cancel").unlink(missing_ok=True)
-    (directory / "progress.json").unlink(missing_ok=True)
-
-    def run():
-        try:
-            from abxpkg import Binary, EnvProvider, SemVer
-            from abx_plugins.plugins.base.utils import load_config
-
-            resolved = load_config(
-                ROOT / "config.json",
-                global_config=config,
-                hydrate_binaries=False,
-            )
-            # The executable ships with the plugin. EnvProvider's existing PATH
-            # handles discovery and version checks without an installer or shim.
-            machine = {"aarch64": "arm64", "amd64": "x86_64"}.get(
-                platform.machine().lower(),
-                platform.machine().lower(),
-            )
-            vendor_path = ROOT / "vendor" / platform.system().lower() / machine
-            binary = Binary(
-                name=resolved.DFDU_BINARY,
-                binproviders=[
-                    EnvProvider(
-                        PATH=str(vendor_path),
-                        install_root=Path(resolved.ABXPKG_LIB_DIR) / "env"
-                        if resolved.ABXPKG_LIB_DIR
-                        else None,
-                    ),
+    with (directory / "scan.lock").open("a") as lock:
+        # The caller cancels an earlier page's scan before opening a new one.
+        # Wait for that process to release its lock; never run two inventories.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not refresh and (directory / "scan.sqlite3").exists():
+            return None
+        (directory / "cancel").unlink(missing_ok=True)
+        (directory / "progress.json").unlink(missing_ok=True)
+        keys = {
+            "DATA_DIR",
+            "TMP_DIR",
+            "ABXPKG_LIB_DIR",
+            *json.loads((ROOT / "config.json").read_text())["properties"],
+        }
+        settings = {key: value for key, value in config.items() if key in keys}
+        with (directory / "error.txt").open("wb") as errors:
+            process = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(ROOT / "scan.py"),
+                    str(directory),
+                    str(lock.fileno()),
                 ],
-                min_version=SemVer("0.6.0"),
-                max_version=SemVer("0.6.0"),
-            ).load()
-            if not binary or not binary.abspath:
-                raise RuntimeError("dfdu could not be loaded")
-            scan(
-                config["DATA_DIR"],
-                binary.abspath,
-                directory / "scan.sqlite3",
-                timeout=resolved.STORAGE_TIMEOUT,
-                threads=resolved.STORAGE_THREADS,
-                batch_size=resolved.STORAGE_BATCH_SIZE,
-                memory_mb=resolved.STORAGE_MEMORY_MB,
-                lock_fd=lock.fileno(),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=errors,
+                pass_fds=(lock.fileno(),),
+                start_new_session=True,
             )
-        except Exception as error:
-            (directory / "error.txt").write_text(str(error))
-        finally:
-            lock.close()
+        assert process.stdin is not None
+        process.stdin.write((json.dumps(settings, default=str) + "\n").encode())
+        process.stdin.flush()
+        return process
 
-    threading.Thread(target=run, name="storage", daemon=True).start()
+
+def supervise(config, directory, lock_fd):
+    # The supervisor outlives HTTP worker teardown long enough to kill and reap
+    # its scanner. A closed page connection or a killed web worker closes stdin,
+    # which ends the scan even when a FUSE listing or native scanner is blocked.
+    from abxpkg import Binary, EnvProvider, SemVer
+    from abx_plugins.plugins.base.utils import load_config
+
+    resolved = load_config(
+        ROOT / "config.json",
+        global_config=config,
+        hydrate_binaries=False,
+    )
+    # The executable ships with the plugin. EnvProvider's existing PATH
+    # handles discovery and version checks without an installer or shim.
+    machine = {"aarch64": "arm64", "amd64": "x86_64"}.get(
+        platform.machine().lower(),
+        platform.machine().lower(),
+    )
+    vendor_path = ROOT / "vendor" / platform.system().lower() / machine
+    binary = Binary(
+        name=resolved.DFDU_BINARY,
+        binproviders=[
+            EnvProvider(
+                PATH=str(vendor_path),
+                install_root=Path(resolved.ABXPKG_LIB_DIR) / "env"
+                if resolved.ABXPKG_LIB_DIR
+                else None,
+            ),
+        ],
+        min_version=SemVer("0.6.0"),
+        max_version=SemVer("0.6.0"),
+    ).load()
+    if not binary or not binary.abspath:
+        raise RuntimeError("dfdu could not be loaded")
+    scan(
+        config["DATA_DIR"],
+        binary.abspath,
+        directory / "scan.sqlite3",
+        timeout=resolved.STORAGE_TIMEOUT,
+        threads=resolved.STORAGE_THREADS,
+        batch_size=resolved.STORAGE_BATCH_SIZE,
+        memory_mb=resolved.STORAGE_MEMORY_MB,
+        lock_fd=lock_fd,
+        connected=True,
+    )
 
 
 def status(config):
@@ -453,9 +475,17 @@ def browse(
     query="",
     offset=0,
     hidden=True,
+    group=(),
+    group_path=(),
 ):
     if metric not in {"disk", "apparent"} or view not in {"files", "map", "largest"}:
         raise ValueError("Invalid storage query")
+    if group and (len(group) != 3 or set(group) != {"date", "domain", "plugin"}):
+        raise ValueError("Invalid storage grouping")
+    if len(group_path) > len(group) or any(
+        not isinstance(value, str) for value in group_path
+    ):
+        raise ValueError("Invalid storage grouping")
     directory = cache_dir(config)
     result = status(config)
     cached = directory / "scan.sqlite3"
@@ -550,40 +580,53 @@ def browse(
         ).fetchone()
         if selected is None:
             raise ValueError("Folder not found")
-        # Older disposable inventories used parent paths. Keep them readable
-        # until the next successful rescan publishes the compact format.
-        parent = (
-            selected["rowid"]
-            if db.execute("PRAGMA user_version").fetchone()[0]
-            else path
-        )
+        parent = selected["rowid"]
         selected = {**json.loads(selected["data"]), "path": selected["path"]}
         if selected["type"] != "dir":
             raise ValueError("Select a folder")
-        where = "parent = ?"
-        args = [parent]
-        if view == "largest":
-            where = "json_extract(data, '$.type') = 'file'"
-            args = []
-            if path:
-                where += " AND substr(path, 1, ?) = ?"
-                args.extend([len(path) + 1, path + "/"])
-        if not hidden:
-            where += " AND path NOT LIKE '.%' AND path NOT LIKE '%/.%'"
-        if query:
-            where += " AND instr(lower(path), lower(?)) > 0"
-            args.append(query)
-        rows = db.execute(
-            f"SELECT path, data FROM entries WHERE {where} ORDER BY json_extract(data, '$.{metric}') DESC, rowid LIMIT 257 OFFSET ?",
-            [*args, offset],
-        ).fetchall()
-        entries = [
-            {**json.loads(row["data"]), "path": row["path"]} for row in rows[:256]
-        ]
+        if group:
+            from . import grouping
+
+            grouped = grouping.browse(
+                db,
+                config["DATA_DIR"],
+                path=path,
+                order=group,
+                values=group_path,
+                metric=metric,
+                query=query,
+                offset=offset,
+                hidden=hidden,
+            )
+            selected, entries = grouped["entry"], grouped["entries"]
+            next_offset = grouped["next"]
+            result["poll_after"] = grouped["poll_after"]
+        else:
+            where = "parent = ?"
+            args = [parent]
+            if view == "largest":
+                where = "json_extract(data, '$.type') = 'file'"
+                args = []
+                if path:
+                    where += " AND substr(path, 1, ?) = ?"
+                    args.extend([len(path) + 1, path + "/"])
+            if not hidden:
+                where += " AND path NOT LIKE '.%' AND path NOT LIKE '%/.%'"
+            if query:
+                where += " AND instr(lower(path), lower(?)) > 0"
+                args.append(query)
+            rows = db.execute(
+                f"SELECT path, data FROM entries WHERE {where} ORDER BY json_extract(data, '$.{metric}') DESC, rowid LIMIT 257 OFFSET ?",
+                [*args, offset],
+            ).fetchall()
+            entries = [
+                {**json.loads(row["data"]), "path": row["path"]} for row in rows[:256]
+            ]
+            next_offset = offset + 256 if len(rows) > 256 else None
         result.update(
             entry=estimate(selected),
             entries=[estimate(entry) for entry in entries],
-            next=offset + 256 if len(rows) > 256 else None,
+            next=next_offset,
             summary=json.loads(
                 db.execute(
                     "SELECT data FROM metadata WHERE name = 'summary'",
@@ -603,3 +646,15 @@ def browse(
             else None,
         )
     return result
+
+
+if __name__ == "__main__":
+    directory = Path(sys.argv[1])
+    try:
+        supervise(json.loads(sys.stdin.readline()), directory, int(sys.argv[2]))
+    except InterruptedError:
+        # Leaving the page is normal completion of its connection, not a failure.
+        pass
+    except Exception as error:
+        (directory / "error.txt").write_text(str(error))
+        sys.exit(1)

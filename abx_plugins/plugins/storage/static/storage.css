@@ -1,7 +1,7 @@
 #content:has(#storage-ui) { padding: 0; }
 #storage-ui { --bg: #f5f7fa; --panel: #ffffff; --line: #d7dee6; --text: #17212f; --muted: #526174; --accent: #226aa0; color-scheme: light; background: var(--bg); color: var(--text); padding: 18px 22px; min-height: calc(100vh - 140px); font: 14px/1.5 system-ui, sans-serif; }
 #storage-ui * { box-sizing: border-box; }
-#storage-ui button, #storage-ui input { font: inherit; color: inherit; }
+#storage-ui button, #storage-ui input, #storage-ui select { font: inherit; color: inherit; }
 #storage-ui button { background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 7px 12px; cursor: pointer; }
 #storage-ui button:hover { background: #e7edf3; }
 #storage-ui button:focus-visible, #storage-ui input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -69,4 +69,14 @@
   #storage-ui #storage-files th:first-child, #storage-ui #storage-files td:first-child { max-width: 180px; }
   #storage-map strong { font-size: 12px; }
   #storage-map span { font-size: 11px; }
+}
+
+#storage-ui .storage-grouping { display: flex; align-items: center; gap: 10px; padding: 0 0 14px; color: var(--muted); font-size: 12px; }
+#storage-ui .storage-grouping label { min-width: 0; }
+#storage-ui .storage-grouping select { min-width: 0; width: 112px; height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: var(--text); }
+@media (max-width: 500px) {
+  #storage-ui .storage-grouping { flex-wrap: wrap; gap: 7px; }
+  #storage-ui .storage-grouping > span:first-child { flex-basis: 100%; }
+  #storage-ui .storage-grouping label { flex: 1; gap: 4px; }
+  #storage-ui .storage-grouping select { width: 100%; padding: 4px 3px; }
 }
