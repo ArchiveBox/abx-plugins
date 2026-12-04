@@ -201,9 +201,17 @@ async function main() {
           '.geDialog select option[value="download"]',
           { timeout: remaining() },
         );
-        await page.select(".geDialog select", "download");
-        // Selecting Download changes the primary action from Save to Download.
-        await click(formatDialog ? '.geDialog button.gePrimaryBtn' : ".geDialog ::-p-text(OK)");
+        // Modern draw.io keeps its native select hidden behind radio buttons.
+        // Use the visible control so its selected destination and Save action
+        // stay in sync; changing only the hidden select can leave Device active.
+        const downloadChoice = '::-p-aria([name="Download"][role="radio"])';
+        if (await page.$(downloadChoice)) {
+          await click(downloadChoice);
+          await click('::-p-aria([name="Download"][role="button"])');
+        } else {
+          await page.select('.geDialog select:has(option[value="download"])', "download");
+          await click(".geDialog ::-p-text(OK)");
+        }
       },
     });
     if (

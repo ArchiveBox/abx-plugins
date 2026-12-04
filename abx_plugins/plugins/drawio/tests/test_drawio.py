@@ -46,8 +46,13 @@ def test_unrelated_editor_fragment(tmp_path, ensure_chrome_test_prereqs, url):
 
 @pytest.mark.parametrize(
     ("url", "blocked_download_dir"),
-    [(URL, False), (EMPTY_URL, False), (URL, True)],
-    ids=["schema", "empty-diagram", "blocked-download-directory"],
+    [
+        (URL, False),
+        (URL.replace("/#", "/?ui=fusion#"), False),
+        (EMPTY_URL, False),
+        (URL, True),
+    ],
+    ids=["schema", "fusion", "empty-diagram", "blocked-download-directory"],
 )
 def test_public_schema_diagram(
     tmp_path,
