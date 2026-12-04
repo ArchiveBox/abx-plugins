@@ -1,0 +1,21 @@
+abx_plugins/plugins/tlsnotary/templates/full.html
+  s_c3ced55da049e9::t_01d86e78068d43 53-56
+abx_plugins/plugins/tlsnotary/templates/card.html
+  s_c3ced55da049e9::t_01d86e78068d43 224-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "119328e9b4b6b6ac24e74d9e41f7a066cfd6bdee",
+  "prompts": {},
+  "sessions": {
+    "s_c3ced55da049e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f95-2c41-79d0-b57a-4353188a0d35",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
