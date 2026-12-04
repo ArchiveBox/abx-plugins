@@ -23,6 +23,12 @@
       "default": "dfdu",
       "description": "Path to the dfdu scanner."
     },
+    "STORAGE_CACHE_TTL": {
+      "type": "integer",
+      "default": 43200,
+      "minimum": 1,
+      "description": "Seconds to reuse completed storage sizes and partial scan progress."
+    },
     "STORAGE_TIMEOUT": {
       "type": "integer",
       "default": 300,

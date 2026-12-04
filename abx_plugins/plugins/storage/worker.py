@@ -61,32 +61,36 @@ def inventory(
             write_text_atomic(directory / "progress.json", json.dumps(progress))
             last_report = now
 
+    resume = (work / "scan.sqlite3").exists()
     with closing(sqlite3.connect(work / "scan.sqlite3")) as db:
         # Keep both the pending work and hard-link identities on disk. Neither
         # Python memory nor a native scan grows with the full collection tree.
         db.execute("PRAGMA cache_size = -8192")
         db.execute("PRAGMA temp_store = FILE")
         db.execute("PRAGMA max_page_count = 1048576")
-        db.execute("PRAGMA user_version = 1")
-        db.execute(
-            "CREATE TABLE entries (path TEXT PRIMARY KEY, parent INTEGER, data TEXT)",
-        )
-        db.execute("CREATE INDEX parents ON entries(parent)")
-        for metric in ("disk", "apparent"):
+        if not resume:
+            db.execute("PRAGMA user_version = 1")
             db.execute(
-                f"CREATE INDEX parent_{metric} ON entries(parent, json_extract(data, '$.{metric}') DESC)",
+                "CREATE TABLE entries (path TEXT PRIMARY KEY, parent INTEGER, data TEXT)",
+            )
+            db.execute("CREATE INDEX parents ON entries(parent)")
+            for metric in ("disk", "apparent"):
+                db.execute(
+                    f"CREATE INDEX parent_{metric} ON entries(parent, json_extract(data, '$.{metric}') DESC)",
+                )
+                db.execute(
+                    f"CREATE INDEX files_{metric} ON entries(json_extract(data, '$.type'), json_extract(data, '$.{metric}') DESC)",
+                )
+            db.execute("CREATE TABLE metadata (name TEXT PRIMARY KEY, data TEXT)")
+            db.execute(
+                "CREATE TABLE pending (path TEXT PRIMARY KEY, depth INTEGER, snapshot INTEGER, priority INTEGER, probe INTEGER)",
             )
             db.execute(
-                f"CREATE INDEX files_{metric} ON entries(json_extract(data, '$.type'), json_extract(data, '$.{metric}') DESC)",
+                "CREATE INDEX pending_order ON pending(snapshot, priority, depth)",
             )
-        db.execute("CREATE TABLE metadata (name TEXT PRIMARY KEY, data TEXT)")
-        db.execute(
-            "CREATE TABLE pending (path TEXT PRIMARY KEY, depth INTEGER, snapshot INTEGER, priority INTEGER, probe INTEGER)",
-        )
-        db.execute("CREATE INDEX pending_order ON pending(snapshot, priority, depth)")
-        db.execute(
-            "CREATE TABLE links (device TEXT, inode TEXT, PRIMARY KEY(device, inode))",
-        )
+            db.execute(
+                "CREATE TABLE links (device TEXT, inode TEXT, PRIMARY KEY(device, inode))",
+            )
         metrics = (
             "disk",
             "apparent",
@@ -108,7 +112,16 @@ def inventory(
             "plugins": {},
             "directories": {},
         }
-        capacity = shutil.disk_usage(root)._asdict()
+        if resume:
+            # SQLite rolls back an interrupted directory. Its last committed
+            # queue, totals, samples and hard-link identities are still exact.
+            saved = dict(db.execute("SELECT name, data FROM metadata"))
+            samples = json.loads(saved["samples"])
+            progress = json.loads(saved["progress"])
+            started -= progress["elapsed_ms"] / 1000
+            capacity = json.loads(saved["capacity"])
+        else:
+            capacity = shutil.disk_usage(root)._asdict()
 
         def enqueue(path):
             relative = path.relative_to(root).as_posix()
@@ -139,6 +152,7 @@ def inventory(
             totals = json.loads(
                 db.execute("SELECT data FROM entries WHERE path = ''").fetchone()[0],
             )
+            progress["elapsed_ms"] = int((time.monotonic() - started) * 1000)
             db.executemany(
                 "INSERT OR REPLACE INTO metadata VALUES (?, ?)",
                 [
@@ -161,6 +175,7 @@ def inventory(
                             },
                         ),
                     ),
+                    ("progress", json.dumps(progress)),
                     ("samples", json.dumps(samples)),
                     ("capacity", json.dumps(capacity)),
                 ],
@@ -235,9 +250,11 @@ def inventory(
             progress["entries"] += 1
             return record
 
-        put(root, root.lstat())
-        enqueue(root)
-        save_progress()
+        if not resume:
+            put(root, root.lstat())
+            enqueue(root)
+            save_progress()
+        report(root, force=True)
         probe = None
         breadth = 32
         while True:
@@ -423,9 +440,6 @@ def inventory(
                 ).fetchone()
                 probe = candidate[0] if candidate else None
 
-        db.execute("DROP TABLE pending")
-        db.execute("DROP TABLE links")
-        db.execute("DROP INDEX parents")
         db.commit()
         report(root, force=True)
     os.chmod(work / "scan.sqlite3", 0o600)

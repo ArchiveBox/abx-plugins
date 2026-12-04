@@ -80,3 +80,6 @@
   #storage-ui .storage-grouping label { flex: 1; gap: 4px; }
   #storage-ui .storage-grouping select { width: 100%; padding: 4px 3px; }
 }
+
+#storage-ui .storage-size { font-weight: 400; font-style: normal; }
+#storage-ui .storage-size[data-estimated="true"] { font-style: italic; }

@@ -60,11 +60,11 @@ def view(request, *, host, data=False, asset=None):
         if request.method == "POST":
             # The POST stream is the page's lifetime, not a durable background
             # job. Django cancels the iterator on disconnect, closing the pipe.
-            action = request.POST.get("action", "rescan")
+            action = request.POST.get("action", "scan")
             if action == "cancel":
                 scan.cancel(config)
                 return JsonResponse(scan.status(config), status=202, headers=headers)
-            if action != "rescan":
+            if action not in {"scan", "rescan"}:
                 return JsonResponse(
                     {"error": "Invalid storage action"},
                     status=400,
@@ -74,20 +74,22 @@ def view(request, *, host, data=False, asset=None):
             async def watch():
                 scan.cancel(config)
                 starting = asyncio.create_task(
-                    asyncio.to_thread(scan.start, config, refresh=True),
+                    asyncio.to_thread(scan.start, config, refresh=action == "rescan"),
                 )
                 try:
                     process = await asyncio.shield(starting)
-                    assert process is not None
+                    if process is None:
+                        return
                     while process.poll() is None:
                         yield b".\n"
                         await asyncio.sleep(0.5)
                 finally:
                     # Even a disconnect during startup must close the new pipe.
                     process = await starting
-                    assert process is not None and process.stdin is not None
-                    process.stdin.close()
-                    await asyncio.to_thread(process.wait)
+                    if process is not None:
+                        assert process.stdin is not None
+                        process.stdin.close()
+                        await asyncio.to_thread(process.wait)
 
             return StreamingHttpResponse(
                 watch(),

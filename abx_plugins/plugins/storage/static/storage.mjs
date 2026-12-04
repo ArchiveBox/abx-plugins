@@ -7,10 +7,15 @@ const size = (bytes = 0) => {
   const index = Math.min(5, Math.floor(Math.log2(Math.max(1, bytes)) / 10));
   return `${(bytes / 1024 ** index).toLocaleString(undefined, { maximumFractionDigits: index ? 1 : 0 })} ${["B", "KiB", "MiB", "GiB", "TiB", "PiB"][index]}`;
 };
-const entrySize = (entry, metric = state.metric) => `${entry.estimated ? "≈ " : ""}${size(entry[metric])}`;
+const entrySize = (entry, metric = state.metric) => {
+  const node = el("span", size(entry[metric]));
+  node.className = "storage-size";
+  node.dataset.estimated = String(!!entry.estimated);
+  return node;
+};
 const name = (entry) => entry.name || entry.path.split("/").pop() || "/";
 const date = (seconds) => seconds ? new Date(seconds * 1000).toLocaleString() : "—";
-const el = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; return node; };
+const el = (tag, text) => { const node = document.createElement(tag); if (text !== undefined) node.append(text); return node; };
 
 function navigate(path, values = []) {
   state.path = path;
@@ -35,7 +40,7 @@ function details(entry) {
     list.append(el("dt", label), el("dd", value));
   }
   $("open").hidden = entry.type !== "dir";
-  $("selection").textContent = `${entry.path || "/"} · ${entrySize(entry)} · ${entry.entries.toLocaleString()} items`;
+  $("selection").replaceChildren(`${entry.path || "/"} · `, entrySize(entry), ` · ${entry.entries.toLocaleString()} items`);
   root.querySelectorAll("#storage-map button").forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.path === entry.path)));
   root.querySelectorAll("#storage-files tbody tr").forEach((row) => row.setAttribute("aria-selected", String(row.dataset.path === entry.path)));
 }
@@ -86,8 +91,8 @@ function renderContents() {
       const hash = Array.from(entry.path).reduce((sum, char) => ((sum * 31) + char.codePointAt(0)) >>> 0, 0);
       button.style.background = colors[hash % colors.length];
       button.dataset.path = entry.path;
-      button.title = `${entry.path}\n${entrySize(entry)}`;
-      button.setAttribute("aria-label", `${name(entry)}, ${entrySize(entry)}`);
+      button.title = `${entry.path}\n${size(entry[state.metric])}`;
+      button.setAttribute("aria-label", `${name(entry)}, ${size(entry[state.metric])}`);
       button.setAttribute("aria-pressed", String(selected?.path === entry.path));
       activate(button, entry);
       map.append(button);
@@ -124,7 +129,7 @@ function layoutMap() {
     Object.assign(button.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, padding: width > 55 && height > 32 ? "9px" : "0" });
     button.replaceChildren();
     if (width > 55 && height > 32) button.append(el("strong", name(entry) + (entry.type === "dir" ? "/" : "")));
-    if (width > 65 && height > 55) button.append(el("span", entrySize(entry)));
+    if (width > 65 && height > 55) button.append(entrySize(entry));
   });
 }
 
@@ -134,12 +139,12 @@ function render() {
   $("rescan").disabled = data.scanning;
   $("cancel").hidden = !data.scanning;
   const progress = data.progress || {};
-  const scanning = `● Scanning${data.entry ? ` · ${entrySize(data.entry)}` : ""} · ${(progress.entries || 0).toLocaleString()} items · ${progress.batches || 0} folders · ${Math.floor((progress.elapsed_ms || 0) / 1000)} s`;
+  const scanning = ` · ${(progress.entries || 0).toLocaleString()} items · ${progress.batches || 0} folders · ${Math.floor((progress.elapsed_ms || 0) / 1000)} s`;
   if (!data.entry) {
     $("map").hidden = !data.scanning;
     $("files").hidden = true;
     root.dataset.ready = "true";
-    $("status").textContent = data.scanning ? scanning : data.error ? "Scan stopped" : "Ready";
+    $("status").textContent = data.scanning ? `● Scanning${scanning}` : data.error ? "Scan stopped" : "Ready";
     $("status").title = data.scanning ? progress.path || "/" : "";
     $("empty").hidden = data.scanning || !!data.error;
     $("empty").textContent = "Rescan to inspect storage";
@@ -147,7 +152,8 @@ function render() {
   }
   root.dataset.ready = "true";
   const summary = data.summary;
-  $("status").textContent = data.scanning ? scanning : `${summary.complete ? "● Done" : "● Incomplete"} · ${data.entry.entries.toLocaleString()} items · ${entrySize(data.entry)}${summary.totals.errors ? ` · ${summary.totals.errors} unreadable` : ""}`;
+  if (data.scanning) $("status").replaceChildren("● Scanning · ", entrySize(data.entry), scanning);
+  else $("status").replaceChildren(`${summary.complete ? "● Done" : "● Incomplete"} · ${data.entry.entries.toLocaleString()} items · `, entrySize(data.entry), summary.totals.errors ? ` · ${summary.totals.errors} unreadable` : "");
   $("status").title = data.scanning ? progress.path || "/" : `Scanned ${date(data.scanned_at)} in ${(summary.elapsed_ms / 1000).toFixed(1)} s`;
   const trail = $("path");
   trail.replaceChildren();
@@ -168,7 +174,7 @@ function render() {
   const { used, total, free } = data.capacity || {};
   $("capacity").textContent = data.capacity ? `${size(free)} free of ${size(total)}` : "";
   $("meter").value = total ? used / total : 0;
-  if (!selected) $("selection").textContent = `${entriesLabel()} · ${entrySize(data.entry)}`;
+  if (!selected) $("selection").replaceChildren(`${entriesLabel()} · `, entrySize(data.entry));
   renderContents();
 }
 
@@ -251,7 +257,7 @@ function stopScan() {
   clearTimeout(poll);
 }
 
-async function startScan() {
+async function startScan(refresh = false) {
   stopScan();
   const current = new AbortController();
   scanController = current;
@@ -264,7 +270,7 @@ async function startScan() {
       const response = await fetch("data/", {
         method: "POST", signal: current.signal,
         headers: { "X-CSRFToken": root.querySelector("[name=csrfmiddlewaretoken]").value },
-        body: new URLSearchParams({ action: "rescan" }),
+        body: new URLSearchParams({ action: refresh ? "rescan" : "scan" }),
       });
       if (!response.ok) throw new Error(`Storage request failed (${response.status})`);
       load();
@@ -283,7 +289,7 @@ async function startScan() {
   await scanTask;
 }
 
-$("rescan").addEventListener("click", startScan);
+$("rescan").addEventListener("click", () => startScan(true));
 $("cancel").addEventListener("click", stopScan);
 window.addEventListener("pagehide", stopScan);
 window.addEventListener("pageshow", (event) => { if (event.persisted) startScan(); });

@@ -31,17 +31,20 @@ toolchain, or binary download is needed. Executable hashes are recorded in
 `vendor/SHA256SUMS`; the original release archive hashes are in
 `vendor/ARCHIVE_SHA256SUMS`. The upstream MIT license is in `vendor/LICENSE`.
 
-Opening the page starts scanning; navigating away or closing it stops the scan.
+Opening the page reuses cached sizes for 12 hours (`STORAGE_CACHE_TTL=43200`)
+or resumes an incomplete scan from its last completed directory. Cached files,
+including sealed snapshots and historical days, are trusted without metadata checks.
+Navigating away or closing the page stops the scan and retains its progress.
 Switching tabs keeps the current scan running.
-**Rescan** starts it again, and **Cancel** stops it. The page holds an open
+**Rescan** refreshes immediately, and **Cancel** stops it. The page holds an open
 connection to a separate supervisor, so disconnecting also stops blocked
 filesystem work. A collection-scoped OS lock prevents concurrent scans across
 web workers. A lower-priority process lists one directory at a time. Breadth-first
 listing counts users, days, domains, and snapshots; interleaved depth-first probes
 sample up to 1000 snapshots and their plugin outputs. Averages at each level
 estimate unexplored branches until measured counts and sizes replace them.
-The first scan displays committed folders as they arrive, with `≈` on estimated
-sizes in the existing views. Leaf directories within `STORAGE_BATCH_SIZE` use dfdu.
+The first scan displays committed folders as they arrive, with estimated
+sizes in italics and measured sizes in regular text. Leaf directories within `STORAGE_BATCH_SIZE` use dfdu.
 Files alongside subdirectories or in larger directories use their filesystem
 sizes. Pending directories and hard-link identities stay in SQLite. The active
 scan's scratch directory is excluded when `TMP_DIR` is inside the collection.

@@ -9,6 +9,7 @@ import os
 import platform
 import select
 import signal
+import shutil
 import sys
 import sqlite3
 import subprocess
@@ -118,80 +119,81 @@ def scan(
         raise InterruptedError("Scan cancelled")
     # The worker owns all remote filesystem calls. A blocked readdir/stat must
     # never tie up an HTTP worker or prevent the user from cancelling a scan.
-    with tempfile.TemporaryDirectory(dir=directory) as temporary:
-        work = Path(temporary)
-        command = [
-            sys.executable,
-            str(ROOT / "worker.py"),
-            str(root),
-            str(binary),
-            str(work),
-            str(directory),
-            str(timeout),
-            str(threads),
-            str(batch_size),
-            str(memory_mb),
-            str(lock_fd if lock_fd is not None else -1),
-        ]
-        with (work / "errors").open("w+b") as errors:
-            process = subprocess.Popen(
-                command,
-                stdout=subprocess.DEVNULL,
-                stderr=errors,
-                start_new_session=True,
-                pass_fds=() if lock_fd is None else (lock_fd,),
-            )
-            advanced = time.monotonic()
-            batches = 0
-            try:
-                while process.poll() is None:
-                    if connected and select.select([sys.stdin], [], [], 0)[0]:
-                        raise InterruptedError("Scan cancelled")
-                    if (directory / "cancel").exists():
-                        raise InterruptedError("Scan cancelled")
-                    # Only completed folders reset the deadline: a heartbeat
-                    # from a stuck listing must not keep a stalled scan alive.
-                    try:
-                        progress = json.loads((directory / "progress.json").read_text())
-                    except FileNotFoundError:
-                        progress = {}
-                    completed = progress.get("batches", 0)
-                    if completed != batches:
-                        batches, advanced = completed, time.monotonic()
-                    if time.monotonic() - advanced >= timeout:
-                        raise TimeoutError("Storage scan timed out")
-                    try:
-                        worker = psutil.Process(process.pid)
-                        resident = sum(
-                            child.memory_info().rss
-                            for child in [worker, *worker.children(recursive=True)]
-                        )
-                        if resident > memory_mb * 1024 * 1024:
-                            raise MemoryError("Storage scan reached its memory limit")
-                    except psutil.NoSuchProcess:
-                        pass
-                    time.sleep(0.1)
+    work = directory / "pending"
+    work.mkdir(exist_ok=True, mode=0o700)
+    command = [
+        sys.executable,
+        str(ROOT / "worker.py"),
+        str(root),
+        str(binary),
+        str(work),
+        str(directory),
+        str(timeout),
+        str(threads),
+        str(batch_size),
+        str(memory_mb),
+        str(lock_fd if lock_fd is not None else -1),
+    ]
+    with (work / "errors").open("w+b") as errors:
+        process = subprocess.Popen(
+            command,
+            stdout=subprocess.DEVNULL,
+            stderr=errors,
+            start_new_session=True,
+            pass_fds=() if lock_fd is None else (lock_fd,),
+        )
+        advanced = time.monotonic()
+        batches = 0
+        try:
+            while process.poll() is None:
                 if connected and select.select([sys.stdin], [], [], 0)[0]:
                     raise InterruptedError("Scan cancelled")
                 if (directory / "cancel").exists():
                     raise InterruptedError("Scan cancelled")
-                if process.returncode:
-                    failure = work / "error.txt"
-                    error = TimeoutError if process.returncode == 124 else RuntimeError
-                    raise error(
-                        failure.read_text()
-                        if failure.exists()
-                        else f"Storage worker exited with status {process.returncode}",
-                    )
-                # Only the supervisor publishes: cancellation and resource-limit
-                # failures cannot race a worker replacing the last good inventory.
-                os.replace(work / "scan.sqlite3", destination)
-            finally:
+                # Only completed folders reset the deadline: a heartbeat
+                # from a stuck listing must not keep a stalled scan alive.
                 try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
+                    progress = json.loads((directory / "progress.json").read_text())
+                except FileNotFoundError:
+                    progress = {}
+                completed = progress.get("batches", 0)
+                if completed != batches:
+                    batches, advanced = completed, time.monotonic()
+                if time.monotonic() - advanced >= timeout:
+                    raise TimeoutError("Storage scan timed out")
+                try:
+                    worker = psutil.Process(process.pid)
+                    resident = sum(
+                        child.memory_info().rss
+                        for child in [worker, *worker.children(recursive=True)]
+                    )
+                    if resident > memory_mb * 1024 * 1024:
+                        raise MemoryError("Storage scan reached its memory limit")
+                except psutil.NoSuchProcess:
                     pass
-                process.wait()
+                time.sleep(0.1)
+            if connected and select.select([sys.stdin], [], [], 0)[0]:
+                raise InterruptedError("Scan cancelled")
+            if (directory / "cancel").exists():
+                raise InterruptedError("Scan cancelled")
+            if process.returncode:
+                failure = work / "error.txt"
+                error = TimeoutError if process.returncode == 124 else RuntimeError
+                raise error(
+                    failure.read_text()
+                    if failure.exists()
+                    else f"Storage worker exited with status {process.returncode}",
+                )
+            # Only the supervisor publishes: cancellation and resource-limit
+            # failures cannot race a worker replacing the last good inventory.
+            os.replace(work / "scan.sqlite3", destination)
+            shutil.rmtree(work)
+        finally:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
 
 
 def cancel(config):
@@ -365,10 +367,27 @@ def start(config, *, refresh=False):
         # The caller cancels an earlier page's scan before opening a new one.
         # Wait for that process to release its lock; never run two inventories.
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if not refresh and (directory / "scan.sqlite3").exists():
+        lifetime = config.get("STORAGE_CACHE_TTL", 43200)
+        cached = directory / "scan.sqlite3"
+        if (
+            not refresh
+            and cached.exists()
+            and not (directory / "pending").exists()
+            and time.time() - cached.stat().st_mtime < lifetime
+        ):
             return None
+        # Completed directory transactions survive page disconnects. Trust their
+        # sizes for the cache lifetime instead of listing unchanged files again.
+        progress = directory / "progress.json"
+        fresh = (
+            progress.exists()
+            and time.time() - json.loads(progress.read_text())["started_at"] < lifetime
+        )
+        if refresh or not fresh:
+            if (directory / "pending").exists():
+                shutil.rmtree(directory / "pending")
+            progress.unlink(missing_ok=True)
         (directory / "cancel").unlink(missing_ok=True)
-        (directory / "progress.json").unlink(missing_ok=True)
         keys = {
             "DATA_DIR",
             "TMP_DIR",
@@ -507,7 +526,7 @@ def browse(
         # First scans expose committed batches from the existing scratch index.
         # A refresh keeps serving the last complete inventory until publication.
         index = result["progress"].get("index", "")
-        if not result["scanning"] or not index or Path(index).name != index:
+        if not index or Path(index).name != index:
             return result
         cached = directory / index / "scan.sqlite3"
         if not cached.is_file():
