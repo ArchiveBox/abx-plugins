@@ -1,10 +1,12 @@
 import base64
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 import json
 import os
 import socket
 import subprocess
+from threading import current_thread
 import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -373,16 +375,62 @@ def test_opencode_oauth_callback_waits_for_user_and_preserves_cancellation(
         )
 
 
-def test_concurrent_opencode_startup_waits_until_server_is_ready(live_opencode):
+def test_concurrent_opencode_startup_waits_until_server_is_ready(
+    live_opencode,
+    monkeypatch,
+):
     from abx_plugins.plugins.opencode import runtime
 
     runtime._stop_owned_process()
+    requests_get = requests.get
+    first_probes = []
+    last_probes = deque(maxlen=8)
+    probe_names = {
+        live_opencode["origin"] + "/global/health": "authenticated health",
+        live_opencode["origin"] + "/session": "anonymous session",
+    }
 
+    def record_probe(url, *args, **kwargs):
+        probe = probe_names.get(url)
+        if probe is None:
+            return requests_get(url, *args, **kwargs)
+        started = time.monotonic()
+        outcome = None
+        try:
+            response = requests_get(url, *args, **kwargs)
+            outcome = response.status_code
+            return response
+        except requests.RequestException as error:
+            # The exception text can include request details; the chain's types
+            # and numeric errno distinguish refusal from a failed HTTP exchange.
+            causes = []
+            cause = error
+            while cause is not None and len(causes) < 6:
+                errno = getattr(cause, "errno", None)
+                causes.append(
+                    (type(cause).__name__, errno if isinstance(errno, int) else None),
+                )
+                cause = cause.__cause__ or cause.__context__
+            outcome = causes
+            raise
+        finally:
+            event = (
+                current_thread().name,
+                probe,
+                round(time.monotonic() - started, 3),
+                outcome,
+            )
+            if len(first_probes) < 8:
+                first_probes.append(event)
+            else:
+                last_probes.append(event)
+
+    monkeypatch.setattr(requests, "get", record_probe)
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(executor.map(runtime._ensure_opencode, [live_opencode] * 2))
 
-    assert results == [(True, ""), (True, "")]
-    assert runtime._health(live_opencode)
+    assert results == [(True, ""), (True, "")], first_probes + list(last_probes)
+    assert runtime._health(live_opencode), first_probes + list(last_probes)
 
 
 def test_opencode_does_not_probe_or_replace_a_ready_owned_process(live_opencode):
