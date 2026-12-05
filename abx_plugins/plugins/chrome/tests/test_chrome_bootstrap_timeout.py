@@ -172,7 +172,9 @@ def test_chrome_bootstrap_timeout_reaps_real_browser_installer(
     try:
         with pytest.raises(subprocess.TimeoutExpired) as timeout:
             result = _run_chrome_required_binary_env(
-                env, timeout=20, config_path=reinstall_config
+                env,
+                timeout=20,
+                config_path=reinstall_config,
             )
             pytest.fail(f"Installer returned {result.returncode}: {result.stderr}")
         assert not monitor_errors, monitor_errors
