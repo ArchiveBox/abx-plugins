@@ -10,11 +10,6 @@ on:
       sha256:
         value: ${{ jobs.archive.outputs.sha256 }}
 
-env:
-  CHROME_VENDOR_VERSION: "157.0.8103.38"
-  CHROME_VENDOR_GENERATION: "1793667047341974"
-  CHROME_VENDOR_SHA256: "8cdeb344e9b2cefe59f4aea8d1d93d5d93054c03cde217665c16fc1f62e72a66"
-
 jobs:
   archive:
     runs-on: ubuntu-26.04
@@ -31,6 +26,9 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Load Chrome vendor archive metadata
+        run: cat .github/configs/chrome-vendor.env >> "$GITHUB_ENV"
 
       - name: Restore the existing vendor archive
         id: chrome-archive

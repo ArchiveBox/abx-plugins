@@ -32,8 +32,6 @@ env:
   PYTHONLEGACYWINDOWSSTDIO: utf-8
   USE_COLOR: False
   UV_NO_SOURCES: "1"
-  CHROME_VENDOR_VERSION: "157.0.8103.38"
-  CHROME_VENDOR_SHA256: "8cdeb344e9b2cefe59f4aea8d1d93d5d93054c03cde217665c16fc1f62e72a66"
 
 jobs:
   prepare:
@@ -542,6 +540,10 @@ jobs:
           uv run --no-cache --no-sync --no-sources abxpkg env --install --json \
             --deps-from=abx_plugins/plugins/chrome/config.json:required_binaries browsers \
             > "$RUNNER_TEMP/chrome-env.json"
+
+      - name: Load Chrome vendor archive metadata
+        if: runner.arch == 'X64' && matrix.test.chrome_vendor_archive && !inputs.replay_tests
+        run: cat .github/configs/chrome-vendor.env >> "$GITHUB_ENV"
 
       - name: Check whether the browser fixture needs its vendor ZIP
         if: runner.arch == 'X64' && matrix.test.chrome_vendor_archive && !inputs.replay_tests
