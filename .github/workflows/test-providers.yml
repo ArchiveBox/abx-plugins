@@ -49,9 +49,18 @@ jobs:
           CI_RUN_PAID_CAPTCHA: ${{ github.event_name == 'workflow_dispatch' && inputs.run_paid_captcha == true }}
         run: uv run --no-cache --no-project python .github/ci_test_matrix.py >> "$GITHUB_OUTPUT"
 
+  chrome-vendor-cache:
+    name: Populate the verified Chrome vendor cache
+    needs: prepare
+    if: needs.prepare.outputs.public-provider-matrix != '[]' || needs.prepare.outputs.provider-matrix != '[]'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/chrome-vendor-cache.yml
+
   provider-capture:
     name: Authenticated provider / ${{ matrix.test.path }}
-    needs: prepare
+    needs: [prepare, chrome-vendor-cache]
     if: needs.prepare.outputs.provider-matrix != '[]' && github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     # A required egress must not fall back to a different network. This job is
     # restricted to main above; public PR code never runs on private runners.
@@ -109,6 +118,21 @@ jobs:
           sudo apt-get install -y xvfb xauth poppler-utils
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
+      - name: Download verified Chrome archive from this run
+        if: runner.environment == 'github-hosted'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: chrome-vendor-archive
+          path: ${{ runner.temp }}/chrome-vendor-archive
+
+      - name: Verify and stage exact Chrome vendor archive
+        if: runner.environment == 'github-hosted'
+        env:
+          ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
+          CHROME_VENDOR_VERSION: ${{ needs.chrome-vendor-cache.outputs.version }}
+          CHROME_VENDOR_SHA256: ${{ needs.chrome-vendor-cache.outputs.sha256 }}
+        run: bash .github/ci_stage_chrome_vendor_archive.sh stage
+
       - name: Install the matching Chrome sandbox helper
         if: runner.environment == 'github-hosted'
         env:
@@ -205,7 +229,7 @@ jobs:
 
   public-providers:
     name: ${{ matrix.test.api && 'API' || 'Public' }} provider / ${{ matrix.test.path }}
-    needs: prepare
+    needs: [prepare, chrome-vendor-cache]
     if: needs.prepare.outputs.public-provider-matrix != '[]' && github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-26.04
     env:
@@ -266,6 +290,21 @@ jobs:
           sudo apt-get install -y xvfb xauth poppler-utils
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
+      - name: Download verified Chrome archive from this run
+        if: runner.environment == 'github-hosted'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: chrome-vendor-archive
+          path: ${{ runner.temp }}/chrome-vendor-archive
+
+      - name: Verify and stage exact Chrome vendor archive
+        if: runner.environment == 'github-hosted'
+        env:
+          ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
+          CHROME_VENDOR_VERSION: ${{ needs.chrome-vendor-cache.outputs.version }}
+          CHROME_VENDOR_SHA256: ${{ needs.chrome-vendor-cache.outputs.sha256 }}
+        run: bash .github/ci_stage_chrome_vendor_archive.sh stage
+
       - name: Install the matching Chrome sandbox helper
         if: runner.environment == 'github-hosted'
         env:

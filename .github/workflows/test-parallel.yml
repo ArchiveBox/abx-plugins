@@ -33,7 +33,6 @@ env:
   USE_COLOR: False
   UV_NO_SOURCES: "1"
   CHROME_VENDOR_VERSION: "157.0.8103.38"
-  CHROME_VENDOR_GENERATION: "1793667047341974"
   CHROME_VENDOR_SHA256: "8cdeb344e9b2cefe59f4aea8d1d93d5d93054c03cde217665c16fc1f62e72a66"
 
 jobs:
@@ -432,65 +431,10 @@ jobs:
       needs.prepare.outputs.run_tests == 'true' &&
       github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
       github.event_name != 'schedule' && inputs.platform != 'macos' && !inputs.replay_tests
-    runs-on: ubuntu-26.04
-    timeout-minutes: 10
-    outputs:
-      artifact-id: ${{ steps.publish-archive.outputs.artifact-id }}
-    concurrency:
-      group: chrome-vendor-cache-main
-      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
-      - name: Restore the existing vendor archive
-        id: chrome-archive
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ runner.temp }}/chrome-vendor-archive
-          key: chrome-vendor-v1-linux-x64-${{ env.CHROME_VENDOR_VERSION }}-${{ env.CHROME_VENDOR_SHA256 }}
-
-      - name: Set up archivebox-proxy for the vendor download
-        if: steps.chrome-archive.outputs.cache-hit != 'true'
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
-        with:
-          proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
-          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
-          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
-          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
-          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
-
-      - name: Download and verify the exact vendor archive
-        if: steps.chrome-archive.outputs.cache-hit != 'true'
-        run: bash .github/ci_stage_chrome_vendor_archive.sh download
-
-      # A global cache save can fail or the key can be evicted. Publish the
-      # exact archive for this run before any browser jobs can start.
-      - name: Verify restored archive checksum
-        if: steps.chrome-archive.outputs.cache-hit == 'true'
-        run: |
-          printf '%s  %s\n' "$CHROME_VENDOR_SHA256" \
-            "$RUNNER_TEMP/chrome-vendor-archive/$CHROME_VENDOR_VERSION-chrome-linux64.zip" |
-            sha256sum --check --strict
-
-      - name: Publish verified Chrome vendor archive for this run
-        id: publish-archive
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: chrome-vendor-archive
-          path: ${{ runner.temp }}/chrome-vendor-archive/${{ env.CHROME_VENDOR_VERSION }}-chrome-linux64.zip
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 2
-
-      - name: Save verified Chrome vendor archive
-        if: steps.chrome-archive.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ runner.temp }}/chrome-vendor-archive
-          key: ${{ steps.chrome-archive.outputs.cache-primary-key }}
+    uses: ./.github/workflows/chrome-vendor-cache.yml
 
   run-tests:
     name: ${{ matrix.test.path }} / Python ${{ matrix.test.python }} / ${{ matrix.test.os }}

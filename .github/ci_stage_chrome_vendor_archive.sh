@@ -6,7 +6,7 @@ checksum="${CHROME_VENDOR_SHA256:?}"
 archive_dir="$RUNNER_TEMP/chrome-vendor-archive"
 filename="$version-chrome-linux64.zip"
 archive="$archive_dir/$filename"
-cache="$RUNNER_TEMP/runtime-abx-lib/puppeteer/cache/chrome"
+cache="${ABXPKG_LIB_DIR:-$RUNNER_TEMP/runtime-abx-lib}/puppeteer/cache/chrome"
 browser="$cache/linux-$version/chrome-linux64/chrome"
 
 case "${1:?}" in
