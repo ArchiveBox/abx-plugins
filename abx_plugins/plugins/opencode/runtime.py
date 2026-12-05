@@ -505,7 +505,7 @@ def _auth_header(settings: dict) -> str:
 
 
 def _server_state(settings: dict, timeout: float = 2) -> str:
-    """Return "ready", "unsecured" (answers without credentials), or "down"."""
+    """Distinguish a refused connection from an occupied endpoint we cannot verify."""
     import requests
 
     try:
@@ -514,12 +514,24 @@ def _server_state(settings: dict, timeout: float = 2) -> str:
             auth=_server_auth(settings),
             timeout=timeout,
         )
-        if response.status_code != 200:
-            return "down"
-        anonymous = requests.get(f"{settings['origin']}/session", timeout=timeout)
-        return "unsecured" if anonymous.status_code != 401 else "ready"
+    except requests.ConnectionError as error:
+        # A slow or unrelated listener is not a free port. requests/urllib3
+        # wrap the socket refusal; only that failure permits a new server.
+        cause = error.__cause__ or error.__context__
+        while cause is not None:
+            if isinstance(cause, ConnectionRefusedError):
+                return "down"
+            cause = cause.__cause__ or cause.__context__
+        return "unavailable"
     except requests.RequestException:
-        return "down"
+        return "unavailable"
+    if response.status_code != 200:
+        return "unavailable"
+    try:
+        anonymous = requests.get(f"{settings['origin']}/session", timeout=timeout)
+    except requests.RequestException:
+        return "unavailable"
+    return "ready" if anonymous.status_code == 401 else "unsecured"
 
 
 def _health(settings: dict, timeout: float = 2) -> bool:
@@ -596,8 +608,13 @@ def _ensure_opencode(settings: dict) -> tuple[bool, str]:
             if _owned_process_running():
                 _PROCESS_READY = _PROCESS
             return True, ""
-        if state == "unsecured" and not _owned_process_running():
+        if state == "unsecured":
             return False, _unsecured_error(settings)
+        if state == "unavailable":
+            return (
+                False,
+                "The OpenCode listener did not pass the authenticated readiness check.",
+            )
         if _owned_process_running():
             _stop_owned_process(_PROCESS)
 
@@ -629,6 +646,11 @@ def _ensure_opencode(settings: dict) -> tuple[bool, str]:
             return True, ""
         if state == "unsecured":
             return False, _unsecured_error(settings)
+        if state == "unavailable":
+            return (
+                False,
+                "The OpenCode listener did not pass the authenticated readiness check.",
+            )
 
         binary_abspath = binary.loaded_abspath
         if binary.loaded_binprovider is not None:

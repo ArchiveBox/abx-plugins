@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import signal
+import socket
 import subprocess
 
 import pytest
@@ -268,3 +269,36 @@ def test_gallery_cli_reports_configuration_error(tmp_path):
     assert result.stderr.strip() == (
         "AI gallery authentication requires a local OpenCode server scoped to its screenshot collection."
     )
+
+
+@pytest.mark.parametrize("listening", [False, True], ids=["refused", "timed-out"])
+def test_opencode_starts_only_when_listener_refuses_connections(
+    listening,
+    tmp_path,
+    monkeypatch,
+):
+    from abx_plugins.plugins.opencode import runtime
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        if listening:
+            listener.listen()
+
+        settings = runtime._settings(
+            {"OPENCODE_PORT": listener.getsockname()[1]},
+            tmp_path,
+        )
+        monkeypatch.setattr(runtime, "_PROCESS", None)
+        monkeypatch.setattr(runtime, "_PROCESS_READY", None)
+
+        def resolve_binary(*_args):
+            raise RuntimeError("binary resolution reached")
+
+        monkeypatch.setattr(runtime, "_resolve_binary", resolve_binary)
+        ready, error = runtime._ensure_opencode(settings)
+
+        assert not ready
+        if listening:
+            assert "did not pass the authenticated readiness check" in error
+        else:
+            assert error == "binary resolution reached"
