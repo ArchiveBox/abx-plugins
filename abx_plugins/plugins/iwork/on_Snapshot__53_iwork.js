@@ -98,10 +98,16 @@ async function main() {
         ].includes(action)
       )
         return;
+      // These booleans distinguish repeated cached polls from an upstream job
+      // that stayed queued, without recording URLs, headers, or share metadata.
+      const cache =
+        process.env.CI === "true"
+          ? ` proxy_hit=${response.headers()["x-archivebox-proxy-cache"] === "HIT"} browser_cache=${response.fromCache()} service_worker=${response.fromServiceWorker()}`
+          : "";
       console.error(
         `iWork export response: ${action} HTTP ${response.status()} (${
           Date.now() - (deadline - timeoutMs)
-        }ms)`,
+        }ms)${cache}`,
       );
       if (action === "check_shared_export_status") {
         try {
