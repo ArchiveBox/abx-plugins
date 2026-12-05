@@ -137,6 +137,13 @@ def agent_server(installed_opencode, browser_runtime, request):
         env=config.env,
     )
     assert user.returncode == 0, user.stderr or user.stdout
+    # Resolve the real Sonic package before measuring web-server readiness.
+    install = run_archivebox_cmd(
+        ["install", "search_backend_sonic"],
+        cwd=config.data_dir,
+        env=config.env,
+    )
+    assert install.returncode == 0, install.stderr or install.stdout
     process = start_archivebox_server(
         config.data_dir,
         port=port,

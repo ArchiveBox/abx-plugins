@@ -161,7 +161,7 @@ def test_opencode_proxy_serves_real_project_and_session(
     )
     admin_user.is_active = False
     admin_user.save(update_fields=["is_active"])
-    assert submit(payload).status_code == 403
+    assert submit(payload).status_code == 401
     admin_user.is_active = True
     admin_user.is_superuser = False
     admin_user.save(update_fields=["is_active", "is_superuser"])

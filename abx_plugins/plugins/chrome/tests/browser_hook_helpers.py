@@ -219,6 +219,19 @@ def assert_challenge_capture(hook, tmp_path):
         assert os.environ.get("OPENAI_API_KEY"), (
             "OPENAI_API_KEY is required for the real challenge test"
         )
+        # A screenshot recipe only needs a representative interaction;
+        # this test checks the agent against the complete challenge.
+        configured = {
+            **configured,
+            f"{prefix}_PROMPT": (
+                "Solve any 10 challenges using their intended browser interactions, "
+                "including expanding the native details section. "
+                "Do not call scoring functions, change challenge code, or edit completion state. "
+                "Once the visible score is at least 10, summarize the challenges and call the done tool. "
+                "Do not navigate away, reload, or take screenshots."
+            ),
+            f"{prefix}_TIMEOUT": 240,
+        }
     url = recipe["url"]
     with chrome_session(
         tmp_path,
