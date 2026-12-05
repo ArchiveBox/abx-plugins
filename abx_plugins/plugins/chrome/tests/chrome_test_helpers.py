@@ -632,6 +632,7 @@ def _run_chrome_required_binary_env(
     env: dict,
     *,
     timeout: int = 300,
+    config_path: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Resolve the provider-built env, installing missing dependencies through abxpkg."""
     # A hosted job can reach this shared browser helper through a transitive
@@ -685,7 +686,7 @@ def _run_chrome_required_binary_env(
         "env",
         "--install",
         "--json",
-        "--deps-from=./config.json:required_binaries",
+        f"--deps-from={config_path or './config.json'}:required_binaries",
         "browsers",
     ]
     finished = threading.Event()

@@ -1,5 +1,6 @@
 """A timed-out real browser installer must not survive its owning bootstrap."""
 
+import json
 import signal
 import subprocess
 import tempfile
@@ -106,6 +107,19 @@ def test_chrome_bootstrap_timeout_reaps_real_browser_installer(
         == shared_version
     )
 
+    # The initial install already validated OS dependencies. APT may retain
+    # old origin timestamps even after a refresh, so a second preflight can
+    # consume the deadline before the Puppeteer process this test must stop.
+    reinstall_config = Path(isolated_lib.name) / "reinstall-config.json"
+    config = json.loads((CHROME_PLUGIN_DIR / "config.json").read_text())
+    chromium = next(
+        binary
+        for binary in config["required_binaries"]
+        if binary["name"] == "{CHROME_BINARY}"
+    )
+    chromium["overrides"]["puppeteer"]["install_args"].remove("--install-deps")
+    reinstall_config.write_text(json.dumps(config))
+
     finished = threading.Event()
     stopped = threading.Event()
     installers = []
@@ -157,7 +171,9 @@ def test_chrome_bootstrap_timeout_reaps_real_browser_installer(
     monitor.start()
     try:
         with pytest.raises(subprocess.TimeoutExpired) as timeout:
-            result = _run_chrome_required_binary_env(env, timeout=20)
+            result = _run_chrome_required_binary_env(
+                env, timeout=20, config_path=reinstall_config
+            )
             pytest.fail(f"Installer returned {result.returncode}: {result.stderr}")
         assert not monitor_errors, monitor_errors
         assert stopped.is_set(), (
