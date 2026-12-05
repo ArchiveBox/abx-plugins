@@ -27,7 +27,7 @@ wheels = [
 ]
 if len(wheels) != 1:
     raise SystemExit(
-        f"Expected one locked uv wheel for {system}/{machine}, found {len(wheels)}"
+        f"Expected one locked uv wheel for {system}/{machine}, found {len(wheels)}",
     )
 (wheel,) = wheels
 

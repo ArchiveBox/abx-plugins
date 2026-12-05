@@ -120,10 +120,14 @@ def _signal_owned_process(process: subprocess.Popen, sig: signal.Signals) -> Non
 
 def _owned_process_group_running(process: subprocess.Popen) -> bool:
     for member in psutil.process_iter(["pid", "status"]):
-        if member.info["status"] == psutil.STATUS_ZOMBIE:
-            continue
         try:
-            if os.getpgid(member.pid) == process.pid:
+            if os.getpgid(member.pid) != process.pid:
+                continue
+            if member.info["status"] != psutil.STATUS_ZOMBIE:
+                return True
+            # On Linux the thread-group leader can exit before the other
+            # threads release shared descriptors, including the listener.
+            if sys.platform == "linux" and member.num_threads() > 1:
                 return True
         except (OSError, psutil.Error):
             continue

@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-import psutil
 import requests
 from requests.structures import CaseInsensitiveDict
 import pytest
@@ -382,49 +381,7 @@ def test_concurrent_opencode_startup_waits_until_server_is_ready(
 ):
     from abx_plugins.plugins.opencode import runtime
 
-    port = live_opencode["port"]
-
-    def listener_inodes():
-        # Read only the test port. The kernel table avoids walking every process
-        # between stopping the first listener and opening the next connection.
-        listeners = []
-        for family in ("tcp", "tcp6"):
-            try:
-                rows = Path("/proc/net", family).read_text().splitlines()[1:]
-            except OSError:
-                continue
-            for row in rows:
-                fields = row.split()
-                if fields[1].endswith(f":{port:04X}") and fields[3] == "0A":
-                    listeners.append((family, int(fields[9])))
-        return listeners
-
-    def listener_processes():
-        owners = []
-        try:
-            connections = psutil.net_connections(kind="tcp")
-        except (NotImplementedError, psutil.Error):
-            return None
-        for conn in connections:
-            if conn.status != psutil.CONN_LISTEN or conn.laddr.port != port:
-                continue
-            try:
-                pgid = os.getpgid(conn.pid) if conn.pid is not None else None
-                sid = os.getsid(conn.pid) if conn.pid is not None else None
-            except (AttributeError, ProcessLookupError):
-                pgid = sid = None
-            owners.append((conn.family.name, conn.pid, pgid, sid))
-        return owners
-
-    previous = runtime._PROCESS
-    before_stop = (
-        previous.pid if previous else None,
-        listener_inodes(),
-        listener_processes(),
-    )
     runtime._stop_owned_process()
-    after_stop = (previous.returncode if previous else None, listener_inodes())
-    reset_listeners = []
     requests_get = requests.get
     first_probes = []
     last_probes = deque(maxlen=8)
@@ -455,10 +412,6 @@ def test_concurrent_opencode_startup_waits_until_server_is_ready(
                 )
                 cause = cause.__cause__ or cause.__context__
             outcome = causes
-            if not reset_listeners and any(
-                kind == "ConnectionResetError" for kind, _ in causes
-            ):
-                reset_listeners.append((listener_inodes(), listener_processes()))
             raise
         finally:
             event = (
@@ -476,14 +429,8 @@ def test_concurrent_opencode_startup_waits_until_server_is_ready(
     with ThreadPoolExecutor(max_workers=2) as executor:
         results = list(executor.map(runtime._ensure_opencode, [live_opencode] * 2))
 
-    details = {
-        "before_stop": before_stop,
-        "after_stop": after_stop,
-        "reset_listeners": reset_listeners,
-        "probes": first_probes + list(last_probes),
-    }
-    assert results == [(True, ""), (True, "")], details
-    assert runtime._health(live_opencode), details
+    assert results == [(True, ""), (True, "")], first_probes + list(last_probes)
+    assert runtime._health(live_opencode), first_probes + list(last_probes)
 
 
 def test_opencode_does_not_probe_or_replace_a_ready_owned_process(live_opencode):
