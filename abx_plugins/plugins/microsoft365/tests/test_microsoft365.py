@@ -22,7 +22,7 @@ def test_public_word_original(tmp_path, ensure_chrome_test_prereqs):
         result = subprocess.run(
             [str(HOOK), f"--url={URL}"],
             cwd=chrome.parent,
-            env=env,
+            env={**env, "ARCHIVEBOX_PROVIDER_CAPTURE_TRACE": "1"},
             capture_output=True,
             text=True,
             timeout=150,
@@ -91,7 +91,7 @@ def test_public_sharepoint_pdf(tmp_path, ensure_chrome_test_prereqs):
         result = subprocess.run(
             [str(HOOK), f"--url={SHAREPOINT_URL}"],
             cwd=chrome.parent,
-            env=env,
+            env={**env, "ARCHIVEBOX_PROVIDER_CAPTURE_TRACE": "1"},
             capture_output=True,
             text=True,
             timeout=150,

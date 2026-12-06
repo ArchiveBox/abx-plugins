@@ -19,7 +19,7 @@ def test_public_pdf(tmp_path, ensure_chrome_test_prereqs):
         result = subprocess.run(
             [str(HOOK), f"--url={URL}"],
             cwd=chrome.parent,
-            env=env,
+            env={**env, "ARCHIVEBOX_PROVIDER_CAPTURE_TRACE": "1"},
             capture_output=True,
             text=True,
             timeout=150,
@@ -48,7 +48,7 @@ def test_public_logo_folder(tmp_path, ensure_chrome_test_prereqs):
         result = subprocess.run(
             [str(HOOK), f"--url={url}"],
             cwd=chrome.parent,
-            env=env,
+            env={**env, "ARCHIVEBOX_PROVIDER_CAPTURE_TRACE": "1"},
             capture_output=True,
             text=True,
             timeout=150,

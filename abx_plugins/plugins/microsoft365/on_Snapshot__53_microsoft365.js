@@ -30,8 +30,17 @@ async function main() {
     console.error("MICROSOFT365_ENABLED=False");
     return emitArchiveResultRecord("skipped", "MICROSOFT365_ENABLED=False");
   }
+  const traceEnabled = process.env.ARCHIVEBOX_PROVIDER_CAPTURE_TRACE === "1";
   const timeoutMs = getEnvInt("MICROSOFT365_TIMEOUT", 120) * 1000;
-  const deadline = Date.now() + timeoutMs;
+  const startedAt = Date.now();
+  const deadline = startedAt + timeoutMs;
+  // The hook supervisor can stop us at the deadline before JS reports an
+  // error, so leave the last started phase in the existing stderr log.
+  const trace = (phase, extra = {}) => {
+    if (traceEnabled) console.error("Microsoft365 export:", JSON.stringify({
+      phase, elapsedMs: Date.now() - startedAt, ...extra,
+    }));
+  };
   const remaining = () => {
     const ms = deadline - Date.now();
     if (ms <= 0) throw new Error("Document download deadline exceeded");
@@ -79,6 +88,7 @@ async function main() {
       "Not a Microsoft365 document URL",
     );
   }
+  trace("connect");
   const { browser, page: sourcePage, cdpSession } = await connectToPage({
     chromeSessionDir,
     timeoutMs,
@@ -99,6 +109,7 @@ async function main() {
         "Not a Microsoft365 document URL",
       );
     }
+    trace("source-navigation");
     await waitForNavigationComplete(chromeSessionDir, remaining());
     const current = new URL(page.url());
     const originalDocument =
@@ -114,28 +125,42 @@ async function main() {
           /\.[a-z0-9]{1,12}$/i.test(previewPath)));
     if (sharepoint) {
       // Export controls must never modify the shared capture tab.
+      trace("export-tab");
       page = await openExportPage({
         page: sourcePage,
         chromeSessionDir: path.join(snapshotDir, "chrome"),
         timeoutMs: remaining(),
       });
-      await page.goto(sourcePage.url(), {
+      trace("export-navigation");
+      const response = await page.goto(sourcePage.url(), {
         waitUntil: "domcontentloaded",
         timeout: remaining(),
       });
+      if (traceEnabled) {
+        const exportHost = new URL(page.url()).hostname;
+        trace("download-collector", {
+          status: response?.status() ?? null,
+          destination: sharepointHost(exportHost) ? "sharepoint" :
+            ["login.microsoftonline.com", "login.live.com"].includes(exportHost) ? "login" : "other",
+        });
+      }
       downloads = await captureBrowserDownloads({
         browser,
         page,
         timeoutMs: remaining(),
         downloadPath: resolveChromeLaunchOptions(config).CHROME_DOWNLOADS_DIR,
         trigger: async () => {
+          trace("download-control");
           const button = await page.waitForSelector("#downloadCommand", {
             visible: true,
             timeout: remaining(),
           });
+          trace("download-click");
           await button.click();
+          trace("browser-download");
         },
       });
+      trace("save-download");
       await saveDownloads(
         path.join(snapshotDir, "microsoft365"),
         await page.title(),
@@ -194,6 +219,7 @@ async function main() {
     const output = path.join(snapshotDir, "microsoft365");
     await fs.promises.mkdir(output, { recursive: true });
     temporary = path.join(output, `.download-${process.pid}.tmp`);
+    trace("office-source-download");
     const response = await downloadBrowserResource({
       cdpSession,
       url: source.href,
