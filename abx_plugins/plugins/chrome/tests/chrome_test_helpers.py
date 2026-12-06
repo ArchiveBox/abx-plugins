@@ -1679,7 +1679,10 @@ def launch_chromium_session(
     launch_env = env.copy()
     launch_env["CRAWL_DIR"] = str(crawl_dir)
     env["CRAWL_DIR"] = str(crawl_dir)
-    if sys.platform == "linux" and (squid_ca := launch_env.get("SQUID_CA_CERT")):
+    proxy_ca = launch_env.get("ARCHIVEBOX_PROXY_CA_CERT")
+    if not proxy_ca:
+        proxy_ca = launch_env.get("SQUID_CA_CERT")
+    if sys.platform == "linux" and proxy_ca:
         # Chrome reads NSS trust from the test's isolated HOME, separate from the runner's NSS database.
         nss_dir = Path(launch_env["HOME"]) / ".pki" / "nssdb"
         nss_dir.mkdir(parents=True, exist_ok=True)
@@ -1696,11 +1699,11 @@ def launch_chromium_session(
                 "-d",
                 database,
                 "-n",
-                "ugNAS Squid CA",
+                "ugNAS archivebox-proxy CA",
                 "-t",
                 "C,,",
                 "-i",
-                squid_ca,
+                proxy_ca,
             ],
             check=True,
         )

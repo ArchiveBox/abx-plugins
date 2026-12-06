@@ -512,6 +512,20 @@ def _server_state(settings: dict, timeout: float = 2) -> str:
     """Distinguish a refused connection from an occupied endpoint we cannot verify."""
     import requests
 
+    started = time.monotonic()
+
+    def observed(state: str, stage: str, detail: int | str | None = None) -> str:
+        if os.environ.get("ARCHIVEBOX_OPENCODE_READINESS_TRACE") == "1":
+            _LOGGER.warning(
+                "OpenCode readiness state=%s stage=%s detail=%s elapsed_ms=%d owned=%s",
+                state,
+                stage,
+                detail,
+                round((time.monotonic() - started) * 1000),
+                _owned_process_running(),
+            )
+        return state
+
     try:
         response = requests.get(
             f"{settings['origin']}/global/health",
@@ -526,16 +540,18 @@ def _server_state(settings: dict, timeout: float = 2) -> str:
             if isinstance(cause, ConnectionRefusedError):
                 return "down"
             cause = cause.__cause__ or cause.__context__
-        return "unavailable"
-    except requests.RequestException:
-        return "unavailable"
+        return observed("unavailable", "authenticated", type(error).__name__)
+    except requests.RequestException as error:
+        return observed("unavailable", "authenticated", type(error).__name__)
     if response.status_code != 200:
-        return "unavailable"
+        return observed("unavailable", "authenticated", response.status_code)
     try:
         anonymous = requests.get(f"{settings['origin']}/session", timeout=timeout)
-    except requests.RequestException:
-        return "unavailable"
-    return "ready" if anonymous.status_code == 401 else "unsecured"
+    except requests.RequestException as error:
+        return observed("unavailable", "anonymous", type(error).__name__)
+    if anonymous.status_code == 401:
+        return "ready"
+    return observed("unsecured", "anonymous", anonymous.status_code)
 
 
 def _health(settings: dict, timeout: float = 2) -> bool:

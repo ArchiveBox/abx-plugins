@@ -19,6 +19,7 @@ def opencode_archive_config(initialized_archive):
         {
             "ARCHIVEBOX_ALLOW_NO_UNIX_SOCKETS": "true",
             "OPENCODE_ENABLED": "True",
+            "ARCHIVEBOX_OPENCODE_READINESS_TRACE": "1",
             "OPENCODE_HOST": "127.0.0.1",
             "OPENCODE_PORT": str(port),
             "OPENCODE_WORKDIR": str(initialized_archive),
