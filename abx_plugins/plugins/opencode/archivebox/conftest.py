@@ -123,10 +123,9 @@ def agent_server(installed_opencode, browser_runtime, request):
         config.data_dir,
         f"BASE_URL={base_url}",
         f"SERVER_SECURITY_MODE={mode}",
-        # Each parallel fixture starts a complete server, including Sonic. A
-        # shared default port caused its supervisor to respawn a failing worker
-        # throughout browser startup. Isolate it like the HTTP/OpenCode ports.
-        f"SEARCH_BACKEND_SONIC_PORT={get_free_port()}",
+        # These journeys exercise OpenCode, not snapshot indexing. Starting
+        # Sonic here spends a separate install and service per parallel fixture.
+        "SEARCH_BACKEND_SONIC_ENABLED=False",
     )
     user = run_archivebox_cmd(
         [
@@ -138,13 +137,6 @@ def agent_server(installed_opencode, browser_runtime, request):
         env=config.env,
     )
     assert user.returncode == 0, user.stderr or user.stdout
-    # Resolve the real Sonic package before measuring web-server readiness.
-    install = run_archivebox_cmd(
-        ["install", "search_backend_sonic"],
-        cwd=config.data_dir,
-        env=config.env,
-    )
-    assert install.returncode == 0, install.stderr or install.stdout
     process = start_archivebox_server(
         config.data_dir,
         port=port,
