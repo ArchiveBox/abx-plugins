@@ -157,6 +157,9 @@ def wrap_asgi(application, config):
     if not resolved.SENTRY_ENABLED:
         return application
     from .runtime import initialize
+
+    # The managed Sentry SDK can be outside the web worker's Python environment.
+    provider = initialize(resolved)
     from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
 
     def server_request_hook(span, scope):
@@ -192,7 +195,7 @@ def wrap_asgi(application, config):
 
     return OpenTelemetryMiddleware(
         application,
-        tracer_provider=initialize(resolved),
+        tracer_provider=provider,
         server_request_hook=server_request_hook,
         # Resolved Django routes replace this low-cardinality initial name.
         default_span_details=lambda scope: (scope.get("method", scope["type"]), {}),

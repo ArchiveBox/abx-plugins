@@ -27,8 +27,11 @@ def test_runtime_loads_sdk_from_configured_library_root(tmp_path):
                 import sys
                 import threading
                 from pathlib import Path
-                from abx_plugins.plugins.base.utils import load_config, load_required_binary_from_config
-                from abx_plugins.plugins.sentry.runtime import CONFIG_PATH, initialize
+                from importlib.util import find_spec
+                from django.conf import settings as django_settings
+                from django.core.asgi import get_asgi_application
+                from abx_plugins.plugins.base.utils import load_required_binary_from_config
+                from abx_plugins.plugins.sentry.app import CONFIG_PATH, wrap_asgi
 
                 library = Path(sys.argv[1])
                 settings = {
@@ -41,8 +44,11 @@ def test_runtime_loads_sdk_from_configured_library_root(tmp_path):
                 )
                 assert str(sdk.loaded_version) == "2.75.0"
                 assert sdk.loaded_abspath.is_relative_to(library)
-                config = load_config(CONFIG_PATH, global_config=settings, environ={}, hydrate_binaries=False)
-                initialize(config)
+                assert find_spec("opentelemetry") is None
+                django_settings.configure(MIDDLEWARE=[])
+                application = get_asgi_application()
+                wrapped = wrap_asgi(application, settings)
+                assert wrapped is not application
                 import sentry_sdk
                 assert Path(sentry_sdk.__file__).is_relative_to(library), sentry_sdk.__file__
                 assert sentry_sdk.VERSION == "2.75.0"
