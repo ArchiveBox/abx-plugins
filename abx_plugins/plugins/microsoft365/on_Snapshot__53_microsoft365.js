@@ -132,7 +132,8 @@ async function main() {
         timeoutMs: remaining(),
       });
       trace("export-navigation");
-      const response = await page.goto(sourcePage.url(), {
+      // SharePoint's preview URL drops the share token that the export tab needs.
+      const response = await page.goto(originalDocument ? original.href : sourcePage.url(), {
         waitUntil: "domcontentloaded",
         timeout: remaining(),
       });
