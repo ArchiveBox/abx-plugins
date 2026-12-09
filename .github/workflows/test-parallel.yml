@@ -480,7 +480,11 @@ jobs:
       - name: Use the standard Ubuntu archive on hosted Linux
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
         env:
-          NEEDS_CHROME_ARCHIVE: ${{ runner.arch == 'X64' && matrix.test.chrome_vendor_archive && !inputs.replay_tests }}
+          REPAIR_UBUNTU_APT: >-
+            ${{ runner.arch == 'X64' && github.repository == 'ArchiveBox/abx-plugins' &&
+                github.ref == 'refs/heads/main' && !inputs.replay_tests &&
+                (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+          NEEDS_CHROME_ARCHIVE: ${{ matrix.test.chrome_vendor_archive }}
         run: |
           # Prefer the public archive over the remaining cloud-local mirror.
           # The Azure mirror can trickle bytes indefinitely without triggering
@@ -489,8 +493,8 @@ jobs:
             sudo sed -Ei '\|^http://azure\.archive\.ubuntu\.com/ubuntu/[[:space:]]+priority:1$|d' /etc/apt/apt-mirrors.txt
             sudo sed -Ei 's|^(https://archive\.ubuntu\.com/ubuntu/[[:space:]]+)priority:2$|\1priority:0|' /etc/apt/apt-mirrors.txt
           fi
-          if [[ "$NEEDS_CHROME_ARCHIVE" == true ]]; then
-            bash .github/ci_install_hosted_chrome_fonts.sh
+          if [[ "$REPAIR_UBUNTU_APT" == true ]]; then
+            bash .github/ci_prepare_hosted_ubuntu_apt.sh "$NEEDS_CHROME_ARCHIVE"
           fi
 
       - name: Set up Python ${{ matrix.test.python }}
