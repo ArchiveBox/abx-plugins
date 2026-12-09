@@ -516,14 +516,21 @@ def _auth_header(settings: dict) -> str:
 
 
 def _server_state(
-    settings: dict, timeout: float = 2, *, auth: tuple[str, str] | None = None,
+    settings: dict,
+    timeout: float = 2,
+    *,
+    auth: tuple[str, str] | None = None,
 ) -> _ServerState:
     """Distinguish a refused connection from an occupied endpoint we cannot verify."""
     import requests
 
     started = time.monotonic()
 
-    def observed(state: _ServerState, stage: str, detail: int | str | None = None) -> _ServerState:
+    def observed(
+        state: _ServerState,
+        stage: str,
+        detail: int | str | None = None,
+    ) -> _ServerState:
         if os.environ.get("ARCHIVEBOX_OPENCODE_READINESS_TRACE") == "1":
             _LOGGER.warning(
                 "OpenCode readiness state=%s stage=%s detail=%s elapsed_ms=%d owned=%s",
@@ -674,7 +681,9 @@ async def _ensure_opencode_async(settings: dict) -> tuple[bool, str]:
 
 
 def _finish_opencode_check(
-    settings: dict, process: subprocess.Popen | None, state: _ServerState,
+    settings: dict,
+    process: subprocess.Popen | None,
+    state: _ServerState,
 ) -> tuple[bool, str]:
     global _PROCESS, _PROCESS_READY
     if state == "ready":
@@ -1049,7 +1058,11 @@ def _remember_asset(key, cached):
         _ASSETS[key] = cached
 
 
-def _proxy_route(settings, method, path) -> tuple[Literal["event", "session", "upstream"], str]:
+def _proxy_route(
+    settings,
+    method,
+    path,
+) -> tuple[Literal["event", "session", "upstream"], str]:
     if method == "GET" and (path == "event" or path.endswith("/event")):
         return "event", ""
     entry = _session_route(settings).removeprefix(_PROXY_PREFIX + "/")
@@ -1217,7 +1230,13 @@ def proxy(
         if not ok:
             raise RuntimeError(error)
     immediate, forwarded = _prepare_proxy(
-        settings, method, path, params, headers, route=route, session_entry=entry,
+        settings,
+        method,
+        path,
+        params,
+        headers,
+        route=route,
+        session_entry=entry,
     )
     if immediate is not None:
         return immediate
