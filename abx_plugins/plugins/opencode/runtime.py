@@ -21,8 +21,9 @@ import threading
 import time
 from pathlib import Path
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import urlsplit
+from weakref import WeakKeyDictionary
 
 import psutil
 
@@ -41,6 +42,12 @@ _SERVER_USERNAME = "opencode"
 _LOGGER = logging.getLogger(__name__)
 _PROXY_PREFIX = "/admin/agent/opencode"
 _CONFIG_PATH = Path(__file__).with_name("config.json")
+_ServerState = Literal["down", "ready", "unavailable", "unsecured"]
+_ReadinessKey = tuple[str, str, tuple[str, str]]
+_INFLIGHT_READINESS: WeakKeyDictionary[
+    asyncio.AbstractEventLoop,
+    dict[_ReadinessKey, asyncio.Task[_ServerState]],
+] = WeakKeyDictionary()
 # Collections can be huge: never create checkpoint repos. Let OpenCode choose
 # an available model instead of pinning a provider model that can be retired.
 _DEFAULT_CONFIG = """{
@@ -508,13 +515,15 @@ def _auth_header(settings: dict) -> str:
     return "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
 
 
-def _server_state(settings: dict, timeout: float = 2) -> str:
+def _server_state(
+    settings: dict, timeout: float = 2, *, auth: tuple[str, str] | None = None,
+) -> _ServerState:
     """Distinguish a refused connection from an occupied endpoint we cannot verify."""
     import requests
 
     started = time.monotonic()
 
-    def observed(state: str, stage: str, detail: int | str | None = None) -> str:
+    def observed(state: _ServerState, stage: str, detail: int | str | None = None) -> _ServerState:
         if os.environ.get("ARCHIVEBOX_OPENCODE_READINESS_TRACE") == "1":
             _LOGGER.warning(
                 "OpenCode readiness state=%s stage=%s detail=%s elapsed_ms=%d owned=%s",
@@ -529,7 +538,7 @@ def _server_state(settings: dict, timeout: float = 2) -> str:
     try:
         response = requests.get(
             f"{settings['origin']}/global/health",
-            auth=_server_auth(settings),
+            auth=_server_auth(settings) if auth is None else auth,
             timeout=timeout,
         )
     except requests.ConnectionError as error:
@@ -623,18 +632,51 @@ def _await_owned_startup() -> bool:
         return _owned_process_ready()
 
 
-def _ensure_opencode(settings: dict) -> tuple[bool, str]:
-    global _PROCESS, _PROCESS_READY
-    started_process: subprocess.Popen | None = None
-    workdir = settings["workdir"].resolve()
+async def _inflight_server_state(settings: dict, auth: tuple[str, str]) -> _ServerState:
+    loop = asyncio.get_running_loop()
+    pending = _INFLIGHT_READINESS.setdefault(loop, {})
+    key = (settings["origin"], os.fspath(settings["opencode_dir"]), auth)
+    task = pending.get(key)
+    # A finished check says nothing about the listener on the next request.
+    if task is None or task.done():
+        task = loop.create_task(asyncio.to_thread(_server_state, settings, auth=auth))
+        pending[key] = task
 
+        def discard(done: asyncio.Task[_ServerState]) -> None:
+            if pending.get(key) is done:
+                pending.pop(key)
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(discard)
+    # A disappearing browser must not leave other requests without validation.
+    return await asyncio.shield(task)
+
+
+def _ensure_opencode(settings: dict) -> tuple[bool, str]:
     if _owned_process_ready() or _await_owned_startup():
         return True, ""
     process = _PROCESS
+    return _finish_opencode_check(settings, process, _server_state(settings))
 
-    # Verifying an existing listener does not claim startup ownership. A
-    # slow peer must not serialize unrelated readiness probes in this worker.
-    state = _server_state(settings)
+
+async def _ensure_opencode_async(settings: dict) -> tuple[bool, str]:
+    if _owned_process_ready():
+        return True, ""
+    if _owned_process_running() and await asyncio.to_thread(_await_owned_startup):
+        return True, ""
+    process = _PROCESS
+    auth = await asyncio.to_thread(_server_auth, settings)
+    state = await _inflight_server_state(settings, auth)
+    if state == "ready":
+        return _finish_opencode_check(settings, process, state)
+    return await asyncio.to_thread(_finish_opencode_check, settings, process, state)
+
+
+def _finish_opencode_check(
+    settings: dict, process: subprocess.Popen | None, state: _ServerState,
+) -> tuple[bool, str]:
+    global _PROCESS, _PROCESS_READY
     if state == "ready":
         if process is not None and process is _PROCESS and process.poll() is None:
             _PROCESS_READY = process
@@ -651,6 +693,7 @@ def _ensure_opencode(settings: dict) -> tuple[bool, str]:
             "The OpenCode listener did not pass the authenticated readiness check.",
         )
 
+    workdir = settings["workdir"].resolve()
     with _PROCESS_LOCK:
         if _owned_process_ready():
             return True, ""
@@ -1006,8 +1049,20 @@ def _remember_asset(key, cached):
         _ASSETS[key] = cached
 
 
-def _prepare_proxy(settings, method, path, params, headers):
+def _proxy_route(settings, method, path) -> tuple[Literal["event", "session", "upstream"], str]:
+    if method == "GET" and (path == "event" or path.endswith("/event")):
+        return "event", ""
+    entry = _session_route(settings).removeprefix(_PROXY_PREFIX + "/")
+    return ("session" if method == "GET" and path == entry else "upstream"), entry
 
+
+def _proxy_needs_readiness(route, path):
+    return route != "event" and (
+        route == "session" or path == "global/health" or not _owned_process_ready()
+    )
+
+
+def _prepare_proxy(settings, method, path, params, headers, *, route, session_entry):
     forwarded = {
         key: value
         for key, value in headers.items()
@@ -1015,7 +1070,7 @@ def _prepare_proxy(settings, method, path, params, headers):
         in {"accept", "accept-language", "content-type", "range", "user-agent"}
         or key.lower().startswith("x-opencode-")
     }
-    if method == "GET" and (path == "event" or path.endswith("/event")):
+    if route == "event":
         return (
             200,
             {
@@ -1028,13 +1083,7 @@ def _prepare_proxy(settings, method, path, params, headers):
 
     # This entry route belongs to the wrapper iframe. Resolve its collection
     # session here so the welcome panel and admin navigation load immediately.
-    session_entry = _session_route(settings).removeprefix(
-        _PROXY_PREFIX + "/",
-    )
-    if method == "GET" and path == session_entry:
-        ok, error = _ensure_opencode(settings)
-        if not ok:
-            raise RuntimeError(error)
+    if route == "session":
         with _SESSION_LOCK:
             session_id = _ensure_default_session(settings)
         return (
@@ -1045,11 +1094,6 @@ def _prepare_proxy(settings, method, path, params, headers):
             },
             b"",
         ), forwarded
-
-    if path == "global/health" or not _owned_process_ready():
-        ok, error = _ensure_opencode(settings)
-        if not ok:
-            raise RuntimeError(error)
 
     return None, {
         **forwarded,
@@ -1167,7 +1211,14 @@ def proxy(
     """WSGI transport, or bounded fallback for older Core ASGI hosts."""
     import httpx
 
-    immediate, forwarded = _prepare_proxy(settings, method, path, params, headers)
+    route, entry = _proxy_route(settings, method, path)
+    if _proxy_needs_readiness(route, path):
+        ok, error = _ensure_opencode(settings)
+        if not ok:
+            raise RuntimeError(error)
+    immediate, forwarded = _prepare_proxy(
+        settings, method, path, params, headers, route=route, session_entry=entry,
+    )
     if immediate is not None:
         return immediate
     # Use the public transport to retain streaming without HTTPX Client's
@@ -1219,6 +1270,11 @@ async def proxy_async(settings, method, path, params, headers, body, *, own):
     """Native ASGI transport; Core owns the connection through the last send."""
     import httpx
 
+    route, entry = _proxy_route(settings, method, path)
+    if _proxy_needs_readiness(route, path):
+        ok, error = await _ensure_opencode_async(settings)
+        if not ok:
+            raise RuntimeError(error)
     immediate, forwarded = await asyncio.to_thread(
         _prepare_proxy,
         settings,
@@ -1226,6 +1282,8 @@ async def proxy_async(settings, method, path, params, headers, body, *, own):
         path,
         params,
         headers,
+        route=route,
+        session_entry=entry,
     )
     if immediate is not None:
         return immediate
