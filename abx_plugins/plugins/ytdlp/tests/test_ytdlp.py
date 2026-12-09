@@ -1608,7 +1608,14 @@ def test_individual_public_video_still_downloads(tmp_path, ytdlp_runtime_env):
     result = subprocess.run(
         [str(YTDLP_HOOK), "--url", url],
         cwd=tmp_path,
-        env={**os.environ, **ytdlp_runtime_env, "SNAP_DIR": str(tmp_path)},
+        env={
+            **os.environ,
+            **ytdlp_runtime_env,
+            "SNAP_DIR": str(tmp_path),
+            # yt-dlp randomizes its default User-Agent. Keep this public
+            # fixture's request repeatable through the header-keyed CI cache.
+            "YTDLP_ARGS_EXTRA": '["--user-agent=ArchiveBox"]',
+        },
         capture_output=True,
         text=True,
         timeout=180,
