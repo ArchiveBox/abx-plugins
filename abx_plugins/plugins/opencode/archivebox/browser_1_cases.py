@@ -2,12 +2,55 @@
 
 import json
 import os
+import re
 import subprocess
 
 import pytest
 
 
 pytestmark = pytest.mark.django_db(transaction=True)
+
+
+def _server_log_summary(path):
+    if not path.is_file():
+        return {"log": "missing"}
+    try:
+        with path.open("rb") as stream:
+            stream.seek(max(0, os.fstat(stream.fileno()).st_size - 128 * 1024))
+            tail = stream.read(128 * 1024).decode("utf-8", errors="replace")
+    except OSError:
+        return {"log": "unreadable"}
+    readiness = re.findall(
+        r"OpenCode readiness state=(unavailable|unsecured) stage=(authenticated|anonymous) "
+        r"detail=(ReadTimeout|ConnectTimeout|ConnectionError|[1-5][0-9]{2}) "
+        r"elapsed_ms=([0-9]+) owned=(True|False)\b",
+        tail,
+    )
+    transport = re.findall(
+        r"^(httpx\.(?:ReadTimeout|ConnectTimeout|PoolTimeout|WriteTimeout|ConnectError|"
+        r"ReadError|RemoteProtocolError))(?::|$)",
+        tail,
+        re.MULTILINE,
+    )
+    return {
+        "readiness": readiness[-16:],
+        "transportErrors": transport[-16:],
+        "readinessRejected": tail.count(
+            "The OpenCode listener did not pass the authenticated readiness check.",
+        ),
+        "workerStartsInTail": len(re.findall(r"Started server process \[\d+\]", tail)),
+    }
+
+
+def _server_failure_summary(data_dir):
+    # The foreground command follows the worker log from EOF and can miss
+    # startup or teardown lines. Neither raw log belongs in CI diagnostics.
+    return "ArchiveBox Agent server: " + json.dumps(
+        {
+            "uvicorn": _server_log_summary(data_dir / "logs/worker_uvicorn.log"),
+            "foreground": _server_log_summary(data_dir / "agent-browser-server.log"),
+        },
+    )
 
 
 @pytest.mark.parametrize(
@@ -29,6 +72,16 @@ def test_agent_navigation_stays_inside_mount(agent_server, browser_runtime):
 const assert = require('node:assert/strict');
 const puppeteer = require('puppeteer');
 const config = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+
+async function classifyUnavailable(response) {
+  // ArchiveBox's fixed optional-service response distinguishes a caught
+  // exception from an upstream 503. Never copy response content into CI logs.
+  const marker = 'AI service unavailable. See server logs.';
+  const headers = response.headers();
+  if (!/^text\/plain(?:;|$)/i.test(headers['content-type'] || '') ||
+      headers['content-length'] !== String(Buffer.byteLength(marker))) return 'different-response';
+  return await response.text() === marker ? 'archivebox-optional-service' : 'different-response';
+}
 (async () => {
   const browser = await puppeteer.launch({executablePath: config.chrome, headless: true, dumpio: true,
     // Preserve Chrome's own startup error when no DevTools endpoint appears;
@@ -37,6 +90,8 @@ const config = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
     args: [...config.chromeArgs, '--no-sandbox']});
   const requestTimings = new Map();
   const browserErrors = [];
+  const milestones = {};
+  const unavailableChecks = [];
   let page;
   try {
     page = await browser.newPage();
@@ -44,16 +99,32 @@ const config = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
     const agentRequests = [];
     page.on('request', request => {
       const url = new URL(request.url());
-      requestTimings.set(request, {url: url.pathname, started: performance.now()});
+      requestTimings.set(request, {url: url.pathname, method: request.method(), started: performance.now()});
       if (url.pathname.startsWith('/admin/agent/opencode/')) agentRequests.push(url.pathname);
       if (request.frame()?.parentFrame() && url.origin === config.url &&
           !url.pathname.startsWith('/admin/agent/opencode/')) {
         escapedRequests.push(request.method() + ' ' + url.pathname);
       }
     });
+    // Event streams receive headers without finishing; the two events are
+    // needed to distinguish a pre-header stall from an open response body.
+    page.on('response', response => {
+      const timing = requestTimings.get(response.request());
+      if (timing) Object.assign(timing, {status: response.status(), headersElapsed: performance.now() - timing.started});
+    });
     page.on('requestfinished', request => {
       const timing = requestTimings.get(request);
-      if (timing) Object.assign(timing, {status: request.response()?.status(), elapsed: performance.now() - timing.started});
+      if (!timing) return;
+      timing.elapsed = performance.now() - timing.started;
+      if (timing.status === 503 && timing.url.startsWith('/admin/agent/opencode/')) {
+        const response = request.response();
+        if (response) unavailableChecks.push(
+          classifyUnavailable(response).then(
+            signature => { timing.unavailableSignature = signature; },
+            () => { timing.unavailableSignature = 'body-unavailable'; },
+          ),
+        );
+      }
     });
     page.on('requestfailed', request => {
       const timing = requestTimings.get(request);
@@ -171,8 +242,11 @@ const config = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
     await page.keyboard.up('Shift');
     await page.keyboard.up(modifier);
     await page.keyboard.type('printf ABX_DRAFT_SHELL_OK');
+    milestones.draftSendStarted = performance.now();
     await frame.locator('::-p-aria(Send[role="button"])').click();
+    milestones.draftSendClicked = performance.now();
     await frame.waitForFunction(() => /\/session\/ses_/.test(location.pathname));
+    milestones.draftPromoted = performance.now();
     assert.ok(new URL(frame.url()).pathname.startsWith('/admin/agent/opencode/'), frame.url());
     await frame.waitForFunction(async () => {
       const sessionID = location.pathname.match(/\/session\/(ses_[^/]+)/)[1];
@@ -242,7 +316,8 @@ const config = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
     const frames = await Promise.all((page?.frames() || []).map(async frame => ({
       url: frame.url(), body: await frame.$eval('body', node => node.innerText.slice(0, 4000)).catch(String),
     })));
-    console.error(JSON.stringify({browserErrors, frames, requests: [...requestTimings.values()]}));
+    await Promise.all(unavailableChecks);
+    console.error(JSON.stringify({browserErrors, frames, milestones, requests: [...requestTimings.values()]}));
     throw error;
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
@@ -262,5 +337,7 @@ const config = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
         capture_output=True,
         timeout=120,
     )
-    assert result.returncode == 0, result.stderr or result.stdout
+    assert result.returncode == 0, (
+        f"{result.stderr or result.stdout}\n{_server_failure_summary(data_dir)}"
+    )
     assert "AGENT_NAVIGATION_OK" in result.stdout
