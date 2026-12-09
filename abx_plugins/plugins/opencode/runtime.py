@@ -615,26 +615,45 @@ def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str,
     }
 
 
+def _await_owned_startup() -> bool:
+    # Only a process we launched may have an in-progress startup to join.
+    if not _owned_process_running():
+        return False
+    with _PROCESS_LOCK:
+        return _owned_process_ready()
+
+
 def _ensure_opencode(settings: dict) -> tuple[bool, str]:
     global _PROCESS, _PROCESS_READY
     started_process: subprocess.Popen | None = None
     workdir = settings["workdir"].resolve()
 
+    if _owned_process_ready() or _await_owned_startup():
+        return True, ""
+    process = _PROCESS
+
+    # Verifying an existing listener does not claim startup ownership. A
+    # slow peer must not serialize unrelated readiness probes in this worker.
+    state = _server_state(settings)
+    if state == "ready":
+        if process is not None and process is _PROCESS and process.poll() is None:
+            _PROCESS_READY = process
+        return True, ""
+    if state == "unsecured":
+        return False, _unsecured_error(settings)
+    if state == "unavailable":
+        # A local starter may have claimed the port during this probe. Join
+        # only that owned startup; an external listener still fails closed.
+        if _PROCESS is not process and _await_owned_startup():
+            return True, ""
+        return (
+            False,
+            "The OpenCode listener did not pass the authenticated readiness check.",
+        )
+
     with _PROCESS_LOCK:
         if _owned_process_ready():
             return True, ""
-        state = _server_state(settings)
-        if state == "ready":
-            if _owned_process_running():
-                _PROCESS_READY = _PROCESS
-            return True, ""
-        if state == "unsecured":
-            return False, _unsecured_error(settings)
-        if state == "unavailable":
-            return (
-                False,
-                "The OpenCode listener did not pass the authenticated readiness check.",
-            )
         if _owned_process_running():
             _stop_owned_process(_PROCESS)
 
