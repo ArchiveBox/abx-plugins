@@ -37,7 +37,9 @@ fs.mkdirSync(outputDir, { recursive: true });
 process.chdir(outputDir);
 const timeoutMs = config.STAGEHAND_TIMEOUT * 1000;
 let connection, browser, page, client, evaluate, disconnect;
-let timer, agentResult;
+let timer, agentResult, agentTask, cleanupPromise;
+let shuttingDown = false;
+const taskController = new AbortController();
 const started = Date.now();
 
 async function connectStagehand() {
@@ -108,11 +110,12 @@ async function run() {
     // Native close logs are emitted before disconnect completes. Record the
     // handoff separately so a model/tool stall is not mistaken for CDP cleanup.
     console.error("Stagehand disconnected; starting OpenCode task");
-    agentResult = await runTask({
+    agentTask = runTask({
       prompt: instructions,
       model: config.STAGEHAND_MODEL,
       timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)),
       outputDir,
+      signal: taskController.signal,
       env: {
         ...process.env,
         ARCHIVEBOX_STAGEHAND_MODULE: stagehandModule,
@@ -124,6 +127,7 @@ async function run() {
           config.STAGEHAND_LLM_MODEL || config.STAGEHAND_MODEL,
       },
     });
+    agentResult = await agentTask;
     console.error("OpenCode task completed; reconnecting Stagehand");
     await connectStagehand();
   }
@@ -148,15 +152,29 @@ async function run() {
     : "Page prepared";
 }
 
-async function cleanup() {
-  try {
-    if (disconnect) await disconnect();
-  } finally {
-    if (connection) await connection.browser.disconnect();
-  }
+function cleanup() {
+  // The deadline and the hook owner's SIGTERM can both reach cleanup.
+  // Disconnect the clients and reap the detached task only once.
+  cleanupPromise ??= (async () => {
+    taskController.abort();
+    try {
+      if (disconnect) await disconnect();
+    } finally {
+      try {
+        if (connection) await connection.browser.disconnect();
+      } finally {
+        await agentTask?.catch(() => {});
+      }
+    }
+  })();
+  return cleanupPromise;
 }
-process.once("SIGTERM", () => {
-  cleanup().finally(() => process.exit(143));
+process.on("SIGTERM", () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  cleanup()
+    .catch((error) => console.error(error.message))
+    .finally(() => process.exit(143));
 });
 
 Promise.race([
@@ -171,6 +189,7 @@ Promise.race([
   .then(
     async (output) => {
       await cleanup();
+      if (shuttingDown) return;
       if (output?.status === "skipped") {
         emitArchiveResultRecord("skipped", output.reason);
         process.exitCode = PROCESS_EXIT_SKIPPED;
@@ -179,6 +198,7 @@ Promise.race([
       }
     },
     async (error) => {
+      if (shuttingDown) return;
       emitArchiveResultRecord("failed", error.message);
       try {
         await cleanup();
@@ -189,10 +209,11 @@ Promise.race([
     }
   )
   .catch((error) => {
+    if (shuttingDown) return;
     emitArchiveResultRecord("failed", error.message);
     process.exitCode = 1;
   })
   .finally(() => {
     clearTimeout(timer);
-    process.exit(process.exitCode || 0);
+    if (!shuttingDown) process.exit(process.exitCode || 0);
   });

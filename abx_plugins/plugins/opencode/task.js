@@ -11,7 +11,9 @@ async function runTask({
   env = process.env,
   cwd,
   outputDir,
+  signal,
 }) {
+  signal?.throwIfAborted();
   if (!model || !model.includes("/"))
     throw new Error("An agent model in provider/model format is required");
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "abx-opencode-"));
@@ -45,6 +47,13 @@ async function runTask({
     timer,
     forceTimer,
     stopping = false;
+  const signalGroup = (group, name) => {
+    try {
+      process.kill(-group, name);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  };
   const stop = () => {
     if (
       child &&
@@ -53,27 +62,20 @@ async function runTask({
       child.signalCode === null
     ) {
       stopping = true;
-      try {
-        process.kill(-child.pid, "SIGTERM");
-      } catch (error) {
-        if (error.code !== "ESRCH") throw error;
-      }
-      forceTimer = setTimeout(() => {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch (error) {
-          if (error.code !== "ESRCH") throw error;
-        }
-      }, 5000);
+      const group = child.pid;
+      signalGroup(group, "SIGTERM");
+      forceTimer = setTimeout(() => signalGroup(group, "SIGKILL"), 5000);
     }
   };
   process.once("SIGTERM", stop);
+  signal?.addEventListener("abort", stop, { once: true });
   const deadline = Date.now() + timeoutMs;
   const messages = [];
   let sessionId;
   let turns = 0;
   try {
     while (Date.now() < deadline) {
+      signal?.throwIfAborted();
       stopping = false;
       turns += 1;
       const finished = await new Promise((resolve, reject) => {
@@ -152,7 +154,12 @@ async function runTask({
         });
         child.on("error", reject);
         child.on("close", (code) => {
-          if (failure) reject(failure);
+          if (signal?.aborted) {
+            // The leader can exit on TERM without its detached group's children.
+            // Do not clear the force timer while leaving an owned descendant.
+            if (child.pid) signalGroup(child.pid, "SIGKILL");
+            reject(signal.reason);
+          } else if (failure) reject(failure);
           else if (finished) resolve(true);
           else if (code === 0 && sessionId) resolve(false);
           else
@@ -187,6 +194,7 @@ async function runTask({
     clearTimeout(timer);
     clearTimeout(forceTimer);
     process.removeListener("SIGTERM", stop);
+    signal?.removeEventListener("abort", stop);
     stop();
     clearTimeout(forceTimer);
     fs.rmSync(workspace, { recursive: true, force: true });
