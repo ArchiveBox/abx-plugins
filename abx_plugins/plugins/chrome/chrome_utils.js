@@ -430,7 +430,7 @@ async function captureOriginalResponseBodies(page, {
     setupError = error;
   }
   return {
-    async read(response) {
+    async read(response, { fileBacked = false } = {}) {
       if (errorPageRequests.has(response.request().id)) return null;
       // Synthetic data/blob responses have no HTTP wire-body cache. Keep
       // Puppeteer's existing body handling for these browser-owned resources.
@@ -440,7 +440,7 @@ async function captureOriginalResponseBodies(page, {
       if (!suppliedSession && response.request().client !== mainClient) {
         const reader = children.get(response.request().client);
         if (!reader) throw new Error("Response belongs to an unobserved Chrome child session");
-        return (await reader).read(response);
+        return (await reader).read(response, { fileBacked });
       }
       const id = response.request().id;
       let stream = streams.get(id);
@@ -466,10 +466,10 @@ async function captureOriginalResponseBodies(page, {
         await stream.saved;
         streams.delete(id);
         if (stream.error) throw stream.error;
-        const body = await fs.promises.readFile(stream.filename);
         // Another frame may reuse these bytes after this response is saved.
         // Keep disk-backed bodies until the owning page collector closes.
-        return body;
+        if (fileBacked) return { filename: stream.filename, size: stream.receivedBytes };
+        return fs.promises.readFile(stream.filename);
       }
       if (bodies.get(id) instanceof Error) throw bodies.get(id);
       if (response.request().isNavigationRequest() && pdfUrls.has(response.url()) &&

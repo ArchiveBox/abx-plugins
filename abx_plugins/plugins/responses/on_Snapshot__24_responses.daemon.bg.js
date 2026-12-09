@@ -17,6 +17,8 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { Transform } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
 const {
   buildUniqueFilename,
   getExtensionFromMimeType,
@@ -192,6 +194,30 @@ async function createSymlink(target, linkPath, isIndex = false) {
   return linkPath;
 }
 
+async function writeSpooledResponse(filename, outputPath) {
+  const sha256 = crypto.createHash("sha256");
+  const hashBody = new Transform({
+    transform(chunk, _encoding, done) {
+      sha256.update(chunk);
+      done(null, chunk);
+    },
+  });
+  // Do not use copyFile: preserving scratch timestamps can rewrite the full
+  // object on an rclone mount. Hash the bytes in the one archive write pass.
+  const file = await fs.promises.open(outputPath, "wx");
+  try {
+    await pipeline(
+      fs.createReadStream(filename),
+      hashBody,
+      file.createWriteStream(),
+    );
+  } catch (error) {
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    throw error;
+  }
+  return sha256.digest("hex");
+}
+
 async function setupListener() {
   const timeout = getEnvInt("RESPONSES_TIMEOUT", 30) * 1000;
   const typesStr = getEnv("RESPONSES_TYPES", DEFAULT_TYPES.join(","));
@@ -231,18 +257,19 @@ async function setupListener() {
         return;
       }
 
-      // Get response body
-      let bodyBuffer = await originalResponses.read(response);
-      if (bodyBuffer === null) return;
-      try {
-        bodyBuffer ??= await response.buffer();
-      } catch (e) {
-        return;
+      const body = await originalResponses.read(response, { fileBacked: true });
+      if (body === null) return;
+      const spool = body && !Buffer.isBuffer(body) ? body : null;
+      let bodyBuffer = spool ? undefined : body;
+      if (!spool) {
+        try {
+          bodyBuffer ??= await response.buffer();
+        } catch (e) {
+          return;
+        }
       }
-
-      if (!bodyBuffer || bodyBuffer.length === 0) {
-        return;
-      }
+      const bodySize = spool?.size ?? bodyBuffer?.length;
+      if (!bodySize) return;
 
       const isMainNavigationResponse =
         request.isNavigationRequest?.() === true &&
@@ -268,8 +295,12 @@ async function setupListener() {
       const uniquePath = path.join(allDir, uniqueFilename);
 
       // Keep CDP interception responsive while the archive filesystem waits.
-      // The serialized response queue still retains only one body at a time.
-      await fs.promises.writeFile(uniquePath, bodyBuffer);
+      let sha256;
+      if (spool) {
+        sha256 = await writeSpooledResponse(spool.filename, uniquePath);
+      } else {
+        await fs.promises.writeFile(uniquePath, bodyBuffer);
+      }
 
       const relativeOutputPath = path.posix.join(
         PLUGIN_DIR,
@@ -279,7 +310,6 @@ async function setupListener() {
         mimeBase === "text/html" ||
         ["html", "htm"].includes((extension || "").toLowerCase());
       if (isHtmlResponse) {
-        const bodySize = bodyBuffer.length;
         if (
           bodySize > preferredOutputSize ||
           (bodySize === preferredOutputSize &&
@@ -348,11 +378,7 @@ async function setupListener() {
         mainOutputPath = relativeOutputPath;
       }
 
-      // Calculate SHA256
-      const sha256 = crypto
-        .createHash("sha256")
-        .update(bodyBuffer)
-        .digest("hex");
+      sha256 ??= crypto.createHash("sha256").update(bodyBuffer).digest("hex");
       const urlSha256 = crypto.createHash("sha256").update(url).digest("hex");
 
       // Write to index
