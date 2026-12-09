@@ -32,7 +32,7 @@ _EXPORT_STAGE = re.compile(
     rb"(?m)^\[googledocs-stage\] [0-9]{1,8}ms "
     rb"(?:node|connect|title|saved-responses|resource|manifest|disconnect|"
     rb"Page\.getFrameTree|Network\.loadNetworkResource|IO\.(?:read|close))"
-    rb":(?:start|done)$"
+    rb":(?:start|done)$",
 )
 
 
@@ -41,7 +41,7 @@ def _note_last_export_stage(error: subprocess.TimeoutExpired) -> None:
     error.add_note(
         stages[-1].decode("ascii")
         if stages
-        else "[googledocs-stage] no stage received before timeout"
+        else "[googledocs-stage] no stage received before timeout",
     )
 
 
