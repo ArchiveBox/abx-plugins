@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import re
 from uuid import UUID
 from pathlib import Path
@@ -152,8 +153,19 @@ def agent_browser_view(request, action, *, host):
     return _dispatch(request, browser_action=action, host=host)
 
 
+_SESSION_DOCUMENT = re.compile(r"server/[A-Za-z0-9_-]+/session(?:/ses_[A-Za-z0-9]+)?$")
+
+
 @csrf_exempt
 async def opencode_proxy_view(request, path=None, *, host):
+    trace_document = (
+        os.environ.get("ARCHIVEBOX_OPENCODE_READINESS_TRACE") == "1"
+        and request.method == "GET"
+        and bool(_SESSION_DOCUMENT.fullmatch(path or ""))
+    )
+    if trace_document:
+        # These are the iframe's document requests, not its JSON session API.
+        _LOGGER.info("OpenCode session document entered Django")
     own = getattr(request, "scope", {}).get("archivebox.own_response_stream")
     if not callable(own):
         # Core may not have the optional lifetime hook yet. No open upstream
@@ -169,7 +181,10 @@ async def opencode_proxy_view(request, path=None, *, host):
         return prepared
     runtime, args = prepared
     try:
-        return _proxy_response(*await runtime.proxy_async(*args, own=own))
+        result = await runtime.proxy_async(*args, own=own)
+        if trace_document:
+            _LOGGER.info("OpenCode session document response status=%d", result[0])
+        return _proxy_response(*result)
     except Http404:
         raise
     except Exception:

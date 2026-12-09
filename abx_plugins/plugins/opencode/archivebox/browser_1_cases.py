@@ -89,12 +89,34 @@ async function classifyUnavailable(response) {
     dumpio: true,
     args: [...config.chromeArgs, '--no-sandbox']});
   const requestTimings = new Map();
+  const sessionDocuments = new Map();
+  const networkSends = new Map();
   const browserErrors = [];
   const milestones = {};
   const unavailableChecks = [];
   let page;
   try {
     page = await browser.newPage();
+    const cdp = await page.createCDPSession();
+    await cdp.send('Network.enable');
+    // Puppeteer's request event can precede a network send. Keep only the
+    // iframe document's state, with no URLs, credentials, or response bodies.
+    const sessionDocumentPath = /^\/admin\/agent\/opencode\/server\/[^/]+\/session(?:\/ses_[A-Za-z0-9]+)?$/;
+    cdp.on('Network.requestWillBeSent', ({requestId, request, redirectResponse, type}) => {
+      if (type !== 'Document' || !sessionDocumentPath.test(new URL(request.url).pathname)) return;
+      sessionDocuments.set(requestId, {redirectStatus: redirectResponse?.status});
+    });
+    cdp.on('Network.requestWillBeSentExtraInfo', ({requestId}) => {
+      networkSends.set(requestId, (networkSends.get(requestId) || 0) + 1);
+    });
+    cdp.on('Network.responseReceived', ({requestId, response}) => {
+      const entry = sessionDocuments.get(requestId);
+      if (entry) Object.assign(entry, {status: response.status, reusedConnection: response.connectionReused});
+    });
+    cdp.on('Network.loadingFailed', ({requestId, errorText, canceled}) => {
+      const entry = sessionDocuments.get(requestId);
+      if (entry) Object.assign(entry, {error: /^net::ERR_[A-Z0-9_]+$/.test(errorText) ? errorText : undefined, canceled});
+    });
     const escapedRequests = [];
     const agentRequests = [];
     page.on('request', request => {
@@ -317,7 +339,10 @@ async function classifyUnavailable(response) {
       url: frame.url(), body: await frame.$eval('body', node => node.innerText.slice(0, 4000)).catch(String),
     })));
     await Promise.all(unavailableChecks);
-    console.error(JSON.stringify({browserErrors, frames, milestones, requests: [...requestTimings.values()]}));
+    const documents = [...sessionDocuments].map(([id, entry]) => ({
+      ...entry, networkSends: networkSends.get(id) || 0,
+    }));
+    console.error(JSON.stringify({browserErrors, frames, milestones, sessionDocuments: documents, requests: [...requestTimings.values()]}));
     throw error;
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
