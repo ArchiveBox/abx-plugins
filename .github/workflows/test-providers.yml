@@ -330,6 +330,8 @@ jobs:
           TWOCAPTCHA_API_KEY: ${{ matrix.test.api && contains(matrix.test.path, '/twocaptcha/') && secrets.TWOCAPTCHA_API_KEY || '' }}
           TEST_PATH: ${{ matrix.test.path }}
           CHROME_HEADLESS: "false"
+          # The public Google Docs export timeout otherwise has no stage evidence.
+          ARCHIVEBOX_DEBUG_GOOGLEDOCS_STAGES: ${{ matrix.test.path == 'abx_plugins/plugins/googledocs/tests/test_googledocs_live.py' && '1' || '' }}
         run: |
           set -Eeuo pipefail
           test -f "$TEST_PATH"

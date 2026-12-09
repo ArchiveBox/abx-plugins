@@ -7,6 +7,7 @@ Drawing: github.com/evbacher/gd2md-html/wiki/Embedding-Google-drawings-by-refere
 
 import hashlib
 import json
+import re
 import subprocess
 import zipfile
 from pathlib import Path
@@ -26,6 +27,22 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 
 
 HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_googledocs.js"
+
+_EXPORT_STAGE = re.compile(
+    rb"(?m)^\[googledocs-stage\] [0-9]{1,8}ms "
+    rb"(?:node|connect|title|saved-responses|resource|manifest|disconnect|"
+    rb"Page\.getFrameTree|Network\.loadNetworkResource|IO\.(?:read|close))"
+    rb":(?:start|done)$"
+)
+
+
+def _note_last_export_stage(error: subprocess.TimeoutExpired) -> None:
+    stages = _EXPORT_STAGE.findall(error.stderr or b"")
+    error.add_note(
+        stages[-1].decode("ascii")
+        if stages
+        else "[googledocs-stage] no stage received before timeout"
+    )
 
 
 @pytest.mark.parametrize(
@@ -237,14 +254,19 @@ def test_reuses_real_captured_export(tmp_path, ensure_chrome_test_prereqs):
         assert captured_bytes.decode("utf-8-sig") == network_bytes.decode("utf-8-sig")
 
         def export(expected_bytes):
-            result = subprocess.run(
-                [str(HOOK), f"--url={url}"],
-                cwd=snap_dir,
-                env={**env, "GOOGLEDOCS_FORMATS": '["txt"]'},
-                capture_output=True,
-                text=True,
-                timeout=60,
-            )
+            try:
+                result = subprocess.run(
+                    [str(HOOK), f"--url={url}"],
+                    cwd=snap_dir,
+                    env={**env, "GOOGLEDOCS_FORMATS": '["txt"]'},
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+            except subprocess.TimeoutExpired as error:
+                if env.get("ARCHIVEBOX_DEBUG_GOOGLEDOCS_STAGES") == "1":
+                    _note_last_export_stage(error)
+                raise
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record is not None

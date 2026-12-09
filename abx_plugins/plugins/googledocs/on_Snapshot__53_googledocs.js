@@ -1,6 +1,14 @@
 #!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
 // /// script
 // ///
+const traceStages = process.env.ARCHIVEBOX_DEBUG_GOOGLEDOCS_STAGES === "1";
+const traceStart = traceStages ? performance.now() : 0;
+function traceStage(stage) {
+  if (traceStages)
+    console.error(`[googledocs-stage] ${Math.round(performance.now() - traceStart)}ms ${stage}`);
+}
+traceStage("node:start");
+
 const fs = require("fs");
 const path = require("path");
 const {
@@ -48,11 +56,13 @@ async function main() {
   const snapshotDir = path.resolve(config.SNAP_DIR || ".");
   const timeoutMs = getEnvInt("GOOGLEDOCS_TIMEOUT", 120) * 1000;
   const deadline = Date.now() + timeoutMs;
+  traceStage("connect:start");
   const { browser, page, cdpSession } = await connectToPage({
     chromeSessionDir: path.join(snapshotDir, "chrome"),
     timeoutMs,
     waitForNavigationComplete: true,
   });
+  traceStage("connect:done");
   try {
     const currentDoc = parseDocumentUrl(page.url());
     if (
@@ -88,8 +98,11 @@ async function main() {
       );
     const outputDir = path.join(snapshotDir, "googledocs");
     fs.mkdirSync(outputDir, { recursive: true });
+    traceStage("title:start");
+    const title = await page.title();
+    traceStage("title:done");
     const manifest = {
-      title: await page.title(),
+      title,
       document_type: doc.kind,
       document_id: doc.id,
       exports: [],
@@ -119,12 +132,14 @@ async function main() {
       }
       return sheets.map((sheet) => ({ format, sheet }));
     });
+    traceStage("saved-responses:start");
     const saved = await findSavedResponses(
       snapshotDir,
       plan.map(({ format, sheet }) =>
         exportUrl(sheet ? { ...doc, gid: sheet.id } : doc, format)
       )
     );
+    traceStage("saved-responses:done");
     for (const { format, sheet } of plan) {
       const exportURL = exportUrl(
         sheet ? { ...doc, gid: sheet.id } : doc,
@@ -151,12 +166,26 @@ async function main() {
           }
         }
         if (!reused) {
+          traceStage("resource:start");
+          let reading = false;
+          const tracedCdp = traceStages ? {
+            async send(method, ...args) {
+              if (method !== "IO.read" || !reading)
+                traceStage(`${method}:start`);
+              if (method === "IO.read") reading = true;
+              const result = await cdpSession.send(method, ...args);
+              if (method !== "IO.read" || result.eof)
+                traceStage(`${method}:done`);
+              return result;
+            },
+          } : cdpSession;
           const response = await downloadBrowserResource({
-            cdpSession,
+            cdpSession: tracedCdp,
             url: exportURL,
             outputPath: temporary,
             timeoutMs: deadline - Date.now(),
           });
+          traceStage("resource:done");
           mimeType =
             Object.entries(response.headers).find(
               ([key]) => key.toLowerCase() === "content-type"
@@ -190,10 +219,12 @@ async function main() {
         fs.rmSync(temporary, { force: true });
       }
     }
+    traceStage("manifest:start");
     writeFileAtomic(
       path.join(outputDir, "exports.json"),
       JSON.stringify(manifest, null, 2) + "\n"
     );
+    traceStage("manifest:done");
     if (manifest.errors.length) {
       emitArchiveResultRecord(
         "failed",
@@ -206,7 +237,9 @@ async function main() {
       process.exitCode = 1;
     } else emitArchiveResultRecord("succeeded", "googledocs/exports.json");
   } finally {
+    traceStage("disconnect:start");
     await browser.disconnect();
+    traceStage("disconnect:done");
   }
 }
 
