@@ -117,14 +117,15 @@ def test_handles_non_forum_url(local_http_base_url):
         assert result_json["output_str"] == "No forum found", result_json
 
 
-def test_config_save_forumdl_false_skips():
-    """Test that FORUMDL_ENABLED=False exits without emitting JSONL."""
+def test_config_save_forumdl_false_skips(tmp_path):
+    """A disabled hook must not install forum-dl before reporting skipped."""
 
     with tempfile.TemporaryDirectory() as tmpdir:
         env = os.environ.copy()
         env["FORUMDL_ENABLED"] = "False"
         env["SNAP_DIR"] = str(tmpdir)
-        env.pop("ABXPKG_LIB_DIR", None)
+        env["ABXPKG_LIB_DIR"] = str(tmp_path / "lib")
+        env.pop("FORUMDL_BINARY", None)
 
         result = subprocess.run(
             [
@@ -152,6 +153,7 @@ def test_config_save_forumdl_false_skips():
         assert result_json, "Expected skipped JSONL output"
         assert result_json["status"] == "skipped", result_json
         assert result_json["output_str"] == "FORUMDL_ENABLED=False", result_json
+        assert not (tmp_path / "lib" / "uv" / "packages" / "forum-dl").exists()
 
 
 def test_downloader_error_is_not_noresults(tmp_path):

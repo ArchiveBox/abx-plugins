@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -23,9 +23,6 @@ import sys
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
-if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("forum-dl download started", flush=True)
-
 import json
 import os
 import subprocess
@@ -37,6 +34,7 @@ from abx_plugins.plugins.base.utils import (
     has_staticfile_output,
     is_non_html_document,
     load_config,
+    load_required_binary_from_config,
 )
 
 import rich_click as click
@@ -49,7 +47,7 @@ BIN_PROVIDERS = "env,pip"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 # Imported by forum-dl at interpreter startup through PYTHONPATH.
 FORUMDL_PATCHES_DIR = Path(__file__).resolve().with_name("forum-dl-patches")
-CONFIG = load_config()
+CONFIG = load_config(hydrate_binaries=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -76,7 +74,7 @@ def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
     Returns: (success, output_path, error_message)
     """
     # Load config from config.json (auto-resolves x-aliases and x-fallback from env)
-    config = load_config()
+    config = load_config(hydrate_binaries=False)
     timeout = config.FORUMDL_TIMEOUT
     forumdl_args = config.FORUMDL_ARGS
     forumdl_args_extra = config.FORUMDL_ARGS_EXTRA
@@ -224,7 +222,7 @@ def main(url: str):
     error = ""
 
     try:
-        config = load_config()
+        config = load_config(hydrate_binaries=False)
 
         # Check if forum-dl is enabled
         if not config.FORUMDL_ENABLED:
@@ -240,11 +238,17 @@ def main(url: str):
             emit_archive_result_record("noresults", "Browser document is not HTML")
             sys.exit(0)
 
-        # Get binary from environment
-        binary = config.FORUMDL_BINARY
+        # Let skipped captures finish without waiting for the package installer.
+        binary = load_required_binary_from_config(
+            config.FORUMDL_BINARY,
+            Path(__file__).with_name("config.json"),
+            install=True,
+        )
+        if not binary.loaded_abspath:
+            raise RuntimeError("forum-dl binary could not be resolved")
 
-        # Run extraction
-        success, output, error = save_forum(url, binary)
+        print("forum-dl download started", flush=True)
+        success, output, error = save_forum(url, str(binary.loaded_abspath))
 
         if success:
             status = "noresults" if output == "No forum found" else "succeeded"
