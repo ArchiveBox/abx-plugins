@@ -265,20 +265,31 @@ async function classifyUnavailable(response) {
     await page.keyboard.up(modifier);
     await page.keyboard.type('printf ABX_DRAFT_SHELL_OK');
     milestones.draftSendStarted = performance.now();
-    await frame.locator('::-p-aria(Send[role="button"])').click();
-    milestones.draftSendClicked = performance.now();
-    await frame.waitForFunction(() => /\/session\/ses_/.test(location.pathname));
-    milestones.draftPromoted = performance.now();
+    // Wait for the shell request the browser already made. Polling an async
+    // predicate queues more reads even while the previous one is unanswered.
+    const [shellResponse] = await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'POST' &&
+        /^\/admin\/agent\/opencode\/session\/ses_[^/]+\/shell$/.test(new URL(response.url()).pathname)),
+      (async () => {
+        await frame.locator('::-p-aria(Send[role="button"])').click();
+        milestones.draftSendClicked = performance.now();
+        await frame.waitForFunction(() => /\/session\/ses_/.test(location.pathname));
+        milestones.draftPromoted = performance.now();
+      })(),
+    ]);
+    assert.ok(shellResponse.ok(), 'Shell command: ' + shellResponse.status());
+    await shellResponse.json();
+    const shellSession = new URL(shellResponse.url()).pathname.split('/').at(-2);
+    assert.equal(new URL(frame.url()).pathname.split('/').at(-1), shellSession);
     assert.ok(new URL(frame.url()).pathname.startsWith('/admin/agent/opencode/'), frame.url());
-    await frame.waitForFunction(async () => {
-      const sessionID = location.pathname.match(/\/session\/(ses_[^/]+)/)[1];
+    const messages = await frame.evaluate(async sessionID => {
       const response = await fetch('/admin/agent/opencode/session/' + sessionID + '/message');
       if (!response.ok) throw new Error('Shell message readback: ' + response.status);
-      const messages = await response.json();
-      return messages.some(message => message.parts.some(part =>
-        part.type === 'tool' && part.state.status === 'completed' &&
-        part.state.output.trim() === 'ABX_DRAFT_SHELL_OK'));
-    }, {polling: 250});
+      return response.json();
+    }, shellSession);
+    assert.ok(messages.some(message => message.parts.some(part =>
+      part.type === 'tool' && part.state.status === 'completed' &&
+      part.state.output.trim() === 'ABX_DRAFT_SHELL_OK')), 'The shell output must be saved to the new session');
     // The tabbed layout's own route parser must recognize mounted sessions.
     // Otherwise Home incorrectly appears selected and clicking it does nothing.
     const shellSessionUrl = frame.url();
