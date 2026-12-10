@@ -1,5 +1,6 @@
 """Install the native uv tools before the locked project can be synced."""
 
+import argparse
 import hashlib
 import io
 import os
@@ -11,6 +12,12 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
+
+parser = argparse.ArgumentParser(description=__doc__)
+source = parser.add_mutually_exclusive_group()
+source.add_argument("--download", type=Path, help="save the verified locked wheel")
+source.add_argument("--wheel", type=Path, help="install from a downloaded wheel")
+args = parser.parse_args()
 
 with Path("uv.lock").open("rb") as lock:
     uv = next(
@@ -33,13 +40,22 @@ if len(wheels) != 1:
 
 # Verify before extracting anything, so a stale or corrupt proxy response
 # cannot become a tool that runs with the CI job's privileges.
-with urlopen(wheel["url"]) as response:
-    data = response.read(wheel["size"] + 1)
+if args.wheel is not None:
+    with args.wheel.open("rb") as response:
+        data = response.read(wheel["size"] + 1)
+else:
+    with urlopen(wheel["url"]) as response:
+        data = response.read(wheel["size"] + 1)
 if (
     len(data) != wheel["size"]
     or f"sha256:{hashlib.sha256(data).hexdigest()}" != wheel["hash"]
 ):
     raise SystemExit("Locked uv wheel did not match the recorded size and SHA-256")
+
+if args.download is not None:
+    args.download.parent.mkdir(parents=True, exist_ok=True)
+    args.download.write_bytes(data)
+    raise SystemExit(0)
 
 bin_dir = Path(os.environ["RUNNER_TEMP"]) / "ci-uv" / "bin"
 bin_dir.mkdir(parents=True, exist_ok=True)

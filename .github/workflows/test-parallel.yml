@@ -434,15 +434,52 @@ jobs:
       id-token: write
     uses: ./.github/workflows/chrome-vendor-cache.yml
 
+  uv-wheel:
+    name: Prepare the locked uv wheel
+    needs: [prepare]
+    if: >-
+      needs.prepare.outputs.run_tests == 'true' &&
+      github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      inputs.platform != 'macos' && !inputs.replay_tests
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up archivebox-proxy
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        with:
+          proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+
+      - name: Download and verify the locked uv wheel
+        run: python3 .github/ci_setup_locked_uv.py --download "$RUNNER_TEMP/uv-wheel/uv.whl"
+
+      - name: Publish the verified uv wheel for this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: uv-wheel
+          path: ${{ runner.temp }}/uv-wheel/uv.whl
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
   run-tests:
     name: ${{ matrix.test.path }} / Python ${{ matrix.test.python }} / ${{ matrix.test.os }}
     # Ordinary Linux tests are eligible; # ci-runner: hosted declares exceptions.
     # Hosted discovery selects GitHub when the NAS is offline or its API fails.
     runs-on: ${{ matrix.test.ugnas && fromJSON(needs.prepare.outputs.runner) || matrix.test.os }}
-    needs: [prepare, chrome-vendor-cache]
+    needs: [prepare, chrome-vendor-cache, uv-wheel]
     if: >-
       !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.run_tests == 'true' &&
-      (needs.chrome-vendor-cache.result == 'success' || needs.chrome-vendor-cache.result == 'skipped')
+      (needs.chrome-vendor-cache.result == 'success' || needs.chrome-vendor-cache.result == 'skipped') &&
+      (needs.uv-wheel.result == 'success' || needs.uv-wheel.result == 'skipped')
     permissions:
       contents: read
       id-token: write
@@ -503,8 +540,24 @@ jobs:
         with:
           python-version: ${{ matrix.test.python }}
 
+      - name: Download the locked uv wheel from this run
+        if: >-
+          needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' &&
+          runner.os == 'Linux' && runner.arch == 'X64'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: uv-wheel
+          path: ${{ runner.temp }}/uv-wheel
+
       - name: Install uv
-        run: '"$pythonLocation/bin/python" .github/ci_setup_locked_uv.py'
+        env:
+          USE_SHARED_UV_WHEEL: ${{ needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' && runner.os == 'Linux' && runner.arch == 'X64' }}
+        run: |
+          if [[ "$USE_SHARED_UV_WHEEL" == true ]]; then
+            "$pythonLocation/bin/python" .github/ci_setup_locked_uv.py --wheel "$RUNNER_TEMP/uv-wheel/uv.whl"
+          else
+            "$pythonLocation/bin/python" .github/ci_setup_locked_uv.py
+          fi
 
       # Restored binaries still pass normal abxpkg resolution/version checks.
       # Installation and isolation tests explicitly choose fresh temporary libs.
