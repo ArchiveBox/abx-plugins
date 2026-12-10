@@ -300,11 +300,17 @@ def _rewrite_html_image_sources_to_responses(
                 ):
                     record_alias(original, proxy)
 
+    def record_dom_aliases(document: str) -> None:
+        # Canonical aliases are optional; parsing a DOM without the required
+        # attribute cannot change the replay.
+        if re.search("data-canonical-src", document, re.IGNORECASE):
+            ImageAliases().feed(document)
+
     if isinstance(resources, _ResponseResources):
         for original, proxy in resources.image_aliases:
             record_alias(original, proxy)
     elif html_rel_path == "dom/output.html" and source_html is not None:
-        ImageAliases().feed(source_html)
+        record_dom_aliases(source_html)
     else:
         # Read the optional artifact directly. A bounded read preserves the
         # size limit without separate is_file/stat round trips to remote storage.
@@ -312,7 +318,7 @@ def _rewrite_html_image_sources_to_responses(
             with (snapshot_root / "dom" / "output.html").open("rb") as stream:
                 dom_bytes = stream.read(10 * 1024 * 1024 + 1)
             if len(dom_bytes) <= 10 * 1024 * 1024:
-                ImageAliases().feed(dom_bytes.decode("utf-8", errors="replace"))
+                record_dom_aliases(dom_bytes.decode("utf-8", errors="replace"))
         except (FileNotFoundError, NotADirectoryError):
             pass
     response_paths = _index_responses_paths_for_html_images(
