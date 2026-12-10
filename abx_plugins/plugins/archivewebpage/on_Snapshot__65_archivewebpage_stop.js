@@ -117,11 +117,22 @@ async function stopExactRecording(helperPage, state, timeoutMs) {
       }
 
       try {
-        port.postMessage({ type: "startUpdates", tabId });
-        await waitFor(
-          (message) => message?.type === "collections",
+        // A lost in-memory recorder cannot send a stop acknowledgment. Only
+        // the exact stop request requires it; ordinary popups still list collections.
+        const recorderMissing = (message) =>
+          message?.type === "status" &&
+          message.recording === false &&
+          !message.collId &&
+          typeof message.failureMsg === "string";
+        port.postMessage({ type: "startUpdates", tabId, requireRecorder: true });
+        const initialUpdate = await waitFor(
+          (message) => message?.type === "collections" || recorderMissing(message),
           "collections"
         );
+        if (recorderMissing(initialUpdate)) {
+          port.disconnect();
+          throw new Error(initialUpdate.failureMsg);
+        }
         const initialStatus = await waitFor(
           (message) => message?.type === "status" && Boolean(message.collId),
           "active recorder status"

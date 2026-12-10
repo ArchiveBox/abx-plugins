@@ -614,6 +614,14 @@ const awp = require(process.argv[2]);
         return json.loads(result.stdout)
 
     before = inspect(first, first_env, restart=True)
+    lost = _run_stop_hook(first, first_env, url)
+    lost_result = parse_jsonl_output(lost.stdout)
+    assert lost.returncode != 0, lost.stderr
+    assert lost_result is not None and lost_result["status"] == "failed", lost.stdout
+    assert f"recorder no longer exists for tab {first_state['chromeTabId']}" in lost.stderr
+    assert "phase=export started" not in lost.stderr
+    assert not (first / "archivewebpage/archivewebpage.wacz").exists()
+
     second = tmp_path / "after-worker-restart"
     (second / "chrome").mkdir(parents=True)
     second_env = env | {"SNAP_DIR": str(second)}

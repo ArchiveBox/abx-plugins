@@ -146,6 +146,13 @@ popup_patches = (
                 recorder.popupPorts.add(e);
                 recorder.port = e;
                 recorder.doUpdateStatus();
+            } else if (r.requireRecorder === true) {
+                e.postMessage({
+                    type: "status",
+                    recording: false,
+                    failureMsg: `ArchiveWeb.page recorder no longer exists for tab ${i}`,
+                });
+                break;
             }
             e.postMessage(yield og(pg));
             break;
@@ -206,7 +213,7 @@ for before, after in cookie_patches:
         )
     script = script.replace(before, after)
 destination = (
-    Path(config.PERSONAS_DIR) / ".archivewebpage" / f"{version}-service-workers8"
+    Path(config.PERSONAS_DIR) / ".archivewebpage" / f"{version}-service-workers9"
 )
 destination.parent.mkdir(parents=True, exist_ok=True)
 if not destination.exists():
