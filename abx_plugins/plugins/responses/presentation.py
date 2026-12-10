@@ -351,6 +351,7 @@ def _rewrite_html_image_sources_to_responses(
                     posixpath.normpath(
                         posixpath.join(posixpath.dirname(html_rel_path), local_path),
                     ),
+                    records=records,
                 )
         if base_href:
             # An external <base> must never send a rewritten local asset live.
@@ -390,9 +391,12 @@ def _rewrite_css_sources_to_responses(
     css_text: str,
     snapshot_root: Path,
     rel_path: str,
+    *,
+    records: list[dict] | None = None,
 ) -> tuple[str, int]:
-    index = snapshot_root / "responses" / "index.jsonl"
-    records = _saved_response_records(index)
+    if records is None:
+        index = snapshot_root / "responses" / "index.jsonl"
+        records = _saved_response_records(index)
     if records is None:
         return css_text, 0
     page_url = next(
