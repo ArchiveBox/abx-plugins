@@ -16,7 +16,8 @@
     {
       "name": "archivewebpage",
       "binproviders": "env,chromewebstore",
-      "min_version": null,
+      "min_version": "0.17.0",
+      "max_version": "0.17.0",
       "overrides": {
         "chromewebstore": {
           "install_args": [
