@@ -102,28 +102,15 @@ jobs:
         with:
           version: "0.13.5"
           enable-cache: false
-      - name: Use the standard Ubuntu archive on hosted Linux
-        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
-        run: |
-          # Prefer the public archive over the remaining cloud-local mirror.
-          # The Azure mirror can trickle bytes indefinitely without triggering
-          # APT's stall timeout: https://github.com/actions/runner-images/issues/14823
-          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
-            sudo sed -Ei '\|^http://azure\.archive\.ubuntu\.com/ubuntu/[[:space:]]+priority:1$|d' /etc/apt/apt-mirrors.txt
-            sudo sed -Ei 's|^(https://archive\.ubuntu\.com/ubuntu/[[:space:]]+)priority:2$|\1priority:0|' /etc/apt/apt-mirrors.txt
-          fi
       - name: Install browser display and PDF inspection tools
-        env:
-          HOSTED_UBUNTU: ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' }}
         run: |
-          apt=(sudo apt-get)
-          if [[ "$HOSTED_UBUNTU" == true ]]; then
-            bash .github/ci_prepare_hosted_ubuntu_apt.sh
-            apt=(sudo -n "--preserve-env=APT_CONFIG,http_proxy,https_proxy,no_proxy" apt-get)
-          else
-            "${apt[@]}" update
+          apt=(sudo -n "--preserve-env=APT_CONFIG,http_proxy,https_proxy,no_proxy" apt-get)
+          packages=(poppler-utils)
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            packages+=(xvfb xauth)
           fi
-          "${apt[@]}" install -y xvfb xauth poppler-utils
+          "${apt[@]}" update
+          "${apt[@]}" install -y "${packages[@]}"
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
       - name: Download verified Chrome archive from this run
@@ -282,28 +269,6 @@ jobs:
             echo "ABXPKG_LIB_DIR=$RUNNER_TEMP/provider-runtime"
             echo "PERSONAS_DIR=$RUNNER_TEMP/provider-personas"
           } >> "$GITHUB_ENV"
-      - name: Use the standard Ubuntu archive on hosted Linux
-        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
-        run: |
-          # Prefer the public archive over the remaining cloud-local mirror.
-          # The Azure mirror can trickle bytes indefinitely without triggering
-          # APT's stall timeout: https://github.com/actions/runner-images/issues/14823
-          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
-            sudo sed -Ei '\|^http://azure\.archive\.ubuntu\.com/ubuntu/[[:space:]]+priority:1$|d' /etc/apt/apt-mirrors.txt
-            sudo sed -Ei 's|^(https://archive\.ubuntu\.com/ubuntu/[[:space:]]+)priority:2$|\1priority:0|' /etc/apt/apt-mirrors.txt
-          fi
-      - name: Install browser display and PDF inspection tools
-        env:
-          HOSTED_UBUNTU: ${{ runner.os == 'Linux' && runner.environment == 'github-hosted' }}
-        run: |
-          apt=(sudo apt-get)
-          if [[ "$HOSTED_UBUNTU" == true ]]; then
-            bash .github/ci_prepare_hosted_ubuntu_apt.sh
-            apt=(sudo -n "--preserve-env=APT_CONFIG,http_proxy,https_proxy,no_proxy" apt-get)
-          else
-            "${apt[@]}" update
-          fi
-          "${apt[@]}" install -y xvfb xauth poppler-utils
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
       - name: Download verified Chrome archive from this run
