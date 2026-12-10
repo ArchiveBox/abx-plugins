@@ -435,7 +435,7 @@ jobs:
     uses: ./.github/workflows/chrome-vendor-cache.yml
 
   uv-wheel:
-    name: Prepare the locked uv wheel
+    name: Prepare the locked uv wheel and shallow source
     needs: [prepare]
     if: >-
       needs.prepare.outputs.run_tests == 'true' &&
@@ -446,9 +446,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      source_pack_id: ${{ steps.source-upload.outputs.artifact-id }}
+      source_pack_sha256: ${{ steps.source-pack.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-
       - name: Set up archivebox-proxy
         uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
         with:
@@ -457,6 +458,36 @@ jobs:
           tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
           tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
           tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Pack the exact shallow source for hosted tests
+        id: source-pack
+        run: |
+          set -Eeuo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse --is-shallow-repository)" == true ]]
+          [[ "$(cat "$(git rev-parse --git-path shallow)")" == "$GITHUB_SHA" ]]
+          gitlinks="$(git ls-tree -r --format='%(objectmode)' "$GITHUB_SHA" | grep -c '^160000$' || [[ "$?" == 1 ]])"
+          lfs="$(git grep -l -F 'filter=lfs' "$GITHUB_SHA" -- .gitattributes ':(glob)**/.gitattributes' || [[ "$?" == 1 ]])"
+          [[ "$gitlinks" == 0 && -z "$lfs" && ! -e .gitmodules && ! -e .lfsconfig ]]
+          # Transfer only objects in this shallow checkout, not credentials or workspace files.
+          printf '%s\n' "$GITHUB_SHA" | git pack-objects --stdout --revs > "$RUNNER_TEMP/test-source.pack"
+          digest="$(sha256sum "$RUNNER_TEMP/test-source.pack")"
+          echo "sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the shallow test source
+        id: source-upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-source-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/test-source.pack
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
 
       - name: Download and verify the locked uv wheel
         run: python3 .github/ci_setup_locked_uv.py --download "$RUNNER_TEMP/uv-wheel/uv.whl"
@@ -510,9 +541,56 @@ jobs:
           replay-tests: ${{ inputs.replay_tests == true }}
 
       - name: Checkout repository
+        if: >-
+          needs.uv-wheel.result != 'success' || runner.environment != 'github-hosted' ||
+          runner.os != 'Linux' || runner.arch != 'X64'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 1
+
+      - name: Check the test source artifact reference
+        if: >-
+          needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' &&
+          runner.os == 'Linux' && runner.arch == 'X64'
+        env:
+          SOURCE_PACK_ID: ${{ needs.uv-wheel.outputs.source_pack_id }}
+          SOURCE_PACK_SHA256: ${{ needs.uv-wheel.outputs.source_pack_sha256 }}
+        run: '[[ "$SOURCE_PACK_ID" =~ ^[1-9][0-9]*$ && "$SOURCE_PACK_SHA256" =~ ^[0-9a-f]{64}$ ]]'
+
+      - name: Download the exact shallow test source
+        if: >-
+          needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' &&
+          runner.os == 'Linux' && runner.arch == 'X64'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.uv-wheel.outputs.source_pack_id }}
+          path: ${{ runner.temp }}/test-source
+          merge-multiple: true
+
+      - name: Restore the shallow Git checkout
+        if: >-
+          needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' &&
+          runner.os == 'Linux' && runner.arch == 'X64'
+        env:
+          SOURCE_PACK_SHA256: ${{ needs.uv-wheel.outputs.source_pack_sha256 }}
+          GIT_LFS_SKIP_SMUDGE: '1'
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$GITHUB_REF" == refs/heads/main && ! -e .git ]]
+          pack="$RUNNER_TEMP/test-source/test-source.pack"
+          digest="$(sha256sum "$pack")"
+          [[ "${digest%% *}" == "$SOURCE_PACK_SHA256" ]] || exit 1
+          git init --quiet --template= --initial-branch=main
+          git config --local gc.auto 0
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          printf '%s\n' "$GITHUB_SHA" > .git/shallow
+          git index-pack --stdin --strict < "$pack"
+          git update-ref refs/remotes/origin/main "$GITHUB_SHA"
+          git checkout --quiet -B main refs/remotes/origin/main
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse --is-shallow-repository)" == true && "$(git rev-list --count HEAD)" == 1 ]]
+          status="$(git status --porcelain=v1 --untracked-files=all)"
+          [[ -z "$status" ]]
 
       - name: Use the standard Ubuntu archive on hosted Linux
         if: runner.os == 'Linux' && runner.environment == 'github-hosted'
