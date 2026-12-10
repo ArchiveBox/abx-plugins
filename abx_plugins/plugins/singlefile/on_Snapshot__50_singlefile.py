@@ -67,7 +67,6 @@ def save_singlefile_with_extension(
             f"--url={url}",
             f"--output-path={temp_output_path}",
         ],
-        cwd=OUTPUT_DIR,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
