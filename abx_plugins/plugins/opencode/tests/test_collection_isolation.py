@@ -15,7 +15,10 @@ import requests
 from requests.structures import CaseInsensitiveDict
 import pytest
 
-from abx_plugins.plugins.base.testing import install_required_binary_from_config
+from abx_plugins.plugins.base.testing import (
+    get_hydrated_required_binaries,
+    install_required_binary_from_config,
+)
 
 
 @pytest.fixture(scope="module")
@@ -25,14 +28,8 @@ def opencode_env(tmp_path_factory):
         **os.environ,
         "ABXPKG_LIB_DIR": str(tmp_path_factory.mktemp("opencode-lib")),
     }
-    for name in (
-        "node",
-        "npm",
-        "git",
-        "jq",
-        "file",
-        "opencode",
-    ):
+    for required in get_hydrated_required_binaries(plugin_dir, env=env):
+        name = required["name"]
         binary = install_required_binary_from_config(plugin_dir, name, env=env)
         assert binary.abspath and binary.version, f"Failed to install {name}"
     return env
