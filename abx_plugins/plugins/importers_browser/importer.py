@@ -7,12 +7,14 @@
 import json
 import os
 import select
+import shutil
 import signal
 import subprocess
 import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from abx_plugins.plugins.base.importers import emit, read_request
 from abx_plugins.plugins.browserharness.runtime import (
@@ -168,40 +170,82 @@ def main():
             "skill": "deny",
             "external_directory": {
                 "*": "deny",
-                str(state / "*"): "allow",
+                str(state / "harness" / "*"): "allow",
                 str(run_dir / "*"): "allow",
             },
         }
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(agent_config)
         with task_tab(env, run_dir):
             records, error = replay(workspace, request, env, run_dir, 0, deadline)
-            for attempt in range(1, 3):
-                if records is not None:
-                    break
-                emit(
-                    {
-                        "type": "ImporterProgress",
-                        "message": f"Learning or repairing browser importer with OpenCode (attempt {attempt}/2).",
-                    },
-                )
-                learn(
-                    env.get("OPENCODE_BINARY") or "opencode",
-                    task,
-                    env,
-                    workspace,
-                    run_dir,
-                    error,
-                    attempt,
-                    deadline - (120 if request["action"] == "import" else 0),
-                )
-                records, error = replay(
-                    workspace,
-                    request,
-                    env,
-                    run_dir,
-                    attempt,
-                    deadline,
-                )
+            if records is None:
+                script = workspace / "importer.py"
+                # Learning can leave an edited script even when it fails. Keep
+                # the last successful replay until its replacement passes the
+                # same account and cursor validation.
+                with TemporaryDirectory(dir=state) as temporary:
+                    draft = Path(temporary)
+                    (draft / ".ignore").write_text("*\n")
+                    candidate = draft / script.name
+                    if script.is_file():
+                        shutil.copyfile(script, candidate)
+                    for attempt in range(1, 3):
+                        emit(
+                            {
+                                "type": "ImporterProgress",
+                                "message": f"Learning or repairing browser importer with OpenCode (attempt {attempt}/2).",
+                            },
+                        )
+                        before = (
+                            candidate.read_bytes()
+                            if candidate.is_file() and not candidate.is_symlink()
+                            else None
+                        )
+                        timed_out = None
+                        try:
+                            learn(
+                                env.get("OPENCODE_BINARY") or "opencode",
+                                task,
+                                env,
+                                draft,
+                                run_dir,
+                                error,
+                                attempt,
+                                deadline
+                                - (120 if request["action"] == "import" else 0),
+                            )
+                        except subprocess.TimeoutExpired as timeout:
+                            # A saved draft may already be ready; only the host
+                            # can validate it in the existing replay budget.
+                            timed_out = timeout
+                        updated = (
+                            candidate.read_bytes()
+                            if candidate.is_file() and not candidate.is_symlink()
+                            else None
+                        )
+                        if timed_out is not None and (
+                            updated is None or updated == before
+                        ):
+                            raise timed_out
+                        # Replay only the artifact that will be published, not
+                        # any temporary files the learner used while editing it.
+                        with TemporaryDirectory(dir=state) as validation:
+                            validated = Path(validation) / script.name
+                            if updated is not None:
+                                validated.write_bytes(updated)
+                            records, error = replay(
+                                validated.parent,
+                                request,
+                                env,
+                                run_dir,
+                                attempt,
+                                deadline,
+                            )
+                            if records is not None:
+                                if records[-1]["status"] == "succeeded":
+                                    validated.replace(script)
+                                break
+                        if timed_out is not None:
+                            raise timed_out
             if records is None:
                 raise RuntimeError(error)
         for record in records:
