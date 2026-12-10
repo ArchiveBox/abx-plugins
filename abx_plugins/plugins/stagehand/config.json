@@ -6,7 +6,8 @@
   "additionalProperties": false,
   "required_plugins": [
     "chrome",
-    "opencode_providers"
+    "opencode_providers",
+    "opencode"
   ],
   "required_binaries": [
     {
@@ -24,24 +25,6 @@
           ],
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/opencode-browser/node_modules/@browserbasehq/stagehand/dist/index.mjs",
           "version": "4.5.0"
-        }
-      }
-    },
-    {
-      "name": "opencode",
-      "binproviders": "env,pnpm",
-      "min_version": "1.19.5",
-      "min_release_age": 0,
-      "postinstall_scripts": true,
-      "overrides": {
-        "pnpm": {
-          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/opencode",
-          "min_release_age": 0,
-          "postinstall_scripts": true,
-          "install_args": [
-            "opencode-ai@1.19.5",
-            "--no-optional"
-          ]
         }
       }
     }

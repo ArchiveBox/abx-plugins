@@ -21,23 +21,6 @@
       }
     },
     {
-      "name": "{NPM_BINARY}",
-      "binproviders": "env,node,apt,brew",
-      "min_version": null,
-      "overrides": {
-        "apt": {
-          "install_args": [
-            "npm"
-          ]
-        },
-        "brew": {
-          "install_args": [
-            "node"
-          ]
-        }
-      }
-    },
-    {
       "name": "{GIT_BINARY}",
       "binproviders": "env,apt,brew",
       "min_version": null
@@ -54,20 +37,16 @@
     },
     {
       "name": "{OPENCODE_BINARY}",
-      "binproviders": "env,pnpm",
+      "binproviders": "env,bash",
       "min_version": "1.19.5",
       "max_version": "1.19.5",
-      "min_release_age": 0,
-      "postinstall_scripts": true,
       "overrides": {
-        "pnpm": {
-          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/opencode",
-          "min_release_age": 0,
-          "postinstall_scripts": true,
-          "install_args": [
-            "opencode-ai@1.19.5",
-            "--no-optional"
-          ]
+        "bash": {
+          "install_root": "{ABXPKG_LIB_DIR}/bash/opencode",
+          "abspath": "{ABXPKG_LIB_DIR}/bash/opencode/bin/opencode",
+          "install_args": ["opencode@1.19.5"],
+          "install": "\"$ABXPKG_PYTHON\" -m abx_plugins.plugins.opencode.install_native",
+          "docs_url": "https://github.com/anomalyco/opencode/releases/tag/v1.19.5"
         }
       }
     }
@@ -78,11 +57,6 @@
       "type": "string",
       "default": "node",
       "description": "Path to Node.js binary"
-    },
-    "NPM_BINARY": {
-      "type": "string",
-      "default": "npm",
-      "description": "Path to npm binary used by OpenCode postinstall to fetch the platform CLI package"
     },
     "GIT_BINARY": {
       "type": "string",

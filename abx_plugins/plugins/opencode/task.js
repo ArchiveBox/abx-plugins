@@ -2,7 +2,8 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
+const { promisify } = require("node:util");
 
 async function runTask({
   prompt,
@@ -74,13 +75,25 @@ async function runTask({
   let sessionId;
   let turns = 0;
   try {
+    if (!childEnv.OPENCODE_BINARY || childEnv.OPENCODE_BINARY === "opencode") {
+      // Standalone prompt hooks use the same manifest as ArchiveBox. Resolve
+      // it before spawning so tool descendants stay in the task's group.
+      const { stdout } = await promisify(execFile)(
+        "abxpkg",
+        ["env", "--install", "--json", `--deps-from=${path.join(__dirname, "config.json")}:required_binaries`],
+        { env: childEnv, signal, timeout: Math.max(1, deadline - Date.now()) },
+      );
+      Object.assign(childEnv, JSON.parse(stdout));
+      if (!path.isAbsolute(childEnv.OPENCODE_BINARY || ""))
+        throw new Error("OpenCode did not resolve through its dependency manifest");
+    }
     while (Date.now() < deadline) {
       signal?.throwIfAborted();
       stopping = false;
       turns += 1;
       const finished = await new Promise((resolve, reject) => {
         child = spawn(
-          childEnv.OPENCODE_BINARY || "opencode",
+          childEnv.OPENCODE_BINARY,
           [
             "run",
             "--pure",
