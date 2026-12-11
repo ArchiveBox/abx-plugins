@@ -261,7 +261,7 @@ def pdf_file_versions(output_dir: Path) -> dict[Path, tuple[int, int]]:
     return versions
 
 
-def save_paper(identifier: str, binary: str, timeout: float) -> tuple[bool, int, str]:
+def save_paper(identifier: str, binary: str, deadline: float) -> tuple[bool, int, str]:
     """
     Download paper using papers-dl.
 
@@ -271,6 +271,7 @@ def save_paper(identifier: str, binary: str, timeout: float) -> tuple[bool, int,
     config = load_config()
     papersdl_args = config.PAPERSDL_ARGS
     papersdl_args_extra = config.PAPERSDL_ARGS_EXTRA
+    timed_out = (False, 0, f"Timed out after {config.PAPERSDL_TIMEOUT} seconds")
 
     # Output directory is current directory (hook already runs in output dir)
     output_dir = Path(OUTPUT_DIR)
@@ -285,8 +286,12 @@ def save_paper(identifier: str, binary: str, timeout: float) -> tuple[bool, int,
         cmd.extend(["--providers", "arxiv"])
 
     try:
+        if time.monotonic() >= deadline:
+            return timed_out
         print(f"Downloading paper: {identifier}", file=sys.stderr)
         output_lines: list[str] = []
+        if time.monotonic() >= deadline:
+            return timed_out
         process = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -307,14 +312,15 @@ def save_paper(identifier: str, binary: str, timeout: float) -> tuple[bool, int,
         reader.start()
 
         try:
-            process.wait(timeout=timeout)
+            # Inventory and child startup already spent part of the hook budget.
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
             reader.join(timeout=1)
             # Keep any bytes for inspection, but a killed writer may have left
             # only the beginning of a PDF. Never promote that to success.
-            return False, 0, f"Timed out after {timeout} seconds"
+            return timed_out
 
         reader.join(timeout=1)
         combined_output = "".join(output_lines)
@@ -350,7 +356,7 @@ def save_paper(identifier: str, binary: str, timeout: float) -> tuple[bool, int,
             return False, 0, f"papers-dl error: {stderr[-300:] or stdout[-300:]}"
 
     except subprocess.TimeoutExpired:
-        return False, 0, f"Timed out after {timeout} seconds"
+        return timed_out
     except Exception as e:
         return False, 0, f"{type(e).__name__}: {e}"
 
@@ -379,11 +385,10 @@ def main(url: str):
         identifiers = find_paper_identifiers(url, binary, deadline)
         errors = []
         for identifier in identifiers:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
+            if time.monotonic() >= deadline:
                 errors.append(f"Timed out after {config.PAPERSDL_TIMEOUT} seconds")
                 break
-            success, count, error = save_paper(identifier, binary, remaining)
+            success, count, error = save_paper(identifier, binary, deadline)
             downloaded_count += count
             if not success:
                 errors.append(f"{identifier}: {error}")
