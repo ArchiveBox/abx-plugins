@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
+  "title": "Social Media Links",
+  "description": "Discover social media links in saved HTML/text inputs and emit them as JSONL snapshot records.",
+  "type": "object",
+  "additionalProperties": false,
+  "required_plugins": [],
+  "required_binaries": [],
+  "output_mimetypes": [
+    "application/x-ndjson"
+  ],
+  "properties": {
+    "SOCIALMEDIALINKS_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "x-aliases": [
+        "USE_SOCIALMEDIALINKS"
+      ],
+      "description": "Enable social media link parsing"
+    }
+  },
+  "x-accepts-internal-input": true,
+  "category": "postprocessing",
+  "display_order": 21,
+  "snapshot_output_group": "metadata"
+}
