@@ -7,7 +7,9 @@ import subprocess
 import tempfile
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from abx_plugins.plugins.base.importers import read_records
 
@@ -85,12 +87,25 @@ def capture_failure(env, run_dir, attempt=0):
             pass  # The original failure still reaches the caller on a full disk.
 
 
+@dataclass(frozen=True)
+class ReplayFailure:
+    message: str
+    request_file: str
+    phase: Literal["batch", "continuation"] = "batch"
+
+
 def replay(workspace, request, env, run_dir, attempt, deadline):
+    phase = "continuation" if request.get("delivered_ids") else "batch"
+    request_file = env["IMPORTERS_REQUEST_FILE"]
     script = workspace / "importer.py"
     if not script.is_file():
         if attempt:
             capture_failure(env, run_dir, attempt)
-        return None, "No learned importer script exists yet."
+        return None, ReplayFailure(
+            "No learned importer script exists yet.",
+            request_file,
+            phase,
+        )
     succeeded = False
     try:
         process = subprocess.run(
@@ -149,13 +164,11 @@ def replay(workspace, request, env, run_dir, attempt, deadline):
                     deadline,
                 )
                 if following is None:
-                    return None, error + " Continuation request: " + str(
-                        continuation_file,
-                    )
+                    return None, error
                 if following[-1]["status"] != "succeeded":
-                    return following, ""
+                    return following, None
         succeeded = result["status"] == "succeeded"
-        return records, ""
+        return records, None
     except (TypeError, ValueError, OSError, subprocess.TimeoutExpired) as error:
         message = f"{type(error).__name__}: {error}"
         try:
@@ -163,7 +176,7 @@ def replay(workspace, request, env, run_dir, attempt, deadline):
                 log.write("\nReplay rejected: " + message + "\n")
         except OSError:
             pass  # Preserve the actual replay error if evidence cannot be saved.
-        return None, message
+        return None, ReplayFailure(message, request_file, phase)
     finally:
         if not succeeded and not request.get("delivered_ids"):
             capture_failure(env, run_dir, attempt)

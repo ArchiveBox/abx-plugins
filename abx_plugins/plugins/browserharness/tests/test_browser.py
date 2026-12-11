@@ -19,7 +19,7 @@ from abx_plugins.plugins.base.testing import install_required_binary_from_config
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 from abx_plugins.plugins.browserharness.runtime import task_tab
 from abx_plugins.plugins.browserharness.runtime import capture_failure
-from abx_plugins.plugins.browserharness.runtime import replay
+from abx_plugins.plugins.browserharness.runtime import ReplayFailure, replay
 from abx_plugins.plugins.importers_browser import importer
 from abx_plugins.plugins.importers_browser.importer import learn
 
@@ -284,7 +284,7 @@ if __name__ == '__main__':
                     time.monotonic() + 120,
                 )
                 assert rejected is None
-                assert "already delivered" in error
+                assert "already delivered" in error.message
                 assert "already delivered" in (tmp_path / "replay-0.log").read_text()
                 request = {**request, "checkpoint": first[-1]["checkpoint"]}
                 request_file.write_text(json.dumps(request))
@@ -352,7 +352,7 @@ if __name__ == '__main__':
                     time.monotonic() + 120,
                 )
                 assert rejected is None
-                assert "expected_account" in error
+                assert "expected_account" in error.message
                 assert "expected_account" in (tmp_path / "replay-0.log").read_text()
                 assert not list(tmp_path.glob("learning-*.jsonl"))
                 request_file.unlink()
@@ -467,7 +467,7 @@ emit({'type':'ImporterResult','status':'succeeded','account':source,'checkpoint'
                     )
                     if path == "/paged-preview":
                         assert records is None
-                        assert error and "preview returned no items" in error
+                        assert error and "preview returned no items" in error.message
                     else:
                         assert records is not None, error
                         assert len(records) == 1 and records[0]["has_more"] is False
@@ -493,7 +493,7 @@ emit({'type':'ImporterResult','status':'succeeded','account':source,'checkpoint'
                     },
                     standalone_workspace,
                     tmp_path,
-                    "",
+                    ReplayFailure("", str(standalone_dir / "request.json")),
                     99,
                     time.monotonic() + 120.1,
                 )

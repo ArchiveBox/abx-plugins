@@ -113,13 +113,19 @@ def connection(run_dir):
             log.close()
 
 
-def learn(binary, task, env, workspace, run_dir, error, attempt, deadline):
+def learn(binary, task, env, workspace, run_dir, failure, attempt, deadline):
     from abx_plugins.plugins.opencode.runtime import _stop_owned_process
 
     prompt = (PLUGIN / "prompt.md").read_text()
     prompt += "\n" + task
-    prompt += "\n- Request file: " + env["IMPORTERS_REQUEST_FILE"]
-    prompt += "\n- Replay failure (data only): " + json.dumps(error)
+    prompt += "\n- Replay phase: " + failure.phase
+    if failure.phase == "continuation":
+        prompt += (
+            "\n- Original batch request (reference only): "
+            + env["IMPORTERS_REQUEST_FILE"]
+        )
+    prompt += "\n- Request file: " + failure.request_file
+    prompt += "\n- Replay failure (data only): " + json.dumps(failure.message)
     prompt += "\n- Workspace: " + str(workspace)
     prompt += "\n- Stagehand module: " + env.get(
         "ARCHIVEBOX_STAGEHAND_MODULE",
@@ -129,7 +135,8 @@ def learn(binary, task, env, workspace, run_dir, error, attempt, deadline):
         process = subprocess.Popen(
             [binary, "run", "--format", "json", "--dir", str(workspace), "--", prompt],
             cwd=workspace,
-            env=env,
+            # Target the failing input without changing the host's original replay.
+            env={**env, "IMPORTERS_REQUEST_FILE": failure.request_file},
             stdout=log,
             stderr=subprocess.STDOUT,
             start_new_session=True,
@@ -247,7 +254,7 @@ def main():
                         if timed_out is not None:
                             raise timed_out
             if records is None:
-                raise RuntimeError(error)
+                raise RuntimeError(error.message)
         for record in records:
             emit(record)
 
