@@ -150,6 +150,10 @@ def replay(workspace, request, env, run_dir, attempt, deadline):
                 continuation = {
                     **request,
                     "checkpoint": result.get("checkpoint", {}),
+                    # The first batch may not have a pinned account yet, but
+                    # both reads must validate the same account's checkpoint.
+                    "expected_account": request.get("expected_account")
+                    or {"id": result["account"]["id"]},
                     "delivered_ids": delivered,
                 }
                 continuation_file = run_dir / "continuation-request.json"

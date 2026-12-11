@@ -41,6 +41,10 @@ def test_harness_and_stagehand_share_live_capture(tmp_path, httpserver):
         '<title>Next page available</title><a rel="next" href="/">Next</a>',
         content_type="text/html",
     )
+    httpserver.expect_request("/other-account").respond_with_data(
+        '<body data-account="other-account"><a href="/four">Four</a></body>',
+        content_type="text/html",
+    )
     httpserver.expect_request("/empty-preview").respond_with_data(
         "<title>Empty source</title><main></main>",
         content_type="text/html",
@@ -230,9 +234,10 @@ from pathlib import Path
 from abx_plugins.plugins.base.importers import emit_collection
 request = json.loads(Path(os.environ['IMPORTERS_REQUEST_FILE']).read_text())
 switch_tab(os.environ['IMPORTERS_TAB_ID'])
-goto_url(request['settings']['url'])
+settings = request['settings']
+goto_url(settings.get('continuation_url', settings['url']) if request.get('delivered_ids') else settings['url'])
 wait_for_load()
-source = js('({id:location.origin,label:document.title})')
+source = js('({id:document.body.dataset.account || location.origin,label:document.title})')
 links = js("Array.from(document.links, a => ({id:a.href,url:a.href,title:a.textContent,metadata:{}}))")
 def main():
     assert Path(__file__).resolve() == Path.cwd() / 'importer.py'
@@ -273,6 +278,26 @@ if __name__ == '__main__':
                     "Continuation validation" in (tmp_path / "replay-0.log").read_text()
                 )
                 assert json.loads(request_file.read_text()) == request
+                changed_session = {
+                    **request,
+                    "settings": {
+                        **request["settings"],
+                        "continuation_url": httpserver.url_for("/other-account"),
+                    },
+                }
+                request_file.write_text(json.dumps(changed_session))
+                rejected, error = replay(
+                    workspace,
+                    changed_session,
+                    replay_env,
+                    tmp_path,
+                    0,
+                    time.monotonic() + 120,
+                )
+                assert rejected is None
+                assert error is not None and error.phase == "continuation"
+                assert "changed expected_account.id" in error.message
+                assert json.loads(request_file.read_text()) == changed_session
                 stale = {**request, "delivered_ids": probe["delivered_ids"]}
                 request_file.write_text(json.dumps(stale))
                 rejected, error = replay(
