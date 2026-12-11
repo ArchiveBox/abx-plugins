@@ -96,6 +96,7 @@ async function main() {
   let page = sourcePage;
   let temporary;
   let downloads = [];
+  let traceDownloadResponse;
   try {
     const attached = new URL(page.url());
     const initialDocument =
@@ -156,9 +157,45 @@ async function main() {
             visible: true,
             timeout: remaining(),
           });
+          // The input command can return even if another control received the click.
+          const observedClick = traceEnabled
+            ? await button.evaluateHandle((control) => {
+              let target = "no-trusted-click";
+              const record = (event) => {
+                if (event.isTrusted && target === "no-trusted-click")
+                  target = event.composedPath().includes(control) ? "download-control" : "other";
+              };
+              document.addEventListener("click", record, true);
+              return () => {
+                document.removeEventListener("click", record, true);
+                return target;
+              };
+            }).catch(() => null)
+            : null;
+          if (traceEnabled) {
+            // page.waitForSelector searches the main frame; unrelated iframes can navigate too.
+            const exportFrame = page.mainFrame();
+            const exportOrigin = new URL(page.url()).origin;
+            traceDownloadResponse = (response) => {
+              const request = response.request();
+              if (!request.isNavigationRequest() || request.frame() !== exportFrame ||
+                  new URL(response.url()).origin !== exportOrigin) return;
+              page.off("response", traceDownloadResponse);
+              trace("download-navigation-response", { status: response.status() });
+            };
+            page.on("response", traceDownloadResponse);
+          }
           trace("download-click");
-          await button.click();
-          trace("browser-download");
+          let clickTarget = "unavailable";
+          try {
+            await button.click();
+          } finally {
+            if (observedClick) {
+              clickTarget = await observedClick.evaluate((read) => read()).catch(() => "unavailable");
+              await observedClick.dispose().catch(() => {});
+            }
+          }
+          trace("browser-download", { clickTarget });
         },
       });
       trace("save-download");
@@ -256,6 +293,7 @@ async function main() {
     );
     emitArchiveResultRecord("succeeded", "microsoft365/downloads.json");
   } finally {
+    if (traceDownloadResponse) page.off("response", traceDownloadResponse);
     if (page !== sourcePage)
       await closeExportPage({
         page,
