@@ -19,16 +19,23 @@ SUPPORTED_CELLS = (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-class TestMatrixItem(TypedDict):
+class MatrixItem(TypedDict):
     path: str
     paths: list[str]
     os: str
     python: str
-    ugnas: bool
     workers: int
+
+
+class TestMatrixItem(MatrixItem):
+    local: bool
     chrome_vendor_archive: NotRequired[bool]
-    api: NotRequired[bool]
-    paid_captcha: NotRequired[bool]
+
+
+class ProviderMatrixItem(MatrixItem):
+    ugnas: bool
+    api: bool
+    paid_captcha: bool
 
 
 def discover_tests() -> list[Path]:
@@ -95,12 +102,11 @@ if __name__ == "__main__":
     expected_tests: list[Path] = []
     targets = cycle(SUPPORTED_CELLS)
     test_matrix: list[TestMatrixItem] = []
-    provider_matrix: list[TestMatrixItem] = []
-    public_provider_matrix: list[TestMatrixItem] = []
+    provider_matrix: list[ProviderMatrixItem] = []
+    public_provider_matrix: list[ProviderMatrixItem] = []
     cells_used: set[tuple[str, str]] = set()
-    durations = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())[
-        "seconds"
-    ]
+    timings = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())
+    durations = timings["seconds"]
     # Ordinary Linux tests can use either runner. Genuine exceptions declare
     # a # ci-runner: hosted[-linux] header in the first five lines. Authenticated
     # provider jobs may require ugNAS egress with # ci-runner: ugnas.
@@ -197,7 +203,7 @@ if __name__ == "__main__":
                 "paths": [path],
                 "os": os_name,
                 "python": python_version,
-                "ugnas": False,
+                "local": False,
                 "workers": 0,
             },
         )
@@ -216,7 +222,7 @@ if __name__ == "__main__":
                         "paths": batch,
                         "os": os_name,
                         "python": python_version,
-                        "ugnas": False,
+                        "local": False,
                         "workers": 0,
                     },
                 )
@@ -231,7 +237,7 @@ if __name__ == "__main__":
                     "paths": batch,
                     "os": os_name,
                     "python": python_version,
-                    "ugnas": False,
+                    "local": False,
                     "workers": 0,
                 },
             )
@@ -241,26 +247,40 @@ if __name__ == "__main__":
         key=lambda item: sum(durations.get(path, 60) for path in item["paths"]),
         reverse=True,
     )
-    eligible = [
-        item
+    measured = [
+        (sum(durations[path] for path in item["paths"]), item)
         for item in test_matrix
         if item["os"] == "ubuntu-26.04"
-        and not any(path in hosted for path in item["paths"])
+        and all(path in durations for path in item["paths"])
     ]
-    # The configured share fits the normal four-runner pool. With fewer
-    # online runners, keep the same number of waves instead of extending CI.
-    full_nas_pool = 4
-    online_nas_runners = int(os.environ.get("UGNAS_CI_ONLINE_RUNNERS", "0"))
-    configured_nas_jobs = int(os.environ.get("UGNAS_CI_MAX_JOBS", "3"))
-    capacity = (
-        max(0, configured_nas_jobs)
-        * max(0, min(online_nas_runners, full_nas_pool))
-        // full_nas_pool
-    )
-    # CPU-capped NAS workers take the shorter jobs; hosted runners retain the
-    # long browser tests that otherwise become the final CI tail.
-    for item in list(reversed(eligible))[:capacity]:
-        item["ugnas"] = True
+    online = int(os.environ.get("LOCAL_CI_ONLINE_RUNNERS", "0"))
+    if online > 0 and measured:
+        # Leave one measured job on hosted runners so the local estimate
+        # can never depend on a hosted job that we also move to the pool.
+        hosted_timings = timings["hosted_job_seconds"]
+        hosted_seconds, hosted_anchor = max(
+            (
+                (hosted_timings.get(item["path"], seconds), item)
+                for seconds, item in measured
+            ),
+            key=lambda entry: entry[0],
+        )
+        excess = timings["local_job_overhead_excess_seconds"]
+        local_work = selected = 0
+        for seconds, item in reversed(measured):
+            if item is hosted_anchor or any(path in hosted for path in item["paths"]):
+                continue
+            # Once the slots are filled, the last job can start after at
+            # most the other work divided over the slots, in any queue order.
+            cost = seconds + excess
+            if (
+                cost * online + (local_work if selected >= online else 0)
+                > hosted_seconds * online
+            ):
+                break
+            item["local"] = True
+            local_work += cost
+            selected += 1
 
     for item in test_matrix:
         item["chrome_vendor_archive"] = item["os"] == "ubuntu-26.04" and any(
@@ -271,7 +291,7 @@ if __name__ == "__main__":
     # Short batches avoid worker startup costs; CPU-capped NAS jobs stay serial.
     for item in test_matrix:
         if (
-            not item["ugnas"]
+            not item["local"]
             and len(item["paths"]) == 1
             and durations.get(item["path"], 60) >= 180
         ):

@@ -105,8 +105,7 @@ jobs:
         id: set-matrix
         env:
           CI_TEST_PLATFORM: ${{ steps.gate.outputs.platform }}
-          UGNAS_CI_MAX_JOBS: ${{ vars.UGNAS_CI_MAX_JOBS || 3 }}
-          UGNAS_CI_ONLINE_RUNNERS: ${{ steps.runner.outputs.online-runners || '0' }}
+          LOCAL_CI_ONLINE_RUNNERS: ${{ steps.runner.outputs.online-runners || '0' }}
           REPLAY_TESTS: ${{ inputs.replay_tests }}
           TEST_PATH: ${{ inputs.test_path }}
         run: |
@@ -506,7 +505,7 @@ jobs:
     name: ${{ matrix.test.path }} / Python ${{ matrix.test.python }} / ${{ matrix.test.os }}
     # Ordinary Linux tests are eligible; # ci-runner: hosted declares exceptions.
     # Hosted discovery selects GitHub when the NAS is offline or its API fails.
-    runs-on: ${{ matrix.test.ugnas && fromJSON(needs.prepare.outputs.runner) || matrix.test.os }}
+    runs-on: ${{ matrix.test.local && fromJSON(needs.prepare.outputs.runner) || matrix.test.os }}
     needs: [prepare, chrome-vendor-cache, uv-wheel]
     if: >-
       !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.run_tests == 'true' &&

@@ -1,6 +1,12 @@
 {
   "source_run": "https://github.com/ArchiveBox/abx-plugins/actions/runs/37188904944",
   "measurement": "Successful Linux run: each JUnit file wall time plus its full job setup/cleanup overhead. Batches count that overhead conservatively for every file; unmeasured files stay independent.",
+  "local_job_overhead_excess_seconds": 68,
+  "local_job_overhead_source": "Job wall time minus the test step: p90 of 12 successful local jobs in run 48863581057 (81s), less the p90 already included in 26 successful measured jobs in run 37188904944 (13s).",
+  "hosted_job_seconds": {
+    "tests/test_archivewebpage_concurrent_collections.py": 403
+  },
+  "hosted_job_seconds_source": "Shortest successful total job wall time from jobs 150027768476, 150261304644, and 150301538096 (714s, 728s, and 403s).",
   "seconds": {
     "abx_plugins/plugins/accessibility/tests/test_accessibility.py": 51,
     "abx_plugins/plugins/archivedotorg/tests/test_archivedotorg.py": 24,

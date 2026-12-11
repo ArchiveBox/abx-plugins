@@ -96,29 +96,26 @@ def test_failed_documentation_shell_reports_captured_output(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("platform", "online_runners", "expected_ugnas"),
+    ("platform", "online_runners"),
     [
-        ("linux", "4", 12),
-        ("linux", "3", 9),
-        ("linux", "2", 6),
-        ("linux", "1", 3),
-        ("linux", "0", 0),
-        ("linux", None, 0),
-        ("linux", "5", 12),
-        ("macos", "4", 0),
+        ("linux", "0"),
+        ("linux", None),
+        ("linux", "1"),
+        ("linux", "4"),
+        ("linux", "12"),
+        ("macos", "4"),
     ],
 )
 def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     tmp_path,
     platform,
     online_runners,
-    expected_ugnas,
 ):
-    env = {**os.environ, "UGNAS_CI_MAX_JOBS": "12", "CI_TEST_PLATFORM": platform}
+    env = {**os.environ, "CI_TEST_PLATFORM": platform}
     if online_runners is None:
-        env.pop("UGNAS_CI_ONLINE_RUNNERS", None)
+        env.pop("LOCAL_CI_ONLINE_RUNNERS", None)
     else:
-        env["UGNAS_CI_ONLINE_RUNNERS"] = online_runners
+        env["LOCAL_CI_ONLINE_RUNNERS"] = online_runners
     result = subprocess.run(
         [
             "uv",
@@ -144,7 +141,46 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         )
         job = next(item for item in matrix if orphan_workers in item["paths"])
         assert job["chrome_vendor_archive"] is True
-    assert sum(item["ugnas"] for item in matrix) == expected_ugnas
+    local = [item for item in matrix if item["local"]]
+    if platform != "linux" or not int(online_runners or "0"):
+        assert not local
+    else:
+        online = int(online_runners or "0")
+        timings = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())
+        seconds = timings["seconds"]
+        excess = timings["local_job_overhead_excess_seconds"]
+        local_costs = sorted(
+            sum(seconds[path] for path in item["paths"]) + excess for item in local
+        )
+        assert len(local_costs) >= online
+        hosted_deadline = max(
+            timings["hosted_job_seconds"].get(
+                item["path"],
+                sum(seconds[path] for path in item["paths"]),
+            )
+            for item in matrix
+            if not item["local"] and all(path in seconds for path in item["paths"])
+        )
+        # The worst last-starting job can see all the earlier work, in any order.
+        latest_start_work = sum(local_costs[:-1]) if len(local_costs) > online else 0
+        assert local_costs[-1] * online + latest_start_work <= hosted_deadline * online
+        earliest_hosted_eligible = min(
+            sum(seconds[path] for path in item["paths"]) + excess
+            for item in matrix
+            if not item["local"]
+            and all(
+                path in seconds
+                and not any(
+                    line.startswith("# ci-runner: hosted")
+                    for line in (REPO_ROOT / path).read_text().splitlines()[:5]
+                )
+                for path in item["paths"]
+            )
+        )
+        assert (
+            earliest_hosted_eligible * online + sum(local_costs)
+            > hosted_deadline * online
+        )
     provider_matrix = json.loads(outputs["provider-matrix"])
     pinned_providers = {
         path
@@ -204,7 +240,11 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     assert len(matrix) < len(expected)
     assert all(1 <= len(item["paths"]) <= 8 for item in matrix)
     assert all(item["workers"] in (0, 2) for item in matrix)
-    assert all(item["workers"] == 0 for item in matrix if item["ugnas"])
+    assert all(
+        item["workers"] == 0
+        for item in matrix
+        if item.get("local") or item.get("ugnas")
+    )
     cells = [
         (os_name, python)
         for os_name in ("ubuntu-26.04", "macos-15")
@@ -231,7 +271,7 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     if platform == "linux":
         assert sorted(path for path, _, _ in assignments) == expected
     for item in matrix:
-        if item["ugnas"]:
+        if item.get("local") or item.get("ugnas"):
             assert item["os"] == "ubuntu-26.04"
             assert all(
                 not any(
