@@ -247,7 +247,16 @@ if __name__ == "__main__":
         if item["os"] == "ubuntu-26.04"
         and not any(path in hosted for path in item["paths"])
     ]
-    capacity = int(os.environ.get("UGNAS_CI_MAX_JOBS", "3"))
+    # The configured share fits the normal four-runner pool. With fewer
+    # online runners, keep the same number of waves instead of extending CI.
+    full_nas_pool = 4
+    online_nas_runners = int(os.environ.get("UGNAS_CI_ONLINE_RUNNERS", "0"))
+    configured_nas_jobs = int(os.environ.get("UGNAS_CI_MAX_JOBS", "3"))
+    capacity = (
+        max(0, configured_nas_jobs)
+        * max(0, min(online_nas_runners, full_nas_pool))
+        // full_nas_pool
+    )
     # CPU-capped NAS workers take the shorter jobs; hosted runners retain the
     # long browser tests that otherwise become the final CI tail.
     for item in list(reversed(eligible))[:capacity]:

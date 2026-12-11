@@ -95,11 +95,30 @@ def test_failed_documentation_shell_reports_captured_output(tmp_path):
     assert "1 failed" in result.stdout
 
 
-@pytest.mark.parametrize("platform", ["linux", "macos"])
+@pytest.mark.parametrize(
+    ("platform", "online_runners", "expected_ugnas"),
+    [
+        ("linux", "4", 12),
+        ("linux", "3", 9),
+        ("linux", "2", 6),
+        ("linux", "1", 3),
+        ("linux", "0", 0),
+        ("linux", None, 0),
+        ("linux", "5", 12),
+        ("macos", "4", 0),
+    ],
+)
 def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     tmp_path,
     platform,
+    online_runners,
+    expected_ugnas,
 ):
+    env = {**os.environ, "UGNAS_CI_MAX_JOBS": "12", "CI_TEST_PLATFORM": platform}
+    if online_runners is None:
+        env.pop("UGNAS_CI_ONLINE_RUNNERS", None)
+    else:
+        env["UGNAS_CI_ONLINE_RUNNERS"] = online_runners
     result = subprocess.run(
         [
             "uv",
@@ -110,7 +129,7 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
             str(REPO_ROOT / ".github/ci_test_matrix.py"),
         ],
         cwd=tmp_path,
-        env={**os.environ, "UGNAS_CI_MAX_JOBS": "3", "CI_TEST_PLATFORM": platform},
+        env=env,
         capture_output=True,
         text=True,
         check=True,
@@ -125,7 +144,7 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         )
         job = next(item for item in matrix if orphan_workers in item["paths"])
         assert job["chrome_vendor_archive"] is True
-    assert sum(item["ugnas"] for item in matrix) == (3 if platform == "linux" else 0)
+    assert sum(item["ugnas"] for item in matrix) == expected_ugnas
     provider_matrix = json.loads(outputs["provider-matrix"])
     pinned_providers = {
         path

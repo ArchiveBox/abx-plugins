@@ -106,6 +106,7 @@ jobs:
         env:
           CI_TEST_PLATFORM: ${{ steps.gate.outputs.platform }}
           UGNAS_CI_MAX_JOBS: ${{ vars.UGNAS_CI_MAX_JOBS || 3 }}
+          UGNAS_CI_ONLINE_RUNNERS: ${{ steps.runner.outputs.online-runners || '0' }}
           REPLAY_TESTS: ${{ inputs.replay_tests }}
           TEST_PATH: ${{ inputs.test_path }}
         run: |
