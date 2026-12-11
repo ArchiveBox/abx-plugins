@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Unkernel",
+  "description": "Run capture hooks in Linux inside the crawl's Chrome browser.",
+  "type": "object",
+  "additionalProperties": false,
+  "x-auto-run": false,
+  "required_plugins": ["chrome"],
+  "required_binaries": [
+    {
+      "name": "unkernel",
+      "binproviders": "env,pnpm",
+      "min_version": null,
+      "overrides": {
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/unkernel",
+          "install_args": ["unkernel@0.3.0-261129-61519ce", "ws@8.23.0", "@xterm/xterm@6.0.0", "@xterm/addon-fit@0.11.0"],
+          "min_release_age": 0
+        }
+      },
+      "min_release_age": 0
+    }
+  ],
+  "wait_for_background_cleanup": true,
+  "output_mimetypes": [],
+  "output_str_type": "text",
+  "properties": {
+    "UNKERNEL_CONFIG": {
+      "type": "object",
+      "default": {},
+      "description": "Snapshot config passed to the guest abx-dl command"
+    },
+    "UNKERNEL_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Run selected capture hooks in Unkernel"
+    },
+    "UNKERNEL_IMAGE": {
+      "type": "string",
+      "default": "",
+      "description": "Path or immutable HTTP URL of the preinstalled Unkernel EROFS image"
+    },
+    "UNKERNEL_TIMEOUT": {
+      "type": "integer",
+      "default": 180,
+      "minimum": 1,
+      "description": "VM startup timeout in seconds"
+    },
+    "UNKERNEL_MEMORY_MB": {
+      "type": "integer",
+      "default": 2048,
+      "minimum": 512,
+      "description": "Memory assigned to the Linux VM"
+    },
+    "UNKERNEL_PLUGINS": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [
+        "archivedotorg",
+        "archiveimport",
+        "autosummary",
+        "autotag",
+        "claudecodecleanup",
+        "claudecodeextract",
+        "defuddle",
+        "favicon",
+        "forumdl",
+        "gallerydl",
+        "git",
+        "hashes",
+        "htmltotext",
+        "liteparse",
+        "mercury",
+        "opendataloader",
+        "opentimestamps",
+        "packageregistry",
+        "papersdl",
+        "parse_html_urls",
+        "parse_jsonl_urls",
+        "parse_netscape_urls",
+        "parse_rss_urls",
+        "parse_txt_urls",
+        "pdftoppm",
+        "podcast_archiver",
+        "readability",
+        "sourcemaps",
+        "trafilatura",
+        "wget",
+        "ytdlp"
+      ],
+      "description": "Snapshot plugins executed in each snapshot's Linux VM"
+    }
+  }
+}
