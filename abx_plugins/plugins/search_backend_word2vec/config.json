@@ -13,7 +13,12 @@
     {
       "name": "{PNPM_BINARY}",
       "binproviders": "env,pnpm",
-      "min_version": "9.0.0"
+      "min_version": "9.0.0",
+      "overrides": {
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/search_backend_word2vec"
+        }
+      }
     }
   ],
   "required_plugins": [],
