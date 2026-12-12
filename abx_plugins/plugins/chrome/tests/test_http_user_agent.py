@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -155,15 +156,32 @@ def assert_loaders(env, cwd, expected):
     ]
 
 
-@pytest.mark.usefixtures("ensure_chrome_test_prereqs")
-def test_native_cache_never_persists_persona_override(tmp_path, httpserver):
+@pytest.fixture
+def isolated_native_ua_lib(tmp_path, ensure_chrome_test_prereqs):
+    # These tests need an empty UA cache, not fresh dependency downloads inside
+    # the browser readiness deadline. Keep the already resolved projects private too.
+    source = Path(os.environ["ABXPKG_LIB_DIR"]) / "pnpm" / "packages"
+    lib = tmp_path / "lib"
+    for project in ("abxbus", "chrome"):
+        shutil.copytree(
+            source / project,
+            lib / "pnpm" / "packages" / project,
+            symlinks=True,
+        )
+    return lib
+
+
+def test_native_cache_never_persists_persona_override(
+    tmp_path,
+    httpserver,
+    isolated_native_ua_lib,
+):
     httpserver.expect_request("/").respond_with_data(
         "<h1>Persona identity</h1>",
         content_type="text/html",
     )
     httpserver.expect_request("/favicon.ico").respond_with_data(b"", status=204)
-    lib = tmp_path / "lib"
-    lib.mkdir()
+    lib = isolated_native_ua_lib
     with chrome_session(
         tmp_path,
         test_url=httpserver.url_for("/"),
@@ -303,12 +321,14 @@ def test_frozen_persona_chrome_version_matches_browser_and_http(tmp_path, httpse
     assert resolve_user_agent({"USER_AGENT": frozen}) == frozen
 
 
-@pytest.mark.usefixtures("ensure_chrome_test_prereqs")
-def test_native_cache_is_scoped_to_chrome_launch_args(tmp_path, httpserver):
+def test_native_cache_is_scoped_to_chrome_launch_args(
+    tmp_path,
+    httpserver,
+    isolated_native_ua_lib,
+):
     httpserver.expect_request("/").respond_with_data("<h1>Launch identity</h1>")
     httpserver.expect_request("/favicon.ico").respond_with_data(b"", status=204)
-    lib = tmp_path / "lib"
-    lib.mkdir()
+    lib = isolated_native_ua_lib
     previous = {}
     for index, custom in enumerate(
         ("ArchiveBox-Capture/1", "ArchiveBox-Capture/2", ""),
