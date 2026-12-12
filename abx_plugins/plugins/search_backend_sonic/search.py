@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script python3
+#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:x-python-dependencies python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -40,10 +40,7 @@ def search(
 ) -> list[str]:
     """Search for snapshots in Sonic."""
     del search_mode
-    try:
-        sonic = import_module("sonic")
-    except ModuleNotFoundError:
-        raise RuntimeError("sonic-client not installed. Run: pip install sonic-client")
+    sonic = import_module("sonic")
     search_client_cls: Any = sonic.SearchClient
 
     # Network clients need connection settings, not local Sonic server discovery.
@@ -146,10 +143,7 @@ def flush(
     environ: Mapping[str, str] | None = None,
 ) -> None:
     """Remove snapshots from Sonic index."""
-    try:
-        sonic = import_module("sonic")
-    except ModuleNotFoundError:
-        raise RuntimeError("sonic-client not installed. Run: pip install sonic-client")
+    sonic = import_module("sonic")
     ingest_client_cls: Any = sonic.IngestClient
 
     # The server may be remote; resolving its local executable adds work per call.

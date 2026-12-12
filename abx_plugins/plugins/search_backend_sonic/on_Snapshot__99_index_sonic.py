@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script python3
+#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:x-python-dependencies python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -328,10 +328,7 @@ def escape_sonic_backslashes(text: str) -> str:
 
 def index_in_sonic(snapshot_id: str, texts: list[str], config: Any) -> None:
     """Index texts in Sonic."""
-    try:
-        sonic = import_module("sonic")
-    except ModuleNotFoundError:
-        raise RuntimeError("sonic-client not installed. Run: pip install sonic-client")
+    sonic = import_module("sonic")
     ingest_client: Any = sonic.IngestClient
     with ingest_client(
         config.SEARCH_BACKEND_SONIC_HOST_NAME,

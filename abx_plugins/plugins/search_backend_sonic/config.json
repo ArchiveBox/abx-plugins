@@ -61,6 +61,20 @@
       }
     }
   ],
+  "x-python-dependencies": [
+    {
+      "name": "sonic-client",
+      "binproviders": "uv",
+      "overrides": {
+        "uv": {
+          "postinstall_scripts": true,
+          "library_names": ["sonic"],
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/sonic-client",
+          "install_args": ["sonic-client==1.0.0"]
+        }
+      }
+    }
+  ],
   "output_mimetypes": [],
   "properties": {
     "SEARCH_BACKEND_SONIC_ENABLED": {
