@@ -319,10 +319,11 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             assert record["status"] == "succeeded"
             assert record["snapshot_id"] == "reflection-only"
             assert record["trace_id"] == ["keep", 3]
+            # The test runtime already supplies the Sonic client, as does
+            # ArchiveBox. Indexing must not install another copy in that case.
             managed = tmp_path / "managed" / "uv" / "packages" / "sonic-client"
-            assert list(
-                managed.glob("venv/lib/python*/site-packages/sonic/__init__.py"),
-            )
+            assert "Installing sonic-client" not in result.stderr
+            assert not managed.exists()
             assert search("metatitleuniqueneedle", environ=env) == ["explicit-sonic-id"]
             outside = tmp_path / ".scope-test"
             (outside / "article").mkdir(parents=True)
@@ -523,6 +524,40 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             flush(["explicit-sonic-id"], environ=env)
             assert search("Lotto889", environ=env) == []
             assert search(tail_term, environ=env) == []
+
+            # An independently managed server can be queried and flushed
+            # without installing or resolving its executable in the client.
+            client_lib = tmp_path / "client-lib"
+            client_env = {
+                **env,
+                "ABXPKG_LIB_DIR": str(client_lib),
+                "SONIC_BINARY": str(tmp_path / "unavailable-local-sonic"),
+            }
+            search_executable = hook.with_name("search.py")
+
+            def run_client(*args: str) -> str:
+                result = subprocess.run(
+                    [str(search_executable), *args],
+                    cwd=tmp_path,
+                    env=client_env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=30,
+                )
+                assert "Installing sonic via" not in result.stderr
+                return result.stdout
+
+            matches = run_client("search", "--query=metatitleuniqueneedle")
+            assert matches.splitlines() == ["outside-scope"]
+            assert run_client("flush", "outside-scope") == ""
+            assert run_client("search", "--query=metatitleuniqueneedle") == ""
+            assert list(
+                client_lib.glob(
+                    "uv/packages/sonic-client/venv/lib/python*/site-packages/sonic/__init__.py",
+                ),
+            )
+            assert not list(client_lib.glob("**/bin/sonic"))
         finally:
             daemon.terminate()
             daemon.wait(timeout=10)

@@ -111,4 +111,15 @@ def test_sonic_client_commands_do_not_resolve_the_server_binary() -> None:
     search_script = PLUGINS_ROOT / "search_backend_sonic" / "search.py"
     command = shlex.split(search_script.read_text(encoding="utf-8").splitlines()[0][2:])
 
-    assert not any(argument.startswith("--deps-from=") for argument in command)
+    selectors = [
+        argument.removeprefix("--deps-from=")
+        for argument in command
+        if argument.startswith("--deps-from=")
+    ]
+    assert selectors == ["./config.json:x-python-dependencies"]
+    config = json.loads(
+        search_script.with_name("config.json").read_text(encoding="utf-8"),
+    )
+    assert [
+        (dep["name"], dep["binproviders"]) for dep in config["x-python-dependencies"]
+    ] == [("sonic-client", "uv")]
