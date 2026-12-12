@@ -247,40 +247,12 @@ if __name__ == "__main__":
         key=lambda item: sum(durations.get(path, 60) for path in item["paths"]),
         reverse=True,
     )
-    measured = [
-        (sum(durations[path] for path in item["paths"]), item)
-        for item in test_matrix
-        if item["os"] == "ubuntu-26.04"
-        and all(path in durations for path in item["paths"])
-    ]
-    online = int(os.environ.get("LOCAL_CI_ONLINE_RUNNERS", "0"))
-    if online > 0 and measured:
-        # Leave one measured job on hosted runners so the local estimate
-        # can never depend on a hosted job that we also move to the pool.
-        hosted_timings = timings["hosted_job_seconds"]
-        hosted_seconds, hosted_anchor = max(
-            (
-                (hosted_timings.get(item["path"], seconds), item)
-                for seconds, item in measured
-            ),
-            key=lambda entry: entry[0],
-        )
-        excess = timings["local_job_overhead_excess_seconds"]
-        local_work = selected = 0
-        for seconds, item in reversed(measured):
-            if item is hosted_anchor or any(path in hosted for path in item["paths"]):
-                continue
-            # Once the slots are filled, the last job can start after at
-            # most the other work divided over the slots, in any queue order.
-            cost = seconds + excess
-            if (
-                cost * online + (local_work if selected >= online else 0)
-                > hosted_seconds * online
-            ):
-                break
-            item["local"] = True
-            local_work += cost
-            selected += 1
+    # A live listener enables the shared queue, not just its first wave.
+    if int(os.environ.get("LOCAL_CI_ONLINE_RUNNERS", "0")) > 0:
+        for item in test_matrix:
+            item["local"] = item["os"] == "ubuntu-26.04" and not any(
+                path in hosted for path in item["paths"]
+            )
 
     for item in test_matrix:
         item["chrome_vendor_archive"] = item["os"] == "ubuntu-26.04" and any(

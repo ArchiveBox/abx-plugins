@@ -141,46 +141,14 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         )
         job = next(item for item in matrix if orphan_workers in item["paths"])
         assert job["chrome_vendor_archive"] is True
-    local = [item for item in matrix if item["local"]]
-    if platform != "linux" or not int(online_runners or "0"):
-        assert not local
-    else:
-        online = int(online_runners or "0")
-        timings = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())
-        seconds = timings["seconds"]
-        excess = timings["local_job_overhead_excess_seconds"]
-        local_costs = sorted(
-            sum(seconds[path] for path in item["paths"]) + excess for item in local
+    local_available = platform == "linux" and int(online_runners or "0") > 0
+    for item in matrix:
+        hosted_required = any(
+            line.startswith("# ci-runner: hosted")
+            for path in item["paths"]
+            for line in (REPO_ROOT / path).read_text().splitlines()[:5]
         )
-        assert len(local_costs) >= online
-        hosted_deadline = max(
-            timings["hosted_job_seconds"].get(
-                item["path"],
-                sum(seconds[path] for path in item["paths"]),
-            )
-            for item in matrix
-            if not item["local"] and all(path in seconds for path in item["paths"])
-        )
-        # The worst last-starting job can see all the earlier work, in any order.
-        latest_start_work = sum(local_costs[:-1]) if len(local_costs) > online else 0
-        assert local_costs[-1] * online + latest_start_work <= hosted_deadline * online
-        earliest_hosted_eligible = min(
-            sum(seconds[path] for path in item["paths"]) + excess
-            for item in matrix
-            if not item["local"]
-            and all(
-                path in seconds
-                and not any(
-                    line.startswith("# ci-runner: hosted")
-                    for line in (REPO_ROOT / path).read_text().splitlines()[:5]
-                )
-                for path in item["paths"]
-            )
-        )
-        assert (
-            earliest_hosted_eligible * online + sum(local_costs)
-            > hosted_deadline * online
-        )
+        assert item["local"] == (local_available and not hosted_required)
     provider_matrix = json.loads(outputs["provider-matrix"])
     pinned_providers = {
         path
