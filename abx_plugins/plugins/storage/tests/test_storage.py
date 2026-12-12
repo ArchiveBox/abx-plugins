@@ -320,7 +320,7 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
         cached = {
             Path(path): disk
             for path, disk in db.execute(
-                "SELECT path, json_extract(data, '$.disk') FROM entries"
+                "SELECT path, json_extract(data, '$.disk') FROM entries",
             )
         }
     native_sizes = {
