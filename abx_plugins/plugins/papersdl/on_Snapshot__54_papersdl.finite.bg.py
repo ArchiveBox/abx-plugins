@@ -64,7 +64,6 @@ import rich_click as click
 # Extractor metadata
 PLUGIN_NAME = "papersdl"
 BIN_NAME = "papers-dl"
-BIN_PROVIDERS = "env,pip"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 PATCHES_DIR = Path(__file__).resolve().with_name("papers-dl-patches")
 PAPERSDL_ENV = {

@@ -43,7 +43,6 @@ import rich_click as click
 # Extractor metadata
 PLUGIN_NAME = "forumdl"
 BIN_NAME = "forum-dl"
-BIN_PROVIDERS = "env,pip"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 # Imported by forum-dl at interpreter startup through PYTHONPATH.
 FORUMDL_PATCHES_DIR = Path(__file__).resolve().with_name("forum-dl-patches")

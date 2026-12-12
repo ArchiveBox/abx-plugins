@@ -12,7 +12,7 @@
   "required_binaries": [
     {
       "name": "{YTDLP_BINARY}",
-      "binproviders": "env,uv,apt,brew",
+      "binproviders": "env,uv",
       "min_version": "2026.11.23",
       "max_version": "2026.11.23",
       "overrides": {

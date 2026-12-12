@@ -58,7 +58,6 @@ HOOK_STARTED_AT = time.monotonic()
 # Extractor metadata
 PLUGIN_NAME = "opendataloader"
 BIN_NAME = "opendataloader-pdf"
-BIN_PROVIDERS = "env,pip"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
