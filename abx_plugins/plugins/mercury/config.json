@@ -25,11 +25,11 @@
     },
     {
       "name": "{MERCURY_BINARY}",
-      "binproviders": "env,npm",
+      "binproviders": "env,pnpm",
       "min_version": "3.1.2",
       "overrides": {
-        "npm": {
-          "install_root": "{ABXPKG_LIB_DIR}/npm/packages/mercury",
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/mercury",
           "install_args": [
             "@jocmp/mercury-parser@3.1.2"
           ],

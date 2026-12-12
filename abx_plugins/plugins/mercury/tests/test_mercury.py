@@ -77,15 +77,16 @@ def test_hook_script_exists():
 
 def test_verify_deps_with_abxpkg():
     """Verify mercury-parser resolves through the real dependency preflight."""
-    binary_path = require_mercury_binary()
-    package = json.loads(
-        (Path(binary_path).resolve().parent / "package.json").read_text(),
+    from abxpkg import PnpmProvider
+
+    binary_path = Path(require_mercury_binary())
+    entrypoint = (
+        PnpmProvider.host_projection_target(binary_path) or binary_path.resolve()
     )
+    package = json.loads((entrypoint.parent / "package.json").read_text())
     assert package["name"] == "@jocmp/mercury-parser", package
     assert package["version"] == "3.1.2", package
-    assert Path(binary_path).is_file(), (
-        f"Binary path must be a valid file: {binary_path}"
-    )
+    assert binary_path.is_file(), f"Binary path must be a valid file: {binary_path}"
 
 
 def test_extracts_with_mercury_parser(httpserver, tmp_path):
