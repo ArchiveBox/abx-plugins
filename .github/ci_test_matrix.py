@@ -29,7 +29,7 @@ class MatrixItem(TypedDict):
 
 class TestMatrixItem(MatrixItem):
     local: bool
-    chrome_vendor_archive: NotRequired[bool]
+    shared_chrome_runtime: NotRequired[bool]
 
 
 class ProviderMatrixItem(MatrixItem):
@@ -255,7 +255,7 @@ if __name__ == "__main__":
             )
 
     for item in test_matrix:
-        item["chrome_vendor_archive"] = item["os"] == "ubuntu-26.04" and any(
+        item["shared_chrome_runtime"] = item["os"] == "ubuntu-26.04" and any(
             uses_shared_chrome_runtime(Path(path)) for path in item["paths"]
         )
 

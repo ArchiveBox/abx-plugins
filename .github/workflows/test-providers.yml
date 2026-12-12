@@ -104,16 +104,6 @@ jobs:
           "${apt[@]}" install -y "${packages[@]}"
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
-      - name: Fetch the verified Chrome ZIP through archivebox-proxy
-        if: runner.environment == 'github-hosted'
-        env:
-          ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
-        run: |
-          set -a
-          source .github/configs/chrome-vendor.env
-          set +a
-          bash .github/ci_stage_chrome_vendor_archive.sh fetch
-
       - name: Install the matching Chrome sandbox helper
         if: runner.environment == 'github-hosted'
         env:
@@ -257,16 +247,6 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
-      - name: Fetch the verified Chrome ZIP through archivebox-proxy
-        if: runner.environment == 'github-hosted'
-        env:
-          ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
-        run: |
-          set -a
-          source .github/configs/chrome-vendor.env
-          set +a
-          bash .github/ci_stage_chrome_vendor_archive.sh fetch
-
       - name: Install the matching Chrome sandbox helper
         if: runner.environment == 'github-hosted'
         env:

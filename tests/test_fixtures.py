@@ -140,7 +140,7 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
             "abx_plugins/plugins/chrome/tests/test_orphan_service_workers.py"
         )
         job = next(item for item in matrix if orphan_workers in item["paths"])
-        assert job["chrome_vendor_archive"] is True
+        assert job["shared_chrome_runtime"] is True
     local_available = platform == "linux" and int(online_runners or "0") > 0
     for item in matrix:
         hosted_required = any(
