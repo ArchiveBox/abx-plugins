@@ -44,7 +44,7 @@ pytest_plugins = ["tests.test_archivewebpage_concurrent_collections"]
 # Chrome's session fixture creates a new HOME for its profiles. Capture the
 # caller's Docker config during collection so Compose keeps its registry login.
 DOCKER_CONFIG_DIR = Path(
-    os.environ.get("DOCKER_CONFIG") or Path.home() / ".docker"
+    os.environ.get("DOCKER_CONFIG") or Path.home() / ".docker",
 ).absolute()
 
 

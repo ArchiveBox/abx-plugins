@@ -321,7 +321,7 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             assert record["trace_id"] == ["keep", 3]
             managed = tmp_path / "managed" / "uv" / "packages" / "sonic-client"
             assert list(
-                managed.glob("venv/lib/python*/site-packages/sonic/__init__.py")
+                managed.glob("venv/lib/python*/site-packages/sonic/__init__.py"),
             )
             assert search("metatitleuniqueneedle", environ=env) == ["explicit-sonic-id"]
             outside = tmp_path / ".scope-test"
