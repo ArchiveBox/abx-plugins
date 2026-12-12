@@ -6,6 +6,8 @@ on:
     paths:
       - .github/workflows/tlsnotary-beta1-artifacts.yml
       - abx_plugins/plugins/tlsnotary/vendor/build.py
+      - abx_plugins/plugins/tlsnotary/vendor/pnpm-lock.yaml
+      - abx_plugins/plugins/tlsnotary/vendor/pnpm-workspace.yaml
       - abx_plugins/plugins/tlsnotary/vendor/release_notices.py
       - abx_plugins/plugins/tlsnotary/vendor/release_notice_pins.json
       - abx_plugins/plugins/tlsnotary/vendor/extension-beta1.patch
