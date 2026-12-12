@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 
 PATCHES = Path(__file__).resolve().parent
+PNPM = ("corepack", "pnpm@10.33.2")
 RELEASE_BUILD_ROOT = Path("/tmp/archivebox-tlsnotary-extension-build")
 SOURCES = {
     "mpz": (
@@ -245,7 +246,27 @@ def main() -> None:
         env = toolchain_env(args.wasm_toolchain)
         env["CARGO_TARGET_DIR"] = str(output / "target-wasm")
         run(["sh", "build.sh"], tlsn / "crates/wasm", env)
-        run(["npm", "ci"], extension)
+        # Both source profiles expose their own built WASM at the same lockfile
+        # path without rewriting either upstream manifest or source patch.
+        (source / "tlsn-wasm").symlink_to(
+            Path(tlsn.name) / "crates/wasm/pkg",
+            target_is_directory=True,
+        )
+        for name in ("pnpm-workspace.yaml", "pnpm-lock.yaml"):
+            shutil.copy2(PATCHES / name, extension / name)
+        run(
+            [
+                *PNPM,
+                "--filter",
+                "extension...",
+                "--filter",
+                "@tlsn/plugins...",
+                "install",
+                "--frozen-lockfile",
+                "--ignore-scripts",
+            ],
+            extension,
+        )
         webpack_stats = output / "extension-license-stats.json"
         webpack_env = None
         if args.release_candidate:
@@ -254,8 +275,11 @@ def main() -> None:
                 **os.environ,
                 "ARCHIVEBOX_TLSNOTARY_LICENSE_STATS": str(webpack_stats),
             }
-        run(["npm", "run", "build:deps"], extension)
-        run(["npm", "run", "build:extension"], extension, webpack_env)
+        # The upstream root scripts launch npm again; target their actual
+        # workspaces in the same order instead.
+        for workspace in ("@tlsn/common", "@tlsn/plugin-sdk", "@tlsn/plugins"):
+            run([*PNPM, "--filter", workspace, "run", "build"], extension)
+        run([*PNPM, "--filter", "extension", "run", "build"], extension, webpack_env)
         built = output / "extension"
         shutil.copytree(extension / "packages/extension/build", built)
         if args.release_candidate:

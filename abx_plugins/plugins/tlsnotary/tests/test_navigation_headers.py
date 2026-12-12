@@ -336,18 +336,19 @@ def test_real_gateway_retains_upstream_rejection(verifier):
     }
 
 
-def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(tmp_path):
-    """Run the real gateway admission test with its locked npm dependencies."""
+def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(
+    tmp_path,
+    pnpm_binary,
+):
+    """Run the real gateway admission test with its locked pnpm dependencies."""
 
     env = os.environ.copy()
     node_binary = Path(resolve_node_with_abxpkg(env))
-    npm_binary = node_binary.with_name("npm")
-    assert npm_binary.is_file(), f"npm is missing beside {node_binary}"
     env["PATH"] = f"{node_binary.parent}{os.pathsep}{env.get('PATH', '')}"
 
     server_dir = tmp_path / "hub"
     server_dir.mkdir()
-    for name in ("server.mjs", "memory.cjs", "package.json", "package-lock.json"):
+    for name in ("server.mjs", "memory.cjs", "package.json", "pnpm-lock.yaml"):
         shutil.copy2(PLUGIN_DIR / "hub" / name, server_dir / name)
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
@@ -357,7 +358,7 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(tmp_
     )
 
     install = subprocess.run(
-        [str(npm_binary), "ci", "--omit=dev", "--no-audit", "--no-fund"],
+        [str(pnpm_binary), "install", "--prod", "--frozen-lockfile"],
         cwd=server_dir,
         env=env,
         capture_output=True,

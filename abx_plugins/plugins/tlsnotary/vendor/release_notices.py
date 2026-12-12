@@ -32,20 +32,34 @@ def notice_files(directory: Path) -> list[Path]:
     )
 
 
-def npm_modules(modules):
+def webpack_modules(modules):
     for module in modules:
         yield module
-        yield from npm_modules(module.get("children", ()))
-        yield from npm_modules(module.get("modules", ()))
+        yield from webpack_modules(module.get("children", ()))
+        yield from webpack_modules(module.get("modules", ()))
 
 
 def javascript_components(stats, checkout: Path):
-    locked = json.loads((checkout / "package-lock.json").read_text())["packages"]
+    # The frozen pnpm lock governs installation. Use the immutable upstream
+    # lock to keep the release notices tied to the original registry metadata
+    # without relying on npm's or pnpm's particular node_modules layout.
+    locked = {}
+    upstream_lock = json.loads((checkout / "package-lock.json").read_text())
+    for path, package in upstream_lock["packages"].items():
+        if "/node_modules/" not in "/" + path or package.get("link"):
+            continue
+        name = package.get("name") or path.rsplit("node_modules/", 1)[-1]
+        version = package["version"]
+        integrity = package.get("integrity")
+        previous = locked.get((name, version))
+        if previous and integrity and previous != integrity:
+            raise ValueError(f"Conflicting upstream integrity: {name}@{version}")
+        locked[name, version] = previous or integrity
     packages = {}
     for chunk in stats["chunks"]:
         if not chunk["files"]:
             continue
-        for module in npm_modules(chunk["modules"]):
+        for module in webpack_modules(chunk["modules"]):
             resource = module.get("nameForCondition")
             if not resource or "/node_modules/" not in resource:
                 continue
@@ -56,16 +70,13 @@ def javascript_components(stats, checkout: Path):
                     if data.get("name"):
                         break
             else:
-                raise ValueError("No npm declaration for emitted Webpack module")
-            relative = path.relative_to(checkout).as_posix()
-            spec = locked[relative]
-            if data["version"] != spec.get("version"):
-                raise ValueError(f"Unlocked emitted dependency: {data['name']}")
-            packages[data["name"], data["version"]] = (
-                data["license"],
-                path,
-                spec.get("integrity"),
-            )
+                raise ValueError("No package declaration for emitted Webpack module")
+            if not path.resolve().is_relative_to(checkout.resolve()):
+                raise ValueError(f"External emitted dependency: {data['name']}")
+            name, version = data["name"], data["version"]
+            if (name, version) not in locked:
+                raise ValueError(f"Unlocked emitted dependency: {name}@{version}")
+            packages[name, version] = (data["license"], path, locked[name, version])
     if not packages or not any(
         name == "webextension-polyfill" for name, _version in packages
     ):
@@ -288,6 +299,9 @@ def generate(
             {
                 "npm_lock_sha256": hashlib.sha256(
                     (checkout / "package-lock.json").read_bytes(),
+                ).hexdigest(),
+                "pnpm_lock_sha256": hashlib.sha256(
+                    (checkout / "pnpm-lock.yaml").read_bytes(),
                 ).hexdigest(),
                 "rust_lock_sha256": hashlib.sha256(
                     (tlsn / "Cargo.lock").read_bytes(),

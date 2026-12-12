@@ -1,0 +1,6 @@
+packages:
+  - packages/*
+  - app/*
+linkWorkspacePackages: true
+overrides:
+  extension>tlsn-wasm: link:../tlsn-wasm
