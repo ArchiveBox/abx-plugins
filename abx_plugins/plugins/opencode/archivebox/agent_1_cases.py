@@ -65,7 +65,24 @@ def test_opencode_proxy_waits_for_owned_process_readiness(admin_client, live_ope
 
 
 def test_opencode_proxy_preserves_protocol_headers(admin_client, live_opencode):
+    from abx_plugins.plugins.opencode import runtime
+
     headers = {"HTTP_HOST": ADMIN_TEST_HOST, "HTTP_SEC_FETCH_SITE": "same-origin"}
+    settings = live_opencode.settings
+    upstream = requests.get(
+        settings["origin"] + "/",
+        auth=runtime._server_auth(settings),
+        timeout=settings["timeout"],
+    )
+    assert upstream.status_code == 200
+    native_policy = upstream.headers["Content-Security-Policy"]
+    document = admin_client.get("/admin/agent/opencode/", **headers)
+    assert document.status_code == 200
+    assert document.headers["Content-Security-Policy"] == (
+        native_policy + ", frame-ancestors 'self'"
+    )
+    assert document.headers["X-Frame-Options"] == "SAMEORIGIN"
+
     created = admin_client.post(
         "/admin/agent/opencode/pty",
         data={"command": "/bin/sh", "args": []},

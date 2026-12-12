@@ -141,7 +141,13 @@ def _proxy_response(status, headers, body):
     response = response_type(body, status=status, headers=headers)
     setattr(response, "xframe_options_exempt", True)
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
+    upstream_policy = response.headers.get("Content-Security-Policy")
+    frame_policy = "frame-ancestors 'self'"
+    # Keep the daemon's resource restrictions, including its inline script hash.
+    # Browsers enforce both policies, so our boundary cannot relax its policy.
+    response.headers["Content-Security-Policy"] = (
+        f"{upstream_policy}, {frame_policy}" if upstream_policy else frame_policy
+    )
     return response
 
 
