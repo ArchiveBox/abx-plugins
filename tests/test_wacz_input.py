@@ -299,6 +299,8 @@ def node_runtime_env():
     node = install_required_binary_from_config(chrome, "node")
     assert node and node.loaded_abspath
     env = os.environ.copy()
+    # Direct hook subprocesses bypass the launcher that projects binary paths.
+    env["NODE_BINARY"] = str(node.loaded_abspath)
     env["PATH"] = os.pathsep.join(
         (str(node.loaded_abspath.parent), env.get("PATH", "")),
     )
