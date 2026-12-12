@@ -16,7 +16,6 @@ import os
 import argparse
 import re
 import shlex
-import shutil
 import subprocess
 import time
 from dataclasses import dataclass
@@ -130,6 +129,7 @@ class MercuryConfig:
     SNAP_DIR: str
     MERCURY_ENABLED: bool
     MERCURY_BINARY: str
+    NODE_BINARY: str
     MERCURY_TIMEOUT: int
     MERCURY_ARGS: list[str]
     MERCURY_ARGS_EXTRA: list[str]
@@ -176,6 +176,7 @@ def load_mercury_config(environ: dict[str, str] | None = None) -> MercuryConfig:
             True,
         ),
         MERCURY_BINARY=env.get("MERCURY_BINARY", ""),
+        NODE_BINARY=env.get("NODE_BINARY", ""),
         MERCURY_TIMEOUT=parse_int(env.get("MERCURY_TIMEOUT"), timeout),
         MERCURY_ARGS=parse_args_env(
             env.get("MERCURY_ARGS") or env.get("MERCURY_DEFAULT_ARGS"),
@@ -190,16 +191,15 @@ def parse_captured_html(
     url: str,
     source_html: str,
     binary: str,
+    node: str,
     timeout: int,
 ) -> subprocess.CompletedProcess[str]:
     """Run the installed Postlight API against the already captured DOM."""
     parser_module = Path(binary).resolve().parent / "dist" / "mercury.js"
-    node = shutil.which("node")
-    if not parser_module.is_file() or not node:
-        missing = (
-            "Postlight parser module" if not parser_module.is_file() else "Node.js"
+    if not parser_module.is_file():
+        raise RuntimeError(
+            "Postlight parser module is unavailable for captured HTML parsing",
         )
-        raise RuntimeError(f"{missing} is unavailable for captured HTML parsing")
     return subprocess.run(
         [node, "-e", _PARSER_API_SCRIPT, str(parser_module), url],
         capture_output=True,
@@ -245,6 +245,7 @@ def extract_mercury(url: str, config, output_dir: Path) -> tuple[str, str]:
                 url,
                 source_html,
                 binary,
+                config.NODE_BINARY,
                 timeout,
             )
         else:
@@ -279,11 +280,10 @@ def extract_mercury(url: str, config, output_dir: Path) -> tuple[str, str]:
             )
         ):
             parser_module = Path(binary).resolve().parent / "dist" / "mercury.js"
-            node = shutil.which("node")
-            if parser_module.is_file() and node:
+            if parser_module.is_file():
                 fallback = subprocess.run(
                     [
-                        node,
+                        config.NODE_BINARY,
                         "-e",
                         "const Parser = require(process.argv[1]); "
                         "Parser.parse(process.argv[2], {contentType: 'html', fetchAllPages: false})"
@@ -422,9 +422,10 @@ def main():
             emit_archive_result_record("skipped", "MERCURY_ENABLED=False")
             sys.exit(0)
 
-        mercury_binary = Path(config.MERCURY_BINARY)
-        if not mercury_binary.is_absolute() or not mercury_binary.is_file():
-            raise RuntimeError("MERCURY_BINARY was not resolved by abxpkg")
+        for key in ("MERCURY_BINARY", "NODE_BINARY"):
+            binary = Path(getattr(config, key))
+            if not binary.is_absolute() or not binary.is_file():
+                raise RuntimeError(f"{key} was not resolved by abxpkg")
 
         # Run extraction
         print("Mercury extraction started", flush=True)

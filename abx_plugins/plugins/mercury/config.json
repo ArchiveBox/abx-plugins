@@ -19,6 +19,11 @@
   "wait_for_background_cleanup": true,
   "required_binaries": [
     {
+      "name": "{NODE_BINARY}",
+      "binproviders": "env,node",
+      "min_version": "22.12.0"
+    },
+    {
       "name": "{MERCURY_BINARY}",
       "binproviders": "env,npm",
       "min_version": "3.1.2",
@@ -42,6 +47,11 @@
     "application/json"
   ],
   "properties": {
+    "NODE_BINARY": {
+      "type": "string",
+      "default": "node",
+      "description": "Path to Node.js binary"
+    },
     "MERCURY_ENABLED": {
       "type": "boolean",
       "default": true,
