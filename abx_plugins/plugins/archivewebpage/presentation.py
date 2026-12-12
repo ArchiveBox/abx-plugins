@@ -17,6 +17,7 @@ import struct
 from email.utils import formatdate
 from functools import lru_cache
 from html import escape as html_escape
+from os import stat_result
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import zipfile
 from pathlib import Path
@@ -279,6 +280,15 @@ def _first_archived_url(wacz_path: Path, preferred_url: str = "") -> str:
     return next((latest[url][1] for url in preferred_urls if url in latest), first_url)
 
 
+def _replay_file_version(file_stat: stat_result) -> str:
+    # Replacing a file can preserve its size and mtime and land in the same
+    # filesystem clock tick, so timestamps alone do not identify the file.
+    return (
+        f"{file_stat.st_mtime_ns}-{file_stat.st_ctime_ns}-{file_stat.st_size}-"
+        f"{file_stat.st_dev}-{file_stat.st_ino}"
+    )
+
+
 def _replay_index(wacz_path: Path) -> dict:
     """Inline bounded ZIP headers and indexes, never archived response bytes.
 
@@ -330,16 +340,12 @@ def _replay_index(wacz_path: Path) -> dict:
                         base64.b64encode(source.read(directory_size)).decode("ascii"),
                     ],
                 )
-        after = wacz_path.stat()
-        if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
-            after.st_size,
-            after.st_mtime_ns,
-            after.st_ctime_ns,
-        ):
+        version = _replay_file_version(before)
+        if version != _replay_file_version(wacz_path.stat()):
             return {}
         return {
             "size": before.st_size,
-            "version": f"{before.st_mtime_ns}-{before.st_ctime_ns}-{before.st_size}",
+            "version": version,
             "ranges": ranges,
         }
     except (OSError, ValueError, zipfile.BadZipFile):
@@ -351,29 +357,24 @@ def _hashed_replay_metadata(
     source_path: Path,
     source_revision: str,
     fallback_url: str,
-    source_stat: tuple[int, int, int],
-    navigation_stat: tuple[int, int, int] | None,
+    source_version: str,
+    navigation_version: str | None,
 ) -> tuple[str, dict]:
     """Reuse metadata while the archive, navigation, and hash generation match."""
     archived_url = _first_archived_url(source_path, fallback_url)
     replay_index = _replay_index(source_path)
-    size, mtime_ns, ctime_ns = source_stat
     # Page selection and ZIP inspection must describe the same file version,
     # including a replacement between the initial stat and either ZIP read.
     # Exceptions leave no LRU entry, so transient failures can recover even
     # when the next viewer sees the same file identity.
-    if not replay_index or replay_index["version"] != f"{mtime_ns}-{ctime_ns}-{size}":
+    if not replay_index or replay_index["version"] != source_version:
         raise OSError("WACZ metadata is unavailable or changed during replay")
     try:
         navigation = (source_path.parent.parent / "chrome/navigation.json").stat()
-        current_navigation = (
-            navigation.st_size,
-            navigation.st_mtime_ns,
-            navigation.st_ctime_ns,
-        )
+        current_navigation = _replay_file_version(navigation)
     except OSError:
         current_navigation = None
-    if current_navigation != navigation_stat:
+    if current_navigation != navigation_version:
         raise OSError("Navigation metadata changed during replay")
     return archived_url, replay_index
 
@@ -409,13 +410,9 @@ def render_replay_html(
                 navigation = (
                     source_path.parent.parent / "chrome/navigation.json"
                 ).stat()
-                navigation_stat = (
-                    navigation.st_size,
-                    navigation.st_mtime_ns,
-                    navigation.st_ctime_ns,
-                )
+                navigation_version = _replay_file_version(navigation)
             except OSError:
-                navigation_stat = None
+                navigation_version = None
             # The ZIP stat also versions captures without a hashes result.
             # Warm viewers only stat these files instead of reopening a remote
             # ZIP and scanning its page/index members on every navigation.
@@ -423,8 +420,8 @@ def render_replay_html(
                 source_path,
                 source_revision,
                 fallback_url,
-                (current.st_size, current.st_mtime_ns, current.st_ctime_ns),
-                navigation_stat,
+                _replay_file_version(current),
+                navigation_version,
             )
         except OSError:
             pass
@@ -435,7 +432,6 @@ def render_replay_html(
     # is disabled. Reuse wabac's payload cache for that version; checking the
     # stat above still detects replacement on every viewer load, including
     # manual edits which did not regenerate a completed hashes result.
-    # ctime in the ZIP version also catches copies that preserve size and mtime.
     replay_revision = "-".join(
         filter(None, (source_revision, replay_index.get("version", ""))),
     )

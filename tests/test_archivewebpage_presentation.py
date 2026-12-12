@@ -689,7 +689,10 @@ def test_replay_does_not_cache_metadata_from_different_file_versions(
         )
     finally:
         sys.setprofile(previous)
-    assert source.stat().st_size == before.st_size
+    after = source.stat()
+    assert after.st_size == before.st_size
+    assert after.st_mtime_ns == before.st_mtime_ns
+    assert (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino)
     assert "noCache" in changed
     assert "replay-cache=" not in changed
     stable = presentation.render_replay_html(
@@ -743,8 +746,8 @@ def test_replay_without_hashes_reuses_payloads_until_file_changes(tmp_path):
     first = render()
     assert "noCache" not in first
     assert render() == first
-    # File replacement tools may preserve mtime and size. ctime must still
-    # select a new collection instead of replaying the previous saved payload.
+    # File replacement tools can preserve the archive's mtime and size.
+    # Switching to a different file must still select a new collection.
     replacement = tmp_path / "replacement.wacz"
     shutil.copyfile(source, replacement)
     with zipfile.ZipFile(replacement, "a") as archive:
@@ -755,7 +758,10 @@ def test_replay_without_hashes_reuses_payloads_until_file_changes(tmp_path):
     before = source.stat()
     replacement.replace(source)
     os.utime(source, ns=(before.st_atime_ns, before.st_mtime_ns))
-    assert source.stat().st_size == before.st_size
+    after = source.stat()
+    assert after.st_size == before.st_size
+    assert after.st_mtime_ns == before.st_mtime_ns
+    assert (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino)
     assert f"replay-cache={version}" not in render()
     source.write_bytes(b"incomplete WACZ")
     assert "noCache" in render()
