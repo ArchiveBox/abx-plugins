@@ -18,6 +18,7 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 const fs = require("fs");
 const path = require("path");
 const tls = require("tls");
+const { isIP } = require("net");
 const crypto = require("crypto");
 
 // Import generic helpers from base/utils.js
@@ -133,14 +134,17 @@ function writePemFile(filename, pemText) {
 
 async function fetchCertificateChain(originUrl, timeoutMs) {
   const origin = new URL(originUrl);
-  const host = origin.hostname;
+  const host = origin.hostname.startsWith("[")
+    ? origin.hostname.slice(1, -1)
+    : origin.hostname;
   const port = origin.port ? Number(origin.port) : 443;
 
   return await new Promise((resolve, reject) => {
     const socket = tls.connect({
       host,
       port,
-      servername: host,
+      // RFC 6066 only allows DNS names in TLS SNI, not IP literals.
+      ...(isIP(host) ? {} : { servername: host }),
       rejectUnauthorized: false,
     });
 
