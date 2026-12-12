@@ -36,6 +36,7 @@ from urllib.request import urlopen
 import pytest
 import psutil
 from werkzeug.wrappers import Response
+from websockets.sync.client import connect
 
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_LAUNCH_HOOK,
@@ -2276,15 +2277,22 @@ def test_concurrent_snapshot_isolation_loads_shared_extension_cache(chrome_test_
                 )
                 assert not (cached_path / "_metadata").exists()
                 assert extension_entry.get("id")
-                targets = fetch_devtools_targets(
-                    (session.chrome_dir / "cdp_url.txt").read_text().strip(),
-                )
-                assert any(
-                    target.get("url", "").startswith(
-                        f"chrome-extension://{extension_entry['id']}/",
+                endpoint = (session.chrome_dir / "cdp_url.txt").read_text().strip()
+                # An idle MV3 worker can disappear from the target list while
+                # Chrome still has the extension enabled at its isolated path.
+                with connect(endpoint, open_timeout=10, proxy=None) as cdp:
+                    cdp.send(
+                        json.dumps({"id": 1, "method": "Extensions.getExtensions"})
                     )
-                    for target in targets
-                ), targets
+                    response = json.loads(cdp.recv(timeout=10))
+                assert "result" in response, response
+                installed = {
+                    item["id"]: item for item in response["result"]["extensions"]
+                }
+                assert extension_entry["id"] in installed, installed
+                extension = installed[extension_entry["id"]]
+                assert extension["enabled"] is True, extension
+                assert Path(extension["path"]).resolve() == runtime_path.resolve()
                 assert "load_error" not in extension_entry, extension_entry
                 session.chrome_pid = int(
                     (session.chrome_dir / "chrome.pid").read_text().strip(),
