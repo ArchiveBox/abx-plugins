@@ -1,5 +1,7 @@
 """Exercise bundled dfdu, actual filesystem scans, paging and incremental progress."""
 
+from collections import defaultdict
+from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
 import json
@@ -232,21 +234,32 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     index.write_bytes(html)
     scan.scan(collection, binary, destination)
     previous = scan.browse(config)["entry"]["entries"]
-    written = [index]
     for i in range(80):
         folder = collection / str(i)
         folder.mkdir()
         for j in range(8):
-            path = folder / f"{j}.html"
-            path.write_bytes(html)
-            written.append(path)
+            (folder / f"{j}.html").write_bytes(html)
     # A hard link crossing native batches must still contribute only once.
     os.link(collection / "0/0.html", collection / "79/shared.html")
-    # ZFS can defer physical allocation beyond write/close. The two scans
-    # must see the same allocation for the files created by this test.
-    for path in written:
-        with path.open("rb") as fixture:
-            os.fsync(fixture.fileno())
+    identities = {}
+    observed = defaultdict(set)
+
+    def measure_disk():
+        # A filesystem can change st_blocks during the inventory without
+        # changing file bytes. Record the actual allocations the scanners
+        # could have observed, including before resuming committed batches.
+        found = {}
+        for path in (collection, *collection.rglob("*")):
+            info = path.lstat()
+            identity = (info.st_dev, info.st_ino)
+            found[path.relative_to(collection)] = identity
+            observed[identity].add(info.st_blocks * 512)
+        if identities:
+            assert found == identities
+        else:
+            identities.update(found)
+
+    measure_disk()
     process = scan.start(config, refresh=True)
     assert process is not None
     observations = []
@@ -269,6 +282,7 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     assert not stopped["scanning"] and not stopped["error"], stopped
     retained = scan.browse(config)["entry"]["entries"]
     assert retained > previous
+    measure_disk()
     indexed = [item.get("entries", 0) for item in observations]
     assert indexed == sorted(indexed) and indexed[-1] > indexed[0]
     process = scan.start(config)
@@ -279,6 +293,7 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     assert not complete["scanning"] and not complete["error"], complete
     assert complete["progress"]["batches"] == 81
     assert complete["entry"]["entries"] == 723
+    measure_disk()
     native = subprocess.run(
         [
             str(binary),
@@ -295,14 +310,44 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
         text=True,
         check=True,
     )
-    expected = next(
-        json.loads(line)
-        for line in native.stdout.splitlines()
-        if json.loads(line)["record"] == "summary"
-    )["totals"]
-    assert {key: complete["entry"][key] for key in ("disk", "apparent", "entries")} == {
-        key: expected[key] for key in ("disk", "apparent", "entries")
+    records = [json.loads(line) for line in native.stdout.splitlines()]
+    expected = next(row["totals"] for row in records if row["record"] == "summary")
+    assert {key: complete["entry"][key] for key in ("apparent", "entries")} == {
+        key: expected[key] for key in ("apparent", "entries")
     }
+    measure_disk()
+    with closing(scan.connect(destination)) as db:
+        cached = {
+            Path(path): disk
+            for path, disk in db.execute(
+                "SELECT path, json_extract(data, '$.disk') FROM entries"
+            )
+        }
+    native_sizes = {
+        Path(row["path"]).relative_to(collection): row["disk"]
+        for row in records
+        if row["record"] == "entry"
+    }
+    for totals in (cached, native_sizes):
+        assert totals.keys() == identities.keys()
+        own = totals.copy()
+        for path, disk in totals.items():
+            if path != Path("."):
+                own[path.parent] -= disk
+        charges = defaultdict(list)
+        for path, disk in own.items():
+            charges[identities[path]].append(disk)
+        for identity, sizes in charges.items():
+            assert sum(size != 0 for size in sizes) <= 1
+            assert sum(sizes) in observed[identity], (
+                identity,
+                sizes,
+                observed[identity],
+            )
+    assert cached[Path(".")] == complete["entry"]["disk"]
+    assert native_sizes[Path(".")] == expected["disk"]
+    if all(len(sizes) == 1 for sizes in observed.values()):
+        assert complete["entry"]["disk"] == expected["disk"]
     # A completed inventory can be reopened faster than a watchdog interval.
     # Hold a real exclusive SQLite lock so the filesystem worker cannot finish
     # before either limit is checked. Rollback journaling makes this lock cover
