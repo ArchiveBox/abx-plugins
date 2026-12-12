@@ -24,6 +24,11 @@
       "min_version": "22.12.0"
     },
     {
+      "name": "git",
+      "binproviders": "env,apt,brew",
+      "min_version": null
+    },
+    {
       "name": "{MERCURY_BINARY}",
       "binproviders": "env,pnpm",
       "min_version": "3.1.2",

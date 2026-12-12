@@ -689,7 +689,6 @@ def test_captured_original_article_keeps_complete_body(tmp_path):
         env={
             **os.environ,
             "SNAP_DIR": str(tmp_path),
-            "MERCURY_BINARY": require_mercury_binary(),
         },
         capture_output=True,
         text=True,
