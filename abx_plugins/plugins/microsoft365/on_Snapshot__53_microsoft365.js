@@ -22,6 +22,72 @@ const {
 } = require("../chrome/chrome_utils.js");
 const { saveDownloads } = require("../base/downloads.js");
 
+// Keep enough post-click events to distinguish provider delivery from the
+// native download collector without logging URLs, headers, or page data.
+function traceSharePointDownload(page, exportOrigin, sharepointHost, trace) {
+  const tracked = new WeakMap();
+  const seenResponses = new WeakSet(), seenFailures = new WeakSet();
+  const exportFrame = page.mainFrame();
+  const usefulTypes = new Set(["document", "fetch", "xhr", "other"]);
+  let sequence = 0;
+  let reportedNavigation = false, reportedPopup = false, reportedPageError = false;
+  const request = (event) => {
+    const resource = event.resourceType();
+    if (sequence >= 8 || !usefulTypes.has(resource) || tracked.has(event)) return;
+    let url;
+    try {
+      url = new URL(event.url());
+    } catch {
+      return;
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") return;
+    const target = url.origin === exportOrigin ? "same-origin" :
+      sharepointHost(url.hostname) ? "sharepoint" : "other";
+    const frame = event.frame() === exportFrame ? "main" : "other";
+    const id = ++sequence;
+    tracked.set(event, id);
+    trace("download-request", { id, resource, target, frame });
+  };
+  const response = (event) => {
+    const source = event.request();
+    const id = tracked.get(source);
+    if (id !== undefined && !seenResponses.has(source)) {
+      seenResponses.add(source);
+      trace("download-response", { id, status: event.status() });
+    }
+    if (!reportedNavigation && source.isNavigationRequest() &&
+        source.frame() === exportFrame && URL.canParse(event.url()) &&
+        new URL(event.url()).origin === exportOrigin) {
+      reportedNavigation = true;
+      trace("download-navigation-response", { status: event.status() });
+    }
+  };
+  const failed = (event) => {
+    const id = tracked.get(event);
+    if (id === undefined || seenFailures.has(event)) return;
+    seenFailures.add(event);
+    const error = event.failure()?.errorText;
+    trace("download-request-failed", {
+      id, error: /^net::ERR_[A-Z0-9_]{1,60}$/.test(error) ? error : "other",
+    });
+  };
+  const popup = () => {
+    if (reportedPopup) return;
+    reportedPopup = true;
+    trace("download-popup");
+  };
+  const pageError = () => {
+    if (reportedPageError) return;
+    reportedPageError = true;
+    trace("download-page-error");
+  };
+  const listeners = { request, response, requestfailed: failed, popup, pageerror: pageError };
+  for (const [name, callback] of Object.entries(listeners)) page.on(name, callback);
+  return () => {
+    for (const [name, callback] of Object.entries(listeners)) page.off(name, callback);
+  };
+}
+
 async function main() {
   const config = loadConfig();
   const { url } = parseArgs();
@@ -96,7 +162,7 @@ async function main() {
   let page = sourcePage;
   let temporary;
   let downloads = [];
-  let traceDownloadResponse;
+  let removeDownloadTrace;
   try {
     const attached = new URL(page.url());
     const initialDocument =
@@ -173,17 +239,9 @@ async function main() {
             }).catch(() => null)
             : null;
           if (traceEnabled) {
-            // page.waitForSelector searches the main frame; unrelated iframes can navigate too.
-            const exportFrame = page.mainFrame();
-            const exportOrigin = new URL(page.url()).origin;
-            traceDownloadResponse = (response) => {
-              const request = response.request();
-              if (!request.isNavigationRequest() || request.frame() !== exportFrame ||
-                  new URL(response.url()).origin !== exportOrigin) return;
-              page.off("response", traceDownloadResponse);
-              trace("download-navigation-response", { status: response.status() });
-            };
-            page.on("response", traceDownloadResponse);
+            removeDownloadTrace = traceSharePointDownload(
+              page, new URL(page.url()).origin, sharepointHost, trace,
+            );
           }
           trace("download-click");
           let clickTarget = "unavailable";
@@ -293,7 +351,7 @@ async function main() {
     );
     emitArchiveResultRecord("succeeded", "microsoft365/downloads.json");
   } finally {
-    if (traceDownloadResponse) page.off("response", traceDownloadResponse);
+    removeDownloadTrace?.();
     if (page !== sourcePage)
       await closeExportPage({
         page,
