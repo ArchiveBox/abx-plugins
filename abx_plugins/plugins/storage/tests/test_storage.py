@@ -126,6 +126,53 @@ def test_bundled_releases_match_checksums():
         assert executable.stat().st_mode & 0o111
 
 
+def observe_disk_allocations(collection, identities, observed):
+    # Physical allocation can change between two scans even when the file bytes
+    # and directory entries are unchanged. Compare each scan to its own samples.
+    found = {}
+    for path in (collection, *collection.rglob("*")):
+        info = path.lstat()
+        identity = (info.st_dev, info.st_ino)
+        found[path.relative_to(collection)] = identity
+        observed[identity].add(info.st_blocks * 512)
+    if identities:
+        assert found == identities
+    else:
+        identities.update(found)
+
+
+def assert_disk_accounting(totals, identities, observed):
+    assert totals.keys() == identities.keys()
+    own = totals.copy()
+    for path, disk in totals.items():
+        if path != Path("."):
+            own[path.parent] -= disk
+    charges = defaultdict(list)
+    for path, disk in own.items():
+        charges[identities[path]].append(disk)
+    for identity, sizes in charges.items():
+        assert sum(size != 0 for size in sizes) <= 1
+        assert sum(sizes) in observed[identity], (identity, sizes, observed[identity])
+
+
+def cached_disk_sizes(destination):
+    with closing(scan.connect(destination)) as db:
+        return {
+            Path(path): disk
+            for path, disk in db.execute(
+                "SELECT path, json_extract(data, '$.disk') FROM entries",
+            )
+        }
+
+
+def native_disk_sizes(collection, records):
+    return {
+        Path(row["path"]).relative_to(collection): row["disk"]
+        for row in records
+        if row["record"] == "entry"
+    }
+
+
 def test_real_scan_preserves_dfdu_sizes_and_isolates_paths(binary, tmp_path):
     collection = tmp_path / "collection"
     collection.mkdir()
@@ -141,17 +188,34 @@ def test_real_scan_preserves_dfdu_sizes_and_isolates_paths(binary, tmp_path):
     (collection / "external").symlink_to(outside, target_is_directory=True)
     config = {"DATA_DIR": str(collection), "TMP_DIR": str(tmp_path / "cache")}
     destination = scan.cache_dir(config) / "pending" / "scan.sqlite3"
+    identities = {}
+    index_observed = defaultdict(set)
+    native_observed = defaultdict(set)
+    observe_disk_allocations(collection, identities, index_observed)
     scan.scan(collection, binary, destination)
+    observe_disk_allocations(collection, identities, index_observed)
+    observe_disk_allocations(collection, identities, native_observed)
     upstream = subprocess.run(
         [str(binary), "scan", "--format", "ndjson", "--no-history", str(collection)],
         capture_output=True,
         text=True,
         check=True,
     )
+    observe_disk_allocations(collection, identities, native_observed)
     records = [json.loads(line) for line in upstream.stdout.splitlines()]
     root = next(row for row in records if row["record"] == "entry")
     result = scan.browse(config)
-    assert result["entry"]["disk"] == root["disk"]
+    indexed_sizes = cached_disk_sizes(destination)
+    direct_sizes = native_disk_sizes(collection, records)
+    assert_disk_accounting(indexed_sizes, identities, index_observed)
+    assert_disk_accounting(direct_sizes, identities, native_observed)
+    assert result["entry"]["disk"] == indexed_sizes[Path(".")]
+    assert root["disk"] == direct_sizes[Path(".")]
+    if all(
+        len(index_observed[inode] | native_observed[inode]) == 1
+        for inode in index_observed
+    ):
+        assert result["entry"]["disk"] == root["disk"]
     assert result["entry"]["apparent"] == root["apparent"]
     assert {row["path"] for row in result["entries"]} == {nested.name, "external"}
     largest = scan.browse(
@@ -244,22 +308,7 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     identities = {}
     observed = defaultdict(set)
 
-    def measure_disk():
-        # A filesystem can change st_blocks during the inventory without
-        # changing file bytes. Record the actual allocations the scanners
-        # could have observed, including before resuming committed batches.
-        found = {}
-        for path in (collection, *collection.rglob("*")):
-            info = path.lstat()
-            identity = (info.st_dev, info.st_ino)
-            found[path.relative_to(collection)] = identity
-            observed[identity].add(info.st_blocks * 512)
-        if identities:
-            assert found == identities
-        else:
-            identities.update(found)
-
-    measure_disk()
+    observe_disk_allocations(collection, identities, observed)
     process = scan.start(config, refresh=True)
     assert process is not None
     observations = []
@@ -282,7 +331,7 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     assert not stopped["scanning"] and not stopped["error"], stopped
     retained = scan.browse(config)["entry"]["entries"]
     assert retained > previous
-    measure_disk()
+    observe_disk_allocations(collection, identities, observed)
     indexed = [item.get("entries", 0) for item in observations]
     assert indexed == sorted(indexed) and indexed[-1] > indexed[0]
     process = scan.start(config)
@@ -293,7 +342,7 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     assert not complete["scanning"] and not complete["error"], complete
     assert complete["progress"]["batches"] == 81
     assert complete["entry"]["entries"] == 723
-    measure_disk()
+    observe_disk_allocations(collection, identities, observed)
     native = subprocess.run(
         [
             str(binary),
@@ -315,35 +364,11 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     assert {key: complete["entry"][key] for key in ("apparent", "entries")} == {
         key: expected[key] for key in ("apparent", "entries")
     }
-    measure_disk()
-    with closing(scan.connect(destination)) as db:
-        cached = {
-            Path(path): disk
-            for path, disk in db.execute(
-                "SELECT path, json_extract(data, '$.disk') FROM entries",
-            )
-        }
-    native_sizes = {
-        Path(row["path"]).relative_to(collection): row["disk"]
-        for row in records
-        if row["record"] == "entry"
-    }
+    observe_disk_allocations(collection, identities, observed)
+    cached = cached_disk_sizes(destination)
+    native_sizes = native_disk_sizes(collection, records)
     for totals in (cached, native_sizes):
-        assert totals.keys() == identities.keys()
-        own = totals.copy()
-        for path, disk in totals.items():
-            if path != Path("."):
-                own[path.parent] -= disk
-        charges = defaultdict(list)
-        for path, disk in own.items():
-            charges[identities[path]].append(disk)
-        for identity, sizes in charges.items():
-            assert sum(size != 0 for size in sizes) <= 1
-            assert sum(sizes) in observed[identity], (
-                identity,
-                sizes,
-                observed[identity],
-            )
+        assert_disk_accounting(totals, identities, observed)
     assert cached[Path(".")] == complete["entry"]["disk"]
     assert native_sizes[Path(".")] == expected["disk"]
     if all(len(sizes) == 1 for sizes in observed.values()):
