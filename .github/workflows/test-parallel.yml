@@ -634,7 +634,8 @@ jobs:
           PYTHON
 
       - name: Reuse validated runtime dependencies
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: runtime-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/runtime-abx-lib
           key: abxpkg-v1-${{ matrix.test.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ steps.python.outputs.python-version }}-${{ matrix.test.path }}-${{ env.ABXPKG_CACHE_DEPS }}-${{ hashFiles('abx_plugins/plugins/**/config.json') }}
@@ -784,6 +785,18 @@ jobs:
             !${{ runner.temp }}/pytest/**/chrome_profile/**
           if-no-files-found: ignore
           retention-days: 14
+
+      # Local browser jobs already get the large immutable browser archive
+      # from the nearby proxy. Uploading their entire runtime evicts the
+      # per-shard archives before the next run can reuse them.
+      - name: Save validated runtime dependencies
+        if: >-
+          success() && steps.runtime-cache.outputs.cache-hit != 'true' &&
+          (runner.environment != 'self-hosted' || !matrix.test.chrome_vendor_archive)
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/runtime-abx-lib
+          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
 
   scheduled-complete:
     name: 'Scheduled inputs: ${{ needs.prepare.outputs.scheduled_key }}'
