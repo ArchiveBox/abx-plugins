@@ -41,6 +41,12 @@ PUBLIC_PROOF_URL = "https://archivebox.io/tests/"
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 pytest_plugins = ["tests.test_archivewebpage_concurrent_collections"]
 
+# Chrome's session fixture creates a new HOME for its profiles. Capture the
+# caller's Docker config during collection so Compose keeps its registry login.
+DOCKER_CONFIG_DIR = Path(
+    os.environ.get("DOCKER_CONFIG") or Path.home() / ".docker"
+).absolute()
+
 
 @pytest.fixture
 def verifier(tmp_path, request):
@@ -119,6 +125,7 @@ def verifier(tmp_path, request):
     env: dict[str, str] = {
         **os.environ,
         "HUB_DATA_DIR": str(tmp_path),
+        "DOCKER_CONFIG": str(DOCKER_CONFIG_DIR),
         "TLSNOTARY_MIN_AVAILABLE_MEMORY_MB": "1024",
         "COMPOSE_PROFILES": "",
     }
