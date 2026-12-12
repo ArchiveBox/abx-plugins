@@ -17,29 +17,24 @@ case "${1:?}" in
       echo 'needed=true' >> "$GITHUB_OUTPUT"
     fi
     ;;
-  download|stage)
+  fetch)
+    : "${https_proxy:?The CI proxy must be configured}"
     jq -e --arg version "$version" '
       any(.required_binaries[]; .name == "{CHROME_BINARY}"
         and .min_version == $version and .max_version == $version
         and .overrides.puppeteer.install_args == ["chrome@" + $version, "--install-deps"])
     ' abx_plugins/plugins/chrome/config.json >/dev/null
-    if [[ "$1" == download ]]; then
-      mkdir -p "$archive_dir"
-      temporary="$(mktemp "$archive_dir/download.XXXXXX")"
-      trap 'rm -f -- "$temporary"' EXIT
-      curl --fail --location --silent --show-error --max-time 240 \
-        "https://storage.googleapis.com/chrome-for-testing-public/$version/linux64/chrome-linux64.zip?generation=${CHROME_VENDOR_GENERATION:?}" \
-        --output "$temporary"
-      printf '%s  %s\n' "$checksum" "$temporary" | sha256sum --check --strict
-      mv "$temporary" "$archive"
-    else
-      printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --strict
-      mkdir -p "$cache"
-      # Puppeteer owns extraction and dependency installation. The timeout
-      # test can also use this verified source for its separate setup cache.
-      ln -f "$archive" "$cache/$filename"
-      printf 'CHROME_VENDOR_ARCHIVE=%s\n' "$archive" >> "$GITHUB_ENV"
-    fi
+    mkdir -p "$archive_dir" "$cache"
+    temporary="$(mktemp "$archive_dir/download.XXXXXX")"
+    trap 'rm -f -- "$temporary"' EXIT
+    curl --noproxy '' --fail --location --silent --show-error --max-time 240 \
+      "https://storage.googleapis.com/chrome-for-testing-public/$version/linux64/chrome-linux64.zip?generation=${CHROME_VENDOR_GENERATION:?}" \
+      --output "$temporary"
+    printf '%s  %s\n' "$checksum" "$temporary" | sha256sum --check --strict
+    mv "$temporary" "$archive"
+    # Puppeteer owns extraction and dependency installation.
+    ln -f "$archive" "$cache/$filename"
+    printf 'CHROME_VENDOR_ARCHIVE=%s\n' "$archive" >> "$GITHUB_ENV"
     ;;
   *)
     exit 2
