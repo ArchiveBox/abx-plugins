@@ -191,7 +191,8 @@ async function takeScreenshot(url) {
     await Promise.race([
       (async () => {
         // Separate compositor time from remote archive writes in phase logs.
-        const pixels = await page.screenshot({ type: "png", fullPage: false });
+        const fullPage = process.env.SCREENSHOT_FULL_PAGE?.toLowerCase() === "true";
+        const pixels = await page.screenshot({ type: "png", fullPage });
         console.error(`[screenshot] pixels captured (${Date.now() - captureStartedAt}ms)`);
         await fs.promises.writeFile(tempOutputPath, pixels);
         console.error(`[screenshot] pixels written (${Date.now() - captureStartedAt}ms)`);
