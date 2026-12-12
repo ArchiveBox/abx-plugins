@@ -2282,7 +2282,7 @@ def test_concurrent_snapshot_isolation_loads_shared_extension_cache(chrome_test_
                 # Chrome still has the extension enabled at its isolated path.
                 with connect(endpoint, open_timeout=10, proxy=None) as cdp:
                     cdp.send(
-                        json.dumps({"id": 1, "method": "Extensions.getExtensions"})
+                        json.dumps({"id": 1, "method": "Extensions.getExtensions"}),
                     )
                     response = json.loads(cdp.recv(timeout=10))
                 assert "result" in response, response
