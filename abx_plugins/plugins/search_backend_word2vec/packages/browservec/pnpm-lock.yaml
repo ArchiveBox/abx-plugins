@@ -1,0 +1,23 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      browservec:
+        specifier: 1.0.0
+        version: 1.0.0
+
+packages:
+
+  browservec@1.0.0:
+    resolution: {integrity: sha512-ypffNB4bRlwzoxZpfwk9RSURfJitAI/YOGBfgjb+ZYA9Cxvbnjhv8JLk8X5TYrdPJMQOvCUWLzP6jPXy8lyOIg==}
+    engines: {node: '>=18'}
+
+snapshots:
+
+  browservec@1.0.0: {}

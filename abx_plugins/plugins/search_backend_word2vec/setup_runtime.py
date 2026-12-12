@@ -9,12 +9,14 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.request import urlopen
 
+from abx_plugins.plugins.base.utils import apply_exec_env
 from abx_plugins.plugins.search_backend_word2vec.search import (
     PLUGIN_DIR,
     RuntimeUnavailable,
@@ -94,10 +96,8 @@ def _download_model(staging: Path, preset: str, model: str, deadline: float) -> 
 
 
 def _install_packages(preset: str, deadline: float) -> Path:
-    hashes_only = preset == "browservec"
-    target = (
-        index_root() / "packages" / ("browservec" if hashes_only else "transformers")
-    )
+    profile = "browservec" if preset == "browservec" else "transformers"
+    target = index_root() / "packages" / profile
     if target.is_dir():
         return target / "node_modules"
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -106,24 +106,24 @@ def _install_packages(preset: str, deadline: float) -> Path:
         dir=target.parent,
     ) as directory:
         staging = Path(directory)
-        if hashes_only:
-            lock = PLUGIN_DIR / "package-hash-lock.json"
-            manifest = {**json.loads(lock.read_text())["packages"][""], "private": True}
-            (staging / "package.json").write_text(json.dumps(manifest))
-        else:
-            lock = PLUGIN_DIR / "package-lock.json"
-            shutil.copyfile(PLUGIN_DIR / "package.json", staging / "package.json")
-        shutil.copyfile(lock, staging / "package-lock.json")
+        package = PLUGIN_DIR / "packages" / profile
+        for name in ("package.json", "pnpm-lock.yaml"):
+            shutil.copyfile(package / name, staging / name)
+        env = os.environ.copy()
+        if node := shutil.which(env.get("NODE_BINARY", "node")):
+            # pnpm's launcher resolves Node through PATH, not NODE_BINARY.
+            apply_exec_env({"PATH": f"{Path(node).parent}:"}, env)
         subprocess.run(
             [
-                os.environ.get("NPM_BINARY", "npm"),
-                "ci",
+                env.get("PNPM_BINARY", "pnpm"),
+                "install",
+                "--frozen-lockfile",
                 "--ignore-scripts",
-                "--no-audit",
-                "--no-fund",
+                "--loglevel=error",
             ],
             cwd=staging,
-            stdout=subprocess.DEVNULL,
+            env=env,
+            stdout=sys.stderr,
             check=True,
             timeout=max(1, deadline - time.monotonic()),
         )

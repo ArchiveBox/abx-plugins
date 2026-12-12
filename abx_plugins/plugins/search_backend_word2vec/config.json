@@ -11,9 +11,9 @@
       "min_version": "24.0.0"
     },
     {
-      "name": "{NPM_BINARY}",
-      "binproviders": "env,node",
-      "min_version": null
+      "name": "{PNPM_BINARY}",
+      "binproviders": "env,pnpm",
+      "min_version": "9.0.0"
     }
   ],
   "required_plugins": [],
@@ -28,10 +28,10 @@
       "default": "node",
       "description": "Path to Node.js binary"
     },
-    "NPM_BINARY": {
+    "PNPM_BINARY": {
       "type": "string",
-      "default": "npm",
-      "description": "Path to the npm executable"
+      "default": "pnpm",
+      "description": "Path to the pnpm executable"
     },
     "SEARCH_BACKEND_WORD2VEC_ENABLED": {
       "type": "boolean",

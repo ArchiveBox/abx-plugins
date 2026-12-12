@@ -1,0 +1,7 @@
+{
+  "name": "archivebox-word2vec-runtime",
+  "dependencies": {
+    "browservec": "1.0.0"
+  },
+  "private": true
+}
