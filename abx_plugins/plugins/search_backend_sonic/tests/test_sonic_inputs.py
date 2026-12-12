@@ -644,10 +644,16 @@ def test_embedded_media_is_removed_with_bounded_memory(
         / f"search_backend_{backend}/on_Snapshot__{order}_index_{backend}.py"
     )
     probe = """
-import hashlib, json, resource, runpy, sys
+import json, resource, runpy, sys
 hook = runpy.run_path(sys.argv[1])
 contents = hook['find_indexable_content']()
-print(json.dumps({'contents': {x[0]: len(x[1]) for x in contents}, 'html': next(x[1] for x in contents if x[0].endswith('attribute.html')), 'rss': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}))
+rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+if sys.platform == 'linux':
+    # ru_maxrss can inherit the launching pytest process's RSS before exec.
+    # VmHWM measures the peak in this interpreter's address space instead.
+    with open('/proc/self/status') as status:
+        rss = next(int(line.split()[1]) for line in status if line.startswith('VmHWM:'))
+print(json.dumps({'contents': {x[0]: len(x[1]) for x in contents}, 'html': next(x[1] for x in contents if x[0].endswith('attribute.html')), 'rss': rss}))
 """
     result = subprocess.run(
         [sys.executable, "-c", probe, str(hook)],
