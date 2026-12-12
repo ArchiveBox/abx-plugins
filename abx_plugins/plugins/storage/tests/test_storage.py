@@ -227,20 +227,26 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
         "STORAGE_BATCH_SIZE": 16,
     }
     destination = scan.cache_dir(config) / "pending" / "scan.sqlite3"
-    (collection / "index.html").write_bytes(
-        (ROOT / "templates/index.html").read_bytes(),
-    )
+    html = (ROOT / "templates/index.html").read_bytes()
+    index = collection / "index.html"
+    index.write_bytes(html)
     scan.scan(collection, binary, destination)
     previous = scan.browse(config)["entry"]["entries"]
+    written = [index]
     for i in range(80):
         folder = collection / str(i)
         folder.mkdir()
         for j in range(8):
-            (folder / f"{j}.html").write_bytes(
-                (ROOT / "templates/index.html").read_bytes(),
-            )
+            path = folder / f"{j}.html"
+            path.write_bytes(html)
+            written.append(path)
     # A hard link crossing native batches must still contribute only once.
     os.link(collection / "0/0.html", collection / "79/shared.html")
+    # ZFS can defer physical allocation beyond write/close. The two scans
+    # must see the same allocation for the files created by this test.
+    for path in written:
+        with path.open("rb") as fixture:
+            os.fsync(fixture.fileno())
     process = scan.start(config, refresh=True)
     assert process is not None
     observations = []
