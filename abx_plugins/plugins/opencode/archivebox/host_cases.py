@@ -20,7 +20,9 @@ def test_version_shared_git_stays_installed_when_opencode_disabled(tmp_path):
     rows = [re.split(r"\s{2,}", line.strip()) for line in result.stdout.splitlines()]
     git_rows = [row for row in rows if len(row) == 6 and row[0] == "git"]
     assert len(git_rows) == 1, result.stdout
-    assert set(git_rows[0][1].split(", ")) == {"git", "opencode"}
+    assert set(git_rows[0][1].split(", ")) == {"git", "mercury", "opencode"}, (
+        result.stdout
+    )
     assert git_rows[0][2] == "✅"
     assert Path(git_rows[0][5]).is_file()
     assert "disabled by OPENCODE_ENABLED=False" not in result.stdout
