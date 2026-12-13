@@ -334,16 +334,26 @@ def test_required_binary_configs_follow_provider_policy() -> None:
                 for provider in str(item.get("binproviders") or "").split(",")
                 if provider.strip()
             }
-            if "pip" in binproviders:
-                failures.append(f"{label}.binproviders must use uv instead of pip")
             raw_overrides = item.get("overrides")
             overrides = (
                 cast(dict[str, Any], raw_overrides)
                 if isinstance(raw_overrides, dict)
                 else {}
             )
-            if "pip" in overrides:
-                failures.append(f"{label}.overrides must use uv instead of pip")
+            for provider, required in (
+                ("pip", "uv"),
+                ("npm", "pnpm"),
+                ("yarn", "pnpm"),
+                ("bun", "pnpm"),
+            ):
+                if provider in binproviders:
+                    failures.append(
+                        f"{label}.binproviders must use {required} instead of {provider}",
+                    )
+                if provider in overrides:
+                    failures.append(
+                        f"{label}.overrides must use {required} instead of {provider}",
+                    )
             if any(
                 isinstance(value, dict) and "module_name" in value
                 for value in overrides.values()
