@@ -597,7 +597,7 @@ with task_tab(env, Path(sys.argv[1])):
                     _, interrupted_error = interrupted.communicate(timeout=30)
                 except subprocess.TimeoutExpired as exc:
                     exc.add_note(
-                        _interrupt_timeout_details(interrupted, interrupted_dir)
+                        _interrupt_timeout_details(interrupted, interrupted_dir),
                     )
                     raise
                 assert interrupted.returncode != 0, interrupted_error
