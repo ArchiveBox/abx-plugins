@@ -53,9 +53,9 @@ repos:
         entry: >-
           uv run --no-sync --no-sources abxpkg
           --install
-          --binproviders=env,npm
+          --binproviders=env,pnpm
           --min-version=3.9.5
-          --overrides='{"npm":{"install_args":["prettier@3.9.5"],"postinstall_scripts":true}}'
+          --overrides='{"pnpm":{"install_args":["prettier@3.9.5"],"postinstall_scripts":true}}'
           run prettier
         language: system
         files: ^abx_plugins/plugins/.*\.js$
