@@ -6120,12 +6120,21 @@ async function waitForNavigationComplete(
 ) {
   const { navigationFile } = getChromeSessionPaths(chromeSessionDir);
   const pollInterval = 100;
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
   let lastParseError = null;
 
-  while (Date.now() < deadline) {
+  // The final polling interval must not extend the caller's navigation budget.
+  const poll = () => {
+    const remaining = deadline - performance.now();
+    if (remaining > 0) {
+      return new Promise((resolve) => setTimeout(resolve, Math.min(pollInterval, remaining)));
+    }
+  };
+
+  // An existing marker is usable even when there is no time left to wait.
+  do {
     if (!fs.existsSync(navigationFile)) {
-      await new Promise((resolve) => setTimeout(resolve, pollInterval));
+      await poll();
       continue;
     }
 
@@ -6150,12 +6159,12 @@ async function waitForNavigationComplete(
     } catch (error) {
       if (error instanceof SyntaxError) {
         lastParseError = error;
-        await new Promise((resolve) => setTimeout(resolve, pollInterval));
+        await poll();
         continue;
       }
       throw error;
     }
-  }
+  } while (performance.now() < deadline);
 
   if (lastParseError) {
     throw new Error(

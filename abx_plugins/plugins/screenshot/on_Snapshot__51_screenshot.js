@@ -141,7 +141,11 @@ async function takeScreenshot(url) {
   // before loading Puppeteer or opening a CDP connection so a missing/failed
   // chrome_navigate result fails on SCREENSHOT_TIMEOUT itself instead of paying
   // browser module startup cost first.
-  await waitForNavigationComplete(CHROME_SESSION_DIR, timeoutMs);
+  // Startup and configuration already consumed some of the hook's budget.
+  await waitForNavigationComplete(
+    CHROME_SESSION_DIR,
+    Math.max(0, timeoutMs - performance.now()),
+  );
 
   const puppeteer = resolvePuppeteerModule();
   const { browser, page } = await connectToPage({
