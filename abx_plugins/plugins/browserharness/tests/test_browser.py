@@ -579,8 +579,15 @@ from pathlib import Path
 from abx_plugins.plugins.browserharness.runtime import task_tab
 env = os.environ.copy()
 with task_tab(env, Path(sys.argv[1])):
-    print(json.dumps(env['IMPORTERS_TAB_ID']), flush=True)
-    signal.pause()
+    # SIGINT can arrive after the tab ID is flushed but before pause() waits.
+    interrupts = {signal.SIGINT}
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, interrupts)
+    try:
+        print(json.dumps(env['IMPORTERS_TAB_ID']), flush=True)
+        signal.sigwait(interrupts)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+    raise KeyboardInterrupt
 """,
                     str(interrupted_dir),
                 ],
