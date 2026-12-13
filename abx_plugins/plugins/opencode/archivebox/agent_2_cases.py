@@ -1,3 +1,4 @@
+import httpx
 import pytest
 import asyncio
 import os
@@ -101,7 +102,27 @@ def test_opencode_agent_superuser_gets_admin_wrapper(admin_client, live_opencode
     )
     assert session.status_code == 200
     assert session.headers["X-Frame-Options"] == "SAMEORIGIN"
-    assert session.headers["Content-Security-Policy"] == "frame-ancestors 'self'"
+
+    # The redirect names a real native UI document. Compare that same path
+    # and query rather than assuming its policy matches the daemon's root.
+    settings = live_opencode.settings
+    native_path = frame.headers["Location"].removeprefix(runtime._PROXY_PREFIX)
+    native_request = httpx.Request(
+        "GET",
+        settings["origin"] + native_path,
+        headers={"Accept-Encoding": "identity"},
+    )
+    with httpx.Client(trust_env=False, timeout=settings["timeout"]) as client:
+        native = client.send(native_request, auth=runtime._server_auth(settings))
+    assert native.status_code == 200
+    assert native.headers["Content-Type"].split(";", 1)[0] == "text/html"
+    assert session.headers["Content-Type"].split(";", 1)[0] == "text/html"
+
+    # Keep the upstream policy byte-for-byte and enforce our own frame policy
+    # alongside it. Additional upstream directives cannot replace our own.
+    assert session.headers["Content-Security-Policy"] == (
+        native.headers["Content-Security-Policy"] + ", frame-ancestors 'self'"
+    )
 
 
 def test_opencode_static_assets_cache_privately_and_revalidate(
