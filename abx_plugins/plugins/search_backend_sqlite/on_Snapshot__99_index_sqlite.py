@@ -23,6 +23,7 @@ import os
 import stat
 import re
 import sqlite3
+import time
 import hashlib
 from pathlib import Path
 
@@ -324,9 +325,11 @@ def index_in_sqlite(snapshot_id: str, url: str, title: str, texts: list[str]) ->
     tokenizers = CONFIG.SEARCH_BACKEND_SQLITE_TOKENIZERS
     content = "\n\n".join(texts)
     conn = sqlite3.connect(str(db_path))
+    phase, started = "begin_immediate", time.monotonic()
 
     try:
         conn.execute("BEGIN IMMEDIATE")
+        phase, started = "schema_write", time.monotonic()
         ensure_index_schema(conn, tokenizers)
         ensure_snapshot_lookup(conn)
 
@@ -342,7 +345,15 @@ def index_in_sqlite(snapshot_id: str, url: str, title: str, texts: list[str]) ->
             "INSERT INTO search_index_lookup(document_rowid,snapshot_id) VALUES (?,?)",
             (inserted.lastrowid, snapshot_id),
         )
+        phase, started = "commit", time.monotonic()
         conn.commit()
+    except sqlite3.Error as err:
+        err.add_note(
+            f"sqlite_index_phase={phase} elapsed_ms={(time.monotonic() - started) * 1000:.3f} "
+            f"sqlite_errorcode={getattr(err, 'sqlite_errorcode', None)} "
+            f"sqlite_errorname={getattr(err, 'sqlite_errorname', None)}"
+        )
+        raise
     finally:
         conn.close()
 
@@ -399,6 +410,11 @@ def main() -> None:
 
     except Exception as e:
         error = f"{type(e).__name__}: {e}"
+        error += "".join(
+            f" {note}"
+            for note in getattr(e, "__notes__", ())
+            if note.startswith("sqlite_index_phase=")
+        )
         status = "failed"
 
     if error:
