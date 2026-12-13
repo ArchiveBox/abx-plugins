@@ -753,8 +753,8 @@ def _process_batch(
                 fmt,
                 *args,
             ]
+            native_started_at = time.monotonic()
             try:
-                native_started_at = time.monotonic()
                 result = subprocess.run(
                     cmd,
                     capture_output=True,
