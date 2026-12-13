@@ -351,7 +351,7 @@ def index_in_sqlite(snapshot_id: str, url: str, title: str, texts: list[str]) ->
         err.add_note(
             f"sqlite_index_phase={phase} elapsed_ms={(time.monotonic() - started) * 1000:.3f} "
             f"sqlite_errorcode={getattr(err, 'sqlite_errorcode', None)} "
-            f"sqlite_errorname={getattr(err, 'sqlite_errorname', None)}"
+            f"sqlite_errorname={getattr(err, 'sqlite_errorname', None)}",
         )
         raise
     finally:
