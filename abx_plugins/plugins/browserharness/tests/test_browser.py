@@ -26,6 +26,46 @@ from abx_plugins.plugins.importers_browser.importer import learn
 PLUGIN = Path(__file__).parents[2] / "opencode"
 
 
+def _interrupt_timeout_details(process, run_dir):
+    returncode = process.poll()
+    signals = {}
+    if returncode is None and sys.platform == "linux":
+        # The finally block may kill this child and overwrite its return code.
+        try:
+            mask = 1 << (signal.SIGINT - 1)
+            for line in Path(f"/proc/{process.pid}/status").read_text().splitlines():
+                field, _, value = line.partition(":")
+                if field in ("SigBlk", "SigIgn", "SigCgt", "SigPnd", "ShdPnd"):
+                    signals[field] = bool(int(value, 16) & mask)
+        except (OSError, ValueError):
+            pass
+
+    markers = {"daemon stopped — will restart fresh on next call": "reload completed"}
+    for error in (
+        "TimeoutExpired",
+        "CalledProcessError",
+        "FileNotFoundError",
+        "PermissionError",
+    ):
+        markers[f"Attempt 0: screenshot unavailable ({error})."] = f"screenshot {error}"
+    tail_events = []
+    for filename in ("harness.log", "evidence.log"):
+        try:
+            with (run_dir / filename).open("rb") as log:
+                log.seek(max(0, log.seek(0, 2) - 2048))
+                lines = log.read(2048).decode(errors="replace").splitlines()
+            # Browser diagnostics can contain URLs; only emit known fixed messages.
+            tail_events.extend(markers[line] for line in lines if line in markers)
+        except OSError:
+            pass
+
+    return (
+        f"Interrupted child before cleanup: returncode={returncode}, SIGINT state={signals}, "
+        f"screenshot_created={(run_dir / 'failure-0.png').is_file()}, "
+        f"log_tail_events={tail_events}"
+    )
+
+
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 def test_harness_and_stagehand_share_live_capture(tmp_path, httpserver):
     httpserver.expect_request("/").respond_with_data(
@@ -553,7 +593,13 @@ with task_tab(env, Path(sys.argv[1])):
                 assert interrupted.stdout is not None
                 interrupted_tab = json.loads(interrupted.stdout.readline())
                 interrupted.send_signal(signal.SIGINT)
-                _, interrupted_error = interrupted.communicate(timeout=30)
+                try:
+                    _, interrupted_error = interrupted.communicate(timeout=30)
+                except subprocess.TimeoutExpired as exc:
+                    exc.add_note(
+                        _interrupt_timeout_details(interrupted, interrupted_dir)
+                    )
+                    raise
                 assert interrupted.returncode != 0, interrupted_error
                 interrupted_screen = interrupted_dir / "failure-0.png"
                 assert interrupted_screen.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
