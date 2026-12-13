@@ -627,7 +627,7 @@ jobs:
 
       - name: Install locked dependencies
         run: |
-          uv sync --locked --dev --no-sources --no-cache
+          uv sync --locked --dev --no-sources --no-cache --python "$pythonLocation/bin/python"
 
 
       # Browser installation can require privileged APT dependencies. Resolve
