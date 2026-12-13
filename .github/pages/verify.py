@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -56,8 +57,10 @@ def verify(output, evidence):
     origin = f"http://127.0.0.1:{server.server_port}"
     try:
         with sync_playwright() as playwright:
+            proxy_url = os.environ.get("HTTPS_PROXY")
             browser = playwright.chromium.launch(
                 ignore_default_args=["--hide-scrollbars"],
+                proxy={"server": proxy_url, "bypass": "127.0.0.1"} if proxy_url else None,
             )
             for name in config["pages"]:
                 route = name.removesuffix("index.html")
