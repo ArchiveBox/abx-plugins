@@ -9,6 +9,9 @@
     "output_size": "810 KB",
     "error_rate": "10%"
   },
+  "hook_output_groups": {
+    "on_Snapshot__35_wget.finite.bg": ["saved-documents"]
+  },
   "required_plugins": [],
   "required_binaries": [
     {

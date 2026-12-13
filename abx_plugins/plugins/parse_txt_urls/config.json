@@ -10,6 +10,9 @@
     "output_size": "6.9 KB",
     "error_rate": "0%"
   },
+  "hook_wait_for_output_groups": {
+    "on_Snapshot__71_parse_txt_urls": ["saved-documents"]
+  },
   "required_plugins": [],
   "required_binaries": [],
   "output_mimetypes": [
