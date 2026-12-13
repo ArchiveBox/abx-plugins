@@ -2452,6 +2452,10 @@ async function closeTargetAndWait(
     if (event.targetId === targetId) resolveDestroyed();
   };
   connection.on("Target.targetDestroyed", onDestroyed);
+  let phase = "target_lookup";
+  const timeoutError = new Error(
+    `Timed out waiting for Chrome target ${targetId} to close`,
+  );
   try {
     return await withTimeout(
       async () => {
@@ -2459,20 +2463,26 @@ async function closeTargetAndWait(
         if (!targetInfos.some((target) => target.targetId === targetId))
           return false;
         if (page) {
+          phase = "page_close";
           await page.close();
         } else {
+          phase = "close_ack";
           const result = await connection.send("Target.closeTarget", {
             targetId,
           });
           if (!result.success)
             throw new Error(`Could not close Chrome target ${targetId}`);
         }
+        phase = "target_destroyed";
         await destroyed;
         return true;
       },
       timeoutMs,
-      `Timed out waiting for Chrome target ${targetId} to close`,
+      timeoutError,
     );
+  } catch (error) {
+    if (error === timeoutError) error.message += ` (phase=${phase})`;
+    throw error;
   } finally {
     connection.off("Target.targetDestroyed", onDestroyed);
   }
