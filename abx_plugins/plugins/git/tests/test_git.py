@@ -12,6 +12,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 import pytest
 
@@ -20,6 +21,7 @@ from abx_plugins.plugins.base.testing import (
     parse_jsonl_output,
 )
 from abx_plugins.plugins.git.tests.test_git_timeout import (
+    restore_repository,
     stop_owned_process,
     unused_port,
     wait_for_listener,
@@ -208,11 +210,13 @@ def test_real_git_repo():
         }, result_json
 
         output_path = tmpdir / "git"
-        assert (output_path / ".git").is_dir(), (
-            f"Should have cloned a git repository. Output path: {output_path}"
-        )
-        assert (output_path / "README.md").is_file(), (
-            f"Expected repository file missing from cloned checkout: {output_path}"
+        checkout = restore_repository(output_path, tmpdir / "restored")
+        assert (checkout / "README.md").is_file()
+        assert (checkout / ".git" / "HEAD").is_file()
+        subprocess.run(
+            [str(git_loaded.abspath), "-C", str(checkout), "fsck", "--full"],
+            check=True,
+            timeout=30,
         )
 
         print(f"Successfully cloned repository in {elapsed_time:.2f}s")
@@ -313,7 +317,9 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
             record = parse_jsonl_output(result.stdout)
             assert record is not None, result.stdout
             assert record["status"] == "succeeded", result.stdout + result.stderr
-            output = snapshot / "git"
+            output = restore_repository(
+                snapshot / "git", snapshot / f"restored-{branch}"
+            )
             assert (output / "branch.txt").read_text() == contents
             for ref, expected in (
                 ("HEAD", expected_head),
@@ -387,16 +393,21 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
         assert result.returncode == 0, result.stderr
         record = parse_jsonl_output(result.stdout)
         assert record and record["output_str"] == "git"
-        assert (snap / "git/README").read_text() == "archived bytes"
+        assert not (snap / "git/.git").exists()
+        with zipfile.ZipFile(snap / "git/repository.zip") as archive:
+            assert archive.read("README") == b"archived bytes"
+            assert ".git/FETCH_HEAD" in archive.namelist()
         return snap / "git"
 
     source = capture("first", "absent", 60)
     (source / "git.jsonl").write_text("source sidecar")
     for name, previous in [("second", "first"), ("third", "second")]:
-        cached = capture(name, previous, 60)
-        assert cached.readlink() == Path(os.path.relpath(source, cached.parent))
-    assert not capture("third", "first", 0).is_symlink()
+        cached = capture(name, previous, 60) / "repository.zip"
+        assert cached.readlink() == Path(
+            os.path.relpath(source / "repository.zip", cached.parent),
+        )
+    assert not (capture("third", "first", 0) / "repository.zip").is_symlink()
     assert (source / "git.jsonl").read_text() == "source sidecar"
-    os.utime(source / ".git/FETCH_HEAD", (1, 1))
-    assert not capture("second", "first", 60).is_symlink()
-    assert (source / ".git/FETCH_HEAD").stat().st_mtime == 1
+    os.utime(source / "repository.zip", (1, 1))
+    assert not (capture("second", "first", 60) / "repository.zip").is_symlink()
+    assert (source / "repository.zip").stat().st_mtime == 1

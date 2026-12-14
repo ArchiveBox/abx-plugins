@@ -6,6 +6,7 @@ import socket
 import subprocess
 import sys
 import time
+import zipfile
 import urllib.request
 from pathlib import Path
 
@@ -33,6 +34,16 @@ def init_repo(repo):
     run_git(repo, "init")
     run_git(repo, "config", "user.name", "ArchiveBox regression")
     run_git(repo, "config", "user.email", "regression@archivebox.io")
+
+
+def restore_repository(output: Path, checkout: Path) -> Path:
+    archive = output / "repository.zip"
+    assert archive.is_file()
+    # Info-ZIP restores the Unix permissions and symlinks a working checkout needs.
+    subprocess.run(
+        ["unzip", "-q", str(archive), "-d", str(checkout)], check=True, timeout=30
+    )
+    return checkout
 
 
 def unused_port():
@@ -91,6 +102,10 @@ def test_timed_out_checkout_releases_its_own_index_lock(tmp_path, interruption):
         str(child_repo),
         "nested",
     )
+    executable = source / "executable.sh"
+    executable.write_text("#!/bin/sh\nprintf '%s\\n' Git\n")
+    executable.chmod(0o755)
+    (source / "linked.txt").symlink_to("39/3999.txt")
     run_git(source, "add", ".")
     run_git(source, "commit", "-m", "Actual checkout fixture")
     expected_commit = run_git(source, "rev-parse", "HEAD")
@@ -223,7 +238,12 @@ def test_timed_out_checkout_releases_its_own_index_lock(tmp_path, interruption):
         assert result.returncode == 0, result.stderr
         record = parse_jsonl_output(result.stdout)
         assert record and record["status"] == "succeeded"
-        checkout = snap / "git"
+        checkout = restore_repository(snap / "git", snap / "restored")
+        assert len(list((snap / "git").iterdir())) == 1
+        with zipfile.ZipFile(snap / "git/repository.zip") as archive:
+            assert sum(n.endswith(".txt") for n in archive.namelist()) >= 4000
+        assert (checkout / "linked.txt").readlink() == Path("39/3999.txt")
+        assert os.access(checkout / "executable.sh", os.X_OK)
         assert run_git(checkout, "rev-parse", "HEAD") == expected_commit
         assert (checkout / "39/3999.txt").read_bytes() == (
             source / "39/3999.txt"
@@ -357,7 +377,9 @@ def test_timeout_hard_kill_fallback_reaps_real_git_http_helper(tmp_path):
         stop_owned_process(server)
 
 
-def test_restart_replaces_git_transaction_state_after_abrupt_owner_death(tmp_path):
+def test_fresh_git_zip_ignores_locked_legacy_checkout_and_preserves_previous_output(
+    tmp_path,
+):
     """A new capture must not inherit an interrupted Git ref transaction."""
     source = tmp_path / "source.git"
     init_repo(source)
@@ -420,6 +442,9 @@ def test_restart_replaces_git_transaction_state_after_abrupt_owner_death(tmp_pat
         first_record = parse_jsonl_output(first.stdout)
         assert first_record and first_record["status"] == "succeeded"
         output = snap / "git"
+        assert not (output / ".git").exists()
+        # Open a genuine interrupted legacy checkout alongside the saved archive.
+        restore_repository(output, output)
         lock = output / ".git/refs/remotes/origin" / f"{branch}.lock"
         # Native Git owns and creates this lock. SIGKILL represents abrupt loss;
         # unlike the cooperative hook timeout, it cannot run Git's lock cleanup.
@@ -501,37 +526,35 @@ def test_restart_replaces_git_transaction_state_after_abrupt_owner_death(tmp_pat
         assert result.returncode == 0, stdout + result.stderr
         record = parse_jsonl_output(stdout)
         assert record and record["status"] == "succeeded"
-        run_git(output, "fsck", "--full")
-        assert run_git(output, "show", "HEAD:body.txt") == "New default branch content"
-        assert run_git(output, "rev-parse", "HEAD") == expected
-        assert run_git(output, "rev-parse", f"refs/remotes/origin/{branch}") == expected
-        assert run_git(output, "rev-parse", "refs/remotes/origin/main") == original
-        assert (output / "body.txt").read_bytes() == (source / "body.txt").read_bytes()
-        assert not (output / "obsolete.txt").exists()
-        assert (output / "body-link.txt").is_symlink()
-        assert os.readlink(output / "body-link.txt") == "body.txt"
-        assert (output / "body-link.txt").read_bytes() == (
+        restored = restore_repository(output, tmp_path / "advanced")
+        run_git(restored, "fsck", "--full")
+        assert (
+            run_git(restored, "show", "HEAD:body.txt") == "New default branch content"
+        )
+        assert run_git(restored, "rev-parse", "HEAD") == expected
+        assert (
+            run_git(restored, "rev-parse", f"refs/remotes/origin/{branch}") == expected
+        )
+        assert run_git(restored, "rev-parse", "refs/remotes/origin/main") == original
+        assert (restored / "body.txt").read_bytes() == (
             source / "body.txt"
         ).read_bytes()
-        assert not lock.exists()
-        published = {
-            path.relative_to(output): path.read_bytes()
-            for path in output.rglob("*")
-            if path.is_file()
-        }
-        (source / "git.jsonl").write_bytes(
-            b"Repository file colliding with hook bookkeeping\n",
-        )
+        assert not (restored / "obsolete.txt").exists()
+        assert (restored / "body-link.txt").readlink() == Path("body.txt")
+        assert (restored / "body-link.txt").read_bytes() == (
+            source / "body.txt"
+        ).read_bytes()
+        assert lock.exists()
+        assert run_git(output, "rev-parse", "HEAD") == original
+
+        # A tracked repository file now lives inside the archive and cannot
+        # collide with the hook's own output metadata.
+        (source / "git.jsonl").write_bytes(b"Tracked repository file\n")
         run_git(source, "add", "git.jsonl")
         run_git(
-            source,
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-m",
-            "Metadata collision",
+            source, "-c", "commit.gpgsign=false", "commit", "-m", "Add tracked file"
         )
-        failed_publish = subprocess.run(
+        capture = subprocess.run(
             command,
             cwd=snap,
             env=env,
@@ -539,20 +562,12 @@ def test_restart_replaces_git_transaction_state_after_abrupt_owner_death(tmp_pat
             text=True,
             timeout=30,
         )
-        assert failed_publish.returncode == 1
-        failure = parse_jsonl_output(failed_publish.stdout)
-        assert failure and failure["status"] == "failed"
-        assert "git publication failed" in failure["output_str"]
-        assert (
-            "Repository path collides with hook metadata: git.jsonl"
-            in failure["output_str"]
-        )
-        assert {
-            path.relative_to(output): path.read_bytes()
-            for path in output.rglob("*")
-            if path.is_file()
-        } == published
-        assert "git publication ended after" in failed_publish.stderr
+        assert capture.returncode == 0, capture.stdout + capture.stderr
+        record = parse_jsonl_output(capture.stdout)
+        assert record and record["status"] == "succeeded"
+        assert not (output / "git.jsonl").is_file()
+        with zipfile.ZipFile(output / "repository.zip") as archive:
+            assert archive.read("git.jsonl") == b"Tracked repository file\n"
     finally:
         if transaction is not None and transaction.poll() is None:
             transaction.kill()

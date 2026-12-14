@@ -60,15 +60,11 @@ Snapshot hooks may receive `CACHE_CANDIDATES`, a JSON list of records with
 sealed captures from the same owner, persona and visibility, preferring exact
 URLs and including nearby paths. Hints may be absent, stale or incomplete.
 
-On a cache miss, Git captures acquire a fresh shallow repository, all branch tips, and recursive
-submodules in `TMP_DIR/git/<hash of SNAP_DIR>/repo` before replacing the saved
-checkout. A failed acquisition preserves previous output. A local OS lock is
-inherited by Git processes so an interrupted hook cannot leave a live child whose
-scratch is deleted by another attempt. The next attempt discards only its own
-abandoned scratch; it does not repair saved Git locks or resume a transaction.
-This temporarily needs space for one additional repository/checkout. Publication
-preserves runner sidecars, removes obsolete repository files, and reports copy
-failures as failures. The saved layout remains `git/`.
+Git saves `git/repository.zip`, with the checkout, `.git`, shallow branch tips,
+and recursive submodules. ArchiveBox can browse the ZIP without extracting it.
+Git acquires and packages the checkout in `TMP_DIR`, so remote storage receives
+one file rather than a separate object per checkout entry. A failed capture
+preserves the previous archive and runner logs.
 
 ### Metadata and modules
 
