@@ -2281,33 +2281,109 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
   });
   try {
     const replayResponses = [];
-    // buffer() waits for Puppeteer's completion event before sending its
-    // separately bounded CDP body command. Keep both event streams so a hang
-    // distinguishes a stalled response from missing observer bookkeeping.
-    const replayRequestIds = new Set();
-    const observedClients = new WeakSet();
+    const origin = new URL(url).origin;
+    const trafficKind = (raw, resourceType) => {
+      try {
+        const { origin: host, hostname, pathname } = new URL(raw);
+        if (host === origin) {
+          if (pathname === "/replay/") return "shell";
+          if (pathname === "/replay/ui.js") return "origin-ui";
+          if (pathname === "/replay/sw.js") return "origin-worker";
+          if (pathname.startsWith("/replay/w/api/c/")) return "collection";
+          if (resourceType === "document" && pathname.startsWith("/replay/w/")) return "archived";
+        }
+        if (hostname === "cdn.jsdelivr.net" &&
+            /^\/npm\/replaywebpage(?:@[^/]+)?\/(?:ui|sw)\.js$/.test(pathname)) {
+          return pathname.endsWith("/ui.js") ? "cdn-ui" : "cdn-worker";
+        }
+      } catch {}
+      return null;
+    };
+    // Report only fixed classes and per-run ordinals. Cap each event/class so
+    // repeated iframe traffic cannot crowd out later collection/readiness data.
+    const counts = new Map();
+    const observe = (event, kind, fields) => {
+      const key = `${event}:${kind}`;
+      const count = counts.get(key) || 0;
+      if (count >= 6) return;
+      counts.set(key, count + 1);
+      progress("replay phase", { event, kind, ...fields });
+    };
+    const framesSeen = new WeakMap();
+    const requestsSeen = new WeakMap();
+    const number = (seen, item) => {
+      if (!item) return null;
+      if (!seen.has(item)) seen.set(item, ++ordinal);
+      return seen.get(item);
+    };
+    let ordinal = 0;
+    const traffic = (request) => {
+      const kind = trafficKind(request.url(), request.resourceType());
+      if (!kind) return null;
+      return { kind, request: number(requestsSeen, request), frame: number(framesSeen, request.frame()) };
+    };
     for (const event of ["requestfinished", "requestfailed"]) {
       page.on(event, (request) => {
-        if (replayRequestIds.has(request.id) || event === "requestfailed") {
-          progress(event, { id: request.id, url: request.url().split("?")[0], failure: request.failure() });
-        }
+        const item = traffic(request);
+        if (!item) return;
+        const failure = request.failure()?.errorText || "";
+        const error = /^net::ERR_[A-Z0-9_]{1,48}$/.test(failure) ? failure
+          : event === "requestfailed" ? "other" : null;
+        observe(event, item.kind, { ...item, error });
       });
     }
+    const observedClients = new WeakMap();
     page.on("response", (response) => {
-      let pathname;
-      try { pathname = new URL(response.url()).pathname; } catch { return; }
-      if (pathname !== "/replay/") return;
       const request = response.request();
-      replayRequestIds.add(request.id);
-      progress("replay response", { id: request.id, status: response.status(), worker: response.fromServiceWorker() });
-      if (observedClients.has(request.client)) return;
-      observedClients.add(request.client);
-      for (const event of ["Network.loadingFinished", "Network.loadingFailed"]) {
-        request.client.on(event, (details) => {
-          if (replayRequestIds.has(details.requestId)) progress(event, details);
-        });
+      const item = traffic(request);
+      if (!item) return;
+      const version = response.headers()["x-jsd-version"] || "";
+      const previous = request.redirectChain().at(-1);
+      const redirect = previous && trafficKind(previous.url(), previous.resourceType());
+      observe("response", item.kind, {
+        ...item, status: response.status(), worker: response.fromServiceWorker(),
+        version: /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version) ? version : null,
+        redirect: redirect || null,
+      });
+      if (item.kind !== "shell") return;
+      // Keep the renderer's shell completion alongside Puppeteer's event:
+      // response.buffer() needs the latter before issuing a CDP body read.
+      let pending = observedClients.get(request.client);
+      if (!pending) {
+        pending = new Map();
+        observedClients.set(request.client, pending);
+        for (const event of ["Network.loadingFinished", "Network.loadingFailed"]) {
+          request.client.on(event, (details) => {
+            const shell = pending.get(details.requestId);
+            if (!shell) return;
+            pending.delete(details.requestId);
+            observe(event, "shell", { ...shell, bytes: details.encodedBodyLength });
+          });
+        }
       }
+      if (pending.size < 12) pending.set(request.id, item);
     });
+    const observeFrameStates = () => {
+      const frames = page.frames().map((frame) => [trafficKind(frame.url(), "document"), frame]);
+      for (const kind of ["shell", "archived"]) {
+        const matching = frames.filter(([name]) => name === kind);
+        observe("frames after scroll", kind, { count: matching.length });
+        for (const [, frame] of matching.slice(0, 4)) {
+          const frameNumber = number(framesSeen, frame);
+          // One read of each existing document, never awaited by the probe.
+          void frame.evaluate((archived) => ({
+            ready: document.readyState,
+            controlled: Boolean(navigator.serviceWorker?.controller),
+            replayApp: Boolean(customElements.get("replay-app-main")),
+            archivedContent: archived && document.body?.childElementCount > 0 &&
+              new TextEncoder().encode(document.body.innerText || "").length > 1000,
+          }), kind === "archived").then(
+            (state) => observe("frame state", kind, { frame: frameNumber, ...state }),
+            () => observe("frame unavailable", kind, { frame: frameNumber }),
+          );
+        }
+      }
+    };
     // Several frames request the same replay shell. Chrome can replace one
     // after headers arrive and never finish its body. Observe a completed
     // worker response before asking CDP for the bytes of that exact request.
@@ -2389,6 +2465,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
       });
     });
     progress("scrolling finished", scrollExit);
+    observeFrameStates();
     // DOMContentLoaded and scrolling do not finish an asynchronously loaded
     // archive. Wait for the same document state asserted below, including
     // replay frames attached after scrolling, inside the existing probe budget.
@@ -2411,14 +2488,12 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         const parsed = new URL(frame.url());
         const state = await frame.evaluate(() => ({
           readyState: document.readyState,
-          bodyText: (document.body?.innerText || "").slice(0, 512),
           bodyBytes: new TextEncoder().encode(document.documentElement?.outerHTML || "").length,
           textBytes: new TextEncoder().encode(document.body?.innerText || "").length,
           bodyElements: document.body?.childElementCount || 0,
           childFrames: document.querySelectorAll("iframe").length,
         })).catch(() => null);
         return {
-          url: frame.url(),
           pathKind: parsed.pathname === "/replay/"
             ? "replay-shell"
             : parsed.pathname.startsWith("/replay/w/")
