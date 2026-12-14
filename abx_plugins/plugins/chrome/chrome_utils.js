@@ -2441,7 +2441,7 @@ async function sendBrowserCommand(browser, method, params = {}) {
 async function closeTargetAndWait(
   browser,
   targetId,
-  { page, timeoutMs = 10000 } = {},
+  { page, timeoutMs = 10000, stopNavigation = false } = {},
 ) {
   const connection = getBrowserConnection(browser);
   let resolveDestroyed;
@@ -2460,8 +2460,15 @@ async function closeTargetAndWait(
     return await withTimeout(
       async () => {
         const { targetInfos } = await connection.send("Target.getTargets");
-        if (!targetInfos.some((target) => target.targetId === targetId))
-          return false;
+        const target = targetInfos.find((target) => target.targetId === targetId);
+        if (!target) return false;
+        if (stopNavigation && target.type === "page") {
+          // A navigation committing in a new renderer can discard Chromium's
+          // pending close. Cancel it on this owned export tab before closing.
+          phase = "stop_navigation";
+          const session = await connection.createSession(target);
+          await session.send("Page.stopLoading");
+        }
         if (page) {
           phase = "page_close";
           await page.close();
@@ -4729,7 +4736,9 @@ async function sweepExportPages({
                 target.type === "page" && target.url === lease.initialUrl
             );
         if (target && target.targetId !== ownerTargetId) {
-          await closeTargetAndWait(browser, target.targetId);
+          await closeTargetAndWait(browser, target.targetId, {
+            stopNavigation: true,
+          });
         }
         await disposeExportContext(browser, lease);
         // A stopped/crashed creator can still have a createTarget command in
