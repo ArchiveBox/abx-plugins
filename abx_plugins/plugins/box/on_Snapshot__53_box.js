@@ -20,6 +20,7 @@ const {
   resolveChromeLaunchOptions,
 } = require("../chrome/chrome_utils.js");
 const { saveDownloads } = require("../base/downloads.js");
+const { navigation_file, scheme, domain, noresults } = require("./config.json").input_url_patterns.on_Snapshot__53_box;
 
 async function main() {
   const config = loadConfig();
@@ -40,16 +41,16 @@ async function main() {
   const snapshotDir = path.resolve(config.SNAP_DIR || ".");
   const chromeSessionDir = path.join(snapshotDir, "chrome");
   const candidate = (value) =>
-    value.protocol === "https:" &&
-    /(^|\.)box\.com$/.test(value.hostname) &&
+    value.protocol === scheme + ":" &&
+    (value.hostname === domain || value.hostname.endsWith("." + domain)) &&
     /^\/s\/[\w-]+/.test(value.pathname);
-  const navigatedUrls = readNavigatedUrls(chromeSessionDir);
+  const navigatedUrls = readNavigatedUrls(path.dirname(path.join(snapshotDir, navigation_file)));
   if (
     navigatedUrls &&
     ![url, ...navigatedUrls].some((value) => candidate(new URL(value)))
   ) {
-    console.error("Not a Box share");
-    return emitArchiveResultRecord("noresults", "Not a Box share");
+    console.error(noresults);
+    return emitArchiveResultRecord("noresults", noresults);
   }
   const { browser, page: sourcePage } = await connectToPage({
     chromeSessionDir,
@@ -59,8 +60,8 @@ async function main() {
   let downloads = [];
   try {
     if (!candidate(new URL(url)) && !candidate(new URL(page.url()))) {
-      console.error("Not a Box share");
-      return emitArchiveResultRecord("noresults", "Not a Box share");
+      console.error(noresults);
+      return emitArchiveResultRecord("noresults", noresults);
     }
     await waitForNavigationComplete(chromeSessionDir, remaining());
     const current = new URL(page.url());
@@ -76,8 +77,8 @@ async function main() {
       );
     }
     if (!candidate(current)) {
-      console.error("Not a Box share");
-      return emitArchiveResultRecord("noresults", "Not a Box share");
+      console.error(noresults);
+      return emitArchiveResultRecord("noresults", noresults);
     }
     // Export controls must never modify the shared capture tab.
     page = await openExportPage({
