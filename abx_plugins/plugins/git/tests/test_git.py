@@ -318,7 +318,8 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
             assert record is not None, result.stdout
             assert record["status"] == "succeeded", result.stdout + result.stderr
             output = restore_repository(
-                snapshot / "git", snapshot / f"restored-{branch}"
+                snapshot / "git",
+                snapshot / f"restored-{branch}",
             )
             assert (output / "branch.txt").read_text() == contents
             for ref, expected in (

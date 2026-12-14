@@ -41,7 +41,9 @@ def restore_repository(output: Path, checkout: Path) -> Path:
     assert archive.is_file()
     # Info-ZIP restores the Unix permissions and symlinks a working checkout needs.
     subprocess.run(
-        ["unzip", "-q", str(archive), "-d", str(checkout)], check=True, timeout=30
+        ["unzip", "-q", str(archive), "-d", str(checkout)],
+        check=True,
+        timeout=30,
     )
     return checkout
 
@@ -552,7 +554,12 @@ def test_fresh_git_zip_ignores_locked_legacy_checkout_and_preserves_previous_out
         (source / "git.jsonl").write_bytes(b"Tracked repository file\n")
         run_git(source, "add", "git.jsonl")
         run_git(
-            source, "-c", "commit.gpgsign=false", "commit", "-m", "Add tracked file"
+            source,
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-m",
+            "Add tracked file",
         )
         capture = subprocess.run(
             command,
