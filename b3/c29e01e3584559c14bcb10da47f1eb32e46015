@@ -1,0 +1,21 @@
+abx_plugins/plugins/importers_browser/importer.py
+  s_4d6a7b300b69d1::t_e538037d58e48b 125-129,140-142
+  s_4d6a7b300b69d1::t_a92de8f3c8a420 136-138
+  s_4d6a7b300b69d1::t_9dfa58b51b4233 173-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b3c29e01e3584559c14bcb10da47f1eb32e46015",
+  "prompts": {},
+  "sessions": {
+    "s_4d6a7b300b69d1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272ef-37d3-79b0-b2d4-1ce6e405f186",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
