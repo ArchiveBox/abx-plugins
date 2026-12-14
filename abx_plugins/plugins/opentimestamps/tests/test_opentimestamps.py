@@ -69,12 +69,12 @@ def test_proof_cards_keep_full_viewers_separate():
     for plugin in ("git", "tlsnotary", "opentimestamps"):
         card = (PLUGINS / plugin / "templates/card.html").read_text()
         full = (PLUGINS / plugin / "templates/full.html").read_text()
+        assert "<!doctype html>" in card
+        assert "srcdoc=" not in card
+        assert not (PLUGINS / plugin / "templates/card_frame.html").exists()
         if plugin == "git":
-            assert "srcdoc=" in card
-        else:
-            assert "<!doctype html>" in card
-            assert "srcdoc=" not in card
-            assert not (PLUGINS / plugin / "templates/card_frame.html").exists()
+            assert "'repository-card'" in card
+            assert "'repository-card'" not in full
         assert "card=1" not in card
         assert "card-view" not in full
         assert "if(compact)" not in full
