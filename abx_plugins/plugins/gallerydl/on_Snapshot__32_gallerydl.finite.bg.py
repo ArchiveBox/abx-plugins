@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -23,9 +23,6 @@ import sys
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
-if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("gallery-dl download started", flush=True)
-
 import os
 import subprocess
 import threading
@@ -37,6 +34,7 @@ from abx_plugins.plugins.base.utils import (
     has_netscape_cookie_entries,
     has_staticfile_output,
     load_config,
+    load_required_binary_from_config,
 )
 
 import rich_click as click
@@ -269,11 +267,17 @@ def main(url: str):
             )
             sys.exit(0)
 
-        # Hydrate the binary only after cheap skip checks have passed.
-        hydrated_config = load_config()
-        binary = hydrated_config.GALLERYDL_BINARY
+        # Skip or reuse a capture without installing the downloader.
+        binary = load_required_binary_from_config(
+            config.GALLERYDL_BINARY,
+            Path(__file__).with_name("config.json"),
+            install=True,
+        )
+        if not binary.loaded_abspath:
+            raise RuntimeError("gallery-dl binary could not be resolved")
 
-        success, output, error = save_gallery(url, binary, cache)
+        print("gallery-dl download started", flush=True)
+        success, output, error = save_gallery(url, str(binary.loaded_abspath), cache)
 
         if success:
             status = "noresults" if output == "No gallery found" else "succeeded"

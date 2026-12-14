@@ -12,10 +12,11 @@ Tests verify:
 """
 
 import json
+import os
 import subprocess
+import sys
 import tempfile
 import time
-import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -116,40 +117,34 @@ def test_handles_non_gallery_url():
         assert result_json["output_str"] == "No gallery found", result_json
 
 
-def test_config_save_gallery_dl_false_skips():
-    """Test that GALLERYDL_ENABLED=False exits without emitting JSONL."""
-    import os
+def test_config_save_gallery_dl_false_skips(tmp_path):
+    """Report a skipped capture without installing gallery-dl."""
+    lib = tmp_path / "lib"
+    env = {
+        **os.environ,
+        "ABXPKG_LIB_DIR": str(lib),
+        "GALLERYDL_ENABLED": "False",
+        "PATH": os.pathsep.join((str(Path(sys.executable).parent), os.defpath)),
+        "SNAP_DIR": str(tmp_path),
+    }
+    env.pop("GALLERYDL_BINARY", None)
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        env = os.environ.copy()
-        env["GALLERYDL_ENABLED"] = "False"
+    result = subprocess.run(
+        [str(GALLERYDL_HOOK), "--url", TEST_URL],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+    )
 
-        result = subprocess.run(
-            [
-                str(GALLERYDL_HOOK),
-                "--url",
-                TEST_URL,
-            ],
-            cwd=tmpdir,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=30,
-        )
-
-        assert result.returncode == 0, (
-            f"Should exit 0 when feature disabled: {result.stderr}"
-        )
-
-        # Feature disabled should emit skipped JSONL
-        assert "Skipping" in result.stderr or "False" in result.stderr, (
-            "Should log skip reason to stderr"
-        )
-
-        result_json = parse_jsonl_output(result.stdout)
-        assert result_json, "Expected skipped JSONL output"
-        assert result_json["status"] == "skipped", result_json
-        assert result_json["output_str"] == "GALLERYDL_ENABLED=False", result_json
+    assert result.returncode == 0, result.stderr
+    assert not (lib / "uv" / "packages" / "gallery-dl").exists(), result.stderr
+    assert "Skipping" in result.stderr
+    result_json = parse_jsonl_output(result.stdout)
+    assert result_json and result_json["status"] == "skipped", result_json
+    assert result_json["output_str"] == "GALLERYDL_ENABLED=False", result_json
+    assert "download started" not in result.stdout
 
 
 def test_config_timeout():
