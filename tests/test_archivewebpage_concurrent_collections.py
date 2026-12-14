@@ -2225,17 +2225,64 @@ const chrome = require(process.argv[1]);
 
 def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
     archivewebpage_crawl,
+    httpserver_ipv4,
     tmp_path,
 ):
     """Keep ReplayWeb.page's service-worker response usable during recording.
 
-    WHY: ArchiveWeb.page's recorder enables CDP service-worker bypass for its
-    own capture bookkeeping. ReplayWeb.page also relies on a service worker to
-    serve its embedded ``/replay/`` application, so recording must not turn that
-    route into recursive copies of the marketing page or omit its response.
+    WHY: ArchiveWeb.page's recorder normally enables CDP service-worker bypass
+    for its own capture bookkeeping. Recording the viewer must still preserve
+    both ReplayWeb.page's worker-served shell and the nested archived page.
     """
+    from types import SimpleNamespace
+
+    from jinja2 import Environment
+
+    from abx_plugins.plugins.archivewebpage.presentation import serve_replay_asset
+
     env, _crawl_chrome_dir, tab_processes = archivewebpage_crawl
-    url = "https://webrecorder.net/replaywebpage/"
+    # Use ArchiveBox's actual replay viewer to capture Webrecorder's published
+    # tweet archive. The public demo's first iframe can instead stay on its
+    # origin 404 page while its unrelated service worker is activating.
+    source = "https://dh-preserve.sfo2.cdn.digitaloceanspaces.com/webarchives/misc/tweet-embed.wacz"
+    config = SimpleNamespace(
+        ABXPKG_LIB_DIR=Path(env["CHROMEWEBSTORE_EXTENSIONS_DIR"]).parent.parent,
+    )
+    replay_base = "/replay/"
+    for file in ("ui.js", "sw-index.js", "replay.html"):
+        path = f"{replay_base}{file}"
+        asset = serve_replay_asset(path.lstrip("/"), config)
+        assert asset is not None, path
+        body, mime_type, headers = asset
+        httpserver_ipv4.expect_request(path).respond_with_data(
+            body,
+            content_type=mime_type,
+            headers=headers,
+        )
+    viewer = (
+        Environment(autoescape=True)
+        .from_string(
+            (ARCHIVEWEBPAGE_PLUGIN_DIR / "templates" / "full.html").read_text(),
+        )
+        .render(
+            output_path=source,
+            output_path_raw="Webrecorder's tweet archive",
+            archived_url="page:0",
+            replay_base=replay_base,
+            replay_index={},
+        )
+    )
+    httpserver_ipv4.expect_request("/viewer/").respond_with_data(
+        viewer,
+        content_type="text/html",
+    )
+    httpserver_ipv4.expect_request("/").respond_with_data(
+        "<!doctype html><title>Webrecorder tweet archive</title>"
+        '<iframe title="Public tweet archive" src="/viewer/" style="width: 100%; height: 2400px"></iframe>',
+        content_type="text/html",
+    )
+    httpserver_ipv4.expect_request("/favicon.ico").respond_with_data("", status=204)
+    url = httpserver_ipv4.url_for("/")
     snapshot_dir = tmp_path / "webrecorder-replaywebpage"
     chrome_dir = snapshot_dir / "chrome"
     chrome_dir.mkdir(parents=True)
@@ -2280,6 +2327,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     puppeteer,
   });
   try {
+    const shellPath = "/replay/replay.html";
     const replayResponses = [];
     // buffer() waits for Puppeteer's completion event before sending its
     // separately bounded CDP body command. Keep both event streams so a hang
@@ -2296,7 +2344,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     page.on("response", (response) => {
       let pathname;
       try { pathname = new URL(response.url()).pathname; } catch { return; }
-      if (pathname !== "/replay/") return;
+      if (pathname !== shellPath) return;
       const request = response.request();
       replayRequestIds.add(request.id);
       progress("replay response", { id: request.id, status: response.status(), worker: response.fromServiceWorker() });
@@ -2314,7 +2362,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     const workerResponse = new Promise((resolve, reject) => {
       const finished = (request) => {
         const response = request.response();
-        if (new URL(request.url()).pathname !== "/replay/" ||
+        if (new URL(request.url()).pathname !== shellPath ||
             response?.status() !== 200 || !response.fromServiceWorker()) return;
         clearTimeout(timer);
         page.off("requestfinished", finished);
@@ -2340,7 +2388,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     page.on("response", (response) => {
       let parsed;
       try { parsed = new URL(response.url()); } catch { return; }
-      if (parsed.pathname === "/replay/") {
+      if (parsed.pathname === shellPath) {
         replayResponses.push({
           path: parsed.pathname,
           status: response.status(),
@@ -2419,7 +2467,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         })).catch(() => null);
         return {
           url: frame.url(),
-          pathKind: parsed.pathname === "/replay/"
+          pathKind: parsed.pathname === shellPath
             ? "replay-shell"
             : parsed.pathname.startsWith("/replay/w/")
               ? "archived-replay"
@@ -2432,7 +2480,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     }));
     progress("frames inspected");
     const widgets = await page.evaluate(() => Array.from(
-      document.querySelectorAll("replay-web-page")
+      document.querySelector("iframe").contentDocument.querySelectorAll("replay-web-page")
     ).map((widget) => {
       const rect = widget.getBoundingClientRect();
       const frame = widget.shadowRoot?.querySelector("iframe");
@@ -2565,7 +2613,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
                 response_headers = payload[:http_header_end].lower()
                 response_body = payload[http_header_end + 4 :]
                 if status_line.startswith(b"HTTP/") and b" 200 " in status_line:
-                    if target.path == "/replay/":
+                    if target.path == "/replay/replay.html":
                         replay_shell_bodies.append(response_body)
                     elif (
                         target.path.startswith("/replay/w/")
