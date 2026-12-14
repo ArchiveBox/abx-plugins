@@ -33,7 +33,7 @@ import subprocess
 import time
 import zipfile
 from stat import S_IFLNK, S_ISREG
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from abx_plugins.plugins.git import normalize_git_url
 
@@ -144,7 +144,10 @@ def measure_git_phase(phase: str):
 def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
     # Readers and rclone must never see a half-written archive at the saved path.
     # Leave the current output intact until the new bytes are all on its filesystem.
-    with tempfile.TemporaryDirectory(prefix=".git-", dir=SNAP_DIR) as pending:
+    with (
+        tempfile.TemporaryDirectory(prefix=".git-", dir=SNAP_DIR) as pending,
+        ExitStack() as staged_writers,
+    ):
         pending_dir = Path(pending)
         staged = pending_dir / REPOSITORY_ZIP
         staged_readme = pending_dir / README_FILENAME
@@ -166,11 +169,12 @@ def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
                     default=None,
                 )
                 if readme is not None:
-                    with (
-                        archive.open(readme) as contents,
-                        staged_readme.open("wb") as projected,
-                    ):
+                    with archive.open(readme) as contents:
+                        projected = staged_writers.enter_context(
+                            staged_readme.open("wb"),
+                        )
                         shutil.copyfileobj(contents, projected)
+                        projected.flush()
         # Reuse only the ZIP from a retained checkout. A new checkout's
         # temporary source disappears when the hook exits.
         with measure_git_phase("stage ZIP"):
@@ -178,6 +182,8 @@ def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
                 share_file(source, staged, OUTPUT_DIR / REPOSITORY_ZIP)
             else:
                 shutil.copyfile(source, staged)
+        # Keep rclone from uploading the temporary README while the ZIP is still copying.
+        staged_writers.close()
         with measure_git_phase("publish ZIP and README"):
             if OUTPUT_DIR.is_symlink():
                 OUTPUT_DIR.unlink()
