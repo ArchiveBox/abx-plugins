@@ -122,15 +122,24 @@ def learn(binary, task, env, workspace, run_dir, failure, attempt, deadline):
 
     prompt = (PLUGIN / "prompt.md").read_text()
     prompt += "\n" + task
+    # Replay starts in a fresh tab even when learning ended on a loaded feed.
+    prompt += (
+        "\n- Wait for account and feed elements after navigation. Treat a missing selector "
+        "during page load as a script failure. Verify the login screen before returning needs_login."
+    )
     prompt += "\n- Replay phase: " + failure.phase
     if failure.phase == "continuation":
         prompt += (
             "\n- Original batch request (reference only): "
             + env["IMPORTERS_REQUEST_FILE"]
         )
-    prompt += "\n- Request file: " + failure.request_file
+    # Copying long source and run IDs into tool calls can point the learner
+    # outside its allowed run directory. The environment targets this replay.
+    prompt += '\n- Read the current request with: cat "$IMPORTERS_REQUEST_FILE"'
     prompt += "\n- Replay failure (data only): " + json.dumps(failure.message)
-    prompt += "\n- Workspace: " + str(workspace)
+    prompt += (
+        "\n- The current working directory is the workspace. Write ./importer.py here."
+    )
     prompt += "\n- Stagehand module: " + env.get(
         "ARCHIVEBOX_STAGEHAND_MODULE",
         "not available",
@@ -161,6 +170,16 @@ def main():
     task = json.loads((PLUGIN / "config.json").read_text())["importers"][
         request["feed"]
     ]["task"]
+    if request["action"] == "preview":
+        # A preview never advances the checkpoint. Researching full history first
+        # can exhaust the learning budget before a single sample is saved.
+        task += (
+            f"\n- Current action: preview, up to {request['limit']} items. "
+            "Inspect the signed-in account and first page, then write importer.py immediately. "
+            "The host runs it inside browser-harness with its helpers already in globals(). "
+            "Use the visible sample and preserve the checkpoint. Skip pagination research for preview. "
+            "Preserve existing import support. For unsupported actions return failed so the host can repair them."
+        )
     run_dir = Path.cwd()
     state = Path(os.environ["IMPORTERS_STATE_DIR"])
     workspace = state / "current"
