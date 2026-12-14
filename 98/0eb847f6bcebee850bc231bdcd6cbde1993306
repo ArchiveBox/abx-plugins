@@ -1,0 +1,20 @@
+abx_plugins/plugins/papersdl/__init__.py
+  h_923c208e183a7b 48-67,69-70
+abx_plugins/plugins/papersdl/on_Snapshot__54_papersdl.finite.bg.py
+  h_923c208e183a7b 54,246-251
+abx_plugins/plugins/papersdl/papers-dl-patches/providers/publisher.py
+  h_923c208e183a7b 14-24,36-45,50-57,60,72-78,83-88,90-91
+abx_plugins/plugins/papersdl/tests/test_papersdl_public.py
+  h_923c208e183a7b 24-46,147-180,245
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "980eb847f6bcebee850bc231bdcd6cbde1993306",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
