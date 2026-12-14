@@ -49,6 +49,12 @@
       "default": "gallery-dl",
       "description": "Path to gallery-dl binary"
     },
+    "GALLERYDL_CACHE_TTL": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 86400,
+      "description": "Maximum age in seconds for reusing a recent gallery. Set to 0 to always fetch a fresh copy."
+    },
     "GALLERYDL_TIMEOUT": {
       "type": "integer",
       "default": 120,

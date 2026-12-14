@@ -87,6 +87,12 @@
       "default": "ffmpeg",
       "description": "Path to ffmpeg binary for yt-dlp media remuxing and downloads"
     },
+    "YTDLP_CACHE_TTL": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 86400,
+      "description": "Maximum age in seconds for reusing a recent media download. Set to 0 to always fetch a fresh copy."
+    },
     "YTDLP_TIMEOUT": {
       "type": "integer",
       "default": 120,

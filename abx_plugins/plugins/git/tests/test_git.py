@@ -390,10 +390,17 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
             env={
                 **os.environ,
                 "DATA_DIR": str(tmp_path),
+                "PLUGIN_CACHE_DIR": str(tmp_path / "cache/users/reader/plugins"),
                 "SNAP_DIR": str(snap),
                 "GIT_CACHE_TTL": str(ttl),
                 "CACHE_CANDIDATES": json.dumps(
-                    [{"snapdir": previous, "url": url + "/issues/1"}],
+                    [
+                        {
+                            "snapdir": previous,
+                            "url": url + "/issues/1",
+                            "same_schedule": name == "scheduled",
+                        },
+                    ],
                 ),
                 "GIT_CONFIG_COUNT": "1",
                 "GIT_CONFIG_KEY_0": f"url.{upstream.as_uri()}.insteadOf",
@@ -405,6 +412,12 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
         )
         assert result.returncode == 0, result.stderr
         record = parse_jsonl_output(result.stdout)
+        assert record is not None, result.stdout
+        if name == "scheduled":
+            assert record["status"] == "noresults"
+            assert record["output_str"] == "Repository already archived"
+            assert not (snap / "git/repository.zip").exists()
+            return snap / "git"
         assert record and record["output_str"] == "git/repository.zip"
         assert not (snap / "git/.git").exists()
         with zipfile.ZipFile(snap / "git/repository.zip") as archive:
@@ -416,6 +429,8 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
         return snap / "git"
 
     source = capture("first", "absent", 60)
+    assert len(list((tmp_path / "cache/users/reader/plugins/git").glob("*.json"))) == 1
+    capture("scheduled", "first", 60)
     source_zip = source / "repository.zip"
     original_mtime = source_zip.stat().st_mtime_ns
     (source / "git.jsonl").write_text("source sidecar")

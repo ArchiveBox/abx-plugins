@@ -59,6 +59,13 @@ Snapshot hooks may receive `CACHE_CANDIDATES`, a JSON list of records with
 `url`, `snapdir` (relative to `DATA_DIR`), and `created_at`. ArchiveBox provides
 sealed captures from the same owner, persona and visibility, preferring exact
 URLs and including nearby paths. Hints may be absent, stale or incomplete.
+When the host supplies `PLUGIN_CACHE_DIR`, `base.download_cache.DownloadCache`
+keeps references under `<PLUGIN_CACHE_DIR>/<plugin>/` and checks candidates
+before reusing files. Git, papers-dl, gallery-dl and yt-dlp use
+`<PLUGIN>_CACHE_TTL` in seconds (default 86400, zero disables recent reuse).
+A `same_schedule` hint lets Git and papers-dl omit a duplicate on a retained
+recurring root. Scheduled media feeds use native download history so each
+run still checks for new items.
 
 Git saves `git/repository.zip`, with the checkout, `.git`, shallow branch tips,
 and recursive submodules. ArchiveBox can browse the ZIP without extracting it.

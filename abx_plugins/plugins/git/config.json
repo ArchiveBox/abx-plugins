@@ -43,8 +43,8 @@
     "GIT_CACHE_TTL": {
       "type": "integer",
       "minimum": 0,
-      "default": 0,
-      "description": "Maximum age in seconds for reusing a recent repository capture without fetching it again. The default (0) downloads a fresh checkout each time."
+      "default": 86400,
+      "description": "Maximum age in seconds for reusing a recent repository checkout. Set to 0 to always fetch a fresh copy."
     },
     "GIT_TIMEOUT": {
       "type": "integer",

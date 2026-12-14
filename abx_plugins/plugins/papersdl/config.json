@@ -89,6 +89,12 @@
       "default": "papers-dl",
       "description": "Path to papers-dl binary"
     },
+    "PAPERSDL_CACHE_TTL": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 86400,
+      "description": "Maximum age in seconds for reusing a recent paper. Set to 0 to always fetch a fresh copy."
+    },
     "PAPERSDL_TIMEOUT": {
       "type": "integer",
       "default": 300,

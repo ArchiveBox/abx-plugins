@@ -36,6 +36,7 @@ from stat import S_IFLNK, S_ISREG
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+from abx_plugins.plugins.base.download_cache import DownloadCache
 from abx_plugins.plugins.base.utils import emit_archive_result_record, load_config
 
 import rich_click as click
@@ -232,7 +233,12 @@ def write_repository_zip(repo: Path, output: Path) -> None:
                     raise ValueError(f"Unexpected type in Git checkout: {relative}")
 
 
-def cached_repository_zip(url: str, ttl: int, binary: str) -> Path | None:
+def cached_repository_zip(
+    url: str,
+    ttl: int,
+    binary: str,
+    cache: DownloadCache,
+) -> tuple[Path, bool] | None:
     """Reuse the original repository archive, not another capture's sidecars."""
     try:
         if not ttl or os.environ.get("CACHE_CANDIDATES", "[]") == "[]":
@@ -250,6 +256,14 @@ def cached_repository_zip(url: str, ttl: int, binary: str) -> Path | None:
             key=lambda hint: hint.get("created_at", ""),
             reverse=True,
         )
+        # Prefer the original acquisition when many sibling pages point at
+        # one repository. Keep verifying the embedded origin and fetch time.
+        if files := cache.lookup():
+            matches.sort(
+                key=lambda hint: (
+                    root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP != files[0]
+                ),
+            )
         for hint in matches[:3]:
             try:
                 source = (root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP).resolve(
@@ -282,7 +296,7 @@ def cached_repository_zip(url: str, ttl: int, binary: str) -> Path | None:
                 )
                 if os.fsdecode(origin).rstrip("\n") != url:
                     continue
-                return source
+                return source, hint.get("same_schedule") is True
             except (
                 KeyError,
                 OSError,
@@ -333,9 +347,18 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
             # Never clear another live attempt; after all owners exit, startup
             # discards only this snapshot's scratch instead of accumulating GBs.
             fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            if cached := cached_repository_zip(url, config.GIT_CACHE_TTL, binary):
+            cache = DownloadCache(OUTPUT_DIR, config.GIT_CACHE_TTL, url)
+            if cached := cached_repository_zip(
+                url,
+                config.GIT_CACHE_TTL,
+                binary,
+                cache,
+            ):
                 error_prefix = "git publication failed"
-                publish_archive(cached, preserve_mtime=True)
+                source, same_schedule = cached
+                if same_schedule:
+                    return True, "Repository already archived", ""
+                publish_archive(source, preserve_mtime=True)
                 return True, REPOSITORY_OUTPUT, ""
             acquisition_succeeded = False
             try:
@@ -410,6 +433,7 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                     local_archive.unlink(missing_ok=True)
                     write_repository_zip(repo_dir, local_archive)
                     publish_archive(local_archive)
+                    cache.remember([OUTPUT_DIR / REPOSITORY_ZIP])
                 finally:
                     elapsed = time.monotonic() - publication_started
                     print(
@@ -472,7 +496,7 @@ def main(url: str):
         success, output, error = clone_git(git_url, binary)
         status = (
             "noresults"
-            if output == "No git repository found"
+            if output in {"No git repository found", "Repository already archived"}
             else ("succeeded" if success else "failed")
         )
 

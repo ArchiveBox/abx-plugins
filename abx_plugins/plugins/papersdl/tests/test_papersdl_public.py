@@ -144,6 +144,8 @@ def test_real_public_paper_download(paper_id, title):
         env["PAPERSDL_ARGS_EXTRA"] = '["--providers", "arxiv"]'
         env["SNAP_DIR"] = str(tmpdir)
 
+        env["DATA_DIR"] = str(tmpdir.parent)
+        env["PLUGIN_CACHE_DIR"] = str(tmpdir / "cache/users/reader/plugins")
         result = subprocess.run(
             [
                 str(PAPERSDL_HOOK),
@@ -206,6 +208,29 @@ def test_real_public_paper_download(paper_id, title):
         assert output_path.stat().st_size > 0, (
             f"Downloaded paper file is empty: {output_path}"
         )
+
+        # A scheduled revisit still discovers references but omits an unchanged PDF.
+        following = tmpdir / "following"
+        following.mkdir()
+        hit = subprocess.run(
+            [str(PAPERSDL_HOOK), "--url", paper_url],
+            cwd=following,
+            capture_output=True,
+            text=True,
+            env={
+                **env,
+                "SNAP_DIR": str(following),
+                "CACHE_CANDIDATES": json.dumps(
+                    [{"snapdir": tmpdir.name, "url": paper_url, "same_schedule": True}],
+                ),
+            },
+            timeout=180,
+        )
+        assert hit.returncode == 0, hit.stderr
+        saved = parse_jsonl_output(hit.stdout)
+        assert saved and saved["status"] == "noresults", hit.stdout
+        assert "Downloading paper:" not in hit.stderr
+        assert not list(following.rglob("*.pdf"))
 
         # A restarted capture overwrites its own files. The second successful
         # download must remain visible instead of being reported as noresults.

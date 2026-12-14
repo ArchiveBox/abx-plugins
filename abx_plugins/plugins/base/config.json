@@ -23,6 +23,12 @@
       "description": "Runtime-derived install preflight cache keyed by binary name",
       "x-scope": "crawl_execution"
     },
+    "PLUGIN_CACHE_DIR": {
+      "type": "string",
+      "default": "",
+      "description": "Local directory for the current user's plugin caches",
+      "x-scope": "crawl_execution"
+    },
     "CACHE_CANDIDATES": {
       "type": "string",
       "default": "[]",

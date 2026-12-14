@@ -31,6 +31,7 @@ import subprocess
 import threading
 from pathlib import Path
 
+from abx_plugins.plugins.base.download_cache import DownloadCache
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     has_netscape_cookie_entries,
@@ -72,7 +73,11 @@ def rel_output(path_str: str | None) -> str | None:
         return path.name or path_str
 
 
-def save_gallery(url: str, binary: str) -> tuple[bool, str | None, str]:
+def save_gallery(
+    url: str,
+    binary: str,
+    cache: DownloadCache,
+) -> tuple[bool, str | None, str]:
     """
     Download gallery using gallery-dl.
 
@@ -188,8 +193,12 @@ def save_gallery(url: str, binary: str) -> tuple[bool, str | None, str]:
                 if f.suffix.lower()
                 in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
             ]
-            output = str(image_files[0]) if image_files else str(downloaded_files[0])
-            return True, output, ""
+            primary = image_files[0] if image_files else downloaded_files[0]
+            if primary.suffix.lower() not in {".json", ".txt"}:
+                cache.remember(
+                    [primary, *(f for f in downloaded_files if f != primary)],
+                )
+            return True, str(primary), ""
         else:
             stderr = combined_output
 
@@ -252,12 +261,19 @@ def main(url: str):
             emit_archive_result_record("succeeded", "staticfile already handled")
             sys.exit(0)
 
+        cache = DownloadCache.for_media(OUTPUT_DIR, config, url)
+        if reused := cache.restore():
+            emit_archive_result_record(
+                "succeeded",
+                str(reused[0].relative_to(SNAP_DIR)),
+            )
+            sys.exit(0)
+
         # Hydrate the binary only after cheap skip checks have passed.
         hydrated_config = load_config()
         binary = hydrated_config.GALLERYDL_BINARY
 
-        # Run extraction
-        success, output, error = save_gallery(url, binary)
+        success, output, error = save_gallery(url, binary, cache)
 
         if success:
             status = "noresults" if output == "No gallery found" else "succeeded"

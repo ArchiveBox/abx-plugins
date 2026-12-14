@@ -49,6 +49,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from urllib.request import urlopen
 
+from abx_plugins.plugins.base.download_cache import DownloadCache
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     find_article_html_source,
@@ -260,7 +261,12 @@ def pdf_file_versions(output_dir: Path) -> dict[Path, tuple[int, int]]:
     return versions
 
 
-def save_paper(identifier: str, binary: str, deadline: float) -> tuple[bool, int, str]:
+def save_paper(
+    identifier: str,
+    binary: str,
+    deadline: float,
+    cache: DownloadCache,
+) -> tuple[bool, int, str]:
     """
     Download paper using papers-dl.
 
@@ -338,6 +344,7 @@ def save_paper(identifier: str, binary: str, deadline: float) -> tuple[bool, int
                     f"retained {len(downloaded_files)} incomplete or unverified PDF file(s): "
                     f"{combined_output[-300:]}",
                 )
+            cache.remember(downloaded_files)
             return True, len(downloaded_files), ""
         else:
             stderr = combined_output
@@ -383,11 +390,26 @@ def main(url: str):
         deadline = time.monotonic() + config.PAPERSDL_TIMEOUT
         identifiers = find_paper_identifiers(url, binary, deadline)
         errors = []
+        already_archived = 0
         for identifier in identifiers:
             if time.monotonic() >= deadline:
                 errors.append(f"Timed out after {config.PAPERSDL_TIMEOUT} seconds")
                 break
-            success, count, error = save_paper(identifier, binary, deadline)
+            # Re-scan citations on every visit. Only the individual paper is reusable.
+            cache = DownloadCache(
+                OUTPUT_DIR,
+                config.PAPERSDL_CACHE_TTL,
+                identifier,
+                config.PAPERSDL_ARGS,
+                config.PAPERSDL_ARGS_EXTRA,
+            )
+            if reused := cache.restore():
+                downloaded_count += len(reused)
+                continue
+            if cache.same_schedule:
+                already_archived += 1
+                continue
+            success, count, error = save_paper(identifier, binary, deadline, cache)
             downloaded_count += count
             if not success:
                 errors.append(f"{identifier}: {error}")
@@ -407,6 +429,8 @@ def main(url: str):
                     if len(pdfs) == 1
                     else f"{downloaded_count} PDFs downloaded"
                     if downloaded_count
+                    else f"Already archived {already_archived} of {len(identifiers)} papers"
+                    if already_archived
                     else f"Found {len(identifiers)} paper{'' if len(identifiers) == 1 else 's'}, none downloadable: {cited}"
                     if identifiers
                     else "No papers found"

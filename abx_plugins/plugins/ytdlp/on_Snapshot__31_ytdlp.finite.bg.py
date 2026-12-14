@@ -46,6 +46,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import psutil
 
+from abx_plugins.plugins.base.download_cache import DownloadCache
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     has_netscape_cookie_entries,
@@ -75,7 +76,7 @@ EXECUTOR_ARTIFACT_SUFFIXES = (
     ".sh",
     ".meta.json",
 )
-MEDIA_EXTENSIONS = (
+AUDIO_VIDEO_EXTENSIONS = (
     ".mp4",
     ".webm",
     ".mkv",
@@ -91,6 +92,9 @@ MEDIA_EXTENSIONS = (
     ".flac",
     ".aac",
     ".opus",
+)
+MEDIA_EXTENSIONS = (
+    *AUDIO_VIDEO_EXTENSIONS,
     ".json",
     ".jpg",
     ".png",
@@ -430,11 +434,23 @@ def main(url: str):
             emit_archive_result_record("succeeded", "staticfile already handled")
             sys.exit(0)
 
-        # Run extraction
+        cache = DownloadCache.for_media(OUTPUT_DIR, config, url, config.YTDLP_MAX_SIZE)
+        if reused := cache.restore():
+            emit_archive_result_record(
+                "succeeded",
+                str(reused[0].relative_to(SNAP_DIR)),
+            )
+            sys.exit(0)
+
         success, output, error = save_ytdlp(url)
 
         if success:
             status = "noresults" if output == "No media found" else "succeeded"
+            if cache.entry and status == "succeeded" and output:
+                primary = Path(output).absolute()
+                if primary.suffix.lower() in AUDIO_VIDEO_EXTENSIONS:
+                    files = downloaded_files(OUTPUT_DIR)
+                    cache.remember([primary, *(f for f in files if f != primary)])
             # Success - emit ArchiveResult
             emit_archive_result_record(status, rel_output(output) or "")
             sys.exit(0)

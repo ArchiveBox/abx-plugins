@@ -11,6 +11,7 @@ Tests verify:
 7. Handles non-gallery URLs gracefully
 """
 
+import json
 import subprocess
 import tempfile
 import time
@@ -266,6 +267,9 @@ def test_real_gallery_url(httpserver):
         env["GALLERYDL_TIMEOUT"] = "60"
         env["GALLERYDL_BINARY"] = binary_path
         env["SNAP_DIR"] = str(tmpdir)
+        env["DATA_DIR"] = str(tmpdir.parent)
+        cache = tmpdir / "cache/users/reader/plugins"
+        env["PLUGIN_CACHE_DIR"] = str(cache)
 
         start_time = time.time()
         result = subprocess.run(
@@ -309,6 +313,37 @@ def test_real_gallery_url(httpserver):
             in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
         ]
         assert image_files, tmpdir
+        entries = list((cache / "gallerydl").glob("*.json"))
+        assert len(entries) == 1
+        original = entries[0].read_bytes()
+        count = len(httpserver.log)
+        assert count > 0
+        env["CACHE_CANDIDATES"] = json.dumps(
+            [{"snapdir": tmpdir.name, "url": gallery_url}],
+        )
+        for name in ("recent", "expired"):
+            if name == "expired":
+                os.utime(entries[0], (1, 1))
+            snap = tmpdir / name
+            snap.mkdir()
+            repeat = subprocess.run(
+                [str(GALLERYDL_HOOK), "--url", gallery_url],
+                cwd=snap,
+                capture_output=True,
+                text=True,
+                env={**env, "SNAP_DIR": str(snap)},
+                timeout=90,
+            )
+            assert repeat.returncode == 0, repeat.stderr
+            record = parse_jsonl_output(repeat.stdout)
+            assert record is not None, repeat.stdout
+            assert record["status"] == "succeeded"
+            assert (snap / record["output_str"]).read_bytes() == image_bytes
+            if name == "recent":
+                assert len(httpserver.log) == count
+                assert entries[0].read_bytes() == original
+            else:
+                assert len(httpserver.log) > count
         print(
             f"Successfully extracted {len(image_files)} image(s) in {elapsed_time:.2f}s",
         )
