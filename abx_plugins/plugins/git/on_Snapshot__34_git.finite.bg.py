@@ -49,21 +49,10 @@ CONFIG = load_config()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
 REPOSITORY_ZIP = "repository.zip"
+REPOSITORY_OUTPUT = f"{PLUGIN_DIR}/{REPOSITORY_ZIP}"
+README_FILENAME = "README.md"
 SNAP_DIR.mkdir(parents=True, exist_ok=True)
 os.chdir(SNAP_DIR)
-
-
-def rel_output(path_str: str | None) -> str | None:
-    if not path_str:
-        return path_str
-    path = Path(path_str)
-    resolved = path.resolve()
-    if not resolved.exists():
-        return path_str
-    try:
-        return str(resolved.relative_to(SNAP_DIR.resolve()))
-    except Exception:
-        return path.name or path_str
 
 
 def is_git_url(url: str) -> bool:
@@ -176,19 +165,47 @@ def run_git(
         )
 
 
-def publish_archive(source: Path, *, link: bool = False) -> None:
+def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
     # Readers and rclone must never see a half-written archive at the saved path.
     # Leave the current output intact until the new bytes are all on its filesystem.
     with tempfile.TemporaryDirectory(prefix=".git-", dir=SNAP_DIR) as pending:
-        staged = Path(pending) / REPOSITORY_ZIP
-        if link:
-            staged.symlink_to(os.path.relpath(source, OUTPUT_DIR))
-        else:
-            shutil.copyfile(source, staged)
+        pending_dir = Path(pending)
+        staged = pending_dir / REPOSITORY_ZIP
+        staged_readme = pending_dir / README_FILENAME
+        with zipfile.ZipFile(source) as archive:
+            # The search backends index normal text files. Project the actual
+            # archived README, never a symlink or a second repository tree.
+            readme = min(
+                (
+                    entry
+                    for entry in archive.infolist()
+                    if entry.filename.casefold() == README_FILENAME.casefold()
+                    and S_ISREG(entry.external_attr >> 16)
+                ),
+                key=lambda entry: (entry.filename != README_FILENAME, entry.filename),
+                default=None,
+            )
+            if readme is not None:
+                with (
+                    archive.open(readme) as contents,
+                    staged_readme.open("wb") as projected,
+                ):
+                    shutil.copyfileobj(contents, projected)
+        # Cross-snapshot symlinks cannot be replayed safely. On a cache hit,
+        # copy that archive without making the old checkout look freshly fetched.
+        shutil.copyfile(source, staged)
+        if preserve_mtime:
+            original = source.stat()
+            os.utime(staged, ns=(original.st_atime_ns, original.st_mtime_ns))
         if OUTPUT_DIR.is_symlink():
             OUTPUT_DIR.unlink()
         OUTPUT_DIR.mkdir(exist_ok=True)
         staged.replace(OUTPUT_DIR / REPOSITORY_ZIP)
+        output_readme = OUTPUT_DIR / README_FILENAME
+        if readme is not None:
+            staged_readme.replace(output_readme)
+        elif output_readme.is_symlink() or output_readme.is_file():
+            output_readme.unlink()
 
 
 def write_repository_zip(repo: Path, output: Path) -> None:
@@ -318,8 +335,8 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
             fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
             if cached := cached_repository_zip(url, config.GIT_CACHE_TTL, binary):
                 error_prefix = "git publication failed"
-                publish_archive(cached, link=True)
-                return True, str(OUTPUT_DIR), ""
+                publish_archive(cached, preserve_mtime=True)
+                return True, REPOSITORY_OUTPUT, ""
             acquisition_succeeded = False
             try:
                 if repo_dir.exists():
@@ -401,7 +418,7 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                         flush=True,
                     )
                 acquisition_succeeded = True
-                return True, str(OUTPUT_DIR), ""
+                return True, REPOSITORY_OUTPUT, ""
 
             finally:
                 try:
@@ -467,7 +484,7 @@ def main(url: str):
         print(f"ERROR: {error}", file=sys.stderr)
 
     # Output clean JSONL (no RESULT_JSON= prefix)
-    emit_archive_result_record(status, rel_output(output) or error or "")
+    emit_archive_result_record(status, output or error or "")
 
     sys.exit(1 if status == "failed" else 0)
 

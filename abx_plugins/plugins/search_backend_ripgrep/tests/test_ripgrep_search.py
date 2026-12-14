@@ -9,8 +9,12 @@ Tests cover:
 5. Environment variable configuration
 """
 
+import json
 import os
 import shutil
+import subprocess
+import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -44,6 +48,53 @@ def rg_path() -> str:
     resolved = Path(loaded.loaded_abspath)
     assert resolved.is_file()
     return str(resolved)
+
+
+@pytest.mark.parametrize("mode", ["literal", "deep"])
+def test_search_candidates_reads_projected_readme_without_scanning_zip(
+    tmp_path: Path,
+    rg_path: str,
+    mode: str,
+):
+    archive = tmp_path / "archive"
+    snapshot_id = "4388d71b-57cf-4a17-a8ae-f644e787e7f0"
+    snapshot = archive / snapshot_id
+    git_output = snapshot / "git"
+    git_output.mkdir(parents=True)
+    readme = b"# Project\n\norchardpubreadmeproof\n"
+    (git_output / "README.md").write_bytes(readme)
+    for name in ("repository.zip", "repository-uppercase.ZIP"):
+        with zipfile.ZipFile(
+            git_output / name,
+            "w",
+            compression=zipfile.ZIP_DEFLATED,
+        ) as contents:
+            contents.writestr("README.md", readme)
+            contents.writestr("src/ornatearchivememberproof.txt", "packed source")
+
+    def scan(value: str) -> dict:
+        request = {
+            "archive_root": str(archive),
+            "candidates": [{"id": snapshot_id, "path": str(snapshot)}],
+            "terms": [{"key": "term", "value": value, "mode": mode}],
+        }
+        result = subprocess.run(
+            [sys.executable, str(PLUGIN_DIR / "search.py"), "search_candidates"],
+            input=json.dumps(request) + "\n",
+            text=True,
+            capture_output=True,
+            env={**os.environ, "RIPGREP_BINARY": rg_path},
+            timeout=5,
+            check=True,
+        )
+        return json.loads(result.stdout)
+
+    found = scan("orchardpubreadmeproof")
+    assert found["matches"] == {"term": True}
+    missing = scan("ornatearchivememberproof")
+    assert missing["matches"] == {"term": False}
+    assert missing["usage"]["files"] == 1
+    assert missing["usage"]["bytes"] == len(readme)
 
 
 class TestRipgrepFlush:

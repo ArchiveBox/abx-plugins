@@ -206,12 +206,14 @@ def test_real_git_repo():
         assert result_json == {
             "type": "ArchiveResult",
             "status": "succeeded",
-            "output_str": "git",
+            "output_str": "git/repository.zip",
         }, result_json
 
         output_path = tmpdir / "git"
         checkout = restore_repository(output_path, tmpdir / "restored")
-        assert (checkout / "README.md").is_file()
+        assert (output_path / "README.md").read_bytes() == (
+            checkout / "README.md"
+        ).read_bytes()
         assert (checkout / ".git" / "HEAD").is_file()
         subprocess.run(
             [str(git_loaded.abspath), "-C", str(checkout), "fsck", "--full"],
@@ -241,7 +243,8 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
 
     run("init", "--initial-branch=main")
     (source / "branch.txt").write_text("default branch content\n")
-    run("add", "branch.txt")
+    (source / "README.md").write_text("# Default branch documentation\n")
+    run("add", "branch.txt", "README.md")
     run(
         "-c",
         "user.name=ArchiveBox Test",
@@ -256,7 +259,9 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
     default_commit = run("rev-parse", "HEAD")
     run("checkout", "-b", "aaa-other")
     (source / "branch.txt").write_text("other branch content\n")
-    run("add", "branch.txt")
+    (source / "README.md").unlink()
+    (source / "README.md").symlink_to("branch.txt")
+    run("add", "branch.txt", "README.md")
     run(
         "-c",
         "user.name=ArchiveBox Test",
@@ -322,6 +327,13 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
                 snapshot / f"restored-{branch}",
             )
             assert (output / "branch.txt").read_text() == contents
+            readme = snapshot / "git" / "README.md"
+            if branch == "main":
+                assert readme.read_text() == "# Default branch documentation\n"
+            else:
+                assert (output / "README.md").readlink() == Path("branch.txt")
+                assert not readme.exists()
+                assert not readme.is_symlink()
             for ref, expected in (
                 ("HEAD", expected_head),
                 ("refs/remotes/origin/main", default_commit),
@@ -349,8 +361,8 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
     url = "https://github.com/example/cache-test"
     upstream = tmp_path / "upstream"
     subprocess.run(["git", "init", "-q", upstream], check=True)
-    (upstream / "README").write_text("archived bytes")
-    subprocess.run(["git", "-C", upstream, "add", "README"], check=True)
+    (upstream / "Readme.MD").write_text("archived bytes")
+    subprocess.run(["git", "-C", upstream, "add", "Readme.MD"], check=True)
     subprocess.run(
         [
             "git",
@@ -369,7 +381,7 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
         check=True,
     )
 
-    def capture(name, previous, ttl):
+    def capture(name, previous, ttl, expected=b"archived bytes"):
         snap = tmp_path / name
         snap.mkdir(exist_ok=True)
         result = subprocess.run(
@@ -393,22 +405,45 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
         )
         assert result.returncode == 0, result.stderr
         record = parse_jsonl_output(result.stdout)
-        assert record and record["output_str"] == "git"
+        assert record and record["output_str"] == "git/repository.zip"
         assert not (snap / "git/.git").exists()
         with zipfile.ZipFile(snap / "git/repository.zip") as archive:
-            assert archive.read("README") == b"archived bytes"
+            assert archive.read("Readme.MD") == expected
             assert ".git/FETCH_HEAD" in archive.namelist()
+        readme = snap / "git" / "README.md"
+        assert readme.read_bytes() == expected
+        assert not readme.is_symlink()
         return snap / "git"
 
     source = capture("first", "absent", 60)
+    source_zip = source / "repository.zip"
+    original_mtime = source_zip.stat().st_mtime_ns
     (source / "git.jsonl").write_text("source sidecar")
+    (upstream / "Readme.MD").write_text("fresh bytes")
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            upstream,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qam",
+            "Update README",
+        ],
+        check=True,
+    )
     for name, previous in [("second", "first"), ("third", "second")]:
         cached = capture(name, previous, 60) / "repository.zip"
-        assert cached.readlink() == Path(
-            os.path.relpath(source / "repository.zip", cached.parent),
-        )
-    assert not (capture("third", "first", 0) / "repository.zip").is_symlink()
+        assert not cached.is_symlink()
+        assert cached.read_bytes() == source_zip.read_bytes()
+        assert cached.stat().st_mtime_ns == original_mtime
+    capture("third", "first", 0, b"fresh bytes")
     assert (source / "git.jsonl").read_text() == "source sidecar"
-    os.utime(source / "repository.zip", (1, 1))
-    assert not (capture("second", "first", 60) / "repository.zip").is_symlink()
-    assert (source / "repository.zip").stat().st_mtime == 1
+    os.utime(source_zip, (1, 1))
+    capture("second", "first", 60, b"fresh bytes")
+    assert source_zip.stat().st_mtime == 1

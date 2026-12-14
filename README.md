@@ -62,9 +62,9 @@ URLs and including nearby paths. Hints may be absent, stale or incomplete.
 
 Git saves `git/repository.zip`, with the checkout, `.git`, shallow branch tips,
 and recursive submodules. ArchiveBox can browse the ZIP without extracting it.
-Git acquires and packages the checkout in `TMP_DIR`, so remote storage receives
-one file rather than a separate object per checkout entry. A failed capture
-preserves the previous archive and runner logs.
+Git packages the checkout in `TMP_DIR` and publishes the ZIP rather than a
+separate object per checkout entry. A root Markdown README is also saved as
+`git/README.md` for search. A failed acquisition preserves previous output.
 
 ### Metadata and modules
 

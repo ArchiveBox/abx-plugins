@@ -44,7 +44,7 @@
       "type": "integer",
       "minimum": 0,
       "default": 0,
-      "description": "Save disk space and bandwidth when archiving multiple pages from the same Git repository. Set the maximum age in seconds for linking to an existing checkout. The default (0) downloads a fresh checkout each time."
+      "description": "Maximum age in seconds for reusing a recent repository capture without fetching it again. The default (0) downloads a fresh checkout each time."
     },
     "GIT_TIMEOUT": {
       "type": "integer",

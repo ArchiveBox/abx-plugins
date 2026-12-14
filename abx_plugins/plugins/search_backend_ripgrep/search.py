@@ -297,7 +297,10 @@ def _scan_candidate(candidate, terms, budget, rg_binary):
                             visit(child)
                         finally:
                             os.close(child)
-                    elif entry.is_file(follow_symlinks=False):
+                    elif not entry.name.lower().endswith(".zip") and entry.is_file(
+                        follow_symlinks=False,
+                    ):
+                        # Match saved text, not filenames inside binary ZIP headers.
                         active = [
                             term
                             for term in active
