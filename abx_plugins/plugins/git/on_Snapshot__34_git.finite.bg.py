@@ -33,6 +33,7 @@ import subprocess
 import time
 import zipfile
 from stat import S_IFLNK, S_ISREG
+from contextlib import contextmanager
 from pathlib import Path
 from abx_plugins.plugins.git import normalize_git_url
 
@@ -124,6 +125,22 @@ def run_git(
         )
 
 
+@contextmanager
+def measure_git_phase(phase: str):
+    started = time.monotonic()
+    cpu_started = time.process_time()
+    print(f"[*] git {phase} started", file=sys.stderr, flush=True)
+    try:
+        yield
+    finally:
+        print(
+            f"[*] git {phase} ended after {time.monotonic() - started:.3f}s "
+            f"(Python CPU {time.process_time() - cpu_started:.3f}s)",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
 def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
     # Readers and rclone must never see a half-written archive at the saved path.
     # Leave the current output intact until the new bytes are all on its filesystem.
@@ -131,40 +148,48 @@ def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
         pending_dir = Path(pending)
         staged = pending_dir / REPOSITORY_ZIP
         staged_readme = pending_dir / README_FILENAME
-        with zipfile.ZipFile(source) as archive:
-            # The search backends index normal text files. Project the actual
-            # archived README, never a symlink or a second repository tree.
-            readme = min(
-                (
-                    entry
-                    for entry in archive.infolist()
-                    if entry.filename.casefold() == README_FILENAME.casefold()
-                    and S_ISREG(entry.external_attr >> 16)
-                ),
-                key=lambda entry: (entry.filename != README_FILENAME, entry.filename),
-                default=None,
-            )
-            if readme is not None:
-                with (
-                    archive.open(readme) as contents,
-                    staged_readme.open("wb") as projected,
-                ):
-                    shutil.copyfileobj(contents, projected)
+        with measure_git_phase("README projection"):
+            with zipfile.ZipFile(source) as archive:
+                # The search backends index normal text files. Project the actual
+                # archived README, never a symlink or a second repository tree.
+                readme = min(
+                    (
+                        entry
+                        for entry in archive.infolist()
+                        if entry.filename.casefold() == README_FILENAME.casefold()
+                        and S_ISREG(entry.external_attr >> 16)
+                    ),
+                    key=lambda entry: (
+                        entry.filename != README_FILENAME,
+                        entry.filename,
+                    ),
+                    default=None,
+                )
+                if readme is not None:
+                    with (
+                        archive.open(readme) as contents,
+                        staged_readme.open("wb") as projected,
+                    ):
+                        shutil.copyfileobj(contents, projected)
         # Reuse only the ZIP from a retained checkout. A new checkout's
         # temporary source disappears when the hook exits.
-        if preserve_mtime:
-            share_file(source, staged, OUTPUT_DIR / REPOSITORY_ZIP)
-        else:
-            shutil.copyfile(source, staged)
-        if OUTPUT_DIR.is_symlink():
-            OUTPUT_DIR.unlink()
-        OUTPUT_DIR.mkdir(exist_ok=True)
-        staged.replace(OUTPUT_DIR / REPOSITORY_ZIP)
-        output_readme = OUTPUT_DIR / README_FILENAME
-        if readme is not None:
-            staged_readme.replace(output_readme)
-        elif output_readme.is_symlink() or output_readme.is_file():
-            output_readme.unlink()
+        with measure_git_phase("stage ZIP"):
+            if preserve_mtime:
+                share_file(source, staged, OUTPUT_DIR / REPOSITORY_ZIP)
+            else:
+                shutil.copyfile(source, staged)
+        with measure_git_phase("publish ZIP and README"):
+            if OUTPUT_DIR.is_symlink():
+                OUTPUT_DIR.unlink()
+            OUTPUT_DIR.mkdir(exist_ok=True)
+            with measure_git_phase("replace ZIP"):
+                staged.replace(OUTPUT_DIR / REPOSITORY_ZIP)
+            output_readme = OUTPUT_DIR / README_FILENAME
+            if readme is not None:
+                with measure_git_phase("replace README"):
+                    staged_readme.replace(output_readme)
+            elif output_readme.is_symlink() or output_readme.is_file():
+                output_readme.unlink()
 
 
 def write_repository_zip(repo: Path, output: Path) -> None:
@@ -327,7 +352,8 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
             acquisition_succeeded = False
             try:
                 if repo_dir.exists():
-                    shutil.rmtree(repo_dir)
+                    with measure_git_phase("remove prior checkout"):
+                        shutil.rmtree(repo_dir)
                 repo_dir.mkdir()
                 init_cmd = [binary, "-C", repo_dir, "init"]
                 add_remote_cmd = [
@@ -395,9 +421,11 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                 print("[*] git publication started", file=sys.stderr, flush=True)
                 try:
                     local_archive.unlink(missing_ok=True)
-                    write_repository_zip(repo_dir, local_archive)
+                    with measure_git_phase("write ZIP"):
+                        write_repository_zip(repo_dir, local_archive)
                     publish_archive(local_archive)
-                    cache.remember([OUTPUT_DIR / REPOSITORY_ZIP])
+                    with measure_git_phase("record download cache"):
+                        cache.remember([OUTPUT_DIR / REPOSITORY_ZIP])
                 finally:
                     elapsed = time.monotonic() - publication_started
                     print(
@@ -410,9 +438,10 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
 
             finally:
                 try:
-                    local_archive.unlink(missing_ok=True)
-                    if repo_dir.exists():
-                        shutil.rmtree(repo_dir)
+                    with measure_git_phase("remove scratch"):
+                        local_archive.unlink(missing_ok=True)
+                        if repo_dir.exists():
+                            shutil.rmtree(repo_dir)
                 except OSError as cleanup_error:
                     # Preserve the acquisition failure, but never hide a cleanup
                     # failure or report an otherwise successful capture as clean.
