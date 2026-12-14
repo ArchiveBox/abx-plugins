@@ -7,22 +7,23 @@
 #
 # This module provides the search interface for the Sonic backend.
 
-from importlib import import_module
-import socket
-from collections.abc import Callable, Iterable
-from pathlib import Path
-from typing import Any
-from collections.abc import Mapping
+from __future__ import annotations
 
-from abx_plugins.plugins.base.search_candidates import (
-    Candidate,
-    Evidence,
-    SearchBudget,
-    SearchTerm,
-    id_spellings,
-)
+import socket
+from collections.abc import Callable, Iterable, Mapping
+from importlib import import_module
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
 from abx_plugins.plugins.base.search_command import run_search_command
 from abx_plugins.plugins.base.utils import load_config
+
+if TYPE_CHECKING:
+    from abx_plugins.plugins.base.search_candidates import (
+        Candidate,
+        SearchBudget,
+        SearchTerm,
+    )
 
 
 CONFIG_PATH = Path(__file__).with_name("config.json")
@@ -98,6 +99,8 @@ def search_candidates(
     terms: list[SearchTerm],
     budget: SearchBudget,
 ):
+    from abx_plugins.plugins.base.search_candidates import Evidence, id_spellings
+
     # A capped Sonic QUERY provides ranked positive evidence. Its omission of
     # an ID says nothing about coverage or absence. Sonic also discards case
     # and token positions, so it cannot verify exact substrings.

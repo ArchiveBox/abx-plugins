@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Iterable, Sequence
+from typing import TYPE_CHECKING
 
-from abx_plugins.plugins.base.search_candidates import CandidateSearch, run_candidates
+if TYPE_CHECKING:
+    from abx_plugins.plugins.base.search_candidates import CandidateSearch
 
 
 def run_search_command(
@@ -28,6 +30,8 @@ def run_search_command(
         subparsers.add_parser("search_candidates")
     args = parser.parse_args(argv)
     if args.command == "search_candidates" and search_candidates is not None:
+        from abx_plugins.plugins.base.search_candidates import run_candidates
+
         return run_candidates(search_candidates, allow_streaming=allow_streaming)
 
     if args.command == "search":
