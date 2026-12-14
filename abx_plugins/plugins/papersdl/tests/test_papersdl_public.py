@@ -172,7 +172,7 @@ def test_acl_anthology_downloads_official_paper_without_doi(tmp_path):
     pages, first_page = _read_pdf_first_page(binary, pdf)
     assert pages == 6
     assert "parlamint ii: the show must go on" in " ".join(
-        first_page.casefold().split()
+        first_page.casefold().split(),
     )
     assert "https://aclanthology.org/2022.parlaclarin-1.1.pdf" in result.stderr
     assert "matching providers: ['publisher']" in result.stderr
