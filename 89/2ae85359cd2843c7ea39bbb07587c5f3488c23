@@ -1,0 +1,99 @@
+abx_plugins/plugins/opentimestamps/tests/test_opentimestamps.py
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 85
+abx_plugins/plugins/search_backend_sonic/hub/README.md
+  s_b4f4c3614ee29b::t_0e38f82b1d39f9 1-3,5-21
+  s_b4f4c3614ee29b::t_cd2da10ea3ce71 4
+abx_plugins/plugins/search_backend_sonic/hub/etc/sonic.cfg
+  s_b4f4c3614ee29b::t_0e38f82b1d39f9 1-46
+abx_plugins/plugins/tailscale/hub/docker-compose.yml
+  s_b4f4c3614ee29b::t_bf949f35f4390d 1-35
+abx_plugins/plugins/tailscale/hub/etc/tailscale/serve.json
+  s_b4f4c3614ee29b::t_bf949f35f4390d 1-7
+abx_plugins/plugins/tailscale/hub/README.md
+  s_b4f4c3614ee29b::t_bf3502f9ed5745 31,34
+  s_b4f4c3614ee29b::t_bf949f35f4390d 1-30,32-33,35-52
+abx_plugins/plugins/statuspage/hub/docker-compose.yml
+  s_b4f4c3614ee29b::t_0e38f82b1d39f9 1-19
+abx_plugins/plugins/tlsnotary/tests/test_capacity_outcomes.py
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 60,350
+abx_plugins/plugins/tlsnotary/README.md
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 104
+  s_b4f4c3614ee29b::t_bb6b36721b7b63 118
+  s_b4f4c3614ee29b::t_8e890394f99277 93,147,163
+abx_plugins/plugins/tlsnotary/hub/.env.example
+  s_b4f4c3614ee29b::t_db369584eb21ed 1-12
+abx_plugins/plugins/tlsnotary/hub/README.md
+  s_b4f4c3614ee29b::t_db369584eb21ed 1-126
+abx_plugins/plugins/favicon/hub/docker-compose.yml
+  s_b4f4c3614ee29b::t_0e38f82b1d39f9 1-32
+.github/workflows/docs.yml
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 184-185,290
+abx_plugins/plugins/favicon/hub/etc/nginx/conf.d/default.conf
+  s_b4f4c3614ee29b::t_0e38f82b1d39f9 1-27
+abx_plugins/plugins/tlsnotary/on_Snapshot__31_tlsnotary.finite.bg.js
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 31,536
+abx_plugins/plugins/tlsnotary/tests/test_memory_admission.mjs
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 14,33,91
+abx_plugins/plugins/proxy/hub/docker-compose.yml
+  s_b4f4c3614ee29b::t_0e38f82b1d39f9 1-4,6-42
+  s_b4f4c3614ee29b::t_cd2da10ea3ce71 5
+abx_plugins/plugins/search_backend_sonic/hub/docker-compose.yml
+  s_b4f4c3614ee29b::t_0e38f82b1d39f9 1-6,8-23
+  s_b4f4c3614ee29b::t_cd2da10ea3ce71 7
+abx_plugins/plugins/localai/hub/docker-compose.yml
+  s_b4f4c3614ee29b::t_0e38f82b1d39f9 1-7,9-24
+  s_b4f4c3614ee29b::t_cd2da10ea3ce71 8
+abx_plugins/plugins/tlsnotary/hub/visualization/build.mjs
+  s_b4f4c3614ee29b::t_8e890394f99277 1-16
+.github/workflows/release.yml
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 224
+tests/test_wheel_namespace.py
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 38-39
+abx_plugins/plugins/proxy/config.json
+  s_b4f4c3614ee29b::t_6157f21954b603 1-13
+abx_plugins/plugins/tlsnotary/hub/docker-compose.yml
+  s_b4f4c3614ee29b::t_7f55c4b9741c7e 1-108
+abx_plugins/plugins/tlsnotary/hub/web/index.html
+  s_b4f4c3614ee29b::t_8e890394f99277 1-625
+abx_plugins/plugins/favicon/hub/.gitignore
+  s_b4f4c3614ee29b::t_b2c9399dbe4da3 1-3
+abx_plugins/plugins/tlsnotary/tests/check_parallel.mjs
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 7
+abx_plugins/plugins/tailscale/config.json
+  s_b4f4c3614ee29b::t_bf949f35f4390d 1-13
+abx_plugins/plugins/statuspage/config.json
+  s_b4f4c3614ee29b::t_6157f21954b603 1-13
+abx_plugins/plugins/tlsnotary/tests/check_capture.mjs
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 7
+abx_plugins/plugins/tlsnotary/templates/card.html
+  s_b4f4c3614ee29b::t_8e890394f99277 7
+abx_plugins/plugins/tlsnotary/tests/fixtures/README.md
+  s_b4f4c3614ee29b::t_8e890394f99277 9
+abx_plugins/plugins/localai/config.json
+  s_b4f4c3614ee29b::t_6157f21954b603 1-13
+abx_plugins/plugins/tlsnotary/templates/full.html
+  s_b4f4c3614ee29b::t_8e890394f99277 34
+abx_plugins/plugins/tlsnotary/tests/test_navigation_headers.py
+  s_b4f4c3614ee29b::t_07a85ef70eeb1d 65,80,88-89,95
+  s_b4f4c3614ee29b::t_1af5cadad1a2ec 83,108,319,322
+abx_plugins/plugins/tlsnotary/tests/RESULTS.md
+  s_b4f4c3614ee29b::t_8e890394f99277 6
+abx_plugins/plugins/tlsnotary/vendor/README.md
+  s_b4f4c3614ee29b::t_89292907f6844e 20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "892ae85359cd2843c7ea39bbb07587c5f3488c23",
+  "prompts": {},
+  "sessions": {
+    "s_b4f4c3614ee29b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23e04-0516-7911-b935-08cbe6e9b923",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

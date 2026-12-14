@@ -1,0 +1,61 @@
+abx_plugins/plugins/storage/README.md
+  s_6b1f64d0babf1d::t_af6b6330665f62 1-49
+.pre-commit-config.yaml
+  s_1cccbdc93e7585::t_43d43e632ce8c5 95-96
+abx_plugins/plugins/storage/app.py
+  s_133c3f58e380f3::t_444ef4f14005aa 1-98
+abx_plugins/plugins/storage/config.json
+  s_133c3f58e380f3::t_bfdce337c07f99 1-41
+abx_plugins/plugins/storage/scan.py
+  s_133c3f58e380f3::t_de7368dfacb5ef 1-292
+abx_plugins/plugins/storage/screenshot.json
+  s_133c3f58e380f3::t_c80d1d6c5a25cb 1-8
+abx_plugins/plugins/storage/static/storage.css
+  s_133c3f58e380f3::t_56bbebed8f1b54 1-70
+abx_plugins/plugins/storage/static/storage.mjs
+  s_133c3f58e380f3::t_e786ec4bb5a48b 1-209
+abx_plugins/plugins/storage/templates/admin_environment_cards.html
+  s_133c3f58e380f3::t_2097a539afb726 1-9
+abx_plugins/plugins/storage/templates/index.html
+  s_133c3f58e380f3::t_538ed72567db02 1-15
+abx_plugins/plugins/storage/tests/test_storage.py
+  s_133c3f58e380f3::t_a6562c73b18303 1-135
+abx_plugins/plugins/storage/vendor/ARCHIVE_SHA256SUMS
+  s_133c3f58e380f3::t_d7163f93d41fda 1-4
+abx_plugins/plugins/storage/vendor/LICENSE
+  s_133c3f58e380f3::t_6482fd9d9d9961 1-21
+abx_plugins/plugins/storage/vendor/SHA256SUMS
+  s_133c3f58e380f3::t_e3ee79ab8575d9 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "372651d566525038d1e80b072f42885c67e65ed5",
+  "prompts": {},
+  "sessions": {
+    "s_133c3f58e380f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d2e-7f7a-79a1-b667-48fb3f10f9c3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_1cccbdc93e7585": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22c67-b0ab-77c1-addc-8c01d1cdde40",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_6b1f64d0babf1d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22ee0-705d-7ca1-a5b1-0e482fbc12b6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

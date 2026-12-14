@@ -1,0 +1,47 @@
+README.md
+  s_0bec82fa9a1897::t_15697b77d35a91 62-68
+abx_plugins/plugins/base/config.json
+  s_0bec82fa9a1897::t_b85a4318e92daa 26-31
+abx_plugins/plugins/base/download_cache.py
+  s_0bec82fa9a1897::t_e72d70238beaf4 1-141
+abx_plugins/plugins/gallerydl/config.json
+  s_0bec82fa9a1897::t_92d78b57085927 52-57
+abx_plugins/plugins/gallerydl/on_Snapshot__32_gallerydl.finite.bg.py
+  s_0bec82fa9a1897::t_1d6a8ee6caec3f 34,76-80,196-201,264-271,276
+abx_plugins/plugins/gallerydl/tests/test_gallerydl.py
+  s_0bec82fa9a1897::t_28d20ca3b3abb4 14,270-272,316-346
+abx_plugins/plugins/git/config.json
+  s_0bec82fa9a1897::t_249fb36e635989 46-47
+abx_plugins/plugins/git/on_Snapshot__34_git.finite.bg.py
+  s_0bec82fa9a1897::t_15cfbcbe5ed88d 39,236-241,259-266,299,350-356,358-361,436,499
+abx_plugins/plugins/git/tests/test_git.py
+  s_0bec82fa9a1897::t_2c38bf3596e80d 393,397-403,415-420,432-433
+abx_plugins/plugins/papersdl/config.json
+  s_0bec82fa9a1897::t_482ffc9d611c05 92-97
+abx_plugins/plugins/papersdl/on_Snapshot__54_papersdl.finite.bg.py
+  s_0bec82fa9a1897::t_76c9cbd6c0668a 52,264-269,347,393,398-412,432-433
+abx_plugins/plugins/papersdl/tests/test_papersdl_public.py
+  s_0bec82fa9a1897::t_e5f18702701e86 147-148,212-234
+abx_plugins/plugins/ytdlp/config.json
+  s_0bec82fa9a1897::t_a5d2e40d15cb54 90-95
+abx_plugins/plugins/ytdlp/on_Snapshot__31_ytdlp.finite.bg.py
+  s_0bec82fa9a1897::t_7b45c2e339972e 49,79,95-97,437-444,449-453
+abx_plugins/plugins/ytdlp/tests/test_ytdlp.py
+  s_0bec82fa9a1897::t_9c2c61b57169db 1425,1435-1436,1497-1524
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ba676a6270e5c81320fb1a331aa82867d63d3d7d",
+  "prompts": {},
+  "sessions": {
+    "s_0bec82fa9a1897": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272e8-7d04-7193-bf17-fe291ad7d68c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

@@ -1,0 +1,32 @@
+tests/test_archivewebpage_concurrent_collections.py
+  s_d49f6a1e470656::t_44a27d4a9251cc 280,356,373-375,406
+  s_d49f6a1e470656::t_dbec4387dc9ffa 275-277,282,288-296
+  s_d49f6a1e470656::t_9b9528f393f935 274,278-279,281,283,285,287,298-335,337-348,354-355,376-384,391-398,404-405,412-413
+  s_d49f6a1e470656::t_b8b20f0a568841 349-353,386-390,399-403,407-411
+  s_d49f6a1e470656::t_b67fdeee7a7955 284,385
+  s_d49f6a1e470656::t_52165fdf9fc5f8 286,297,357-364,366-372
+  s_d49f6a1e470656::t_8ddfdba5a91cf5 336,365
+abx_plugins/plugins/archivewebpage/on_CrawlSetup__80_archivewebpage_prepare.py
+  s_d49f6a1e470656::t_0444e99e6b91ac 8-9,11
+  s_d49f6a1e470656::t_b8b20f0a568841 238-240
+  s_d49f6a1e470656::t_b67fdeee7a7955 231-232,269,276,284
+  s_d49f6a1e470656::t_a46a5b1b826598 233-234,245-254,256-268,270-275,277-283,285-292
+  s_d49f6a1e470656::t_ad9e0ff1ce1873 236-237,241-242,244
+  s_d49f6a1e470656::t_7a8ad659556365 235,243,255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb44c2d194ba40c9428513143247e8044c36b10c",
+  "prompts": {},
+  "sessions": {
+    "s_d49f6a1e470656": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b26-a38f-7033-8011-94b00e87fe19",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

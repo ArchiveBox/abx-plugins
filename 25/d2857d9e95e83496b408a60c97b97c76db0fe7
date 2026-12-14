@@ -1,0 +1,27 @@
+abx_plugins/plugins/sentry/app.py
+  s_55271d4b6e4f8d::t_f7f9cd58931d15 77-80,82
+  s_55271d4b6e4f8d::t_a2d7e7df1324a4 70-73,81
+  s_55271d4b6e4f8d::t_dba9d7dffb7fcc 62,65-69,74-76
+README.md
+  s_55271d4b6e4f8d::t_668aff3c0a166d 138-142
+abx_plugins/plugins/sentry/README.md
+  s_55271d4b6e4f8d::t_88ce95a01b555c 3,16,44,51-52,54-56
+abx_plugins/plugins/sentry/runtime.py
+  s_55271d4b6e4f8d::t_df0f4330baf508 24,38,58-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25d2857d9e95e83496b408a60c97b97c76db0fe7",
+  "prompts": {},
+  "sessions": {
+    "s_55271d4b6e4f8d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20714-61b0-7151-b14b-b9a2f252856b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

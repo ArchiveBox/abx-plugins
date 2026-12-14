@@ -1,0 +1,23 @@
+abx_plugins/plugins/defuddle/templates/full.html
+  s_39f9777abf7410::t_ba76fdd5023588 5-7
+abx_plugins/plugins/readability/templates/full.html
+  s_39f9777abf7410::t_ba76fdd5023588 5-7
+abx_plugins/plugins/mercury/templates/full.html
+  s_39f9777abf7410::t_ba76fdd5023588 5-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "143a0f210f95c9e26960928dd632311d0d2ccbbd",
+  "prompts": {},
+  "sessions": {
+    "s_39f9777abf7410": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23db8-da46-70e0-b8a5-f0145c7e097f",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

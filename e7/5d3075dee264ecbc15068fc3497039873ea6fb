@@ -1,0 +1,18 @@
+abx_plugins/plugins/search_backend_word2vec/config.json
+  h_923c208e183a7b 12-15,29-33
+abx_plugins/plugins/search_backend_word2vec/search.py
+  h_923c208e183a7b 1
+abx_plugins/plugins/search_backend_word2vec/setup_runtime.py
+  h_923c208e183a7b 118-124
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e75d3075dee264ecbc15068fc3497039873ea6fb",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

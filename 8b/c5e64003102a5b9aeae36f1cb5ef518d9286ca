@@ -1,0 +1,60 @@
+abx_plugins/plugins/storage/config.json
+  s_133c3f58e380f3::t_68633e60a450d5 39-52
+abx_plugins/plugins/storage/app.py
+  s_133c3f58e380f3::t_68633e60a450d5 60-65
+  s_133c3f58e380f3::t_6f42ce92dfe9f9 66,70
+  s_133c3f58e380f3::t_f413c33d1f78fd 67-69
+abx_plugins/plugins/storage/static/storage.mjs
+  s_133c3f58e380f3::t_68633e60a450d5 129-141,145,156-157,211,214
+  s_133c3f58e380f3::t_a77222a01fbcc8 72,144,215
+abx_plugins/plugins/storage/tests/test_storage.py
+  s_133c3f58e380f3::t_5f3faae9ac5da2 220,222-227,229-239
+  s_133c3f58e380f3::t_6f42ce92dfe9f9 141-146,148,150,157,159,191-214
+  s_133c3f58e380f3::t_42858ff601093c 164
+  s_133c3f58e380f3::t_da489ad4cf81ae 136-140,147,151-156,160-163,165-190,215-219,221
+  s_133c3f58e380f3::t_9977c11d0a31d5 149,158,228
+abx_plugins/plugins/storage/README.md
+  s_133c3f58e380f3::t_68633e60a450d5 17-18,21-23,32-34,41,53
+  s_133c3f58e380f3::t_ec1ee327452a79 31,50-52
+  s_133c3f58e380f3::t_5f3faae9ac5da2 35
+  s_133c3f58e380f3::t_3ee20844ba17ba 10-16,24-28,36-40,42-47,54-55
+abx_plugins/plugins/storage/screenshot.json
+  s_133c3f58e380f3::t_68633e60a450d5 6
+abx_plugins/plugins/storage/templates/index.html
+  s_133c3f58e380f3::t_68633e60a450d5 8-9
+abx_plugins/plugins/storage/scan.py
+  s_133c3f58e380f3::t_f9e0628fec2a72 43,103-104
+  s_133c3f58e380f3::t_42858ff601093c 131-137
+  s_133c3f58e380f3::t_6f42ce92dfe9f9 38-42,44-48,62-74,76-82,92-95,107-109,111,130,139,208,210,377-378,380-381,450-452,454-456
+  s_133c3f58e380f3::t_6f9f3a13bb8f60 375-376
+  s_133c3f58e380f3::t_3d72740eb11b76 180
+  s_133c3f58e380f3::t_6935d227ee910f 366-374,379
+  s_133c3f58e380f3::t_ec1ee327452a79 10-11,22,188,206-207,256-257,303-304,344-346,365
+  s_133c3f58e380f3::t_5aad00c6fe1cb5 49-61,75,83-91,96-102,105-106,112-129
+  s_133c3f58e380f3::t_4d64aeb0aab167 110,138,209,453
+abx_plugins/plugins/storage/worker.py
+  s_133c3f58e380f3::t_6f42ce92dfe9f9 19,28,47,50,85,87,91,93,102-124,128-141,147-150,153,155,169-172,178-186,189,191,208,211,214,217,221-224,226,228-243,245,247-248,250,276-285
+  s_133c3f58e380f3::t_3786549b3807fe 1-4,6-18,29,31,39-43,46,51-56,61-84,88-90,94-101,125-127,142-146,151-152,156-164,167-168,173-177,187-188,192-206,212-213,218-220,225,244,251-260,263-266,286-288
+  s_133c3f58e380f3::t_f413c33d1f78fd 20-27,48-49,209-210,215-216,268-269,273-274
+  s_133c3f58e380f3::t_3d72740eb11b76 207
+  s_133c3f58e380f3::t_6f9f3a13bb8f60 5,32-38,267,270-271
+  s_133c3f58e380f3::t_5f3faae9ac5da2 261-262,272,275
+  s_133c3f58e380f3::t_11ad7dca9d1bd7 30,57-60,165-166
+  s_133c3f58e380f3::t_02f6b7ae8f3c73 44-45,86,92,154,190,227,246,249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8bc5e64003102a5b9aeae36f1cb5ef518d9286ca",
+  "prompts": {},
+  "sessions": {
+    "s_133c3f58e380f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d2e-7f7a-79a1-b667-48fb3f10f9c3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

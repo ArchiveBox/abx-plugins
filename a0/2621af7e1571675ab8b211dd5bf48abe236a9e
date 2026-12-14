@@ -1,0 +1,19 @@
+abx_plugins/plugins/unkernel/provision.sh
+  s_6b1f64d0babf1d::t_09c1c45753552a 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a02621af7e1571675ab8b211dd5bf48abe236a9e",
+  "prompts": {},
+  "sessions": {
+    "s_6b1f64d0babf1d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22ee0-705d-7ca1-a5b1-0e482fbc12b6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

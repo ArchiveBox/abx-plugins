@@ -1,0 +1,20 @@
+abx_plugins/plugins/storage/scan.py
+  s_133c3f58e380f3::t_b58d140b46e5f7 51,53,109-119,273,278-279,289
+  s_133c3f58e380f3::t_c07f297d40fc96 280-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "15f064bb6b865abe37445e75d194dc8746137d60",
+  "prompts": {},
+  "sessions": {
+    "s_133c3f58e380f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d2e-7f7a-79a1-b667-48fb3f10f9c3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+abx_plugins/plugins/tlsnotary/tests/test_navigation_headers.py
+  s_5e989561090f64::t_590d2bf043bdc4 168,170,246-247,266,293,295-297,299-304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "003730e265b9b0851c8799017cf11b1b81e6c10a",
+  "prompts": {},
+  "sessions": {
+    "s_5e989561090f64": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20716-4c71-73a1-9e4b-4bc69ecab848",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

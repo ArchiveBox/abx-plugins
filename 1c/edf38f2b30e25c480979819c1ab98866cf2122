@@ -1,0 +1,69 @@
+abx_plugins/plugins/notion/tests/test_notion.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 145-165,171,208-211
+abx_plugins/plugins/notion/config.json
+  s_6b1f64d0babf1d::t_33480d6391ade8 4,8,26
+abx_plugins/plugins/notion/on_Snapshot__53_notion.js
+  s_6b1f64d0babf1d::t_33480d6391ade8 242
+abx_plugins/plugins/pdf/tests/test_pdf.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 51,120-137
+abx_plugins/plugins/search_backend_sonic/tests/test_sonic_inputs.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 140,289,581,625
+abx_plugins/plugins/notion/README.md
+  s_133c3f58e380f3::t_661bc398c31e04 3-6,25,46
+abx_plugins/plugins/pdf/templates/card.html
+  s_6b1f64d0babf1d::t_33480d6391ade8 5,15
+abx_plugins/plugins/search_backend_word2vec/on_Snapshot__99_index_word2vec.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 1-62
+abx_plugins/plugins/search_backend_sqlite/on_Snapshot__99_index_sqlite.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 1-414
+tests/test_hook_input_contract.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 27,113
+abx_plugins/plugins/defuddle/on_Snapshot__66_defuddle.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 36,135-143,165-168
+abx_plugins/plugins/search_backend_sqlite/config.json
+  s_6b1f64d0babf1d::t_33480d6391ade8 53-54
+abx_plugins/plugins/pdftoppm/on_Snapshot__70_pdftoppm.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 1-87
+abx_plugins/plugins/search_backend_sqlite/tests/test_sqlite_hook.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 12
+abx_plugins/plugins/base/utils.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 1901-1910
+abx_plugins/plugins/pdf/config.json
+  s_6b1f64d0babf1d::t_33480d6391ade8 15,17
+abx_plugins/plugins/search_backend_sonic/config.json
+  s_6b1f64d0babf1d::t_33480d6391ade8 136-137
+abx_plugins/plugins/search_backend_sonic/on_Snapshot__99_index_sonic.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 1-496
+abx_plugins/plugins/search_backend_sonic/tests/test_search_text_bounds.py
+  s_6b1f64d0babf1d::t_33480d6391ade8 16,243,294
+abx_plugins/plugins/search_backend_word2vec/config.json
+  s_6b1f64d0babf1d::t_33480d6391ade8 24
+abx_plugins/plugins/pdftoppm/config.json
+  s_6b1f64d0babf1d::t_33480d6391ade8 1-54
+abx_plugins/plugins/defuddle/config.json
+  s_6b1f64d0babf1d::t_33480d6391ade8 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1cedf38f2b30e25c480979819c1ab98866cf2122",
+  "prompts": {},
+  "sessions": {
+    "s_133c3f58e380f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d2e-7f7a-79a1-b667-48fb3f10f9c3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_6b1f64d0babf1d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22ee0-705d-7ca1-a5b1-0e482fbc12b6",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

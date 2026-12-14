@@ -1,0 +1,21 @@
+abx_plugins/plugins/bandwidth/static/bandwidth.mjs
+  s_393ac33dccefc9::t_89a227af2ae0b4 502,516-517
+abx_plugins/plugins/bandwidth/static/bandwidth.css
+  s_393ac33dccefc9::t_f1467e032cd95c 341-343
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "017695f3345b8b223ee241aeaabb169795669889",
+  "prompts": {},
+  "sessions": {
+    "s_393ac33dccefc9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20706-b1c7-7ef3-9791-a2b9599d8241",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

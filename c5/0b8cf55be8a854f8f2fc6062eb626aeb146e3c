@@ -1,0 +1,14 @@
+abx_plugins/plugins/storage/static/storage.css
+  h_923c208e183a7b 2,6,13,18-21,39,41,43,52,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c50b8cf55be8a854f8f2fc6062eb626aeb146e3c",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

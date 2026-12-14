@@ -1,0 +1,66 @@
+.github/workflows/test-providers.yml
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 204,211-222
+tests/test_archivewebpage_concurrent_collections.py
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 106-126,129-130,572-577,653
+abx_plugins/plugins/chrome_mhtml/tests/test_chrome_mhtml.py
+  s_02e748cb09fbd4::t_9d12eef4eb4cfa 3,193-200
+abx_plugins/plugins/opencode/runtime.py
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 793-796
+abx_plugins/plugins/opencode/tests/test_collection_isolation.py
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 41-45
+abx_plugins/plugins/chrome/tests/test_chrome.py
+  s_02e748cb09fbd4::t_9d12eef4eb4cfa 3588-3589
+abx_plugins/plugins/chrome/tests/chrome_test_helpers.py
+  s_02e748cb09fbd4::t_9d12eef4eb4cfa 1681-1691,1704-1705
+  s_02e748cb09fbd4::t_278b3b82ae5ed3 1692-1703
+abx_plugins/plugins/search_backend_ripgrep/search.py
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 394
+abx_plugins/plugins/figma/tests/test_figma.py
+  s_02e748cb09fbd4::t_9d12eef4eb4cfa 44-45
+.github/workflows/test-parallel.yml
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 187-190,202-213,416-427,592-593
+README.md
+  s_55271d4b6e4f8d::t_e99a75d6012897 279-284
+abx_plugins/plugins/search_backend_sonic/app.py
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 20-30,35-42,44,48-52,55,67-74
+  s_55271d4b6e4f8d::t_d7fbfce32a7e0c 31-34,43,45-47,53-54
+abx_plugins/plugins/seo/presentation.py
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 4,25-27,33-34,60-68,70-78,80-84,103-104,106-107
+abx_plugins/plugins/responses/tests/test_response_cached_image.py
+  s_02e748cb09fbd4::t_9d12eef4eb4cfa 222-223
+pyproject.toml
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 3
+abx_plugins/plugins/search_backend_sonic/tests/test_sonic_inputs.py
+  s_55271d4b6e4f8d::t_d7fbfce32a7e0c 16-19,373,375-378
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 374
+abx_plugins/plugins/search_backend_sonic/search.py
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 11-12,39,58-76,79,84
+tests/test_search_candidates.py
+  s_55271d4b6e4f8d::t_5fbd88c54f0fb9 187
+uv.lock
+  s_55271d4b6e4f8d::t_8d16d8efd02aea 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d3ad9bbe328e7a38a0ae8dc60eab82db46df736",
+  "prompts": {},
+  "sessions": {
+    "s_02e748cb09fbd4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f15-3455-7a71-9954-84b4e51eec05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_55271d4b6e4f8d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20714-61b0-7151-b14b-b9a2f252856b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

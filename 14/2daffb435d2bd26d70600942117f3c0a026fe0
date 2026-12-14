@@ -1,0 +1,19 @@
+abx_plugins/plugins/networkgraph/static/graph.mjs
+  s_55271d4b6e4f8d::t_2350f8151a0302 289-290,293-296,299-317,330,333-334,337,343-351,358,361-362,370,379,381,383-384,386-391,393-398,400,408,410,424-425,429,432
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "142daffb435d2bd26d70600942117f3c0a026fe0",
+  "prompts": {},
+  "sessions": {
+    "s_55271d4b6e4f8d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20714-61b0-7151-b14b-b9a2f252856b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

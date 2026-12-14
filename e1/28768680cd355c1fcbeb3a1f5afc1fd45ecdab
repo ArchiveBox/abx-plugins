@@ -1,0 +1,24 @@
+abx_plugins/plugins/opencode/runtime.py
+  s_55271d4b6e4f8d::t_fc378fedd2f607 541
+  s_55271d4b6e4f8d::t_485e3cde6257c1 25
+abx_plugins/plugins/sentry/config.json
+  s_55271d4b6e4f8d::t_485e3cde6257c1 62
+abx_plugins/plugins/sentry/README.md
+  s_55271d4b6e4f8d::t_fc782af25d8818 30-31,41-43,46-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e128768680cd355c1fcbeb3a1f5afc1fd45ecdab",
+  "prompts": {},
+  "sessions": {
+    "s_55271d4b6e4f8d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20714-61b0-7151-b14b-b9a2f252856b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": null
+    }
+  }
+}

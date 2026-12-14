@@ -1,0 +1,39 @@
+.pre-commit-config.yaml
+  s_5e989561090f64::t_6d084b9eaeed29 2
+abx_plugins/plugins/caddl/app.py
+  s_5e989561090f64::t_ea149430ab7a8f 1-8
+abx_plugins/plugins/caddl/build_model_viewer.sh
+  s_5e989561090f64::t_dfa7fe31809a4f 1-11
+abx_plugins/plugins/caddl/config.json
+  s_5e989561090f64::t_44fd8d91361e79 5-15
+abx_plugins/plugins/caddl/presentation.py
+  s_5e989561090f64::t_4919210b57ebe1 1-32
+abx_plugins/plugins/caddl/static/model-viewer/LICENSE.fflate.txt
+  s_5e989561090f64::t_8852dbe9c8c0f2 1-21
+abx_plugins/plugins/caddl/static/model-viewer/LICENSE.three.txt
+  s_5e989561090f64::t_ce32a15cbc77c6 1-21
+abx_plugins/plugins/caddl/static/model-viewer/three.bundle.js
+  s_5e989561090f64::t_9f0f9d2cb888ec 1-4243
+abx_plugins/plugins/caddl/static/model-viewer/viewer.js
+  s_5e989561090f64::t_ec2b2c0d87d3eb 1-130
+abx_plugins/plugins/caddl/templates/caddl/model_viewer.html
+  s_5e989561090f64::t_5487ffd7f7b84b 1-21
+abx_plugins/plugins/caddl/three-entry.js
+  s_5e989561090f64::t_80c419cb33505d 1-9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "41f39613674abc19a9db19a0b5bc2fd8998befce",
+  "prompts": {},
+  "sessions": {
+    "s_5e989561090f64": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20716-4c71-73a1-9e4b-4bc69ecab848",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

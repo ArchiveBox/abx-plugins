@@ -1,0 +1,23 @@
+abx_plugins/plugins/papersdl/tests/test_papersdl.py
+  s_39f9777abf7410::t_bed7d159a574cf 42,88,718-727
+abx_plugins/plugins/papersdl/tests/test_papersdl_public.py
+  s_39f9777abf7410::t_ec1a5476a5cfc5 1-416
+tests/test_fixtures.py
+  s_39f9777abf7410::t_3c69d51a58c76d 153,166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21c0c3e3222fc0ef1a1133fe2fb84a460229e7a5",
+  "prompts": {},
+  "sessions": {
+    "s_39f9777abf7410": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23db8-da46-70e0-b8a5-f0145c7e097f",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

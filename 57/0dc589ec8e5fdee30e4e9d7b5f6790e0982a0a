@@ -1,0 +1,19 @@
+abx_plugins/plugins/opencode/archivebox/browser_3_cases.py
+  s_e992494a266dfb::t_4f9d9c14ad56dc 92-95,99-100,107,109-110,115-117,122,124-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "570dc589ec8e5fdee30e4e9d7b5f6790e0982a0a",
+  "prompts": {},
+  "sessions": {
+    "s_e992494a266dfb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a21b00-614e-76e3-8c96-eb0b6a9dc69d",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

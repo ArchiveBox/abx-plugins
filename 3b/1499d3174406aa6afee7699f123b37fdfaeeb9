@@ -1,0 +1,14 @@
+abx_plugins/plugins/papersdl/tests/test_papersdl_public.py
+  h_923c208e183a7b 175
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3b1499d3174406aa6afee7699f123b37fdfaeeb9",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

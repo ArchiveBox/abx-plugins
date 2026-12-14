@@ -1,0 +1,19 @@
+abx_plugins/plugins/miro/on_Snapshot__53_miro.js
+  s_39f9777abf7410::t_9d2a4bcb79b02d 96-104,123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2728a8d2a5f708a5eff30acc7fb85cdfdadb25f8",
+  "prompts": {},
+  "sessions": {
+    "s_39f9777abf7410": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23db8-da46-70e0-b8a5-f0145c7e097f",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

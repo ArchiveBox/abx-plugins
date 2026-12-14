@@ -1,0 +1,68 @@
+abx_plugins/plugins/tlsnotary/README.md
+  s_133c3f58e380f3::t_0f5a71d84191a6 98-99,102,115
+abx_plugins/plugins/search_backend_sonic/hub/etc/sonic.cfg
+  s_133c3f58e380f3::t_0f5a71d84191a6 31,42
+abx_plugins/plugins/proxy/hub/README.md
+  s_133c3f58e380f3::t_0f5a71d84191a6 64-68,181
+abx_plugins/plugins/favicon/hub/etc/nginx/conf.d/default.conf
+  s_133c3f58e380f3::t_0f5a71d84191a6 1,4
+abx_plugins/plugins/tlsnotary/hub/.dockerignore
+  s_133c3f58e380f3::t_0f5a71d84191a6 3
+abx_plugins/plugins/search_backend_sonic/hub/docker-compose.yml
+  s_133c3f58e380f3::t_0f5a71d84191a6 12-13,19,21-22,26,34-36,39,46,51,56
+abx_plugins/plugins/tlsnotary/tests/test_navigation_headers.py
+  s_133c3f58e380f3::t_0f5a71d84191a6 48,100-104,116-117,121,138-155
+abx_plugins/plugins/favicon/hub/docker-compose.yml
+  s_133c3f58e380f3::t_0f5a71d84191a6 4,17-20,28,31
+abx_plugins/plugins/tlsnotary/hub/README.md
+  s_133c3f58e380f3::t_0f5a71d84191a6 28-38,59
+abx_plugins/plugins/gatus/hub/docker-compose.yml
+  s_133c3f58e380f3::t_0f5a71d84191a6 4,11-12,17,19-20,28
+abx_plugins/plugins/tailscale/hub/README.md
+  s_133c3f58e380f3::t_0f5a71d84191a6 23
+abx_plugins/plugins/tlsnotary/hub/.env.example
+  s_133c3f58e380f3::t_0f5a71d84191a6 1
+abx_plugins/plugins/gatus/hub/configure.py
+  s_133c3f58e380f3::t_0f5a71d84191a6 69
+abx_plugins/plugins/tlsnotary/hub/server.mjs
+  s_133c3f58e380f3::t_0f5a71d84191a6 19
+abx_plugins/plugins/tlsnotary/hub/Dockerfile
+  s_133c3f58e380f3::t_0f5a71d84191a6 7
+abx_plugins/plugins/tlsnotary/hub/docker-compose.yml
+  s_133c3f58e380f3::t_0f5a71d84191a6 13-14,16,26-31,63,65,74,80
+abx_plugins/plugins/localai/hub/docker-compose.yml
+  s_133c3f58e380f3::t_0f5a71d84191a6 4,9-14,36
+abx_plugins/plugins/proxy/hub/docker-compose.yml
+  s_133c3f58e380f3::t_0f5a71d84191a6 8-9,32,91
+abx_plugins/plugins/tailscale/hub/docker-compose.yml
+  s_133c3f58e380f3::t_0f5a71d84191a6 4-6,16,23
+abx_plugins/plugins/search_backend_sonic/hub/README.md
+  s_b4f4c3614ee29b::t_39cb4b7d52e2f2 4-5
+  s_133c3f58e380f3::t_0f5a71d84191a6 9
+.github/workflows/docs.yml
+  s_133c3f58e380f3::t_0f5a71d84191a6 169,172-174,177,181-183,188,195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9b2c63e6fde598536c1a0665dcf409c92f224c64",
+  "prompts": {},
+  "sessions": {
+    "s_133c3f58e380f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d2e-7f7a-79a1-b667-48fb3f10f9c3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_b4f4c3614ee29b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23e04-0516-7911-b935-08cbe6e9b923",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

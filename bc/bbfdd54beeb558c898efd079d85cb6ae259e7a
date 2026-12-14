@@ -1,0 +1,29 @@
+.pre-commit-config.yaml
+  s_5e989561090f64::t_44c41d9f7b31c0 41,47
+abx_plugins/plugins/bandwidth/app.py
+  s_5e989561090f64::t_6f9915beb05dd1 75
+abx_plugins/plugins/networkgraph/app.py
+  s_5e989561090f64::t_610da37a2ec513 151
+abx_plugins/plugins/opencode/tests/test_analysis.py
+  s_5e989561090f64::t_4f99e5d1c0776a 23,36-37
+pyproject.toml
+  s_5e989561090f64::t_1d6fad744a4a15 56
+uv.lock
+  s_5e989561090f64::t_8eff97e6c814f5 40,80,154-162,289-330,1006-1014,1049-1057,1079-1087
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bcbbfdd54beeb558c898efd079d85cb6ae259e7a",
+  "prompts": {},
+  "sessions": {
+    "s_5e989561090f64": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20716-4c71-73a1-9e4b-4bc69ecab848",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

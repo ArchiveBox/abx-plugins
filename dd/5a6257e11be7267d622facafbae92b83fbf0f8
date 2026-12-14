@@ -1,0 +1,175 @@
+abx_plugins/plugins/claudecodeextract/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-6
+abx_plugins/plugins/twocaptcha/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/chrome_screencast/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-4
+abx_plugins/plugins/redirects/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/istilldontcareaboutcookies/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-8
+abx_plugins/plugins/pdf/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/pdftoppm/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-4
+abx_plugins/plugins/chrome_mhtml/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/parse_txt_urls/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/sentry/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-4
+abx_plugins/plugins/mega/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/trafilatura/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/importers_browser/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-4
+abx_plugins/plugins/infiniscroll/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-8
+abx_plugins/plugins/favicon/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/archivedotorg/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/htmltotext/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/istilldontcareaboutcookies/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/modalcloser/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/sentry/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/title/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/wget/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/pdftoppm/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/sslcerts/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/parse_html_urls/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/accessibility/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/importer_rss/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 10-12
+abx_plugins/plugins/consolelog/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/parse_html_urls/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/mega/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-4
+abx_plugins/plugins/twocaptcha/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-14
+docs/generate.py
+  s_c3ced55da049e9::t_c8f9dd8ea34275 482-484,487
+  s_c3ced55da049e9::t_4a571f17551cce 485-486
+  s_c3ced55da049e9::t_cebfa54a0ab4be 558-559
+abx_plugins/plugins/defuddle/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/seo/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/sslcerts/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/trafilatura/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/mercury/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/accessibility/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/hashes/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/claudecodecleanup/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/defuddle/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/claudecode/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/parse_txt_urls/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/htmltotext/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/dns/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/readability/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/modalcloser/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-9
+abx_plugins/plugins/parse_dom_outlinks/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/dns/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/importer_sheets/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-4
+abx_plugins/plugins/favicon/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/infiniscroll/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/hashes/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/chrome_mhtml/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/ublock/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-5
+abx_plugins/plugins/claudechrome/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/claudecode/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-4
+abx_plugins/plugins/title/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/seo/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/pdf/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/importer_sheets/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/importer_search/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/wget/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/archivedotorg/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+tests/test_docs_gallery.py
+  s_c3ced55da049e9::t_4a571f17551cce 65-66
+  s_c3ced55da049e9::t_a8fe6fee2bf140 11-23
+  s_c3ced55da049e9::t_c8f9dd8ea34275 64,67
+abx_plugins/plugins/chrome_screencast/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/mercury/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/readability/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/consolelog/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/importers_browser/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/claudecodeextract/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/parse_dom_outlinks/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-3
+abx_plugins/plugins/ublock/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/redirects/config.json
+  s_c3ced55da049e9::t_5c1cb08cf7334d 3
+abx_plugins/plugins/claudecodecleanup/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-6
+abx_plugins/plugins/claudechrome/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-6
+abx_plugins/plugins/importer_search/screenshot.json
+  s_c3ced55da049e9::t_38e632fe7e37fe 1-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dd5a6257e11be7267d622facafbae92b83fbf0f8",
+  "prompts": {},
+  "sessions": {
+    "s_c3ced55da049e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f95-2c41-79d0-b57a-4353188a0d35",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

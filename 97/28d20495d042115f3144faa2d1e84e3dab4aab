@@ -1,0 +1,22 @@
+abx_plugins/plugins/drawio/tests/test_drawio.py
+  s_c3ced55da049e9::t_0a6c4595fe9ce4 55
+  s_c3ced55da049e9::t_5812184c07fcf5 49-54
+abx_plugins/plugins/drawio/on_Snapshot__53_drawio.js
+  s_c3ced55da049e9::t_c25ce8c0c8091c 204-214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9728d20495d042115f3144faa2d1e84e3dab4aab",
+  "prompts": {},
+  "sessions": {
+    "s_c3ced55da049e9": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23f95-2c41-79d0-b57a-4353188a0d35",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

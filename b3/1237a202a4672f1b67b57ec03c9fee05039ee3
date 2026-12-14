@@ -1,0 +1,19 @@
+abx_plugins/plugins/storage/tests/test_storage.py
+  s_5c560cba334295::t_7b394abe2fdd7d 8,300-311
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b31237a202a4672f1b67b57ec03c9fee05039ee3",
+  "prompts": {},
+  "sessions": {
+    "s_5c560cba334295": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23fae-2d02-7443-b2b8-c23e4c18e3fb",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

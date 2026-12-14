@@ -1,0 +1,21 @@
+abx_plugins/plugins/storage/README.md
+  s_133c3f58e380f3::t_270c2fec9333ec 34-35
+abx_plugins/plugins/storage/static/storage.mjs
+  s_133c3f58e380f3::t_270c2fec9333ec 259-260,291-293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4cfe1a4a142300176337bb2da3babbc2f96d1d42",
+  "prompts": {},
+  "sessions": {
+    "s_133c3f58e380f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23d2e-7f7a-79a1-b667-48fb3f10f9c3",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
