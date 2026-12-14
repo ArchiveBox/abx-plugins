@@ -75,6 +75,6 @@
       "description": "Formatting for generated tag names."
     }
   },
-  "category": "postprocessing",
+  "category": "metadata",
   "display_order": 85
 }

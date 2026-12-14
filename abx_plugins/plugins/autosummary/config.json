@@ -62,6 +62,6 @@
       "description": "Saved snapshot paths or glob patterns, in preference order. The first nonempty source is used. No pages are fetched."
     }
   },
-  "category": "postprocessing",
+  "category": "metadata",
   "display_order": 86
 }

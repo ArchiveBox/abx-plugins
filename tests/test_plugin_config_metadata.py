@@ -167,6 +167,29 @@ def test_plugin_presentation_metadata_is_generic_and_well_formed() -> None:
     )
 
 
+def test_plugin_settings_categories() -> None:
+    for name, category in (
+        ("autotag", "metadata"),
+        ("autosummary", "metadata"),
+        ("opentimestamps", "metadata"),
+        ("pdftoppm", "postprocessing"),
+    ):
+        config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
+        assert config["category"] == category, name
+
+
+def test_liteparse_display_name() -> None:
+    plugin = PLUGINS_ROOT / "liteparse"
+    config = json.loads((plugin / "config.json").read_text())
+    assert config["title"] == config["snapshot_display_name"] == "Liteparse OCR"
+    icon = (plugin / "templates/icon.html").read_text()
+    assert 'title="Liteparse OCR"' in icon
+    assert 'aria-label="Liteparse OCR"' in icon
+    preview = (plugin / "templates/full.html").read_text()
+    assert "<title>Liteparse OCR</title>" in preview
+    assert "Liteparse OCR</h1>" in preview
+
+
 def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
     for plugin_dir in _iter_plugin_dirs():
         config = json.loads((plugin_dir / "config.json").read_text())

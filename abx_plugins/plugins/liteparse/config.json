@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "LiteParse",
+  "title": "Liteparse OCR",
   "description": "Extract text and metadata from PDFs and images using LiteParse, and native Office/CSV/RTF text using sharepoint-to-text. Performs spatial PDF parsing via PDFium and optional OCR via Tesseract.",
   "screenshot": "screenshot.json",
   "type": "object",
@@ -245,5 +245,6 @@
   },
   "category": "text",
   "display_order": 70,
+  "snapshot_display_name": "Liteparse OCR",
   "snapshot_output_group": "images"
 }

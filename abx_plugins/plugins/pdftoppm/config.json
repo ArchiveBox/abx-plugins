@@ -49,6 +49,6 @@
     }
   },
   "snapshot_output_group": "images",
-  "category": "main",
-  "display_order": 31
+  "category": "postprocessing",
+  "display_order": 65
 }
