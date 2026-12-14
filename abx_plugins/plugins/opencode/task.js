@@ -19,7 +19,8 @@ async function runTask({
     throw new Error("An agent model in provider/model format is required");
   const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}");
   const url = env.OPENAI_COMPATIBLE_BASE_URL;
-  if (url && model.startsWith("openai-compatible/")) {
+  const compatible = url && model.startsWith("openai-compatible/");
+  if (compatible) {
     // As in runtime.py, isolate the local endpoint from OpenAI credentials.
     const id = model.slice("openai-compatible/".length);
     const options = { baseURL: url.replace(/\/+$/, "") };
@@ -54,7 +55,9 @@ async function runTask({
   // without it. Keep the shared web server's execution settings unchanged.
   const childEnv = {
     ...env,
-    BUN_JSC_useJIT: "false",
+    // Loading the compatible provider in interpreter-only mode can exhaust
+    // the whole task deadline before the first tool call.
+    ...(compatible ? {} : { BUN_JSC_useJIT: "false" }),
     BUN_OPTIONS: [env.BUN_OPTIONS, "--smol"].filter(Boolean).join(" "),
     OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
   };
