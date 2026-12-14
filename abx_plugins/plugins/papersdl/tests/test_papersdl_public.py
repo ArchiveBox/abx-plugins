@@ -21,6 +21,29 @@ from abx_plugins.plugins.papersdl.tests.test_papersdl import (
 )
 
 
+def _read_pdf_first_page(binary_path: str, path: Path) -> tuple[int, str]:
+    result = subprocess.run(
+        [
+            "uv",
+            "run",
+            "--no-project",
+            "--no-sync",
+            "--python",
+            str(Path(binary_path).resolve().with_name("python")),
+            "python",
+            "-c",
+            "import json, pymupdf, sys; doc = pymupdf.open(sys.argv[1]); "
+            "print(json.dumps([len(doc), doc[0].get_text()]))",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    pages, first_page = json.loads(result.stdout)
+    return pages, first_page
+
+
 def test_open_paper_download_does_not_probe_mirrors(tmp_path):
     """An advertised open PDF must finish before unrelated mirror discovery."""
     result = subprocess.run(
@@ -121,6 +144,40 @@ def test_config_timeout():
         }, result_json
 
 
+def test_acl_anthology_downloads_official_paper_without_doi(tmp_path):
+    url = "https://aclanthology.org/2022.parlaclarin-1.1/"
+    binary = require_papersdl_binary()
+    result = subprocess.run(
+        [str(PAPERSDL_HOOK), "--url", url],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "DATA_DIR": str(tmp_path),
+            "PLUGIN_CACHE_DIR": str(tmp_path / "cache/users/reader/plugins"),
+            "PAPERSDL_BINARY": binary,
+            "PAPERSDL_ARGS": '["--verbose", "fetch"]',
+            "PAPERSDL_ARGS_EXTRA": "[]",
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded", result.stdout + result.stderr
+    pdf = tmp_path / record["output_str"]
+    assert list((tmp_path / "papersdl").glob("*.pdf")) == [pdf]
+    # The same proceedings have valid PDFs for the volume and the front matter.
+    pages, first_page = _read_pdf_first_page(binary, pdf)
+    assert pages == 6
+    assert "parlamint ii: the show must go on" in " ".join(
+        first_page.casefold().split()
+    )
+    assert "https://aclanthology.org/2022.parlaclarin-1.1.pdf" in result.stderr
+    assert "matching providers: ['publisher']" in result.stderr
+
+
 @pytest.mark.parametrize(
     ("paper_id", "title"),
     [
@@ -185,23 +242,7 @@ def test_real_public_paper_download(paper_id, title):
         assert output_path.name == f"{hashlib.md5(pdf_bytes).hexdigest()}.pdf", (
             result.stderr
         )
-        first_page = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--no-project",
-                "--no-sync",
-                "--python",
-                str(Path(binary_path).resolve().with_name("python")),
-                "python",
-                "-c",
-                "import pymupdf, sys; doc = pymupdf.open(sys.argv[1]); print(doc[0].get_text())",
-                str(output_path),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
+        _, first_page = _read_pdf_first_page(binary_path, output_path)
         assert title.lower() in " ".join(first_page.lower().split()), first_page
         assert paper_id in first_page, first_page
         assert result_json["output_str"] == f"papersdl/{output_path.name}", result_json

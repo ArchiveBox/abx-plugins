@@ -45,7 +45,29 @@ def normalize_identifier(identifier: str) -> str:
     return identifier.lower()
 
 
+def is_acl_anthology_paper(url: str) -> bool:
+    parts = urlsplit(url)
+    if (
+        parts.scheme != "https"
+        or parts.netloc.lower() not in {"aclanthology.org", "www.aclanthology.org"}
+        or parts.query
+        or parts.fragment
+    ):
+        return False
+    # Volume URLs and front matter are not individual papers.
+    return (
+        re.fullmatch(
+            r"/(?:[0-9]{4}\.[a-z0-9]+-[a-z0-9]+\.[1-9][0-9]*"
+            r"|[A-Z][0-9]{2}-[0-9]{2}(?:0[1-9]|[1-9][0-9]))/?",
+            parts.path,
+        )
+        is not None
+    )
+
+
 def direct_paper_identifier(url: str) -> str | None:
+    if is_acl_anthology_paper(url):
+        return url
     # Preserve an explicitly requested bioRxiv/medRxiv version in its URL.
     if (urlsplit(url).hostname or "").removeprefix("www.") in {
         "biorxiv.org",

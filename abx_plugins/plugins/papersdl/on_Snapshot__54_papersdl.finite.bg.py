@@ -51,6 +51,7 @@ from urllib.parse import unquote
 from abx_plugins.plugins.papersdl import (
     ARXIV_ID,
     direct_paper_identifier,
+    is_acl_anthology_paper,
     normalize_identifier,
 )
 from urllib.request import urlopen
@@ -242,6 +243,12 @@ def save_paper(
 
     if papersdl_args_extra:
         cmd.extend(papersdl_args_extra)
+    elif is_acl_anthology_paper(identifier) and not any(
+        arg == "--providers" or arg.startswith(("--providers=", "-p"))
+        for arg in papersdl_args
+    ):
+        # The Anthology hosts the authoritative PDF, even without a DOI.
+        cmd.extend(["--providers", "publisher"])
     elif identifier.lower().startswith("arxiv:"):
         cmd.extend(["--providers", "arxiv"])
 
