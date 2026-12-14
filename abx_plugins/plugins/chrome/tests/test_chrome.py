@@ -4677,55 +4677,97 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('node:assert/strict');
 const utils = require(process.argv[1]);
+const started = performance.now();
+const mark = (phase) => {
+  if (process.argv[3] === 'crash')
+    fs.writeSync(2, `chrome crash fixture: ${phase} ${Math.round(performance.now() - started)}ms\n`);
+};
 (async () => {
+  mark('attaching_owned');
   const dir = process.argv[2];
   const {browser, page, targetId} = await utils.connectToPage({chromeSessionDir: dir});
+  mark('attached_owned');
   try {
     if (process.argv[3] === 'crash') {
       // A separate context guarantees the unrelated crash has its own renderer.
       // Its event must not appear in the owned snapshot daemon's diagnostics.
       const context = await browser.createBrowserContext();
+      mark('created_unrelated_context');
       const unrelated = await context.newPage();
-      const unrelatedCrashed = new Promise(resolve => unrelated.once('error', resolve));
+      mark('created_unrelated_page');
+      const unrelatedCrashed = new Promise(resolve => unrelated.once('error', error => {
+        mark('unrelated_page_error');
+        resolve(error);
+      }));
       const unrelatedSession = await unrelated.createCDPSession();
+      mark('sending_unrelated_crash');
       unrelatedSession.send('Page.crash').catch(() => {});
       assert.match((await unrelatedCrashed).message, /crash/i);
       await context.close();
+      mark('closed_unrelated_context');
       assert.equal(page.isClosed(), false);
       const nativeCrash = new Promise(resolve => {
         utils.getBrowserConnection(browser).on('Target.targetCrashed', event => {
-          if (event.targetId === targetId) resolve({status: event.status, errorCode: event.errorCode});
+          if (event.targetId !== targetId) return;
+          mark('owned_native_crash');
+          resolve({status: event.status, errorCode: event.errorCode});
         });
       });
-      const crashed = new Promise(resolve => page.once('error', resolve));
+      const crashed = new Promise(resolve => page.once('error', error => {
+        mark('owned_page_error');
+        resolve(error);
+      }));
       const session = await page.createCDPSession();
+      mark('sending_owned_crash');
       session.send('Page.crash').catch(() => {});
       assert.match((await crashed).message, /crash/i);
       console.log(JSON.stringify(await nativeCrash));
     } else {
       await utils.sendBrowserCommand(browser, 'Target.closeTarget', {targetId});
     }
+    mark('waiting_for_owned_marker');
     const deadline = Date.now() + 5000;
     while (fs.existsSync(path.join(dir, 'target_id.txt')) && Date.now() < deadline)
       await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(fs.existsSync(path.join(dir, 'target_id.txt')), false);
-  } finally { await browser.disconnect(); }
+    mark('owned_marker_removed');
+  } finally {
+    mark('disconnecting');
+    await browser.disconnect();
+  }
+  mark('disconnected');
 })().catch(error => {console.error(error); process.exitCode = 1;});
 """
-                result = subprocess.run(
-                    [
-                        env["NODE_BINARY"],
-                        "-e",
-                        script,
-                        str(CHROME_UTILS),
-                        str(chrome_dir),
-                        ending,
-                    ],
-                    env=tab_env,
-                    capture_output=True,
-                    text=True,
-                    timeout=20,
-                )
+                try:
+                    result = subprocess.run(
+                        [
+                            env["NODE_BINARY"],
+                            "-e",
+                            script,
+                            str(CHROME_UTILS),
+                            str(chrome_dir),
+                            ending,
+                        ],
+                        env=tab_env,
+                        capture_output=True,
+                        text=True,
+                        timeout=20,
+                    )
+                except subprocess.TimeoutExpired as error:
+                    # subprocess captures timeout stderr as bytes even with text=True.
+                    phases = [
+                        line
+                        for line in (error.stderr or b"")
+                        .decode("utf-8", "replace")
+                        .splitlines()
+                        if re.fullmatch(
+                            r"chrome crash fixture: [a-z_]{1,32} [0-9]{1,6}ms",
+                            line,
+                        )
+                    ]
+                    if phases:
+                        error.add_note("\n".join(phases[-16:]))
+                    raise
                 assert result.returncode == 0, result.stderr
             daemon.send_signal(signal.SIGTERM)
             daemon.communicate(timeout=10)
