@@ -17,6 +17,21 @@ async function runTask({
   signal?.throwIfAborted();
   if (!model || !model.includes("/"))
     throw new Error("An agent model in provider/model format is required");
+  const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}");
+  const url = env.OPENAI_COMPATIBLE_BASE_URL;
+  if (url && model.startsWith("openai-compatible/")) {
+    // As in runtime.py, isolate the local endpoint from OpenAI credentials.
+    const id = model.slice("openai-compatible/".length);
+    const options = { baseURL: url.replace(/\/+$/, "") };
+    if (env.OPENAI_COMPATIBLE_API_KEY)
+      options.apiKey = "{env:OPENAI_COMPATIBLE_API_KEY}";
+    config.provider ??= {};
+    config.provider["openai-compatible"] = {
+      npm: "@ai-sdk/openai-compatible",
+      options,
+      models: { [id]: { name: id } },
+    };
+  }
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "abx-opencode-"));
   const toolsDir = path.join(workspace, ".opencode", "tools");
   fs.mkdirSync(toolsDir, { recursive: true });
@@ -24,7 +39,6 @@ async function runTask({
     path.join(__dirname, "done.js"),
     path.join(toolsDir, "done.js"),
   );
-  const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}");
   Object.assign(config, {
     snapshot: false,
     instructions: [],

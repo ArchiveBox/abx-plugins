@@ -111,7 +111,11 @@ def analyze(config, *, data_dir, title, prompt, model, timeout):
     )
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(content)
     deadline = time.monotonic() + timeout
-    model = model or _configured_model(binary, settings, env, timeout)
+    model = (
+        model
+        or config.get("OPENCODE_MODEL")
+        or _configured_model(binary, settings, env, timeout)
+    )
     if not model:
         return None
     command = [
@@ -122,9 +126,8 @@ def analyze(config, *, data_dir, title, prompt, model, timeout):
         "--agent=archivebox-analysis",
         f"--title={title}",
     ]
-    provider, separator, model_id = model.partition("/")
-    if not separator or not provider or not model_id:
-        raise ValueError("Model must use provider/model format.")
+    runtime.configure_task_model(content, config, model)
+    env["OPENCODE_CONFIG_CONTENT"] = json.dumps(content)
     command.append(f"--model={model}")
     remaining = deadline - time.monotonic()
     if remaining <= 0:

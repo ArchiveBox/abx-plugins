@@ -99,6 +99,10 @@ def connection(run_dir):
         if binary.loaded_binprovider is not None:
             binary_path = binary.loaded_binprovider._exec_bin_abspath(Path(binary_path))
         env = runtime.process_environment(settings, env)
+        if model := config.get("OPENCODE_MODEL"):
+            content = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+            runtime.configure_task_model(content, config, model)
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(content)
         env["OPENCODE_BINARY"] = str(binary_path)
         yield env
     finally:

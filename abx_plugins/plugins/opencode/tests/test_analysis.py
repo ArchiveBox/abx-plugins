@@ -97,6 +97,42 @@ def test_saved_capture_without_selected_model_is_skipped(
         assert db.execute("SELECT COUNT(*) FROM message").fetchone()[0] == 0
 
 
+def test_native_openai_compatible_model(tmp_path, analysis_environment):
+    settings = runtime._settings(
+        {**analysis_environment, "OPENCODE_STATE_DIR": str(tmp_path / "opencode")},
+        tmp_path,
+    )
+    binary, binary_env = runtime._resolve_binary(settings["binary"], settings["config"])
+    env = runtime.process_environment(settings, binary_env)
+    content = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+    config = {"OPENAI_COMPATIBLE_BASE_URL": "http://localhost:8080/v1/"}
+    runtime.configure_task_model(content, config, "openai/gpt-5.4")
+    assert "provider" not in content
+    model = "openai-compatible/Qwen/Qwen3-8B"
+    runtime.configure_task_model(content, config, model)
+    local = content["provider"]["openai-compatible"]
+    assert local["options"] == {"baseURL": "http://localhost:8080/v1"}
+    config["OPENAI_COMPATIBLE_API_KEY"] = env["OPENAI_COMPATIBLE_API_KEY"] = (
+        "local-marker"
+    )
+    runtime.configure_task_model(content, config, model)
+    assert content["model"] == model
+    options = content["provider"]["openai-compatible"]["options"]
+    assert options["apiKey"] == "{env:OPENAI_COMPATIBLE_API_KEY}"
+    env["OPENCODE_CONFIG_CONTENT"] = json.dumps(content)
+    assert "local-marker" not in env["OPENCODE_CONFIG_CONTENT"]
+    result = subprocess.run(
+        [str(binary.loaded_abspath), "models", "openai-compatible"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    assert result.stdout.splitlines() == [model]
+
+
 def test_native_jsonc_default_and_recent_model_selection(
     tmp_path,
     analysis_environment,

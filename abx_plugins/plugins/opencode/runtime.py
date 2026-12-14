@@ -582,6 +582,26 @@ def _unsecured_error(settings: dict) -> str:
     )
 
 
+def configure_task_model(content, config, model):
+    """Apply capture or importer settings without changing the Agent server."""
+    provider, separator, model_id = model.partition("/")
+    if not separator or not provider or not model_id:
+        raise ValueError("Model must use provider/model format.")
+    content["model"] = model
+    url = config.get("OPENAI_COMPATIBLE_BASE_URL")
+    if provider == "openai-compatible" and url:
+        # Register only the selected model for this request. Overriding OpenAI's
+        # own endpoint could send a saved cloud credential to a local server.
+        options = {"baseURL": url.rstrip("/")}
+        if config.get("OPENAI_COMPATIBLE_API_KEY"):
+            options["apiKey"] = "{env:OPENAI_COMPATIBLE_API_KEY}"
+        content.setdefault("provider", {})[provider] = {
+            "npm": "@ai-sdk/openai-compatible",
+            "options": options,
+            "models": {model_id: {"name": model_id}},
+        }
+
+
 def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str, str]:
     """Shared environment for the Agent server and background OpenCode CLI tasks."""
     workdir = settings["workdir"].resolve()

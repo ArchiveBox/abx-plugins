@@ -690,11 +690,15 @@ def test_opencode_provider_schema_reaches_only_declared_hook_consumers() -> None
     from abx_plugins.plugins.base.utils import load_config
 
     provider_keys = {
+        "OPENAI_COMPATIBLE_BASE_URL": "http://localhost:8080/v1",
+        "OPENAI_COMPATIBLE_API_KEY": "local-marker",
+        "OPENCODE_MODEL": "openai-compatible/Qwen/Qwen3-8B",
         "OPENAI_API_KEY": "synthetic-openai-marker",
         "ANTHROPIC_API_KEY": "synthetic-anthropic-marker",
     }
     schema = PLUGINS_ROOT / "opencode_providers" / "config.json"
     manifest = json.loads(schema.read_text())
+    assert manifest["title"] == "LLM Provider API Keys"
     assert manifest["hidden"] and manifest["x-auto-run"] is False
     assert not manifest["required_binaries"] and not list(schema.parent.glob("on_*"))
     for plugin, expected in (
