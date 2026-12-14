@@ -1,0 +1,14 @@
+abx_plugins/plugins/chrome/tests/test_chrome.py
+  h_923c208e183a7b 4680-4684,4686,4689,4695,4697-4701,4703,4707,4711-4713,4716-4719,4721,4728,4733-4738,4741-4770
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1cd59f0054ce9bff954533580b28cfd2b8a471eb",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
