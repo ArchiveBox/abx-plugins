@@ -13,6 +13,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
+from .hash_inventory import read_snapshot_inventory
 from .utils import write_text_atomic
 
 
@@ -71,8 +72,6 @@ def _shared_roots(data: str, candidates: str) -> frozenset[Path]:
 
 def shared_file_metadata(path: Path, env: Mapping[str, str]):
     """Only a direct reference to the same inventoried plugin file can cross snapshots."""
-    from abx_plugins.plugins.hashes.app import read_snapshot_inventory
-
     try:
         plugin = path.parent.name
         if plugin not in {
@@ -273,8 +272,6 @@ class DownloadCache:
 
     def _feed_files(self) -> list[Path]:
         """Recover a native archive created before file locations were cached."""
-        from abx_plugins.plugins.hashes.app import read_snapshot_inventory
-
         files = {}
         for hint in json.loads(os.environ.get("CACHE_CANDIDATES", "[]")):
             if not hint.get("same_schedule"):
