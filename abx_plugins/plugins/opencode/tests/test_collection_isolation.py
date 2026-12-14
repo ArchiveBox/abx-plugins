@@ -311,6 +311,13 @@ def test_opencode_oauth_callback_waits_for_user_and_preserves_cancellation(
 ):
     from abx_plugins.plugins.opencode import runtime
 
+    # The dialog discovers methods before authorizing. Its first request
+    # initializes the collection, independently of the callback's read deadline.
+    status, _, body = runtime.proxy(live_opencode, "GET", "provider/auth", (), {}, b"")
+    assert status == 200
+    assert isinstance(body, bytes)
+    assert json.loads(body)["openai"][0]["type"] == "oauth"
+
     settings: dict = {**live_opencode, "timeout": 1}
     headers = {"Content-Type": "application/json"}
     status, _, body = runtime.proxy(
