@@ -23,6 +23,8 @@ async function runTask({
   if (compatible) {
     // As in runtime.py, isolate the local endpoint from OpenAI credentials.
     const id = model.slice("openai-compatible/".length);
+    // Keep session titles on the same server as the prompt.
+    config.small_model = model;
     const options = { baseURL: url.replace(/\/+$/, "") };
     if (env.OPENAI_COMPATIBLE_API_KEY)
       options.apiKey = "{env:OPENAI_COMPATIBLE_API_KEY}";

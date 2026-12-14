@@ -590,6 +590,9 @@ def configure_task_model(content, config, model):
     content["model"] = model
     url = config.get("OPENAI_COMPATIBLE_BASE_URL")
     if provider == "openai-compatible" and url:
+        # OpenCode otherwise uses the collection's small model for titles,
+        # which can send part of a self-hosted task to a cloud provider.
+        content["small_model"] = model
         # Register only the selected model for this request. Overriding OpenAI's
         # own endpoint could send a saved cloud credential to a local server.
         options = {"baseURL": url.rstrip("/")}

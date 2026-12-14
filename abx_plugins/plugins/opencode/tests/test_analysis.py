@@ -117,6 +117,7 @@ def test_native_openai_compatible_model(tmp_path, analysis_environment):
     )
     runtime.configure_task_model(content, config, model)
     assert content["model"] == model
+    assert content["small_model"] == model
     options = content["provider"]["openai-compatible"]["options"]
     assert options["apiKey"] == "{env:OPENAI_COMPATIBLE_API_KEY}"
     env["OPENCODE_CONFIG_CONTENT"] = json.dumps(content)
