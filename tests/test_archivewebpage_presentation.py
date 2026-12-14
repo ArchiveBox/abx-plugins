@@ -1009,3 +1009,51 @@ def test_replay_does_not_keep_early_match_from_corrupt_page_member(tmp_path):
     with zipfile.ZipFile(capture) as archive:
         assert archive.testzip() == "pages/extraPages.jsonl"
     assert presentation._first_archived_url(capture, url) == url
+
+
+def test_prepared_replay_assets_reuse_a_bounded_installed_representation(
+    tmp_path,
+    monkeypatch,
+):
+    import gzip
+    from types import SimpleNamespace
+
+    extension = tmp_path / "chromewebstore/extensions/installed__archivewebpage"
+    extension.mkdir(parents=True)
+    (extension / "ui.js").write_bytes(b"const replayUI = true;")
+    (extension / "sw.js").write_bytes(b"const replayWorker = true;")
+    original = {
+        "replay/ui.js": b"const replayUI = true;",
+        "replay/sw-index.js": b"const replayWorker = true; // ArchiveBox adapter",
+    }
+    prepared = []
+
+    def render(path, config, response_factory):
+        prepared.append(path)
+        base = {"ETag": '"identity"', "Content-Type": "application/javascript"}
+        if path.endswith("sw-index.js"):
+            base["Service-Worker-Allowed"] = "/"
+        return SimpleNamespace(content=original[path], headers=base)
+
+    monkeypatch.setattr(presentation, "serve_replay_asset_response", render)
+    config = SimpleNamespace(ABXPKG_LIB_DIR=tmp_path)
+    args = ({"ABXPKG_LIB_DIR": tmp_path}, None)
+    presentation.prepare_installed_replay_assets(*args, max_asset_bytes=512 * 1024)
+    for path, body in original.items():
+        result = presentation.installed_replay_asset(config, path)
+        assert result is not None
+        file, headers = result
+        assert gzip.decompress(file.read_bytes()) == body
+        assert file.stat().st_size <= 512 * 1024
+        assert headers["ETag"] != '"identity"'
+        assert headers["Content-Encoding"] == "gzip"
+        assert headers.get("Service-Worker-Allowed") == (
+            "/" if path.endswith("sw-index.js") else None
+        )
+    assert presentation.installed_replay_asset(config, "replay/other.js") is None
+    presentation.prepare_installed_replay_assets(*args, max_asset_bytes=512 * 1024)
+    assert prepared == list(original)
+
+    # A dependency replacement must not continue serving the prepared bytes.
+    (extension / "sw.js").write_bytes(b"const replacementReplayWorker = false;")
+    assert presentation.installed_replay_asset(config, "replay/sw-index.js") is None
