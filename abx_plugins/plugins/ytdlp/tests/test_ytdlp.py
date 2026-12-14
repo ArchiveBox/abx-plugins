@@ -1499,7 +1499,7 @@ def test_extracts_local_media_url(media_test_url, ytdlp_runtime_env, httpserver)
         env["CACHE_CANDIDATES"] = json.dumps(
             [{"snapdir": tmpdir.name, "url": media_test_url}],
         )
-        for ttl in (86400, 0):
+        for ttl in (7776000, -1, 0):
             snap = tmpdir / str(ttl)
             snap.mkdir()
             repeat = subprocess.run(

@@ -89,9 +89,9 @@
     },
     "YTDLP_CACHE_TTL": {
       "type": "integer",
-      "minimum": 0,
-      "default": 86400,
-      "description": "Maximum age in seconds for reusing a recent media download. Set to 0 to always fetch a fresh copy."
+      "minimum": -1,
+      "default": 7776000,
+      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
     },
     "YTDLP_TIMEOUT": {
       "type": "integer",

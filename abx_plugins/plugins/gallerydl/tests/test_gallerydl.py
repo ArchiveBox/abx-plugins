@@ -316,8 +316,9 @@ def test_real_gallery_url(httpserver):
         env["CACHE_CANDIDATES"] = json.dumps(
             [{"snapdir": tmpdir.name, "url": gallery_url}],
         )
-        for name in ("recent", "expired"):
-            if name == "expired":
+        for name in ("recent", "forever", "expired"):
+            env["GALLERYDL_CACHE_TTL"] = "-1" if name == "forever" else "7776000"
+            if name == "forever":
                 os.utime(entries[0], (1, 1))
             snap = tmpdir / name
             snap.mkdir()
@@ -334,7 +335,7 @@ def test_real_gallery_url(httpserver):
             assert record is not None, repeat.stdout
             assert record["status"] == "succeeded"
             assert (snap / record["output_str"]).read_bytes() == image_bytes
-            if name == "recent":
+            if name != "expired":
                 assert len(httpserver.log) == count
                 assert entries[0].read_bytes() == original
             else:

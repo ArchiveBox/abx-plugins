@@ -46,7 +46,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import psutil
 
-from abx_plugins.plugins.base.download_cache import DownloadCache
+from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     has_netscape_cookie_entries,
@@ -143,7 +143,7 @@ def rel_output(path_str: str | None) -> str | None:
     if not path_str:
         return path_str
     path = Path(path_str)
-    resolved = path.resolve()
+    resolved = path.absolute()
     if not resolved.exists():
         return path_str
     try:
@@ -442,15 +442,23 @@ def main(url: str):
             )
             sys.exit(0)
 
+        detach_shared_files(OUTPUT_DIR)
         success, output, error = save_ytdlp(url)
 
         if success:
             status = "noresults" if output == "No media found" else "succeeded"
+            downloads = []
             if cache.entry and status == "succeeded" and output:
                 primary = Path(output).absolute()
                 if primary.suffix.lower() in AUDIO_VIDEO_EXTENSIONS:
                     files = downloaded_files(OUTPUT_DIR)
-                    cache.remember([primary, *(f for f in files if f != primary)])
+                    downloads = [primary, *(f for f in files if f != primary)]
+            if cache.feed:
+                previous = cache.restore(downloads)
+                if previous and not downloads:
+                    status, output = "succeeded", str(previous[0])
+            else:
+                cache.remember(downloads)
             # Success - emit ArchiveResult
             emit_archive_result_record(status, rel_output(output) or "")
             sys.exit(0)

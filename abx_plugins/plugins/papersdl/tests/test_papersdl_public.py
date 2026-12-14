@@ -209,7 +209,7 @@ def test_real_public_paper_download(paper_id, title):
             f"Downloaded paper file is empty: {output_path}"
         )
 
-        # A scheduled revisit still discovers references but omits an unchanged PDF.
+        # A scheduled revisit still discovers references and replays the unchanged PDF.
         following = tmpdir / "following"
         following.mkdir()
         hit = subprocess.run(
@@ -228,9 +228,11 @@ def test_real_public_paper_download(paper_id, title):
         )
         assert hit.returncode == 0, hit.stderr
         saved = parse_jsonl_output(hit.stdout)
-        assert saved and saved["status"] == "noresults", hit.stdout
+        assert saved and saved["status"] == "succeeded", hit.stdout
         assert "Downloading paper:" not in hit.stderr
-        assert not list(following.rglob("*.pdf"))
+        assert (
+            following / saved["output_str"]
+        ).read_bytes() == output_path.read_bytes()
 
         # A restarted capture overwrites its own files. The second successful
         # download must remain visible instead of being reported as noresults.

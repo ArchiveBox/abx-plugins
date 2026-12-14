@@ -413,11 +413,7 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
         assert result.returncode == 0, result.stderr
         record = parse_jsonl_output(result.stdout)
         assert record is not None, result.stdout
-        if name == "scheduled":
-            assert record["status"] == "noresults"
-            assert record["output_str"] == "Repository already archived"
-            assert not (snap / "git/repository.zip").exists()
-            return snap / "git"
+        assert record["status"] == "succeeded"
         assert record and record["output_str"] == "git/repository.zip"
         assert not (snap / "git/.git").exists()
         with zipfile.ZipFile(snap / "git/repository.zip") as archive:
@@ -462,3 +458,4 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
     os.utime(source_zip, (1, 1))
     capture("second", "first", 60, b"fresh bytes")
     assert source_zip.stat().st_mtime == 1
+    capture("forever", "first", -1)

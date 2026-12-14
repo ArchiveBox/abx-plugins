@@ -28,7 +28,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from abx_plugins.plugins.base.download_cache import DownloadCache
+from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     has_netscape_cookie_entries,
@@ -62,7 +62,7 @@ def rel_output(path_str: str | None) -> str | None:
     if not path_str:
         return path_str
     path = Path(path_str)
-    resolved = path.resolve()
+    resolved = path.absolute()
     if not resolved.exists():
         return path_str
     try:
@@ -183,20 +183,30 @@ def save_gallery(
 
         # Metadata is written before downloads, and previous captures remain
         # on reruns. Neither may hide a real downloader failure.
-        if downloaded_files and process.returncode == 0:
-            # Return first image file, or first file if no images
-            image_files = [
+        if process.returncode == 0:
+            # gallery-dl can rewrite metadata even when every image was skipped.
+            media = [
+                f for f in downloaded_files if f.suffix.lower() not in {".json", ".txt"}
+            ]
+            images = [
                 f
-                for f in downloaded_files
+                for f in media
                 if f.suffix.lower()
                 in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
             ]
-            primary = image_files[0] if image_files else downloaded_files[0]
-            if primary.suffix.lower() not in {".json", ".txt"}:
-                cache.remember(
-                    [primary, *(f for f in downloaded_files if f != primary)],
-                )
-            return True, str(primary), ""
+            if media:
+                primary = (images or media)[0]
+                files = [primary, *(f for f in downloaded_files if f != primary)]
+                if cache.feed:
+                    cache.restore(files)
+                else:
+                    cache.remember(files)
+                return True, str(primary), ""
+            if cache.feed and (previous := cache.restore([])):
+                return True, str(previous[0]), ""
+            if downloaded_files:
+                return True, str(downloaded_files[0]), ""
+            return True, "No gallery found", ""
         else:
             stderr = combined_output
 
@@ -211,8 +221,6 @@ def save_gallery(
                 "authrequired" in stderr_lower
                 or "authenticated cookies needed" in stderr_lower
             ):
-                return True, "No gallery found", ""
-            if process.returncode == 0:
                 return True, "No gallery found", ""
 
             # These ARE errors - something went wrong
@@ -267,7 +275,7 @@ def main(url: str):
             )
             sys.exit(0)
 
-        # Skip or reuse a capture without installing the downloader.
+        detach_shared_files(OUTPUT_DIR)
         binary = load_required_binary_from_config(
             config.GALLERYDL_BINARY,
             Path(__file__).with_name("config.json"),

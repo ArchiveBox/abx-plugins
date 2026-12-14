@@ -46,10 +46,16 @@ import threading
 import time
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote
+
+from abx_plugins.plugins.papersdl import (
+    ARXIV_ID,
+    direct_paper_identifier,
+    normalize_identifier,
+)
 from urllib.request import urlopen
 
-from abx_plugins.plugins.base.download_cache import DownloadCache
+from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     find_article_html_source,
@@ -81,37 +87,6 @@ SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 os.chdir(OUTPUT_DIR)
-ARXIV_ID = r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]+)?/\d{7})(?:v\d+)?"
-
-
-def extract_doi_from_url(url: str) -> str | None:
-    """Extract DOI from common paper URLs."""
-    # Match DOI pattern in URL
-    doi_pattern = r"10\.\d{4,}/[^\s]+"
-    match = re.search(doi_pattern, unquote(urlsplit(url).path))
-    if match:
-        return match.group(0)
-    return None
-
-
-def extract_arxiv_id_from_doi(doi: str) -> str | None:
-    """Extract arXiv identifier from arXiv DOI format."""
-    match = re.fullmatch(rf"10\.48550/arXiv\.({ARXIV_ID})", doi, re.IGNORECASE)
-    if not match:
-        return None
-    return match.group(1)
-
-
-def extract_arxiv_id_from_url(url: str) -> str | None:
-    """Extract arXiv identifier from common arxiv.org URL paths."""
-    match = re.search(
-        rf"arxiv\.org/(?:abs|pdf|html)/({ARXIV_ID})",
-        unquote(url),
-        re.IGNORECASE,
-    )
-    if not match:
-        return None
-    return match.group(1)
 
 
 class PaperReferences(HTMLParser):
@@ -162,30 +137,10 @@ class PaperReferences(HTMLParser):
             self.text.append(data)
 
 
-def normalize_identifier(identifier: str) -> str:
-    """Remove citation punctuation and unify arXiv DOI/URL/text references."""
-    identifier = identifier.strip().rstrip(".,;:")
-    while identifier.endswith(")") and identifier.count(")") > identifier.count("("):
-        identifier = identifier[:-1].rstrip(".,;:")
-    arxiv_id = extract_arxiv_id_from_doi(identifier)
-    if arxiv_id:
-        return f"arXiv:{arxiv_id.lower()}"
-    return identifier.lower()
-
-
 def find_paper_identifiers(url: str, binary: str, deadline: float) -> list[str]:
     """Keep direct paper URLs fast; otherwise discover citations in article HTML."""
-    # Preserve an explicitly requested bioRxiv/medRxiv version in its URL.
-    if (urlsplit(url).hostname or "").removeprefix("www.") in {
-        "biorxiv.org",
-        "medrxiv.org",
-    }:
-        if extract_doi_from_url(url):
-            return [url]
-    doi = extract_doi_from_url(url)
-    arxiv_id = extract_arxiv_id_from_url(url)
-    if doi or arxiv_id:
-        return [normalize_identifier(doi or f"arXiv:{arxiv_id}")]
+    if identifier := direct_paper_identifier(url):
+        return [identifier]
 
     source = find_article_html_source()
     if source:
@@ -390,7 +345,7 @@ def main(url: str):
         deadline = time.monotonic() + config.PAPERSDL_TIMEOUT
         identifiers = find_paper_identifiers(url, binary, deadline)
         errors = []
-        already_archived = 0
+        detach_shared_files(OUTPUT_DIR)
         for identifier in identifiers:
             if time.monotonic() >= deadline:
                 errors.append(f"Timed out after {config.PAPERSDL_TIMEOUT} seconds")
@@ -405,9 +360,6 @@ def main(url: str):
             )
             if reused := cache.restore():
                 downloaded_count += len(reused)
-                continue
-            if cache.same_schedule:
-                already_archived += 1
                 continue
             success, count, error = save_paper(identifier, binary, deadline, cache)
             downloaded_count += count
@@ -429,8 +381,6 @@ def main(url: str):
                     if len(pdfs) == 1
                     else f"{downloaded_count} PDFs downloaded"
                     if downloaded_count
-                    else f"Already archived {already_archived} of {len(identifiers)} papers"
-                    if already_archived
                     else f"Found {len(identifiers)} paper{'' if len(identifiers) == 1 else 's'}, none downloadable: {cited}"
                     if identifiers
                     else "No papers found"

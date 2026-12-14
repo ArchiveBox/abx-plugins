@@ -34,9 +34,9 @@ import time
 import zipfile
 from stat import S_IFLNK, S_ISREG
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from abx_plugins.plugins.git import normalize_git_url
 
-from abx_plugins.plugins.base.download_cache import DownloadCache
+from abx_plugins.plugins.base.download_cache import DownloadCache, share_file
 from abx_plugins.plugins.base.utils import emit_archive_result_record, load_config
 
 import rich_click as click
@@ -58,49 +58,7 @@ os.chdir(SNAP_DIR)
 
 def is_git_url(url: str) -> bool:
     """Return True only for URLs we can normalize into a cloneable repo URL."""
-    return normalize_git_url(url) is not None
-
-
-def normalize_git_url(url: str) -> str | None:
-    """Normalize common repository page URLs to a repo clone URL."""
-    lower_url = url.lower()
-    if (
-        lower_url.startswith("git://")
-        or lower_url.startswith("ssh://git@")
-        or lower_url.startswith("git@")
-    ):
-        return url
-    parsed = urlsplit(url)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        return None
-    if parsed.path.lower().endswith(".git"):
-        return url
-
-    host = parsed.netloc.lower()
-    if host.startswith("www."):
-        host = host.removeprefix("www.")
-
-    git_domains = {
-        domain.strip().lower()
-        for domain in CONFIG.GIT_DOMAINS.split(",")
-        if domain.strip()
-    }
-    if host not in git_domains:
-        return None
-
-    path_parts = [part for part in parsed.path.split("/") if part]
-    if len(path_parts) < 2:
-        return None
-
-    owner = path_parts[0]
-    repo = path_parts[1]
-    # GitHub's site routes can have two path components without naming a repo.
-    if host == "github.com" and owner.lower() in {"sponsors", "topics", "orgs"}:
-        return None
-    if not owner or not repo:
-        return None
-
-    return urlunsplit((parsed.scheme, parsed.netloc, f"/{owner}/{repo}", "", ""))
+    return normalize_git_url(url, CONFIG.GIT_DOMAINS) is not None
 
 
 def run_git(
@@ -192,12 +150,12 @@ def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
                     staged_readme.open("wb") as projected,
                 ):
                     shutil.copyfileobj(contents, projected)
-        # Cross-snapshot symlinks cannot be replayed safely. On a cache hit,
-        # copy that archive without making the old checkout look freshly fetched.
-        shutil.copyfile(source, staged)
+        # Reuse only the ZIP from a retained checkout. A new checkout's
+        # temporary source disappears when the hook exits.
         if preserve_mtime:
-            original = source.stat()
-            os.utime(staged, ns=(original.st_atime_ns, original.st_mtime_ns))
+            share_file(source, staged, OUTPUT_DIR / REPOSITORY_ZIP)
+        else:
+            shutil.copyfile(source, staged)
         if OUTPUT_DIR.is_symlink():
             OUTPUT_DIR.unlink()
         OUTPUT_DIR.mkdir(exist_ok=True)
@@ -238,7 +196,7 @@ def cached_repository_zip(
     ttl: int,
     binary: str,
     cache: DownloadCache,
-) -> tuple[Path, bool] | None:
+) -> Path | None:
     """Reuse the original repository archive, not another capture's sidecars."""
     try:
         if not ttl or os.environ.get("CACHE_CANDIDATES", "[]") == "[]":
@@ -251,7 +209,7 @@ def cached_repository_zip(
                 for hint in hints
                 if isinstance(hint, dict)
                 and isinstance(hint.get("url"), str)
-                and normalize_git_url(hint["url"]) == url
+                and normalize_git_url(hint["url"], CONFIG.GIT_DOMAINS) == url
             ),
             key=lambda hint: hint.get("created_at", ""),
             reverse=True,
@@ -264,20 +222,27 @@ def cached_repository_zip(
                     root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP != files[0]
                 ),
             )
-        for hint in matches[:3]:
+        checked = 0
+        for hint in matches:
             try:
-                source = (root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP).resolve(
-                    strict=True,
-                )
+                source = root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP
+                # On remote storage the latest captures may all be links.
+                # Only count actual ZIPs against the origin verification budget.
+                if source.is_symlink() or not source.is_file():
+                    continue
+                if checked >= 3:
+                    break
+                checked += 1
                 if (
-                    source.name != REPOSITORY_ZIP
+                    source.resolve(strict=True) != source
+                    or source.name != REPOSITORY_ZIP
                     or source.parent.name != PLUGIN_DIR
                     or source == OUTPUT_DIR / REPOSITORY_ZIP
                     or not source.is_relative_to(root)
                 ):
                     continue
                 age = time.time() - source.stat().st_mtime
-                if not 0 <= age <= ttl:
+                if age < 0 or (ttl != -1 and age > ttl):
                     continue
                 with zipfile.ZipFile(source) as archive:
                     git_config = archive.read(".git/config")
@@ -296,7 +261,7 @@ def cached_repository_zip(
                 )
                 if os.fsdecode(origin).rstrip("\n") != url:
                     continue
-                return source, hint.get("same_schedule") is True
+                return source
             except (
                 KeyError,
                 OSError,
@@ -355,10 +320,9 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                 cache,
             ):
                 error_prefix = "git publication failed"
-                source, same_schedule = cached
-                if same_schedule:
-                    return True, "Repository already archived", ""
-                publish_archive(source, preserve_mtime=True)
+                publish_archive(cached, preserve_mtime=True)
+                if cache.entry and not cache.entry.exists():
+                    cache.remember([], [cached])
                 return True, REPOSITORY_OUTPUT, ""
             acquisition_succeeded = False
             try:
@@ -480,7 +444,7 @@ def main(url: str):
     error = ""
 
     try:
-        git_url = normalize_git_url(url)
+        git_url = normalize_git_url(url, CONFIG.GIT_DOMAINS)
         if git_url is None:
             print(f"Skipping git clone for non-git URL: {url}", file=sys.stderr)
             emit_archive_result_record("noresults", "Not a git URL")
@@ -496,7 +460,7 @@ def main(url: str):
         success, output, error = clone_git(git_url, binary)
         status = (
             "noresults"
-            if output in {"No git repository found", "Repository already archived"}
+            if output == "No git repository found"
             else ("succeeded" if success else "failed")
         )
 

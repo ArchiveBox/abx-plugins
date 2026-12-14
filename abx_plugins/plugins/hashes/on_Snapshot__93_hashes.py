@@ -23,6 +23,7 @@ import click
 
 from abx_plugins.plugins.hashes.files import sha256_file, deduplicate_files
 
+from abx_plugins.plugins.base.download_cache import shared_file_metadata
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     load_config,
@@ -93,6 +94,12 @@ def collect_files(
                 continue
 
             if filepath.is_symlink():
+                # The original sealed inventory covers these same bytes. Avoid
+                # streaming an entire remote gallery again just to hash a link.
+                if len(rel_path.parts) == 2 and (
+                    entry := shared_file_metadata(filepath, os.environ)
+                ):
+                    files.append((rel_path, entry["hash"], entry["size"]))
                 continue
 
             file_hash = sha256_file(filepath)
