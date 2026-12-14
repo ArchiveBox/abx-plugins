@@ -167,7 +167,7 @@ def test_catalog_secret_fields_are_not_schedule_requirements():
     config = json.loads((Path(__file__).parents[1] / "config.json").read_text())
     assert list(config["importers"]) == ["kagi", "brave", "duckduckgo", "exa"]
     for feed in config["importers"].values():
-        assert feed["provider"] == "Search"
+        assert feed["provider"] == config["title"] == "Web Search"
         assert feed["config_fields"] == ["SEARCH_QUERY"]
     for provider in ["KAGI", "BRAVE", "EXA"]:
         field = config["properties"][provider + "_SEARCH_API_KEY"]
