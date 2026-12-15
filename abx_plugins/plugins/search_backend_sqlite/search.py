@@ -111,6 +111,9 @@ def delete_snapshot(conn: sqlite3.Connection, snapshot_id: str) -> None:
     )
 
 
+CONTENT_SEARCH_SQL = "SELECT DISTINCT snapshot_id FROM search_index WHERE search_index MATCH ?"
+
+
 def search(
     query: str,
     search_mode: str = "contents",
@@ -126,7 +129,7 @@ def search(
     conn = sqlite3.connect(str(db_path))
     try:
         cursor = conn.execute(
-            "SELECT DISTINCT snapshot_id FROM search_index WHERE search_index MATCH ?",
+            CONTENT_SEARCH_SQL,
             (query,),
         )
         return [row[0] for row in cursor.fetchall()]
