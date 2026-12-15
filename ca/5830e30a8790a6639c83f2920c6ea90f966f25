@@ -1,0 +1,14 @@
+abx_plugins/plugins/git/on_Snapshot__34_git.finite.bg.py
+  h_923c208e183a7b 36,147-150,172-175,177,185-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca5830e30a8790a6639c83f2920c6ea90f966f25",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

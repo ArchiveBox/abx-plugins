@@ -1,0 +1,16 @@
+abx_plugins/plugins/chrome/chrome_utils.js
+  h_923c208e183a7b 1699,1703,4852,4898-4900,4905-4917
+abx_plugins/plugins/chrome/tests/test_chrome_connection_timeout.py
+  h_923c208e183a7b 5,22,52-60,98-99,122-181
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92c2a9652c841de554d386b2e38fdacb4b171675",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}

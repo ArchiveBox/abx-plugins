@@ -1,0 +1,16 @@
+abx_plugins/plugins/box/config.json
+  h_923c208e183a7b 7-14
+abx_plugins/plugins/box/on_Snapshot__53_box.js
+  h_923c208e183a7b 23,44-45,47,52-53,63-64,80-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2b148ecbb7a541545eabd2b68c1ea4f180583e90",
+  "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
