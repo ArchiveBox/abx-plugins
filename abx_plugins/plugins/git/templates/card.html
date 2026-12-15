@@ -81,7 +81,7 @@ const byId=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.
    showArchive();
    {% endif %}
  }
- const captures=[{% for capture in captures %}{% if capture.plugin == 'dom' or capture.plugin == 'wget' or capture.plugin == 'singlefile' %}{% for path, info in capture.output_files.items %}{path:'{{ path|escapejs }}',plugin:'{{ capture.plugin|escapejs }}',root:{{ info.root_relative|yesno:'true,false' }},size:{{ info.size|default:0 }}},{% endfor %}{% endif %}{% endfor %}];
+ const captures=[{% manifest_sources captures 'dom,wget,singlefile' include_mime=False %}];
  const relative=file=>file.root?file.path:file.plugin+'/'+file.path;
  const valid=path=>!path.startsWith('/')&&!path.split('/').some(part=>part==='..'||part==='.'||part==='');
  const fileURL=path=>new URL(path.split('/').map(encodeURIComponent).join('/'),root);
