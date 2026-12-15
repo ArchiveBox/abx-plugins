@@ -90,6 +90,27 @@ def test_indexed_replay_resolves_common_parent_once(tmp_path):
     assert not any(path in resolved for path in (saved / name for name in paths))
 
 
+def test_replay_uses_snapshot_urls_through_a_directory_symlink(tmp_path):
+    snapshot = tmp_path / "snapshots" / "20261210" / "github.com" / "saved"
+    responses = snapshot / "responses"
+    responses.mkdir(parents=True)
+    (responses / "logo.png").touch()
+    url = "https://github.com/logo.png"
+    (responses / "index.jsonl").write_text(
+        json.dumps({"method": "GET", "status": 200, "url": url, "path": "logo.png"}),
+    )
+    alias = tmp_path / "1796924792.287771"
+    alias.symlink_to(snapshot, target_is_directory=True)
+    output, count = rewrite_replay_document(
+        f'<img src="{url}">',
+        snapshot_root=alias,
+        rel_path="dom/output.html",
+        content_type="text/html",
+    )
+    assert count == 1
+    assert output == '<img src="../responses/logo.png">'
+
+
 def test_replay_collects_aliases_from_the_original_dom(tmp_path):
     dom = tmp_path / "dom" / "output.html"
     dom.parent.mkdir()

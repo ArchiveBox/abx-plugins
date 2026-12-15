@@ -128,16 +128,30 @@ def _index_responses_paths_for_html_images(
             except (ValueError, TypeError, AttributeError):
                 continue
 
-        resolved_root = None if hasattr(os, "O_PATH") else responses_root.resolve()
+        if not requested:
+            return {}
+        # A snapshot may be reached through a timestamp or date symlink.
+        # Compare targets against the physical directory, but emit URLs in
+        # the snapshot's namespace. A filesystem path would send the browser
+        # looking for the storage hierarchy inside the snapshot itself.
+        if hasattr(os, "O_PATH"):
+            fd = os.open(responses_root, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                resolved_root = Path(os.readlink(f"/proc/self/fd/{fd}"))
+            finally:
+                os.close(fd)
+        else:
+            resolved_root = responses_root.resolve()
         resolved_parents = {responses_root: resolved_root}
 
         def resolve_body(relative: str) -> str | None:
             try:
-                if resolved_root is None:
-                    with resolve_contained_file(responses_root, relative) as (
-                        source,
-                        _info,
-                    ):
+                if hasattr(os, "O_PATH"):
+                    with resolve_contained_file(
+                        responses_root,
+                        relative,
+                        resolved_root=resolved_root,
+                    ) as (source, _info):
                         candidate = Path(os.readlink(source))
                 else:
                     # Portable systems share resolved parents within this view.
@@ -159,8 +173,10 @@ def _index_responses_paths_for_html_images(
                     elif not stat.S_ISREG(mode):
                         return None
                 return posixpath.relpath(
-                    candidate,
-                    start=snapshot_root / posixpath.dirname(html_rel_path),
+                    (
+                        Path("responses") / candidate.relative_to(resolved_root)
+                    ).as_posix(),
+                    start=posixpath.dirname(html_rel_path) or ".",
                 )
             except (OSError, ValueError, RuntimeError):
                 return None
