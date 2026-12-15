@@ -1,0 +1,19 @@
+abx_plugins/plugins/git/templates/full.html
+  s_0bec82fa9a1897::t_36ab4d5a3c38b0 6,9,42-73,83-91,93,101-103,117-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e512a095e5f051d211ecfe6f96c31c1f849c82b7",
+  "prompts": {},
+  "sessions": {
+    "s_0bec82fa9a1897": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272e8-7d04-7193-bf17-fe291ad7d68c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
