@@ -6,7 +6,9 @@ import os
 import posixpath
 import re
 import stat
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
+from itertools import batched
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, urljoin, urlsplit
 
@@ -79,6 +81,11 @@ def _saved_response_records(index: Path) -> list[dict] | None:
     return records
 
 
+# A cold FUSE lookup can cost a network round trip per body. Share the
+# worker budget across concurrent replays instead of spawning a pool per page.
+_response_lookups = ThreadPoolExecutor(max_workers=16)
+
+
 def _index_responses_paths_for_html_images(
     snapshot_root: Path,
     html_rel_path: str,
@@ -99,10 +106,7 @@ def _index_responses_paths_for_html_images(
     if records is None:
         records = _saved_response_records(index)
     if records is not None:
-        # Portable systems lack O_PATH; retain their per-view parent resolution
-        # rather than resolving every ancestor for every response body.
-        resolved_root = None if hasattr(os, "O_PATH") else responses_root.resolve()
-        resolved_parents = {responses_root: resolved_root}
+        requested: list[tuple[set[str], str]] = []
         for record in records:
             try:
                 if record.get("method") != "GET" or record.get("status") != 200:
@@ -118,51 +122,66 @@ def _index_responses_paths_for_html_images(
                         ),
                     )
                 matches = encoded_urls & urls
-                if not matches:
-                    continue
-                if hasattr(os, "O_PATH"):
-                    # Linux checks the opened inode once, without a separate
-                    # parent walk and lstat for every image in the document.
-                    try:
-                        with resolve_contained_file(
-                            responses_root,
-                            record.get("path", ""),
-                        ) as (source, _info):
-                            candidate = Path(os.readlink(source))
-                    except (OSError, ValueError, RuntimeError):
-                        continue
+                relative = record.get("path")
+                if matches and isinstance(relative, str) and relative:
+                    requested.append((matches, relative))
+            except (ValueError, TypeError, AttributeError):
+                continue
+
+        resolved_root = None if hasattr(os, "O_PATH") else responses_root.resolve()
+        resolved_parents = {responses_root: resolved_root}
+
+        def resolve_body(relative: str) -> str | None:
+            try:
+                if resolved_root is None:
+                    with resolve_contained_file(responses_root, relative) as (
+                        source,
+                        _info,
+                    ):
+                        candidate = Path(os.readlink(source))
                 else:
-                    path = responses_root / record.get("path", "")
+                    # Portable systems share resolved parents within this view.
+                    path = responses_root / relative
                     parent = resolved_parents.get(path.parent)
                     if parent is None:
                         parent = resolved_parents[path.parent] = path.parent.resolve()
                     candidate = parent / path.name
                     if not candidate.is_relative_to(resolved_root):
-                        continue
-                    # Each path component can require a network lookup on a
-                    # mounted archive. Resolve shared directories once per view,
-                    # while still resolving and checking containment of symlinks.
-                    try:
-                        mode = candidate.lstat().st_mode
-                    except (FileNotFoundError, NotADirectoryError):
-                        continue
+                        return None
+                    mode = candidate.lstat().st_mode
                     if stat.S_ISLNK(mode):
                         candidate = candidate.resolve()
                         if (
                             not candidate.is_relative_to(resolved_root)
                             or not candidate.is_file()
                         ):
-                            continue
+                            return None
                     elif not stat.S_ISREG(mode):
-                        continue
+                        return None
+                return posixpath.relpath(
+                    candidate,
+                    start=snapshot_root / posixpath.dirname(html_rel_path),
+                )
+            except (OSError, ValueError, RuntimeError):
+                return None
+
+        # Check each distinct saved body once in this document, never across
+        # requests. Bound queued work even for a very large response index.
+        paths = dict.fromkeys(relative for _, relative in requested)
+        resolved: dict[str, str | None] = {}
+        for batch in batched(paths, 32):
+            if hasattr(os, "O_PATH") and len(batch) > 1:
+                results = _response_lookups.map(resolve_body, batch)
+            else:
+                results = map(resolve_body, batch)
+            resolved.update(zip(batch, results, strict=True))
+
+        # Apply index order, independent of completion order. The last valid
+        # response wins even when several URLs or redirects share one body.
+        for matches, relative in requested:
+            if target := resolved[relative]:
                 for encoded in matches:
-                    best_matches[encoded] = posixpath.relpath(
-                        candidate,
-                        start=snapshot_root / posixpath.dirname(html_rel_path),
-                    )
-                    image_matches.add(encoded)
-            except (ValueError, TypeError, AttributeError):
-                continue
+                    best_matches[encoded] = target
         # The index lists every saved response, so walking responses/ (thousands
         # of files on possibly-remote archive storage, on every HTML page view)
         # is only for legacy captures that predate it.

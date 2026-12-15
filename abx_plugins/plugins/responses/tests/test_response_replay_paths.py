@@ -45,11 +45,22 @@ def test_indexed_replay_resolves_common_parent_once(tmp_path):
         assert key is not None
         encoded.append(key)
 
+    # Several request URLs can share a saved body. A later valid response
+    # wins, while a missing body cannot override a valid earlier record.
+    records.extend(
+        [
+            {**records[0], "path": relative[1]},
+            {**records[0], "path": relative[-1]},
+        ],
+    )
     resolved = []
+    checked = []
 
     def observe(code, offset, callee, arg0):
         if callee is Path.resolve:
             resolved.append(arg0)
+        if callee is (os.open if hasattr(os, "O_PATH") else Path.lstat):
+            checked.append(arg0)
 
     tool_id = next(tool for tool in range(6) if sys.monitoring.get_tool(tool) is None)
     sys.monitoring.use_tool_id(tool_id, "response-path-lookups")
@@ -69,8 +80,10 @@ def test_indexed_replay_resolves_common_parent_once(tmp_path):
 
     assert actual == {
         **dict(zip(encoded[:40], (f"../responses/all/{path}" for path in paths))),
+        encoded[0]: "../responses/all/1.png",
         encoded[40]: "../responses/all/0.png",
     }
+    assert checked.count(saved / paths[1]) == 1
     # Linux opens each inode directly; portable systems resolve shared parents
     # once. Neither should rewalk the ancestors for every ordinary response.
     assert resolved.count(saved) == (0 if hasattr(os, "O_PATH") else 1)
