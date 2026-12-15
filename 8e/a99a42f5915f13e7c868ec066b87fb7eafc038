@@ -1,0 +1,35 @@
+abx_plugins/plugins/opencode/archivebox/agent_2_cases.py
+  s_4d6a7b300b69d1::t_08b81b23ee0dcb 248-249,252-254
+  s_4d6a7b300b69d1::t_51bafc94430f4e 250-251
+abx_plugins/plugins/opencode/archivebox/agent_1_cases.py
+  s_4d6a7b300b69d1::t_51bafc94430f4e 28,245-246
+  s_4d6a7b300b69d1::t_08b81b23ee0dcb 23-27,29-34,244,247-248
+abx_plugins/plugins/opencode/templates/agent_setup.html
+  s_4d6a7b300b69d1::t_46a049780fcf9c 2-24,26-29,31,37-38,54-61
+  s_4d6a7b300b69d1::t_62d44170cf2008 39
+  s_4d6a7b300b69d1::t_51bafc94430f4e 30,32-36,40-53
+  s_4d6a7b300b69d1::t_858a6be4b88b17 1
+  s_4d6a7b300b69d1::t_41a6cf488539f5 25
+abx_plugins/plugins/opencode/archivebox/views.py
+  s_4d6a7b300b69d1::t_9533143a23124e 31-33,37-39,46-50,72,78-81,147-148,152-153,163-167,169-170,229-230
+  s_4d6a7b300b69d1::t_7108a545e1c4bf 34-36,40-45,156-157,160,168,234-235
+  s_4d6a7b300b69d1::t_41a6cf488539f5 51-52,149-151
+abx_plugins/plugins/opencode/runtime.py
+  s_4d6a7b300b69d1::t_7108a545e1c4bf 243-244,267-270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8ea99a42f5915f13e7c868ec066b87fb7eafc038",
+  "prompts": {},
+  "sessions": {
+    "s_4d6a7b300b69d1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272ef-37d3-79b0-b2d4-1ce6e405f186",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
