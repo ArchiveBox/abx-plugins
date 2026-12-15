@@ -1,0 +1,21 @@
+abx_plugins/plugins/chrome/templates/full.html
+  s_0bec82fa9a1897::t_7d66910be969a5 37-40
+  s_0bec82fa9a1897::t_2bcf36d206990c 26-29,78
+  s_0bec82fa9a1897::t_5f966fc7524ee9 33-36,41-42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "00be76f0ca0fdf594748f62984df78965fbf87c7",
+  "prompts": {},
+  "sessions": {
+    "s_0bec82fa9a1897": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272e8-7d04-7193-bf17-fe291ad7d68c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
