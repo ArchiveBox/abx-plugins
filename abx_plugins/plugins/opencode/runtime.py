@@ -240,6 +240,8 @@ def _settings(config: dict, data_dir: Path | None = None) -> dict:
 
 
 def _resolve_binary(binary: str, config: dict) -> tuple[Any, dict[str, str]]:
+    from abxpkg.exceptions import BinaryLoadError
+
     try:
         from abxpkg import BinProvider
         from abx_plugins.plugins.base.utils import load_required_binary_from_config
@@ -262,6 +264,10 @@ def _resolve_binary(binary: str, config: dict) -> tuple[Any, dict[str, str]]:
                 binary,
             )
         ]
+    except BinaryLoadError:
+        # Preserve a missing or incompatible dependency as a distinct failure.
+        # The Agent can offer installation help without parsing provider logs.
+        raise
     except Exception as err:
         raise RuntimeError(
             f"OpenCode dependency is not installed from required_binaries: {err}",

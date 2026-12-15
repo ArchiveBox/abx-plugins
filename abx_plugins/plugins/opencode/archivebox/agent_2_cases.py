@@ -245,6 +245,13 @@ def test_opencode_invalid_state_does_not_break_archivebox(admin_client, live_ope
         response = admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST)
         assert response.status_code == 503
         assert str(invalid_state).encode() not in response.content
+        if url == wrapper.context["proxy_url"]:
+            assert b"OpenCode is unavailable" in response.content
+            assert b"ArchiveBox server logs" in response.content
+            assert b"archivebox install" not in response.content
+            assert response.headers["X-Frame-Options"] == "SAMEORIGIN"
+        else:
+            assert response.content == b"AI service unavailable. See server logs."
 
     stream = admin_client.get(
         "/admin/agent/opencode/global/event",

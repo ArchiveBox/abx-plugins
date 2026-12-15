@@ -20,9 +20,18 @@ def test_opencode_disabled_via_cli_stays_disabled(admin_client, initialized_arch
     _set_archivebox_config(initialized_archive, "OPENCODE_ENABLED=False")
 
     assert get_config().model_dump()["OPENCODE_ENABLED"] is False
-    assert (
-        admin_client.get("/admin/agent", HTTP_HOST=ADMIN_TEST_HOST).status_code == 404
-    )
+    for url in ("/admin/agent/", "/admin/agent"):
+        page = admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST)
+        assert page.status_code == 200
+        assert b"OpenCode is disabled" in page.content
+        assert b"OPENCODE_ENABLED=True" in page.content
+        assert b"archivebox install" not in page.content
+        assert b"#id_plugin_config__opencode__OPENCODE_ENABLED" in page.content
+        assert b"https://plugins.archivebox.io#opencode" in page.content
+        assert b"abx_plugins/plugins/opencode/README.md" in page.content
+        assert b"opencode-agent-frame" not in page.content
+    for url in ("/admin/agent/opencode/global/health", "/admin/agent/browser/list"):
+        assert admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST).status_code == 404
     for path in ("/add/", "/admin/core/snapshot/"):
         response = admin_client.get(path, HTTP_HOST=ADMIN_TEST_HOST)
         assert response.status_code == 200
@@ -232,7 +241,11 @@ assert 'abx_plugins.plugins.opencode.runtime' not in sys.modules
 response = client.get('/admin/agent')
 assert response.status_code == {expected_status}, response.status_code
 if response.status_code == 503:
-    assert response.content == b'AI service unavailable. See server logs.'
+    assert b'OpenCode is unavailable' in response.content
+    assert b'ArchiveBox server logs' in response.content
+    assert b'archivebox install' not in response.content
+    assert b'#id_plugin_config__opencode__OPENCODE_ENABLED' in response.content
+    assert b'Traceback' not in response.content
 if {damaged_file != "runtime.py"!r}:
     from abx_plugins.plugins.opencode import runtime
     assert runtime._PROCESS is None

@@ -28,6 +28,28 @@ from django.views.decorators.csrf import csrf_exempt
 
 
 _LOGGER = logging.getLogger(__name__)
+_SESSION_DOCUMENT = re.compile(r"server/[A-Za-z0-9_-]+/session(?:/ses_[A-Za-z0-9]+)?$")
+
+
+def _agent_setup(request, host, *, disabled=False, embedded=False, error=None):
+    from abxpkg.exceptions import BinaryLoadError
+
+    # Keep recovery independent of the optional runtime and the main Agent
+    # template so a partial install can still explain how to repair it.
+    source = (Path(__file__).parents[1] / "templates" / "agent_setup.html").read_text()
+    context = {
+        "disabled": disabled,
+        "embedded": embedded,
+        "missing": isinstance(error, BinaryLoadError),
+        "title": "Agent",
+    }
+    if not embedded:
+        source = '{% extends "admin/base.html" %}' + source
+        context.update(host.admin_context(request))
+    content = engines["django"].from_string(source).render(context, request)
+    if embedded:
+        return _proxy_response(503, {"Cache-Control": "no-store"}, content.encode())
+    return HttpResponse(content, status=200 if disabled else 503)
 
 
 def _runtime_settings(request, config, *, host):
@@ -47,11 +69,16 @@ def _runtime_settings(request, config, *, host):
 
 
 def _dispatch(request, path=None, browser_action=None, *, host, prepare_proxy=False):
+    agent_page = path is None and browser_action is None
     try:
         # Middleware already merged server defaults and live Machine overrides.
         # Re-resolving every extractor's config here stalls the UI request burst.
         config = host.request_config(request)
         if not config.get("OPENCODE_ENABLED", False):
+            # Only the administrator's landing page gets setup instructions.
+            # All disabled service endpoints remain closed.
+            if agent_page and request.user.is_active and request.user.is_superuser:
+                return _agent_setup(request, host, disabled=True)
             raise Http404
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path(), login_url="/admin/login/")
@@ -117,18 +144,30 @@ def _dispatch(request, path=None, browser_action=None, *, host, prepare_proxy=Fa
         )
         if prepare_proxy:
             return runtime, args
-        return _proxy_response(
-            *runtime.proxy(*args, allow_stream=not isinstance(request, ASGIRequest)),
-        )
+        result = runtime.proxy(*args, allow_stream=not isinstance(request, ASGIRequest))
+        if result[0] >= 400 and _SESSION_DOCUMENT.fullmatch(path):
+            # A discarded streaming body still owns its upstream connection.
+            if hasattr(result[2], "close"):
+                result[2].close()
+            return _agent_setup(request, host, embedded=True)
+        return _proxy_response(*result)
     except Http404:
         raise
-    except Exception:
-        return _ai_unavailable()
+    except Exception as error:
+        return _ai_unavailable(request, host, path, error, agent_page=agent_page)
 
 
-def _ai_unavailable():
+def _ai_unavailable(request, host, path, error, *, agent_page=False):
     # Optional-service boundary, including imports and template rendering.
     _LOGGER.exception("Optional AI service failed")
+    # Only the session document is HTML. API clients and asset requests
+    # must never receive a settings page in place of their normal response.
+    if agent_page or _SESSION_DOCUMENT.fullmatch(path or ""):
+        try:
+            if request.user.is_active and request.user.is_superuser:
+                return _agent_setup(request, host, embedded=not agent_page, error=error)
+        except Exception:
+            _LOGGER.exception("Unable to render OpenCode setup")
     return HttpResponse(
         "AI service unavailable. See server logs.",
         status=503,
@@ -159,9 +198,6 @@ def agent_browser_view(request, action, *, host):
     return _dispatch(request, browser_action=action, host=host)
 
 
-_SESSION_DOCUMENT = re.compile(r"server/[A-Za-z0-9_-]+/session(?:/ses_[A-Za-z0-9]+)?$")
-
-
 @csrf_exempt
 async def opencode_proxy_view(request, path=None, *, host):
     trace_document = (
@@ -190,11 +226,13 @@ async def opencode_proxy_view(request, path=None, *, host):
         result = await runtime.proxy_async(*args, own=own)
         if trace_document:
             _LOGGER.info("OpenCode session document response status=%d", result[0])
+        if result[0] >= 400 and _SESSION_DOCUMENT.fullmatch(path or ""):
+            return await sync_to_async(_agent_setup)(request, host, embedded=True)
         return _proxy_response(*result)
     except Http404:
         raise
-    except Exception:
-        return _ai_unavailable()
+    except Exception as error:
+        return await sync_to_async(_ai_unavailable)(request, host, path, error)
 
 
 @csrf_exempt
