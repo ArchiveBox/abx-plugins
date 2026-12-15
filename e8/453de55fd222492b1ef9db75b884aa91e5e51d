@@ -1,0 +1,23 @@
+abx_plugins/plugins/git/templates/card.html
+  s_aede334107d1c1::t_b459e983ffc8ec 84
+abx_plugins/plugins/liteparse/templates/card.html
+  s_aede334107d1c1::t_d533be887146e9 15
+abx_plugins/plugins/responses/templates/card.html
+  s_aede334107d1c1::t_f2837c3a3fc2c5 146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e8453de55fd222492b1ef9db75b884aa91e5e51d",
+  "prompts": {},
+  "sessions": {
+    "s_aede334107d1c1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27305-d3d7-7381-88da-f001ac97ba6c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
