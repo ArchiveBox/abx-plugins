@@ -80,7 +80,7 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
             if "--json" not in cmd and "-j" not in cmd:
                 cmd.append("--json")
         else:
-            node = shutil.which("node")
+            node = shutil.which(os.path.expanduser(os.getenv("NODE_BINARY") or "node"))
             if not node:
                 raise RuntimeError("Node.js is unavailable for captured HTML parsing")
             # The CLI cannot disable small-image removal, which treats percentage

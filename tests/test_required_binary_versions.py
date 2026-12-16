@@ -49,3 +49,36 @@ def test_required_binary_pins_configured_path(tmp_path: Path, install: bool) -> 
     path.unlink()
     with pytest.raises(BinaryLoadError):
         load_required_binary(record, config=config, install=install)
+
+
+def test_required_binary_respects_empty_path(tmp_path: Path) -> None:
+    from abx_plugins.plugins.base.utils import build_binproviders
+
+    # An isolated hook can supply only absolute executables. It must not
+    # inherit unrelated package managers from the process invoking it.
+    env = {"PATH": "", "ABXPKG_LIB_DIR": str(tmp_path)}
+    (provider,) = build_binproviders("env", environ=env)
+    assert provider.PATH == ""
+
+
+def test_git_binary_preserves_configured_launcher(tmp_path: Path) -> None:
+    import shutil
+
+    from abx_plugins.plugins.base.utils import (
+        PLUGINS_DIR,
+        load_required_binary_from_config,
+    )
+
+    git = shutil.which("git")
+    assert git
+    executable = tmp_path / "private git"
+    executable.symlink_to(git)
+    env = {"GIT_BINARY": str(executable), "ABXPKG_LIB_DIR": str(tmp_path / "lib")}
+    config = PLUGINS_DIR / "git" / "config.json"
+    loaded = load_required_binary_from_config("git", config, environ=env)
+    assert loaded.loaded_abspath == executable
+    result = loaded.exec(cmd=["--version"])
+    assert result.returncode == 0
+    executable.unlink()
+    with pytest.raises(BinaryLoadError):
+        load_required_binary_from_config("git", config, environ=env, install=True)

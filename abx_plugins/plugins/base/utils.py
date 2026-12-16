@@ -563,7 +563,7 @@ def _abxpkg_provider_kwargs(
     lib_dir = Path(lib_dir_value).expanduser() if lib_dir_value else None
     if provider_name == "env":
         kwargs: dict[str, Any] = {
-            "PATH": str(payload.get("PATH") or os.environ.get("PATH", "")),
+            "PATH": str(payload.get("PATH", os.environ.get("PATH", ""))),
         }
         if provider_root is not None:
             kwargs["install_root"] = provider_root
