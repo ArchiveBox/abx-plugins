@@ -24,6 +24,7 @@
   "required_plugins": [],
   "output_mimetypes": [],
   "search_order": 300,
+  "app_module": "abx_plugins.plugins.search_backend_word2vec.app",
   "x-auto-run": false,
   "hidden": true,
   "wait_for_background_cleanup": true,

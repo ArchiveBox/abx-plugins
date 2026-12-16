@@ -38,8 +38,8 @@ class RuntimeUnavailable(Exception):
     """Local model or runtime unavailable, busy or over request budget."""
 
 
-def enabled() -> bool:
-    return os.environ.get("SEARCH_BACKEND_WORD2VEC_ENABLED", "").lower() in {
+def enabled(environ=os.environ) -> bool:
+    return environ.get("SEARCH_BACKEND_WORD2VEC_ENABLED", "").lower() in {
         "1",
         "true",
         "yes",
@@ -47,14 +47,14 @@ def enabled() -> bool:
     }
 
 
-def model_selection() -> tuple[str, str]:
-    preset = os.environ.get("SEARCH_BACKEND_WORD2VEC_MODEL", "MiniLM")
+def model_selection(environ=os.environ) -> tuple[str, str]:
+    preset = environ.get("SEARCH_BACKEND_WORD2VEC_MODEL", "MiniLM")
     if preset == "MiniLM":
         return "minilm", ""
     if preset == "BrowserVec built-in":
         return "browservec", ""
     if preset == "Custom Hugging Face":
-        model = os.environ.get("SEARCH_BACKEND_WORD2VEC_HUGGINGFACE_MODEL", "").strip()
+        model = environ.get("SEARCH_BACKEND_WORD2VEC_HUGGINGFACE_MODEL", "").strip()
         if re.fullmatch(
             r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}/[A-Za-z0-9][A-Za-z0-9_.-]{0,95}",
             model,
@@ -65,22 +65,22 @@ def model_selection() -> tuple[str, str]:
     )
 
 
-def index_root() -> Path:
-    return Path(os.environ.get("DATA_DIR") or ".").resolve() / "search_backend_word2vec"
+def index_root(environ=os.environ) -> Path:
+    return Path(environ.get("DATA_DIR") or ".").resolve() / "search_backend_word2vec"
 
 
-def index_dir() -> Path:
-    preset, model_id = model_selection()
+def index_dir(environ=os.environ) -> Path:
+    preset, model_id = model_selection(environ)
     key = hashlib.sha256(model_id.encode()).hexdigest() if model_id else preset
-    return index_root() / key
+    return index_root(environ) / key
 
 
-def runtime_dir() -> Path:
-    return index_dir() / "runtime"
+def runtime_dir(environ=os.environ) -> Path:
+    return index_dir(environ) / "runtime"
 
 
-def dimension(runtime: Path) -> int:
-    if model_selection()[0] == "browservec":
+def dimension(runtime: Path, environ=os.environ) -> int:
+    if model_selection(environ)[0] == "browservec":
         return 384
     value = json.loads((runtime / "model/config.json").read_text())["hidden_size"]
     if type(value) is not int or not 1 <= value <= 4096:
@@ -88,14 +88,14 @@ def dimension(runtime: Path) -> int:
     return value
 
 
-def invoke(payload, budget: float):
-    runtime = runtime_dir()
+def invoke(payload, budget: float, *, environ=os.environ):
+    runtime = runtime_dir(environ)
     if budget <= 0:
         raise RuntimeUnavailable
     deadline = time.monotonic() + budget
     try:
         # Bound concurrency per collection rather than keeping a resident model.
-        with (index_root() / "runtime.lock").open("a+b") as lock:
+        with (index_root(environ) / "runtime.lock").open("a+b") as lock:
             while True:
                 try:
                     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -107,10 +107,13 @@ def invoke(payload, budget: float):
             timeout = deadline - time.monotonic()
             if timeout <= 0 or not (runtime / "ready").is_file():
                 raise RuntimeUnavailable
-            payload.update(preset=model_selection()[0], dimension=dimension(runtime))
+            payload.update(
+                preset=model_selection(environ)[0],
+                dimension=dimension(runtime, environ),
+            )
             result = subprocess.run(
                 [
-                    os.environ.get("NODE_BINARY", "node"),
+                    environ.get("NODE_BINARY", "node"),
                     str(PLUGIN_DIR / "runner.mjs"),
                     str(runtime),
                 ],
