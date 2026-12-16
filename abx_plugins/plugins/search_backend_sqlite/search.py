@@ -111,7 +111,9 @@ def delete_snapshot(conn: sqlite3.Connection, snapshot_id: str) -> None:
     )
 
 
-CONTENT_SEARCH_SQL = "SELECT DISTINCT snapshot_id FROM search_index WHERE search_index MATCH ?"
+CONTENT_SEARCH_SQL = (
+    "SELECT DISTINCT snapshot_id FROM search_index WHERE search_index MATCH ?"
+)
 
 
 def search(

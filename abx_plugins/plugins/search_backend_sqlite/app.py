@@ -23,8 +23,10 @@ def search_content_ids(query, *, environ, timeout, stop_event=None):
     try:
         with closing(
             sqlite3.connect(
-                path.as_uri() + "?mode=ro", uri=True, timeout=min(5, timeout)
-            )
+                path.as_uri() + "?mode=ro",
+                uri=True,
+                timeout=min(5, timeout),
+            ),
         ) as connection:
             connection.set_progress_handler(stopped, 1000)
             for row in connection.execute(CONTENT_SEARCH_SQL, (query,)):

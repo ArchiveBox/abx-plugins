@@ -140,16 +140,22 @@ class TestSqliteSearchBackend:
         self,
     ):
         self._index_snapshot(
-            "first", "https://sqlite.org/fts5.html", "Full text", "alpha beta"
+            "first",
+            "https://sqlite.org/fts5.html",
+            "Full text",
+            "alpha beta",
         )
         self._index_snapshot(
-            "first", "https://sqlite.org/fts5.html", "Full text duplicate", "alpha beta"
+            "first",
+            "https://sqlite.org/fts5.html",
+            "Full text duplicate",
+            "alpha beta",
         )
         self._index_snapshot(
             "second",
             "https://sqlite.org/lang_select.html",
             "Select statement",
-            "alpha gamma",
+            "alphabet gamma",
         )
         env = {"DATA_DIR": self.temp_dir}
         for query in (
@@ -157,13 +163,14 @@ class TestSqliteSearchBackend:
             "alpha AND beta",
             "alpha OR gamma",
             '"full text"',
-            "alph*",
+            "alpha*",
             "title:full",
             '"unclosed',
             "missing",
         ):
             assert list(search_content_ids(query, environ=env, timeout=2)) == search(
-                query, environ=env
+                query,
+                environ=env,
             )
 
         stop = Event()
