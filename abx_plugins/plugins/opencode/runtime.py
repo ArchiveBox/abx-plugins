@@ -339,6 +339,16 @@ def _ensure_project_files(settings: dict) -> None:
     if not opencode_config_path.exists():
         opencode_config_path.write_text(_DEFAULT_CONFIG)
 
+    # OpenCode installs @opencode-ai/plugin on its server thread. npm's
+    # automatic audit can monopolize that thread and stall every request.
+    # Scope this to the managed install so terminal commands keep their own
+    # npm policy and existing administrator settings always win.
+    try:
+        with opencode_config_path.with_name(".npmrc").open("x") as npmrc:
+            npmrc.write("audit=false\n")
+    except FileExistsError:
+        pass
+
     if settings.get("browser_command"):
         browser_skill = (
             settings["config_home"] / "opencode/skills/archivebox-browser/SKILL.md"
@@ -614,7 +624,7 @@ def configure_task_model(content, config, model):
 def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str, str]:
     """Shared environment for the Agent server and background OpenCode CLI tasks."""
     workdir = settings["workdir"].resolve()
-    return {
+    env = {
         **os.environ,
         **binary_env,
         "ARCHIVEBOX_BASE_URL": str(settings.get("archivebox_base_url", "")),
@@ -658,6 +668,11 @@ def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str,
         "XDG_STATE_HOME": str(settings["state_home"]),
         "XDG_CACHE_HOME": str(settings["cache_home"]),
     }
+    # The Docker image sets this placeholder for Chrome. OpenCode treats
+    # any nonempty value as a connected Google provider and hides setup.
+    if env.get("GOOGLE_API_KEY") == "no":
+        del env["GOOGLE_API_KEY"]
+    return env
 
 
 def _await_owned_startup() -> bool:
