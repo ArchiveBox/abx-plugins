@@ -6,8 +6,40 @@ from pathlib import Path
 from abx_plugins.plugins.responses.presentation import (
     _encoded_responses_image_url,
     _index_responses_paths_for_html_images,
+    replay_asset_path,
     rewrite_replay_document,
 )
+
+
+def test_relative_module_imports_use_the_recorded_url(tmp_path):
+    legacy = "all/20261024T192541__GET__0139ea00-41e7-4a17-8d24-cc44ebc55e05__https_3A_2F_2Fsea2.discourse-cdn.com_2Fflex002_2Ftheme-javascrip.js"
+    assert replay_asset_path(tmp_path, legacy) == f"responses/{legacy}"
+    assert replay_asset_path(tmp_path, "all/main.js") is None
+    directory = tmp_path / "responses/all"
+    directory.mkdir(parents=True)
+    script = "0r-4a2b771052825f69.js"
+    body = "all/20261029T153209__GET__0r-4a2b77105282.js"
+    record = {
+        "method": "GET",
+        "status": 200,
+        "url": f"https://github.githubassets.com/assets/{script}",
+        "path": f"./{body}",
+    }
+    index = directory.parent / "index.jsonl"
+    index.write_text(json.dumps(record) + "\n")
+    mirrored = f"wget/github.githubassets.com/assets/{script}"
+    relative = f"responses/all/{script}"
+    assert replay_asset_path(tmp_path, mirrored) == f"responses/{body}"
+    assert replay_asset_path(tmp_path, relative) == f"responses/{body}"
+    assert replay_asset_path(tmp_path, mirrored.replace("/assets/", "/other/")) is None
+    other = dict(record, url=f"https://github.com/{script}", path="all/other.js")
+    with index.open("a") as output:
+        output.write(json.dumps(other) + "\n")
+    assert replay_asset_path(tmp_path, relative) is None
+    assert replay_asset_path(tmp_path, mirrored) == f"responses/{body}"
+    for changes in ({"path": "../private.js"}, {"status": 404}, {"method": "POST"}):
+        index.write_text(json.dumps(record | changes) + "\n")
+        assert replay_asset_path(tmp_path, mirrored) is None
 
 
 def test_indexed_replay_resolves_common_parent_once(tmp_path):

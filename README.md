@@ -108,6 +108,7 @@ Presentation functions are optional:
 - `render_full_response(filename, output_path, *, source_path=None, replay_base, fallback_url="", last_modified="", etag="", cache_control="", content_encoding="") -> (body, content_type, headers) | None`. A source `etag` enables persistent replay payload caching and reuse of parsed WACZ metadata; changing it invalidates both. It must not be returned as the generated viewer HTML's ETag.
 - `rewrite_replay_document(text, *, snapshot_root, rel_path, content_type, page_url=None, replay_url=None, source_text=None) -> (text, replacement_count)`.
 - `replay_roots(snapshot_root, url) -> list[str] | tuple[str, ...]`: relative directories inside the snapshot.
+- `replay_asset_path(snapshot_root, rel_path) -> str | None` returns the snapshot-relative path of a saved asset when a browser requests a missing sibling of a replayed file.
 
 Application functions are optional. `host` implements
 [`base.host.Host`](abx_plugins/plugins/base/host.py); it supplies configuration,
