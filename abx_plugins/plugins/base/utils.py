@@ -635,18 +635,29 @@ def load_required_binary(
 
     min_version = hydrated_record.get("min_version")
     max_version = hydrated_record.get("max_version")
+    providers = build_binproviders(
+        hydrated_record.get("binproviders") or "env",
+        config=payload,
+        environ=environ,
+    )
+    overrides = abxpkg_native_overrides(hydrated_record.get("overrides"))
+    if name.startswith(("/", "./", "../", "~/")):
+        # Binary normalizes names to basenames. Pin the configured file just
+        # as BinaryService does, even if a different version is on PATH.
+        # A missing explicit executable must never trigger an installation.
+        abspath = str(Path(name).expanduser().absolute())
+        for provider in providers:
+            overrides.setdefault(provider.name, {})["abspath"] = abspath
+        install = False
+
     binary = Binary(
         name=name,
-        binproviders=build_binproviders(
-            hydrated_record.get("binproviders") or "env",
-            config=payload,
-            environ=environ,
-        ),
+        binproviders=providers,
         min_version=SemVer(min_version) if min_version else None,
         max_version=SemVer(max_version) if max_version else None,
         min_release_age=hydrated_record.get("min_release_age"),
         postinstall_scripts=hydrated_record.get("postinstall_scripts"),
-        overrides=abxpkg_native_overrides(hydrated_record.get("overrides")),
+        overrides=overrides,
     )
     return binary.install() if install else binary.load()
 
