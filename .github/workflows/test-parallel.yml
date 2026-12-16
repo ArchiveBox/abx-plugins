@@ -605,6 +605,12 @@ jobs:
       - name: Identify runtime dependency cache
         shell: bash
         run: |
+          # A cancelled self-hosted job can leave a partial venv even on a
+          # cache miss. Restore into a clean path without changing the absolute
+          # paths embedded in cached scripts or deleting unknown files.
+          if [[ -e "$RUNNER_TEMP/runtime-abx-lib" ]]; then
+            mv "$RUNNER_TEMP/runtime-abx-lib" "$(mktemp -d "$RUNNER_TEMP/previous-abx-lib.XXXXXXXX")/"
+          fi
           uv run --no-project python - <<'PYTHON' >> "$GITHUB_ENV"
           import hashlib
           import json
