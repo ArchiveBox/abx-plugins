@@ -123,6 +123,10 @@ async function runTask({
           {
             cwd: cwd || workspace,
             env: {
+              // OpenCode installs @opencode-ai/plugin in its global config
+              // and our temporary tools directory. A cold npm audit in
+              // either can block the first turn until the task times out.
+              npm_config_audit: "false",
               ...childEnv,
               OPENCODE_CONFIG_DIR: path.join(workspace, ".opencode"),
             },

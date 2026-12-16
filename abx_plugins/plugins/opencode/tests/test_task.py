@@ -18,6 +18,8 @@ def test_task_continues_until_done(tmp_path):
     plugin = Path(__file__).parents[1]
     env = {
         **os.environ,
+        # Exercise a cold install without modifying the user's OpenCode config.
+        "XDG_CONFIG_HOME": str(tmp_path / "config"),
         "ABXPKG_LIB_DIR": os.environ.get("ABXPKG_LIB_DIR", str(tmp_path / "lib")),
     }
     node = install_required_binary_from_config(plugin, "node", env=env)
