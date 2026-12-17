@@ -43,12 +43,12 @@
       }
 
       .hero .ab-container {
-        max-width: 1600px;
+        max-width: 1416px;
       }
 
       .hero__layout {
         display: grid;
-        grid-template-columns: minmax(380px, 0.9fr) minmax(520px, 1.1fr);
+        grid-template-columns: minmax(380px, 1fr) minmax(520px, 1fr);
         gap: var(--ab-s-6);
         align-items: start;
       }
@@ -190,6 +190,16 @@
         color: var(--ab-fg-muted);
         font-size: var(--ab-size-sm);
         line-height: 1.5;
+      }
+
+      .hero__playback {
+        display: block;
+        width: 100%;
+        max-width: 660px;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        cursor: pointer;
       }
 
       .hero__video {
@@ -952,7 +962,7 @@
 
         .hero__showcase {
           grid-row: 3;
-          width: min(100%, 720px);
+          width: min(100%, 660px);
           margin-top: var(--ab-s-4);
         }
 
@@ -1082,10 +1092,12 @@
             </div>
 
             <div class="hero__showcase">
-              <video class="hero__video" poster="./assets/plugins.jpg" width="720" height="480" autoplay muted loop playsinline aria-label="ArchiveBox plugins for saving videos, papers, source code and more">
-                <source src="./assets/plugins.webm" type='video/webm; codecs="av01.0.04M.08"' media="(prefers-reduced-motion: no-preference)">
-                <source src="./assets/plugins.mp4" type="video/mp4" media="(prefers-reduced-motion: no-preference)">
-              </video>
+              <button class="hero__playback" type="button" aria-label="Play or pause the ArchiveBox plugin showcase">
+                <video class="hero__video" poster="./assets/plugins.jpg?v=2" width="1320" height="880" autoplay muted loop playsinline>
+                  <source src="./assets/plugins.webm?v=2" type='video/webm; codecs="av01.0.08M.08"'>
+                  <source src="./assets/plugins.mp4" type="video/mp4">
+                </video>
+              </button>
               <ul class="plugin-stack" aria-label="Featured plugins">
                 <li><a class="abx-platform abx-integration" href="#chrome" aria-label="Chrome plugin" title="Chrome"><img src="./assets/plugins/chrome.svg" width="44" height="44" alt=""></a></li>
                 <li><a class="abx-platform abx-integration" href="#ublock" aria-label="uBlock Origin plugin" title="uBlock Origin"><img src="./assets/plugins/ublock.svg" width="44" height="44" alt=""></a></li>
@@ -1584,6 +1596,13 @@
     </dialog>
 
     <script>
+      // Keep playback accessible by keyboard and touch when the browser blocks autoplay.
+      const showcase = document.querySelector(".hero__video");
+      document.querySelector(".hero__playback").addEventListener("click", () => {
+        if (showcase.paused) showcase.play();
+        else showcase.pause();
+      });
+
       const searchInput = document.getElementById("plugin-search");
       const cards = Array.from(document.querySelectorAll(".plugin-card"));
       // Screenshot publication can lag a new plugin; keep its card usable until the image exists.
