@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# Parsing the 16 MB GitHub releases DOM exhausts the 1 GiB Node heap
+# available inside the shared workers' 2 GiB containers.
 """
 Integration tests for mercury plugin
 
