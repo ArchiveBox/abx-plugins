@@ -6,12 +6,23 @@
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [
-    "seo",
-    "dom"
+    "seo"
   ],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "properties": {},
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "TELEGRAM_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Read public Telegram posts, link previews and comments from archived pages."
+    }
+  },
   "category": "text",
-  "display_order": 234
+  "display_order": 234,
+  "required_binaries": [],
+  "snapshot_display_name": "Telegram",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "telegram.json"
 }
