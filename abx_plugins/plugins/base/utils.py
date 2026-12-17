@@ -1934,11 +1934,30 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
         *wget_patterns,
     ]
 
+    from concurrent.futures import ThreadPoolExecutor
+
+    def provider_export(directory: Path) -> Path | None:
+        # A literal */downloads.json glob repeats one remote lookup per missing
+        # manifest in every extractor. rclone can reuse a shallow listing across
+        # all of them, even when the directory contains no manifest.
+        try:
+            with os.scandir(directory) as entries:
+                if not any(entry.name.lower() == "downloads.json" for entry in entries):
+                    return None
+        except OSError:
+            # A directory may allow an exact lookup without allowing a listing.
+            pass
+        # Keep the original filesystem's case and symlink handling.
+        return directory if next(directory.glob("downloads.json"), None) else None
+
     for base in (Path.cwd(), Path.cwd().parent):
         # Provider exports include virtualized content that the current DOM may
         # omit (for example Notion tables), so prefer their published HTML.
-        for manifest in sorted(base.glob("*/downloads.json")):
-            for match in sorted((manifest.parent / "files").rglob("*")):
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            exports = pool.map(provider_export, base.glob("*/"))
+            providers = sorted(path for path in exports if path is not None)
+        for provider in providers:
+            for match in sorted((provider / "files").rglob("*")):
                 if (
                     match.suffix.lower() in {".html", ".htm"}
                     and match.is_file()
