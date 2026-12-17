@@ -12,7 +12,7 @@ summary{cursor:pointer;justify-content:space-between}
 .sender{flex-wrap:nowrap;max-width:100%}
 .sender>span{background:#345a99;color:white;border-radius:50%;width:40px;height:40px;text-align:center;line-height:40px;flex:none}
 small{display:block}p{white-space:pre-wrap;margin:24px 0;line-height:1.6}
-.attachment{display:inline-block;border:1px solid #cad5e4;border-radius:8px;padding:8px 14px;color:#324561;font-size:14px}
+.attachment{display:inline-block;margin:0 6px 6px 0;border:1px solid #cad5e4;border-radius:8px;padding:8px 14px;color:#324561;font-size:14px}
 @media(max-width:600px){main{margin:8px}time{padding-left:52px}}
 </style></head>
 <body><main><header><strong id="count"></strong><a id="raw">JSON</a></header><h1></h1></main>
@@ -36,7 +36,9 @@ fetch(url).then(r=>r.json()).then(mail=>{
     if(message.address && message.address!==message.sender) identity.append(el("small",message.address));
     if(message.to) identity.append(el("small","To "+message.to));
     sender.append(el("span",message.sender.trim().charAt(0).toUpperCase()),identity);
-    summary.append(sender,el("time",message.date));
+    const stamp = message.date || "";
+    const date = /^\d{4}-\d\d-\d\dT/.test(stamp) ? stamp.slice(0,16).replace("T"," ")+" UTC" : stamp;
+    summary.append(sender,el("time",date));
     // Email bodies are untrusted. Keep remote image URLs and markup inert.
     panel.append(summary,el("p",message.text));
     for(const name of message.attachments) panel.append(el("span",name,"attachment"));

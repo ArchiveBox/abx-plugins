@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from urllib.request import urlopen
 
-from abx_plugins.plugins.base.testing import parse_jsonl_output
+from abx_plugins.plugins.base.testing import get_hook_script, parse_jsonl_output
 
 
 def test_saved_gmail(tmp_path):
@@ -17,8 +17,10 @@ def test_saved_gmail(tmp_path):
     source.parent.mkdir()
     with urlopen(url, timeout=30) as response:
         source.write_bytes(response.read())
+    hook = get_hook_script(plugin, "on_Snapshot__66_gmail.js")
+    assert hook is not None
     result = subprocess.run(
-        [str(plugin / "on_Snapshot__66_gmail.py"), "--url=" + url],
+        [str(hook), "--url=" + url],
         cwd=tmp_path,
         env={**os.environ, "SNAP_DIR": str(tmp_path), "GMAIL_ENABLED": "true"},
         text=True,
@@ -34,5 +36,6 @@ def test_saved_gmail(tmp_path):
     assert data["subject"].startswith("Nodemailer is unicode friendly ✔")
     (message,) = data["messages"]
     assert "Hello to myself!" in message["text"]
-    assert message["attachments"] == ["notes.txt"]
+    assert message["attachments"] == ["image.png", "nyan cat ✔.gif", "notes.txt"]
+    assert message["address"] == "andris@kreata.ee"
     assert "Received" not in message

@@ -10,23 +10,6 @@
     "responses"
   ],
   "wait_for_background_cleanup": true,
-  "required_binaries": [
-    {
-      "name": "bs4",
-      "binproviders": "uv,env",
-      "min_version": null,
-      "postinstall_scripts": true,
-      "overrides": {
-        "uv": {
-          "postinstall_scripts": true,
-          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/beautifulsoup4-4.15.0",
-          "install_args": [
-            "beautifulsoup4==4.15.0"
-          ]
-        }
-      }
-    }
-  ],
   "output_mimetypes": [
     "application/json"
   ],
@@ -41,5 +24,40 @@
   "display_order": 235,
   "snapshot_output_group": "article_text",
   "default_output_path": "gmail.json",
-  "card_interactive": true
+  "card_interactive": true,
+  "required_binaries": [
+    {
+      "name": "postal-mime",
+      "binproviders": "pnpm",
+      "min_version": "4.2.1",
+      "postinstall_scripts": false,
+      "overrides": {
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime",
+          "install_args": [
+            "postal-mime@4.2.1"
+          ],
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime/node_modules/postal-mime/dist/cjs/postal-mime.js",
+          "version": "4.2.1"
+        }
+      }
+    },
+    {
+      "name": "cheerio",
+      "binproviders": "pnpm",
+      "min_version": "1.2.0",
+      "postinstall_scripts": false,
+      "overrides": {
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/cheerio",
+          "install_args": [
+            "cheerio@1.2.0"
+          ],
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/cheerio/node_modules/cheerio/dist/commonjs/index.js",
+          "version": "1.2.0"
+        }
+      }
+    }
+  ],
+  "snapshot_display_name": "Gmail"
 }
