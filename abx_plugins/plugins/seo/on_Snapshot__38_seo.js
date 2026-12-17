@@ -11,7 +11,7 @@
  * - Any other meta tags
  *
  * Usage: on_Snapshot__38_seo.js --url=<url>
- * Output: Writes seo/seo.json
+ * Output: seo/seo.json plus jsonld.json and embeds.json when present.
  *
  * Environment variables:
  *     SAVE_SEO: Enable SEO extraction (default: true)
@@ -26,6 +26,7 @@ const {
   getEnvBool,
   getEnvInt,
   loadConfig,
+  writeFileAtomic,
   parseArgs,
   emitArchiveResultRecord,
   hasStaticFileOutput,
@@ -70,23 +71,30 @@ async function extractSeo(url) {
     console.log("extracting seo metadata...");
 
     // Extract all meta tags
-    const seoData = await page.evaluate(() => {
+    const { seoData, jsonld, embeds } = await page.evaluate(() => {
       const metaTags = Array.from(document.querySelectorAll("meta"));
       const seo = {
         url: window.location.href,
         title: document.title || "",
       };
 
-      // Process each meta tag
+      // Open Graph gives the first tag precedence. Keep single values scalar
+      // for existing readers and only use arrays for repeated properties.
       metaTags.forEach((tag) => {
         // Get the key (name or property attribute)
-        const key =
-          tag.getAttribute("name") || tag.getAttribute("property") || "";
+        const property = tag.getAttribute("property") || "";
+        const key = /^og:/i.test(property) ? property : tag.getAttribute("name") || property;
         const content = tag.getAttribute("content") || "";
 
         if (key && content) {
-          // Store by key
-          seo[key] = content;
+          const name = /^(og|twitter|article|video|music|profile|book):/i.test(key)
+            ? key.toLowerCase() : key;
+          if (name.includes(":") && Object.hasOwn(seo, name)) {
+            if (!Array.isArray(seo[name])) seo[name] = [seo[name]];
+            seo[name].push(content);
+          } else {
+            seo[name] = content;
+          }
         }
       });
 
@@ -102,7 +110,36 @@ async function extractSeo(url) {
         seo.language = htmlLang;
       }
 
-      return seo;
+      // A JSON-LD document can be an array of node objects. Join top-level
+      // arrays only, preserving the context and named graphs of each object.
+      const jsonld = [];
+      let remaining = 2_000_000;
+      for (const node of document.querySelectorAll('script[type="application/ld+json" i]')) {
+        const text = node.textContent.trim();
+        if (!text || text.length > remaining) continue;
+        try {
+          const parsed = JSON.parse(text);
+          for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
+            if (item && typeof item === "object" && !Array.isArray(item)) jsonld.push(item);
+          }
+          remaining -= text.length;
+        } catch { /* One malformed block must not hide the following graphs. */ }
+      }
+
+      // A discovery link describes a remote resource. Preserve the advertised
+      // media type without contacting the provider or executing its embed.
+      const embeds = [];
+      const seen = new Set();
+      for (const element of document.querySelectorAll(
+        'link[type="application/json+oembed"], link[type="text/xml+oembed"], iframe[src], video[src], audio[src], source[src], blockquote[cite]',
+      )) {
+        const url = element.href || element.src || element.cite;
+        if (!/^https?:/i.test(url) || seen.has(url) || url.length > 8192) continue;
+        seen.add(url);
+        embeds.push({url, title: element.title.slice(0, 512), type: element.type || element.localName});
+        if (embeds.length >= 100) break;
+      }
+      return {seoData: seo, jsonld, embeds};
     });
 
     // Archive the social preview image even when it is not displayed in the page.
@@ -110,7 +147,7 @@ async function extractSeo(url) {
       if (/^featured-image\.[a-z0-9]+$/i.test(name)) fs.unlinkSync(path.join(OUTPUT_DIR, name));
     }
     const imageTypes = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "image/svg+xml": "svg", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico"};
-    const imageURLs = [...new Set([seoData["og:image:secure_url"], seoData["og:image"], seoData["og:image:url"], seoData["twitter:image"], seoData["twitter:image:src"], seoData.image].filter(Boolean))];
+    const imageURLs = [...new Set([seoData["og:image:secure_url"], seoData["og:image"], seoData["og:image:url"], seoData["twitter:image"], seoData["twitter:image:src"], seoData.image].flat().filter(Boolean))];
     for (const candidate of imageURLs) {
       try {
         const imageURL = new URL(candidate, seoData.url);
@@ -127,8 +164,15 @@ async function extractSeo(url) {
       }
     }
 
-    // Write output
-    fs.writeFileSync(outputPath, JSON.stringify(seoData, null, 2));
+    // On recapture, remove absent optional outputs so the next hook cannot
+    // read stale data from an earlier version of this page.
+    for (const [name, entries] of [["jsonld.json", jsonld], ["embeds.json", embeds]]) {
+      const file = path.join(OUTPUT_DIR, name);
+      if (entries.length) writeFileAtomic(file, JSON.stringify(entries, null, 2));
+      else fs.rmSync(file, {force: true});
+    }
+    fs.rmSync(path.join(OUTPUT_DIR, "social.json"), {force: true});
+    writeFileAtomic(outputPath, JSON.stringify(seoData, null, 2));
 
     return { success: true, output: OUTPUT_PATH_STR, seoData };
   } catch (e) {
