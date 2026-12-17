@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# Verify a fresh isolated uv install and Sonic lookup within the client
+# deadline without competing for the shared workers' package storage.
 import gzip
 import hashlib
 from itertools import islice
@@ -156,6 +159,9 @@ def test_discovery_walks_content_once_and_prunes_runtime_trees(
     probe = """
 import json, os, runpy, sys
 from pathlib import Path
+# walk_output_dir loads the executor lazily. Load it alongside the hook so
+# the importer's own directory scans finish before we audit snapshot I/O.
+from concurrent.futures import ThreadPoolExecutor
 hook = runpy.run_path(sys.argv[1])
 scans = []
 opened = []

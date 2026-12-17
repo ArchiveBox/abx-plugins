@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# A cold profile must start within the Chrome launcher deadline even when
+# other browser jobs saturate the shared disk.
 """The snapshot tab's baseline emulation must outlive every hook's override."""
 
 import json
