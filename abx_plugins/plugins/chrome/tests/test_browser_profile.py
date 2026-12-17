@@ -245,7 +245,7 @@ def test_collection_recovery_does_not_scan_saved_outputs(tmp_path):
     assert process.wait() == 0
     saved = tmp_path / "crawl/snapshots/snapshot/wget/site/chrome"
     saved.mkdir(parents=True)
-    pid_file = saved / "hooks/on_Snapshot__00_chrome_launch.daemon.bg.js.pid"
+    pid_file = saved / "on_Snapshot__00_chrome_launch.daemon.bg.js.pid"
     pid_file.write_text(str(process.pid))
     persona = saved.parent / ".persona"
     persona.mkdir()

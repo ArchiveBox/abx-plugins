@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The rejection test requires a real screenshot before the API request.
+# Shared runner stalls can exhaust the first-frame budget and force text mode.
 """
 Tests for the claudechrome plugin.
 

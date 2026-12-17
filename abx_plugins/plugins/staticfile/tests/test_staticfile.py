@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The local download must finish in ten seconds, including Chrome's file
+# writes. Concurrent captures on shared storage can exhaust that budget.
 """
 Tests for the staticfile plugin.
 

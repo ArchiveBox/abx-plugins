@@ -16,7 +16,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_canva.js"
-URL = json.loads(HOOK.with_name("screenshot.json").read_text())["url"]
+URL = json.loads((HOOK.parent.parent / "screenshot.json").read_text())["url"]
 
 
 def run_observed_hook(tmp_path, chrome, env):

@@ -79,7 +79,7 @@ def test_search_candidates_reads_projected_readme_without_scanning_zip(
             "terms": [{"key": "term", "value": value, "mode": mode}],
         }
         result = subprocess.run(
-            [sys.executable, str(PLUGIN_DIR / "search.py"), "search_candidates"],
+            [sys.executable, str(PLUGIN_DIR / "commands/search_candidates")],
             input=json.dumps(request) + "\n",
             text=True,
             capture_output=True,
@@ -402,7 +402,7 @@ def test_stalled_candidate_command_has_absolute_deadline():
     # before it can report progress or discover any filesystem roots.
     started = time.monotonic()
     with subprocess.Popen(
-        [sys.executable, str(PLUGIN_DIR / "search.py"), "search_candidates"],
+        [sys.executable, str(PLUGIN_DIR / "commands/search_candidates")],
         env={**os.environ, "RIPGREP_TIMEOUT": "90"},
         stdin=subprocess.PIPE,
     ) as process:
@@ -429,7 +429,7 @@ def test_streaming_request_cannot_replenish_file_budget(tmp_path):
         "limits": {"seconds": 90, "bytes": 32, "per_file": 32},
     }
     result = subprocess.run(
-        [sys.executable, str(PLUGIN_DIR / "search.py"), "search_candidates"],
+        [sys.executable, str(PLUGIN_DIR / "commands/search_candidates")],
         input=json.dumps(request),
         text=True,
         capture_output=True,

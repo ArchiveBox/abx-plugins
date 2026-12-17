@@ -25,10 +25,13 @@ const PLUGIN_DIR = path.basename(path.dirname(__dirname));
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
-// Capture only extensions that the shared file browser can preview.
-const ASSET_EXTENSIONS = require("./config.json").file_preview_extensions.map(
-  (extension) => extension.slice(1),
-);
+// These formats are capture inputs even when no model viewer is installed.
+const ASSET_EXTENSIONS = [
+  "3ds", "3mf", "amf", "blend", "dae", "dxf", "dwg", "fbx", "geojson",
+  "glb", "gltf", "gpx", "igs", "iges", "kml", "kmz", "obj", "ply",
+  "prj", "sat", "shp", "shx", "sldasm", "sldprt", "step", "stl", "stp",
+  "usd", "usda", "usdc", "usdz", "vrm", "vrml", "wrl", "x3d",
+];
 
 function configInteger(name, fallback) {
   const value = Number(hookConfig[name]);

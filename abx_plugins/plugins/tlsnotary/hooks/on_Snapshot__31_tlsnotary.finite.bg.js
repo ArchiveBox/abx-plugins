@@ -539,7 +539,7 @@ async function capture() {
   logPhase("receipt");
   receipt.blinder = Buffer.from(opening.blinder).toString("base64");
   const { verifyReceipt, TRUSTED_PUBLIC_KEY } = await import(
-    "./hub/web/verify.mjs"
+    "../hub/web/verify.mjs"
   );
   const trustedKey = config.TLSNOTARY_TRUSTED_KEY || TRUSTED_PUBLIC_KEY;
   const verified = await verifyReceipt(receipt, response, trustedKey);

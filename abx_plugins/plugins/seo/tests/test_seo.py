@@ -59,7 +59,6 @@ def seo_test_url(httpserver):
             <title>Deterministic SEO Title</title>
             <meta name="description" content="SEO fixture description" />
             <meta name="keywords" content="archivebox,seo,fixture" />
-            <meta property="og:image" content="/first.png" />
             <meta property="og:image" content="/featured.png" />
             <meta property="og:image" content="/second.png" />
             <script type="application/ld+json">{</script>

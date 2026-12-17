@@ -56,7 +56,7 @@ def test_parser_uses_portable_staticfile_result(
             ):
                 hook = next(
                     (Path(__file__).parents[1] / "abx_plugins/plugins" / plugin).glob(
-                        "on_Snapshot__*",
+                        "hooks/on_Snapshot__*",
                     ),
                 )
                 env = {**os.environ, "SNAP_DIR": str(snapshot)}
