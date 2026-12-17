@@ -721,3 +721,14 @@ def test_opencode_provider_schema_reaches_only_declared_hook_consumers() -> None
         ).model_dump()
         assert expected == provider_keys.keys() & config.keys(), plugin
         assert all(config[key] == provider_keys[key] for key in expected), plugin
+
+
+def test_chrome_accepts_system_chromium_and_pins_puppeteer_download() -> None:
+    binaries = get_hydrated_required_binaries(PLUGINS_ROOT / "chrome", env={})
+    chrome = next(item for item in binaries if item["name"] == "chromium")
+    assert chrome["binproviders"] == "env,puppeteer"
+    assert chrome["min_version"] and not chrome.get("max_version")
+    assert chrome["overrides"]["puppeteer"]["install_args"] == [
+        f"chrome@{chrome['min_version']}",
+        "--install-deps",
+    ]
