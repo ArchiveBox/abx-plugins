@@ -54,9 +54,7 @@ def iter_document_sources(snap_dir: Path):
         for directory, dirs, files in plugin_dir.walk(follow_symlinks=False):
             dirs[:] = sorted(name for name in dirs if not skip_directory(name))
             candidates.extend(
-                directory / name
-                for name in sorted(files)
-                if not name.startswith(".")
+                directory / name for name in sorted(files) if not name.startswith(".")
             )
         for path in candidates:
             if path.suffix.lower() not in TEXT_EXTENSIONS | OFFICE_EXTENSIONS:
