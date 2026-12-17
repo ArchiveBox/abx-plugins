@@ -262,6 +262,7 @@ jobs:
           ARTIFACT_KIND: ${{ matrix.artifact }}
         run: |
           uv run --no-cache --no-project python - <<'PY'
+          import gzip
           import json
           import os
           import subprocess
@@ -296,24 +297,29 @@ jobs:
                   Path(urlsplit(item["url"]).path).name: item["hash"].removeprefix("sha256:")
                   for item in artifacts
               }
-          # The Simple API advertises max-age=600; a newly published pin can
-          # remain absent from a cached response for that full interval.
+          # Check only the pinned release. Downloading every historical file on
+          # each poll can stall the CI proxy while the Simple index is stale.
+          # The clean uv install below still requires public index visibility.
           for attempt in range(73):
               missing = []
               for name, artifacts in expected.items():
+                  version = locked[name]["version"]
                   request = Request(
-                      f"https://pypi.org/simple/{name}/",
-                      headers={"Accept": "application/vnd.pypi.simple.v1+json"},
+                      f"https://pypi.org/pypi/{name}/{version}/json",
+                      headers={"Accept-Encoding": "gzip"},
                   )
                   try:
                       with urlopen(request, timeout=15) as response:
-                          files = json.load(response)["files"]
+                          data = response.read()
+                          if response.headers.get("Content-Encoding") == "gzip":
+                              data = gzip.decompress(data)
+                          files = json.loads(data)["urls"]
                   except HTTPError as error:
                       if error.code != 404:
                           raise
                       files = []
                   published = {
-                      item["filename"]: item["hashes"].get("sha256")
+                      item["filename"]: item["digests"].get("sha256")
                       for item in files
                       if item["filename"] in artifacts
                   }
