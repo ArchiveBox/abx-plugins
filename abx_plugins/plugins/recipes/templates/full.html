@@ -34,10 +34,10 @@ raw.search="?raw=1";
 const find = selector => document.querySelector(selector);
 find("#raw").href = raw;
 fetch(raw).then(r=>r.json()).then(async recipe=>{
-  const match = /^\.\.\/seo\/social\.json#\/json_ld\/(\d+)$/.exec(recipe.isBasedOn);
+  const match = /^\.\.\/seo\/jsonld\.json#\/(\d+)$/.exec(recipe.isBasedOn);
   if (match) {
-    const saved = await fetch(new URL("../seo/social.json?raw=1",raw)).then(res=>res.json());
-    const source = saved.json_ld[match[1]];
+    const saved = await fetch(new URL("../seo/jsonld.json?raw=1",raw)).then(res=>res.json());
+    const source = saved[match[1]];
     if (source["@type"] !== "Recipe") throw new Error("Missing Recipe");
     recipe.title = source.name;
     recipe.description ??= source.description;

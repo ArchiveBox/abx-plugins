@@ -8,15 +8,17 @@ SQLite FTS5 search backend - search and flush operations.
 This module provides the search interface for the SQLite FTS backend.
 """
 
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
+from subprocess import TimeoutExpired
 from types import SimpleNamespace
 from typing import Any
 import json
 import os
 import sqlite3
+import time
 from contextlib import closing
 
 from abx_plugins.plugins.base.search_candidates import (
@@ -116,29 +118,62 @@ CONTENT_SEARCH_SQL = (
 )
 
 
+def search_content_ids(
+    query: str,
+    search_mode: str = "contents",
+    *,
+    environ: Mapping[str, str] | None = None,
+    timeout: float | None = None,
+    stop_event=None,
+) -> Generator[str, None, None]:
+    """Stream the raw FTS matches used by both the app and command."""
+    del search_mode
+    path = get_db_path(environ)
+    if not path.is_file():
+        return
+    deadline = None if timeout is None else time.monotonic() + timeout
+
+    def cancelled():
+        return stop_event is not None and stop_event.is_set()
+
+    def expired():
+        return deadline is not None and time.monotonic() >= deadline
+
+    def checkpoint():
+        if cancelled():
+            return True
+        if timeout is not None and expired():
+            raise TimeoutExpired("SQLite content search", timeout)
+        return False
+
+    if checkpoint():
+        return
+    try:
+        with closing(
+            sqlite3.connect(
+                path.as_uri() + "?mode=ro",
+                uri=True,
+                timeout=5 if timeout is None else min(5, timeout),
+            ),
+        ) as connection:
+            connection.set_progress_handler(lambda: cancelled() or expired(), 1000)
+            for row in connection.execute(CONTENT_SEARCH_SQL, (query,)):
+                if checkpoint():
+                    return
+                yield row[0]
+    except sqlite3.OperationalError:
+        # SQLite also raises this after the progress handler interrupts a read.
+        pass
+    checkpoint()
+
+
 def search(
     query: str,
     search_mode: str = "contents",
     *,
     environ: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Search for snapshots matching the query."""
-    del search_mode
-    db_path = get_db_path(environ)
-    if not db_path.exists():
-        return []
-
-    conn = sqlite3.connect(str(db_path))
-    try:
-        cursor = conn.execute(
-            CONTENT_SEARCH_SQL,
-            (query,),
-        )
-        return [row[0] for row in cursor.fetchall()]
-    except sqlite3.OperationalError:
-        return []
-    finally:
-        conn.close()
+    return list(search_content_ids(query, search_mode, environ=environ))
 
 
 def _document_ids(conn, snapshot_id, has_lookup):
@@ -324,5 +359,9 @@ def flush(
 
 if __name__ == "__main__":
     raise SystemExit(
-        run_search_command(search, flush, search_candidates=search_candidates),
+        run_search_command(
+            search_content_ids,
+            flush,
+            search_candidates=search_candidates,
+        ),
     )

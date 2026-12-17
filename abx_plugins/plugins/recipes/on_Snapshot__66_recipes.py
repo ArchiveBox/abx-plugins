@@ -43,10 +43,9 @@ def recipe_output(recipe, source):
     # A site scraper may correct, split or reorder steps. Only reference the
     # archived graph when replay will produce exactly the same checklist.
     try:
-        social = json.loads(source.read_text(encoding="utf-8"))
+        blocks = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return result
-    blocks = social.get("json_ld") if isinstance(social, dict) else None
     if not isinstance(blocks, list):
         return result
     for index, node in enumerate(blocks):
@@ -61,7 +60,7 @@ def recipe_output(recipe, source):
             != result["instructions_list"]
         ):
             continue
-        result["isBasedOn"] = f"../seo/social.json#/json_ld/{index}"
+        result["isBasedOn"] = f"../seo/jsonld.json#/{index}"
         for key in ("title", "ingredients", "instructions_list"):
             del result[key]
         if node.get("description") == result.get("description"):
@@ -100,7 +99,13 @@ def main(url: str):
             online=False,
             supported_only=False,
         ).to_json()
-    except (errors.RecipeSchemaNotFound, errors.WebsiteNotImplementedError):
+    # Unrecognized sites can mention recipes without publishing a Recipe.
+    # The generic scraper reports this separately from site-specific parsers.
+    except (
+        errors.NoSchemaFoundInWildMode,
+        errors.RecipeSchemaNotFound,
+        errors.WebsiteNotImplementedError,
+    ):
         recipe = {}
     # Related recipes and article teasers can supply a title without a method.
     if not (
@@ -109,7 +114,7 @@ def main(url: str):
         and recipe.get("instructions_list")
     ):
         return emit_archive_result_record("noresults", "No complete recipe")
-    recipe = recipe_output(recipe, output.parent / "seo/social.json")
+    recipe = recipe_output(recipe, output.parent / "seo/jsonld.json")
     write_text_atomic(
         Path("recipes.json"),
         json.dumps(recipe, ensure_ascii=False, indent=2),
