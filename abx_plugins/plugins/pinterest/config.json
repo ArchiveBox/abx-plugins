@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Pinterest",
+  "description": "View archived Pins with their images, creators, source links and comments.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required_plugins": [
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "PINTEREST_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "View archived Pins with their images, creators, source links and comments."
+    }
+  },
+  "category": "text",
+  "display_order": 232,
+  "required_binaries": [],
+  "snapshot_display_name": "Pinterest",
+  "snapshot_output_group": "images",
+  "default_output_path": "pinterest.json"
+}
