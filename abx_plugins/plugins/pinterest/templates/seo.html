@@ -1,0 +1,26 @@
+{
+  // Resolve short links against the final navigation URL saved by SEO.
+  if (/^(?:[\w-]+\.)*pinterest\.(com|ca|fr|de|es|it|ch|jp|pt|se|at|co\.uk|com\.au|com\.mx|com\.br)$/.test(page.hostname) &&
+      /^\/pin\/(?:[^/]+--)?\d+\/?$/.test(page.pathname)) {
+    const pin = graphs.find(node => node["@type"] === "SocialMediaPosting");
+    if (pin || data["og:type"] === "pinterestapp:pin") {
+      const copy = el("div");
+      if (image) {
+        post.classList.add("split");
+        post.style.gridTemplateColumns = "repeat(auto-fit,minmax(min(285px,100%),1fr))";
+        post.append(image);
+      }
+      const count = pin?.interactionStatistic?.find?.(item => item.description === "Saves")?.userInteractionCount;
+      const brand = el("strong", "Pinterest");
+      brand.style.color = "#bd081c";
+      copy.append(brand);
+      if (count) copy.append(el("small","   ·   " + Number(count).toLocaleString() + " saves"));
+      copy.append(el("h2",pin?.headline || title?.split(" | ")[0]));
+      if (pin?.author?.name) copy.append(el("p", [pin.author.name, pin.datePublished?.slice(0,10)].filter(Boolean).join("   ·   "), "muted"));
+      copy.append(el("p", pin?.articleBody || description));
+      const source = pin?.sharedContent?.url || data["og:see_also"];
+      if (source) copy.append(safeLink(source,"Visit " + hostname(source) + " ↗"));
+      post.append(copy);
+    }
+  }
+}
