@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# This resolves every plugin's pnpm dependencies. Installing Claude Code
+# can exhaust a shared worker's 2 GiB limit before validation completes.
 from __future__ import annotations
 
 import json
