@@ -3,12 +3,13 @@
   "title": "CAD/3D Downloader",
   "description": "Download linked and embedded CAD, 3D, and geospatial assets without processing them.",
   "presentation_module": "abx_plugins.plugins.caddl.presentation",
-  "file_preview_extensions": [".stl", ".glb", ".gltf", ".obj", ".ply", ".3mf"],
+  "file_preview_extensions": [".3ds", ".3mf", ".amf", ".blend", ".dae", ".dxf", ".dwg", ".fbx", ".geojson", ".glb", ".gltf", ".gpx", ".igs", ".iges", ".kml", ".kmz", ".obj", ".ply", ".prj", ".sat", ".shp", ".shx", ".sldasm", ".sldprt", ".step", ".stl", ".stp", ".usd", ".usda", ".usdc", ".usdz", ".vrm", ".vrml", ".wrl", ".x3d"],
   "replay_assets": {
     "file-preview": [
       "replay/model-viewer/viewer.js",
       "replay/model-viewer/three.bundle.js",
       "replay/model-viewer/LICENSE.three.txt",
+      "replay/model-viewer/LICENSE.chevrotain.txt",
       "replay/model-viewer/LICENSE.fflate.txt"
     ]
   },
