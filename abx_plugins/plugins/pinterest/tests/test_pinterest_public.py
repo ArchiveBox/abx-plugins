@@ -5,14 +5,20 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from abx_plugins.plugins.base.testing import get_hook_script, parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 PLUGIN = Path(__file__).resolve().parents[1]
 
 
-def test_pinterest_capture(tmp_path, ensure_chrome_test_prereqs):
-    url = json.loads((PLUGIN / "screenshot.json").read_text())["url"]
+@pytest.mark.parametrize("redirect", [False, True])
+def test_pinterest_capture(tmp_path, ensure_chrome_test_prereqs, redirect):
+    canonical = json.loads((PLUGIN / "screenshot.json").read_text())["url"]
+    # Pinterest redirects the bare domain to www. References must resolve
+    # against the final page even when the submitted URL differs.
+    url = canonical.replace("://www.", "://") if redirect else canonical
     with chrome_session(tmp_path, test_url=url, timeout=60) as (_, _, chrome, env):
         for plugin in ("seo", "pinterest"):
             hook = get_hook_script(
@@ -33,7 +39,11 @@ def test_pinterest_capture(tmp_path, ensure_chrome_test_prereqs):
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record and record["status"] == "succeeded", result.stdout
-        data = json.loads((chrome.parent / "pinterest/pinterest.json").read_text())
+        assert record["output_str"] == "pinterest/pinterest.json"
+        data = json.loads((chrome.parent / record["output_str"]).read_text())
+        assert (
+            json.loads((chrome.parent / "seo/seo.json").read_text())["url"] == canonical
+        )
         assert data["@type"] == "SocialMediaPosting"
         assert data["isBasedOn"].startswith("../seo/jsonld.json#/")
         source = json.loads((chrome.parent / "seo/jsonld.json").read_text())

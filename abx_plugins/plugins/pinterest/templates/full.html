@@ -14,9 +14,9 @@ render((entry, data, image) => {
     post.append(image);
   }
   const count = [entry.interactionStatistic].flat().find(item => item?.description === "Saves")?.userInteractionCount;
-  if (count) copy.append(el("small",Number(count).toLocaleString() + " saves"));
+  if (count != null) copy.append(el("small",Number(count).toLocaleString() + " saves"));
   copy.append(el("h1",entry.headline || data["og:title"]?.split(" | ")[0]));
-  if (entry.author?.name) copy.append(el("small", [entry.author.name, entry.datePublished?.slice(0,10)].filter(Boolean).join("   ·   ")));
+  if (entry.author?.name || entry.datePublished) copy.append(el("small", [entry.author?.name, entry.datePublished?.slice(0,10)].filter(Boolean).join("   ·   ")));
   copy.append(el("p",entry.articleBody || data["og:description"]));
   const source = entry.sharedContent?.url || data["og:see_also"];
   if (URL.canParse(source)) copy.append(safeLink(source,"Visit " + new URL(source).hostname + " ↗"));
