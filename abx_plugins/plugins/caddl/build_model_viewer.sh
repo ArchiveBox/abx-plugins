@@ -8,6 +8,7 @@ pnpm --dir "$build_dir" add --save-exact --ignore-scripts three@0.186.0 esbuild@
 cp "$plugin_dir/three-entry.js" "$build_dir/entry.js"
 "$build_dir/node_modules/.bin/esbuild" "$build_dir/entry.js" --bundle --minify --format=esm --target=es2022 --legal-comments=eof --outfile="$asset_dir/three.bundle.js"
 cp "$build_dir/node_modules/three/LICENSE" "$asset_dir/LICENSE.three.txt"
-cp "$build_dir/node_modules/fflate/LICENSE" "$asset_dir/LICENSE.fflate.txt"
+# The published fflate license lacks its final newline.
+awk '{print}' "$build_dir/node_modules/fflate/LICENSE" > "$asset_dir/LICENSE.fflate.txt"
 # Three's VRMLLoader embeds Chevrotain in its distributed JavaScript.
 cp "$build_dir/node_modules/chevrotain/LICENSE.txt" "$asset_dir/LICENSE.chevrotain.txt"
