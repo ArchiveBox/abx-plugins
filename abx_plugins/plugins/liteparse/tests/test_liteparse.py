@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The timeout test stops one parser while the other must finish 16 real PDFs.
+# A CPU-capped worker can exhaust both parsers' budgets on healthy inputs.
 """
 Integration tests for the liteparse plugin (lit v2+ CLI by LlamaIndex).
 
