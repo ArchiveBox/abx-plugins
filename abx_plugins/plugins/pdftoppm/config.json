@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{PDFTOPPM_BINARY}",
       "binproviders": "env,apt,brew",

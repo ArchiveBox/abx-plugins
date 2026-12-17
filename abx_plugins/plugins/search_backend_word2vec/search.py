@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 """Plugin-owned semantic index, using the standard scoped search command."""
 
 from __future__ import annotations
@@ -273,9 +269,14 @@ def flush(snapshot_ids: Iterable[str]) -> None:
             )
 
 
-if __name__ == "__main__":
-    if sys.argv[1:] == ["search_scope"]:
-        raise SystemExit(scoped_rank_command())
+def main(operation):
+    import sys
+
     raise SystemExit(
-        run_search_command(search, flush, search_candidates=search_candidates),
+        run_search_command(
+            search,
+            flush,
+            argv=[operation, *sys.argv[1:]],
+            search_candidates=search_candidates,
+        ),
     )

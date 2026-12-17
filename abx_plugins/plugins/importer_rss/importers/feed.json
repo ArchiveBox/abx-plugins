@@ -1,0 +1,8 @@
+{
+  "title": "Feed articles",
+  "auth": "optional",
+  "config_fields": [
+    "IMPORTER_RSS_URL"
+  ],
+  "provider": "RSS & Atom"
+}

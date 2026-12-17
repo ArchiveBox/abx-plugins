@@ -16,7 +16,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TITLE_HOOK = (
-    REPO_ROOT / "abx_plugins" / "plugins" / "title" / "on_Snapshot__54_title.js"
+    REPO_ROOT / "abx_plugins" / "plugins" / "title" / "hooks/on_Snapshot__54_title.js"
 )
 CHROME_UTILS = REPO_ROOT / "abx_plugins" / "plugins" / "chrome" / "chrome_utils.js"
 

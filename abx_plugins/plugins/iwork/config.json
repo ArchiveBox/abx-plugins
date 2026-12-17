@@ -7,7 +7,7 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": [
     "application/json",
     "application/pdf"

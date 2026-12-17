@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:x-python-dependencies python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 #
 # Sonic search backend - search and flush operations.
 #
@@ -168,7 +164,14 @@ def flush(
                 pass
 
 
-if __name__ == "__main__":
+def main(operation):
+    import sys
+
     raise SystemExit(
-        run_search_command(search, flush, search_candidates=search_candidates),
+        run_search_command(
+            search,
+            flush,
+            argv=[operation, *sys.argv[1:]],
+            search_candidates=search_candidates,
+        ),
     )

@@ -30,7 +30,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
 PLUGIN_DIR = Path(__file__).parent.parent
-_HEADERS_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_headers.*"), None)
+_HEADERS_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_headers.*"), None)
 if _HEADERS_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 HEADERS_HOOK = _HEADERS_HOOK

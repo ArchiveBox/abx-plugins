@@ -14,7 +14,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 URL = "https://www.figma.com/design/0YpAEiii3cM0l3xidTbWPk/Style-Guide-Starter--Copy---Copy-?node-id=0-1&p=f"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_figma.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_figma.js"
 
 
 def test_authenticated_public_design(tmp_path, ensure_chrome_test_prereqs):

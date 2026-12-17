@@ -97,8 +97,8 @@ class TestClaudeCodeExtractPlugin:
         """Template files should exist."""
         templates_dir = PLUGIN_DIR / "templates"
         assert (templates_dir / "icon.html").exists()
-        assert (templates_dir / "card.html").exists()
-        assert (templates_dir / "full.html").exists()
+        assert (templates_dir / "cards/claudecodeextract/card.html").exists()
+        assert (templates_dir / "cards/claudecodeextract/full.html").exists()
 
     def test_hook_skips_when_disabled(self):
         """Hook should skip when CLAUDECODEEXTRACT_ENABLED=false."""

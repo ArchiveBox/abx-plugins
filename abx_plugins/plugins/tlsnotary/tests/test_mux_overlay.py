@@ -12,7 +12,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import setup_test_env
 from abx_plugins.plugins.tlsnotary.vendor.mux_overlay import OVERLAY_DIR, _apply_delta
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
-PREPARE_HOOK = PLUGIN_DIR / "on_CrawlSetup__80_tlsnotary_prepare.py"
+PREPARE_HOOK = PLUGIN_DIR / "hooks/on_CrawlSetup__80_tlsnotary_prepare.py"
 
 
 @pytest.fixture

@@ -20,7 +20,7 @@ from abx_plugins.plugins.responses.tests.test_responses import (
 )
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__92_sourcemaps.py"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__92_sourcemaps.py"
 
 
 @pytest.mark.parametrize("slow", [False, True])

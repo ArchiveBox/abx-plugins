@@ -30,7 +30,7 @@ from abx_plugins.plugins.base.testing import (
 
 PLUGIN_DIR = Path(__file__).parent.parent
 PLUGINS_ROOT = PLUGIN_DIR.parent
-_GALLERYDL_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_gallerydl.*"), None)
+_GALLERYDL_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_gallerydl.*"), None)
 if _GALLERYDL_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 GALLERYDL_HOOK = _GALLERYDL_HOOK

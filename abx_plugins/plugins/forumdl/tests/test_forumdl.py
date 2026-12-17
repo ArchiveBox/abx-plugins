@@ -27,7 +27,7 @@ from abx_plugins.plugins.base.testing import (
 
 PLUGIN_DIR = Path(__file__).parent.parent
 PLUGINS_ROOT = PLUGIN_DIR.parent
-_FORUMDL_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_forumdl.*"), None)
+_FORUMDL_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_forumdl.*"), None)
 if _FORUMDL_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 FORUMDL_HOOK = _FORUMDL_HOOK

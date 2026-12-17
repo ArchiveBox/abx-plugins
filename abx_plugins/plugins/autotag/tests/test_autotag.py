@@ -11,7 +11,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_records, run_hook
 from abx_plugins.plugins.opencode.analysis import saved_text
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
-HOOK = PLUGIN_DIR / "on_Snapshot__85_autotag.py"
+HOOK = PLUGIN_DIR / "hooks/on_Snapshot__85_autotag.py"
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 #
 # Ripgrep search backend - searches files directly without indexing.
 #
@@ -376,7 +372,9 @@ def flush(snapshot_ids: Iterable[str]) -> None:
     pass
 
 
-if __name__ == "__main__":
+def main(operation):
+    import sys
+
     # The wall clock covers root discovery and stalled filesystem calls too.
     # The host also reaps the entire process group if storage stops responding.
     class ScanDeadline(Exception):
@@ -392,6 +390,7 @@ if __name__ == "__main__":
             run_search_command(
                 iter_search,
                 flush,
+                argv=[operation, *sys.argv[1:]],
                 search_candidates=search_candidates,
                 allow_streaming=False,
             ),

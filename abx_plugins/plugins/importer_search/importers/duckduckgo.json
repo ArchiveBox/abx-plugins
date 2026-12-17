@@ -1,0 +1,9 @@
+{
+  "title": "DuckDuckGo Search Results",
+  "provider": "Web Search",
+  "auth": "none",
+  "config_fields": [
+    "SEARCH_QUERY"
+  ],
+  "description": "Archive new DuckDuckGo results for a search query."
+}

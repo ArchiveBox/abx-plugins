@@ -111,7 +111,7 @@ def test_shared_config_reuses_actual_browser_user_agent(tmp_path, httpserver):
         ),
     )
     for plugin, target, extra, status in hooks:
-        hook = next((PLUGINS / plugin).glob("on_Snapshot__*.py"))
+        hook = next((PLUGINS / plugin).glob("hooks/on_Snapshot__*.py"))
         before = len(httpserver.log)
         run_env: dict[str, str] = {**env, **extra}
         result = subprocess.run(

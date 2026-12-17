@@ -15,7 +15,7 @@ import pytest
 
 from abx_plugins.plugins.base.testing import parse_jsonl_output
 
-HOOK = next(Path(__file__).parents[1].glob("on_Snapshot__*_git.*"))
+HOOK = next(Path(__file__).parents[1].glob("hooks/on_Snapshot__*_git.*"))
 
 
 def run_git(repo, *args):

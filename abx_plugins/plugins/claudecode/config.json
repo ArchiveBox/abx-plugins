@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{NODE_BINARY}",
       "binproviders": "env,node,apt,brew",

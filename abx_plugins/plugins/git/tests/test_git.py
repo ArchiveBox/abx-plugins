@@ -28,7 +28,7 @@ from abx_plugins.plugins.git.tests.test_git_timeout import (
 )
 
 PLUGIN_DIR = Path(__file__).parent.parent
-_GIT_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_git.*"), None)
+_GIT_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_git.*"), None)
 if _GIT_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 GIT_HOOK = _GIT_HOOK

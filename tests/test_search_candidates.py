@@ -22,8 +22,7 @@ def run_candidates(
     streaming=False,
     **limits,
 ):
-    manifest = json.loads((PLUGINS / plugin / "config.json").read_text())
-    script, *args = manifest["commands"]["search_candidates"]
+    script = "commands/search_candidates"
     request = {
         "terms": terms,
         "candidates": candidates,
@@ -34,7 +33,7 @@ def run_candidates(
         request["archive_root"] = str(archive_root)
     env = {**os.environ, "DATA_DIR": str(tmp_path)}
     proc = subprocess.run(
-        [str(PLUGINS / plugin / script), *args],
+        [str(PLUGINS / plugin / script)],
         input=json.dumps(request) + "\n",
         text=True,
         capture_output=True,

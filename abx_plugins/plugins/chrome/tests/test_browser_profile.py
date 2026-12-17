@@ -64,7 +64,7 @@ def test_recovery_stops_browser_before_hook_hydration(
             ):
                 env.pop(name, None)
             result = subprocess.run(
-                [str(PLUGIN / "browser.py"), "recover"],
+                [str(PLUGIN / "commands/recover")],
                 input=json.dumps({"paths": [str(tmp_path)]}),
                 env=env,
                 text=True,
@@ -112,7 +112,7 @@ def test_browser_profile_lock_identifies_live_browser(
         launcher.kill()
         launcher.wait(timeout=10)
         result = subprocess.run(
-            [str(PLUGIN / "browser.py"), "recover"],
+            [str(PLUGIN / "commands/recover")],
             input=json.dumps({"paths": [str(tmp_path)]}),
             env=env,
             text=True,
@@ -151,7 +151,7 @@ def test_recovery_requires_matching_local_crawl_runtime(
 
     def recover(expected):
         result = subprocess.run(
-            [str(PLUGIN / "browser.py"), "recover"],
+            [str(PLUGIN / "commands/recover")],
             input=json.dumps(
                 {"paths": [str(collection)], "config": {"TMP_DIR": str(scratch)}},
             ),
@@ -245,13 +245,13 @@ def test_collection_recovery_does_not_scan_saved_outputs(tmp_path):
     assert process.wait() == 0
     saved = tmp_path / "crawl/snapshots/snapshot/wget/site/chrome"
     saved.mkdir(parents=True)
-    pid_file = saved / "on_Snapshot__00_chrome_launch.daemon.bg.js.pid"
+    pid_file = saved / "hooks/on_Snapshot__00_chrome_launch.daemon.bg.js.pid"
     pid_file.write_text(str(process.pid))
     persona = saved.parent / ".persona"
     persona.mkdir()
     (persona / "auth.json").write_text("{}")
     result = subprocess.run(
-        [str(PLUGIN / "browser.py"), "recover"],
+        [str(PLUGIN / "commands/recover")],
         input=json.dumps({"paths": [str(tmp_path)]}),
         cwd=tmp_path,
         env=get_test_env(),
@@ -284,9 +284,9 @@ def test_recovery_without_browsers_needs_no_node_environment(tmp_path):
         for entry in env["PATH"].split(os.pathsep)
         if Path(entry).parent.name != "node_modules"
     )
-    command = json.loads((PLUGIN / "config.json").read_text())["commands"]["recover"]
+    command = PLUGIN / "commands/recover"
     result = subprocess.run(
-        [str(PLUGIN / command[0]), *command[1:]],
+        [str(command)],
         # A bad Node provider must not matter when there is no orphan. Put it
         # in the command request so the Python script launcher still works.
         input=json.dumps(
@@ -307,11 +307,9 @@ def test_recovery_without_browsers_needs_no_node_environment(tmp_path):
 
 
 def run_profile(**request):
-    command = json.loads((PLUGIN / "config.json").read_text())["commands"][
-        "browser-profile"
-    ]
+    command = PLUGIN / "commands/browser-profile"
     return subprocess.run(
-        [sys.executable, str(PLUGIN / command[0]), *command[1:]],
+        [sys.executable, str(command)],
         input=json.dumps(request),
         text=True,
         capture_output=True,

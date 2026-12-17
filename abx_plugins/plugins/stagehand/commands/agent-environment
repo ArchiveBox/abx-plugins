@@ -1,0 +1,9 @@
+#!/usr/bin/env -S abxpkg run --script python3
+# /// script
+# requires-python = ">=3.12"
+# ///
+import json
+import sys
+
+request = json.load(sys.stdin)
+print(json.dumps({"BU_CDP_WS": request["endpoint"], "ARCHIVEBOX_STAGEHAND_MODULE": request["binaries"]["stagehand"]}))

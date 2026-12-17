@@ -1,0 +1,10 @@
+#!/usr/bin/env -S abxpkg run --script python3
+# /// script
+# requires-python = ">=3.12"
+# ///
+import json
+import sys
+from abx_plugins.plugins.browserharness.runtime import browser_environment
+
+request = json.load(sys.stdin)
+print(json.dumps(browser_environment(request["endpoint"])))

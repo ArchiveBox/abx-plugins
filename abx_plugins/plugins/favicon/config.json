@@ -10,7 +10,7 @@
     "error_rate": "0%"
   },
   "required_plugins": [],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": [
     "image/",
     "image/x-icon"
@@ -40,11 +40,10 @@
   },
   "category": "metadata",
   "display_order": 20,
+  "snapshot_stack_order": 9,
   "snapshot_output_group": "metadata",
   "default_output_path": "favicon.ico",
   "snapshot_list_icon": true,
   "card_hidden": true,
-  "snapshot_thumbnail_cards": [
-    {"archive_result_name": "favicon", "order": 5}
-  ]
+  "snapshot_thumbnail_order": 5
 }

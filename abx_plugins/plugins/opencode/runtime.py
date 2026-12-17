@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 from __future__ import annotations
 
 import asyncio
@@ -92,7 +88,7 @@ You are running inside an ArchiveBox collection directory.
 - Keep scripts in the webhook's Python/shell action field when practical so admins can edit them in the UI; avoid ad-hoc script files.
 1. Inspect config, the plugin catalog and UI/API for existing or near matches: OCR, media/subtitles/transcripts, 3D/CAD, PDFs/papers, Git/forums. Prefer an existing extension, library or CLI over custom internals.
 2. Compose native features or Rules Engine webhooks/hooks/Python/shell before writing custom code; stay within authorized scope.
-3. Write custom code last, or when directly requested: copy a comparable built-in into `custom_plugins/<name>/`, use existing discovery/config registration, `config.json`, templates, helpers, tests and browser access. Preserve signal handling, stdout JSONL/stderr diagnostics and hook naming. Explain WHY complex code is needed. Declare dependencies with the existing `#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3` header.
+3. Write custom code last, or when directly requested: copy a comparable built-in into `custom_plugins/<name>/`, use existing discovery/config registration, `config.json`, templates, helpers, tests and browser access. Preserve signal handling, stdout JSONL/stderr diagnostics and hook naming. Explain WHY complex code is needed. Declare dependencies with the existing `#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:binaries python3` header.
 - When present, read the managed `opencode/server_context.md` instructions for current Importers, Domains, Rules Engine, and settings workflows; keep this editable skill for collection-specific guidance.
 - You can add custom plugins in `{archivebox_data_dir}/custom_plugins/<name>/` for new extraction, preparation, or cleanup steps during archiving.
 - Follow existing plugin conventions, test on one snapshot, and restart the ArchiveBox server via Supervisor to load the changes.
@@ -1454,7 +1450,7 @@ def _configure_gallery(model, config, data_dir):
     return True
 
 
-if __name__ == "__main__":
+def configure_gallery():
     from contextlib import redirect_stdout
 
     from requests import RequestException

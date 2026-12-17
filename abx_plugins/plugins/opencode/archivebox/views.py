@@ -36,7 +36,9 @@ def _agent_setup(request, host, *, disabled=False, embedded=False, error=None):
 
     # Keep recovery independent of the optional runtime and the main Agent
     # template so a partial install can still explain how to repair it.
-    source = (Path(__file__).parents[1] / "templates" / "agent_setup.html").read_text()
+    source = (
+        Path(__file__).parents[1] / "templates" / "opencode/agent_setup.html"
+    ).read_text()
     context = {
         "disabled": disabled,
         "embedded": embedded,
@@ -120,7 +122,7 @@ def _dispatch(request, path=None, browser_action=None, *, host, prepare_proxy=Fa
                 ),
             }
             source = (
-                Path(__file__).parents[1] / "templates" / "agent.html"
+                Path(__file__).parents[1] / "templates" / "opencode/agent.html"
             ).read_text()
             return HttpResponse(
                 engines["django"].from_string(source).render(context, request),

@@ -208,8 +208,8 @@ class TestClaudeCodeCleanupPlugin:
         """Template files should exist."""
         templates_dir = PLUGIN_DIR / "templates"
         assert (templates_dir / "icon.html").exists()
-        assert (templates_dir / "card.html").exists()
-        assert (templates_dir / "full.html").exists()
+        assert (templates_dir / "cards/claudecodecleanup/card.html").exists()
+        assert (templates_dir / "cards/claudecodecleanup/full.html").exists()
 
     def test_cleanup_inventory_is_complete_bounded_and_excludes_owned_files(
         self,

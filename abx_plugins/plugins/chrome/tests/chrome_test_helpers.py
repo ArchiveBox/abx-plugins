@@ -81,15 +81,17 @@ CHROME_PLUGIN_DIR = Path(__file__).parent.parent
 PLUGINS_ROOT = CHROME_PLUGIN_DIR.parent
 
 # Hook script locations
-CHROME_LAUNCH_HOOK = CHROME_PLUGIN_DIR / "on_CrawlSetup__90_chrome_launch.daemon.bg.js"
-CHROME_CRAWL_WAIT_HOOK = CHROME_PLUGIN_DIR / "on_CrawlSetup__91_chrome_wait.js"
-CHROME_SNAPSHOT_LAUNCH_HOOK = (
-    CHROME_PLUGIN_DIR / "on_Snapshot__00_chrome_launch.daemon.bg.js"
+CHROME_LAUNCH_HOOK = (
+    CHROME_PLUGIN_DIR / "hooks/on_CrawlSetup__90_chrome_launch.daemon.bg.js"
 )
-CHROME_TAB_HOOK = CHROME_PLUGIN_DIR / "on_Snapshot__01_chrome_tab.daemon.bg.js"
+CHROME_CRAWL_WAIT_HOOK = CHROME_PLUGIN_DIR / "hooks/on_CrawlSetup__91_chrome_wait.js"
+CHROME_SNAPSHOT_LAUNCH_HOOK = (
+    CHROME_PLUGIN_DIR / "hooks/on_Snapshot__00_chrome_launch.daemon.bg.js"
+)
+CHROME_TAB_HOOK = CHROME_PLUGIN_DIR / "hooks/on_Snapshot__01_chrome_tab.daemon.bg.js"
 CHROME_WAIT_HOOK = CHROME_PLUGIN_DIR / "chrome_wait.js"
 _CHROME_NAVIGATE_HOOK = next(
-    CHROME_PLUGIN_DIR.glob("on_Snapshot__*_chrome_navigate.*"),
+    CHROME_PLUGIN_DIR.glob("hooks/on_Snapshot__*_chrome_navigate.*"),
     None,
 )
 if _CHROME_NAVIGATE_HOOK is None:
@@ -686,7 +688,7 @@ def _run_chrome_required_binary_env(
         "env",
         "--install",
         "--json",
-        f"--deps-from={config_path or './config.json'}:required_binaries",
+        f"--deps-from={config_path or './config.json'}:binaries",
         "browsers",
     ]
     finished = threading.Event()

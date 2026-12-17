@@ -161,9 +161,9 @@ relative paths from their working directory.
 
 Ownership:
 
-- [on_CrawlSetup\_\_90_chrome_launch.daemon.bg.js](./on_CrawlSetup__90_chrome_launch.daemon.bg.js) owns the browser session
-- [on_CrawlSetup\_\_91_chrome_wait.js](./on_CrawlSetup__91_chrome_wait.js) verifies the crawl-scoped session is connectable
-- [on_Snapshot\_\_01_chrome_tab.daemon.bg.js](./on_Snapshot__01_chrome_tab.daemon.bg.js) creates one page/tab per snapshot
+- [on_CrawlSetup\_\_90_chrome_launch.daemon.bg.js](./hooks/on_CrawlSetup__90_chrome_launch.daemon.bg.js) owns the browser session
+- [on_CrawlSetup\_\_91_chrome_wait.js](./hooks/on_CrawlSetup__91_chrome_wait.js) verifies the crawl-scoped session is connectable
+- [on_Snapshot\_\_01_chrome_tab.daemon.bg.js](./hooks/on_Snapshot__01_chrome_tab.daemon.bg.js) creates one page/tab per snapshot
 
 Contract:
 
@@ -174,8 +174,8 @@ Contract:
 
 Ownership:
 
-- [on_Snapshot\_\_00_chrome_launch.daemon.bg.js](./on_Snapshot__00_chrome_launch.daemon.bg.js) owns the browser session for that snapshot
-- [on_Snapshot\_\_01_chrome_tab.daemon.bg.js](./on_Snapshot__01_chrome_tab.daemon.bg.js) adopts or verifies the already-published snapshot session
+- [on_Snapshot\_\_00_chrome_launch.daemon.bg.js](./hooks/on_Snapshot__00_chrome_launch.daemon.bg.js) owns the browser session for that snapshot
+- [on_Snapshot\_\_01_chrome_tab.daemon.bg.js](./hooks/on_Snapshot__01_chrome_tab.daemon.bg.js) adopts or verifies the already-published snapshot session
 
 Contract:
 
@@ -240,7 +240,7 @@ This is useful when:
 | `on_CrawlSetup__91_chrome_wait.js`             |       91 | Wait for a connectable crawl session when `crawl`. Reports `"snapshot isolation active"` when `snapshot`. |
 
 Chromium and extension dependencies are resolved before crawl setup from
-`config.json > required_binaries` during orchestrator preflight.
+`config.json > binaries` during orchestrator preflight.
 
 ### Snapshot hooks
 

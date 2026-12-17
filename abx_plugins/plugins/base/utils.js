@@ -171,11 +171,16 @@ function hydrateConfigValue(value, context) {
   return value;
 }
 
+function callerConfigPath(file) {
+  const dir = path.dirname(path.resolve(file));
+  return path.join(["hooks", "commands"].includes(path.basename(dir)) ? path.dirname(dir) : dir, "config.json");
+}
+
 function resolveConfigPath(configPath = null) {
   if (configPath) return path.resolve(configPath);
   const callerFile = getCallerFile(loadConfig);
   if (!callerFile) return BASE_CONFIG_PATH;
-  return path.join(path.dirname(path.resolve(callerFile)), "config.json");
+  return callerConfigPath(callerFile);
 }
 
 function argvUrl() {
@@ -409,11 +414,8 @@ function getConfig(configPath = null) {
 function resolveCallerConfigPath(skipFn) {
   const callerFile = getCallerFile(skipFn);
   if (!callerFile) return BASE_CONFIG_PATH;
-  const callerConfigPath = path.join(
-    path.dirname(path.resolve(callerFile)),
-    "config.json"
-  );
-  return fs.existsSync(callerConfigPath) ? callerConfigPath : BASE_CONFIG_PATH;
+  const config = callerConfigPath(callerFile);
+  return fs.existsSync(config) ? config : BASE_CONFIG_PATH;
 }
 
 function getConfigValue(name, defaultValue, skipFn) {

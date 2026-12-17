@@ -12,7 +12,7 @@ import pytest
 from warcio.warcwriter import WARCWriter
 from warcio.statusandheaders import StatusAndHeaders
 from abx_plugins.plugins.base.testing import install_required_binary_from_config
-from abx_plugins.plugins.base.wacz import extract, Unsupported
+from abx_plugins.plugins.wacz.reader import extract, Unsupported
 
 
 def fixture(path, rows):
@@ -129,7 +129,7 @@ def test_canonical_fixture_and_real_htmltotext(tmp_path):
     shutil.copyfile(root / "tests/fixtures/replay/iframetest.wacz", archive)
     body = extract(archive, "http://localhost:20000/")
     assert b"Outside iframe" in body
-    hook = root / "abx_plugins/plugins/htmltotext/on_Snapshot__66_htmltotext.py"
+    hook = root / "abx_plugins/plugins/htmltotext/hooks/on_Snapshot__66_htmltotext.py"
     result = subprocess.run(
         [sys.executable, str(hook), "--url=http://localhost:20000/"],
         cwd=snapshot,
@@ -192,7 +192,7 @@ def test_real_trafilatura_saved_main(tmp_path):
     plugin_dir = root / "abx_plugins/plugins/trafilatura"
     binary = install_required_binary_from_config(plugin_dir, "trafilatura")
     assert binary and binary.loaded_abspath
-    hook = plugin_dir / "on_Snapshot__66_trafilatura.py"
+    hook = plugin_dir / "hooks/on_Snapshot__66_trafilatura.py"
     result = subprocess.run(
         [sys.executable, str(hook), "--url=http://localhost:20000/"],
         cwd=snapshot,
@@ -218,7 +218,7 @@ def test_real_trafilatura_saved_main(tmp_path):
 
 
 def test_zip_metadata_read_bound(tmp_path):
-    from abx_plugins.plugins.base.wacz import BoundedZipReader, MAX_COMPRESSED
+    from abx_plugins.plugins.wacz.reader import BoundedZipReader, MAX_COMPRESSED
 
     path = tmp_path / "small.bin"
     path.write_bytes(b"small ordinary file")
@@ -291,10 +291,11 @@ def test_concatenated_gzip_index(tmp_path):
     assert extract(path, url) == b"correct compressed-index main"
 
 
-@pytest.fixture(scope="module")
-def node_runtime_env():
-    # The WACZ path is normally downstream of a Chrome capture. These tests
-    # start with a saved archive and so must resolve its managed Node separately.
+@pytest.fixture
+def node_runtime_env(isolated_test_env):
+    # Capture the per-test runtime paths after isolation is installed; a module
+    # environment predates ABXPKG_LIB_DIR and interpolates package roots at /.
+    # Saved WACZ inputs need Node, but do not start a browser.
     chrome = Path(__file__).resolve().parents[1] / "abx_plugins/plugins/chrome"
     node = install_required_binary_from_config(chrome, "node")
     assert node and node.loaded_abspath
@@ -342,7 +343,7 @@ def test_real_browser_consumers_use_saved_wacz(
         snapshot / "archivewebpage/archivewebpage.wacz",
         [("https://example.test/article", 200, "text/html", body, [], "response")],
     )
-    hook = next(plugin_dir.glob("on_Snapshot__66_*.py"))
+    hook = next(plugin_dir.glob("hooks/on_Snapshot__66_*.py"))
     result = subprocess.run(
         [sys.executable, str(hook), "--url=https://example.test/article"],
         cwd=snapshot,

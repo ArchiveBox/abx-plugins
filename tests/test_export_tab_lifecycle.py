@@ -20,7 +20,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 URL = "https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fjgraph%2Fdrawio-diagrams%2Fmaster%2Fdiagrams%2Fschema.xml"
 HOOK = (
     Path(__file__).resolve().parents[1]
-    / "abx_plugins/plugins/drawio/on_Snapshot__53_drawio.js"
+    / "abx_plugins/plugins/drawio/hooks/on_Snapshot__53_drawio.js"
 )
 
 

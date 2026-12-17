@@ -11,7 +11,7 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "ublock",
       "binproviders": "env,chromewebstore",

@@ -18,7 +18,7 @@ def test_hooks_do_not_inspect_extra_context():
     )
     violations = [
         str(path.relative_to(PLUGINS))
-        for path in PLUGINS.glob("*/on_*.*")
+        for path in PLUGINS.glob("*/hooks/on_*.*")
         if path.suffix in {".py", ".js", ".sh"} and forbidden.search(path.read_text())
     ]
     assert violations == []
@@ -33,7 +33,7 @@ def test_search_hooks_require_explicit_id_even_when_context_contains_one(
     hook = (
         PLUGINS
         / f"search_backend_{backend}"
-        / f"on_Snapshot__{order}_index_{backend}.py"
+        / f"hooks/on_Snapshot__{order}_index_{backend}.py"
     )
     result = subprocess.run(
         [str(hook), "--url=https://example.com"],
@@ -76,7 +76,7 @@ def test_parsers_use_cli_depth_and_only_reflect_context(tmp_path, plugin, conten
     source = tmp_path / "input.txt"
     source.write_text(content)
     context = {"snapshot_depth": "not-an-integer", "correlation_id": ["opaque", 17]}
-    hook = next((PLUGINS / plugin).glob("on_Snapshot__*.py"))
+    hook = next((PLUGINS / plugin).glob("hooks/on_Snapshot__*.py"))
     result = subprocess.run(
         [str(hook), f"--url={source.as_uri()}", "--depth=4"],
         cwd=tmp_path,
@@ -110,7 +110,11 @@ def test_sqlite_uses_cli_id_and_preserves_large_file_title(tmp_path):
     title_path.write_text(title)
     result = subprocess.run(
         [
-            str(PLUGINS / "search_backend_sqlite" / "on_Snapshot__99_index_sqlite.py"),
+            str(
+                PLUGINS
+                / "search_backend_sqlite"
+                / "hooks/on_Snapshot__99_index_sqlite.py",
+            ),
             "--url=https://example.com",
             "--snapshot-id=explicit-id",
         ],

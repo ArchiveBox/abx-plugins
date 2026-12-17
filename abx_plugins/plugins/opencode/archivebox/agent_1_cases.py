@@ -192,8 +192,8 @@ def test_opencode_starts_with_isolated_state(admin_client, live_opencode):
     ("damaged_file", "missing"),
     [
         ("runtime.py", True),
-        ("templates/agent.html", True),
-        ("templates/agent.html", False),
+        ("templates/opencode/agent.html", True),
+        ("templates/opencode/agent.html", False),
         ("templates/navigation.html", False),
         ("templates/add.html", False),
     ],

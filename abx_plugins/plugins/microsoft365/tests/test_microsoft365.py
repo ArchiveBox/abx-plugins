@@ -13,7 +13,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 URL = "https://view.officeapps.live.com/op/view.aspx?src=https%3A%2F%2Fdocs.cpuc.ca.gov%2FPublishedDocs%2FPublished%2FG000%2FM551%2FK722%2F551722326.docx"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_microsoft365.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_microsoft365.js"
 
 
 def test_public_word_original(tmp_path, ensure_chrome_test_prereqs):

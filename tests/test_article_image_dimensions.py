@@ -51,7 +51,7 @@ def test_real_article_hook_preserves_image_sizes(tmp_path, plugin, binary):
         (images_dir / f"{name}.svg").write_text(
             '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400" fill="blue"/></svg>',
         )
-    hook = next(plugin_dir.glob(f"on_Snapshot__*_{plugin}.py"))
+    hook = next(plugin_dir.glob(f"hooks/on_Snapshot__*_{plugin}.py"))
     result = subprocess.run(
         [str(hook), "--url", "https://example.com/article"],
         cwd=tmp_path,

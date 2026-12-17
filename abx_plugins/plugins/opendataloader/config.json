@@ -11,7 +11,7 @@
   },
   "required_plugins": [],
   "wait_for_background_cleanup": true,
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{OPENDATALOADER_BINARY}",
       "binproviders": "env,uv",

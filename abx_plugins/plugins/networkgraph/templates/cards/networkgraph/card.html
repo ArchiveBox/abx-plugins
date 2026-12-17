@@ -1,0 +1,25 @@
+{% load core_tags networkgraph i18n %}
+{% snapshot_relationships as neighbors %}
+{% if neighbors.root %}
+{% url 'networkgraph-index' as graph %}
+<a href="{% admin_base_url %}{{ graph }}?snapshot={{ snapshot.pk }}" target="_blank" rel="noopener">
+    <h4><span class="card-title-icon" aria-hidden="true">{% plugin_icon "networkgraph" %}</span> {% translate "Graph" %}</h4>
+</a>
+<div class="card-img-top thumbnail-wrapper">
+    <a class="thumbnail-click-overlay" href="{% admin_base_url %}{{ graph }}?snapshot={{ snapshot.pk }}" target="_blank" rel="noopener" tabindex="-1" aria-hidden="true"></a>
+    <svg viewBox="0 0 152 56" width="100%" height="56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+        {% if neighbors.parent %}
+        <path d="M28 28h42"/><circle cx="25" cy="28" r="4"><title>{{ neighbors.parent.title|default:neighbors.parent.url }}</title></circle>
+        {% endif %}
+        <circle cx="75" cy="28" r="5" fill="currentColor"/>
+        {% for child in neighbors.children %}
+        {% if forloop.first and forloop.last %}
+        <path d="M80 28 124 28"/><circle cx="127" cy="28" r="4"><title>{{ child.title|default:child.url }}</title></circle>
+        {% else %}
+        {% cycle "17" "39" as y silent %}
+        <path d="M80 28 124 {{ y }}"/><circle cx="127" cy="{{ y }}" r="4"><title>{{ child.title|default:child.url }}</title></circle>
+        {% endif %}
+        {% endfor %}
+    </svg>
+</div>
+{% endif %}

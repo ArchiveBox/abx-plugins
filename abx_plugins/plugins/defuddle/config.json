@@ -17,7 +17,7 @@
     "dom": "archivewebpage"
   },
   "wait_for_background_cleanup": true,
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{DEFUDDLE_BINARY}",
       "binproviders": "env,pnpm",

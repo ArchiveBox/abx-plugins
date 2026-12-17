@@ -3,10 +3,10 @@ import os
 import sys
 from pathlib import Path
 
-from abx_plugins.plugins.responses.presentation import (
+from abx_plugins.plugins.responses.replay.roots import replay_asset_path
+from abx_plugins.plugins.responses.replay.documents import (
     _encoded_responses_image_url,
     _index_responses_paths_for_html_images,
-    replay_asset_path,
     rewrite_replay_document,
 )
 

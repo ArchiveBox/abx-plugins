@@ -13,8 +13,8 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 PLUGINS_DIR = CHROME_UTILS.parent.parent
-SCREENSHOT_HOOK = PLUGINS_DIR / "screenshot" / "on_Snapshot__51_screenshot.js"
-MOBILESIZE_HOOK = PLUGINS_DIR / "mobilesize" / "on_Snapshot__60_mobilesize.js"
+SCREENSHOT_HOOK = PLUGINS_DIR / "screenshot" / "hooks/on_Snapshot__51_screenshot.js"
+MOBILESIZE_HOOK = PLUGINS_DIR / "mobilesize" / "hooks/on_Snapshot__60_mobilesize.js"
 
 
 def _tab_state(env: dict[str, str], chrome_dir) -> dict:
@@ -95,7 +95,7 @@ def test_snapshot_tab_keeps_persona_viewport_and_focus_after_hook_overrides(
         assert baseline == {**persona, "visibility": "visible", "focused": True}
 
         _run_hook(
-            PLUGINS_DIR / "infiniscroll" / "on_Snapshot__45_infiniscroll.js",
+            PLUGINS_DIR / "infiniscroll" / "hooks/on_Snapshot__45_infiniscroll.js",
             env
             | {
                 "INFINISCROLL_SCROLL_LIMIT": "1",

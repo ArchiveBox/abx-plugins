@@ -20,7 +20,7 @@ def test_managed_context_catalog_refresh_preserves_editable_skill(tmp_path):
     alias = settings["config_home"] / "opencode/skills/archivebox/SKILL.md"
     assert alias.resolve() == skill.resolve()
     assert "avoid ad-hoc script files" in skill.read_text()
-    assert "--deps-from=./config.json:required_binaries" in skill.read_text()
+    assert "--deps-from=./config.json:binaries" in skill.read_text()
     assert "Explain WHY complex code is needed" in skill.read_text()
     assert "Explain WHY complex code is needed" not in context.read_text()
     assert (

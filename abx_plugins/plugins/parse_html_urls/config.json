@@ -11,7 +11,7 @@
     "error_rate": "0%"
   },
   "required_plugins": [],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": [
     "application/x-ndjson"
   ],
@@ -28,5 +28,6 @@
   "x-accepts-internal-input": true,
   "category": "postprocessing",
   "display_order": 20,
+  "snapshot_stack_order": 12,
   "snapshot_output_group": "metadata"
 }

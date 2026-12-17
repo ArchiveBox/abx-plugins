@@ -29,7 +29,7 @@ All env vars below also serve as defaults for child plugins (`claudecodeextract`
 ## Dependency Preflight
 
 This plugin does not define runtime hooks of its own. The Claude CLI is resolved
-by the orchestrator from `config.json > required_binaries` during `InstallEvent`
+by the orchestrator from `config.json > binaries` during `InstallEvent`
 preflight before any crawl or snapshot work starts.
 
 ## Shared Utilities (`claudecode_utils.py`)

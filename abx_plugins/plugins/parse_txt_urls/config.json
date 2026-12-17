@@ -14,7 +14,7 @@
     "on_Snapshot__71_parse_txt_urls": ["saved-documents"]
   },
   "required_plugins": [],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": [
     "application/x-ndjson"
   ],
@@ -36,5 +36,6 @@
   "x-accepts-internal-input": true,
   "category": "postprocessing",
   "display_order": 60,
+  "snapshot_stack_order": 13,
   "snapshot_output_group": "metadata"
 }

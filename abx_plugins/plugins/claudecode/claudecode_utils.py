@@ -76,7 +76,7 @@ def _resolve_claude_code_binary(config) -> tuple[str, dict[str, str]]:
     ]
     if any(not loaded.loaded_abspath for loaded in loaded_dependencies):
         raise RuntimeError(
-            "Claude Code dependencies did not resolve from required_binaries",
+            "Claude Code dependencies did not resolve from binaries",
         )
 
     providers = [

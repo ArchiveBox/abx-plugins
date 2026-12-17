@@ -24,7 +24,7 @@
   "snapshot_output_group": "article_text",
   "default_output_path": "recipes.json",
   "card_interactive": true,
-  "required_binaries": [
+  "binaries": [
     {
       "name": "recipe-scrapers",
       "binproviders": "env,uv",

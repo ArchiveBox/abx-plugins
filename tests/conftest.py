@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ast
-import json
 import pytest
 from importlib.util import resolve_name
 from pathlib import Path
@@ -86,12 +85,35 @@ def plugin_dependency_violations():
         for path in PLUGINS_ROOT.glob("*/archivebox")
         if path.is_dir()
     )
-    app_modules = tuple(
-        config["app_module"]
-        for path in PLUGINS_ROOT.glob("*/config.json")
-        if (config := json.loads(path.read_text())).get("app_module")
+    integrations += tuple(
+        f"abx_plugins.plugins.{path.parent.name}.{path.stem}"
+        for path in PLUGINS_ROOT.glob("*/*.py")
+        if path.stem
+        in {
+            "apps",
+            "api",
+            "asgi",
+            "cli",
+            "urls",
+            "views",
+            "cards",
+            "services",
+            "middleware",
+            "telemetry",
+            "django",
+        }
     )
-    integrations += (*app_modules, "abx_plugins.plugins.base.django")
+    integrations += tuple(
+        f"abx_plugins.plugins.{path.parent.name}.templatetags"
+        for path in PLUGINS_ROOT.glob("*/templatetags")
+    )
+    # URLconfs and views on the isolated replay origin are Django adapters
+    # just like the plugin's top-level URLs. Keep hooks independent of both.
+    integrations += tuple(
+        f"abx_plugins.plugins.{path.parent.parent.name}.replay.{path.stem}"
+        for path in PLUGINS_ROOT.glob("*/replay/*.py")
+        if path.stem in {"urls", "views", "preview"}
+    )
     failures: list[str] = []
     for path in _iter_non_test_plugin_python_files():
         rel = path.relative_to(PLUGINS_ROOT)

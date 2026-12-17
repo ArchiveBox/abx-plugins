@@ -12,59 +12,7 @@
   "required_plugins": [
     "base"
   ],
-  "required_binaries": [],
-  "commands": {
-    "import": [
-      "importer.py"
-    ]
-  },
-  "importers": {
-    "kagi": {
-      "title": "Kagi Search Results",
-      "provider": "Web Search",
-      "auth": "none",
-      "config_fields": [
-        "SEARCH_QUERY"
-      ],
-      "description": "Archive new Kagi results for a search query.",
-      "settings_fields": [
-        "KAGI_SEARCH_API_KEY"
-      ]
-    },
-    "brave": {
-      "title": "Brave Search Results",
-      "provider": "Web Search",
-      "auth": "none",
-      "config_fields": [
-        "SEARCH_QUERY"
-      ],
-      "description": "Archive new Brave results for a search query.",
-      "settings_fields": [
-        "BRAVE_SEARCH_API_KEY"
-      ]
-    },
-    "duckduckgo": {
-      "title": "DuckDuckGo Search Results",
-      "provider": "Web Search",
-      "auth": "none",
-      "config_fields": [
-        "SEARCH_QUERY"
-      ],
-      "description": "Archive new DuckDuckGo results for a search query."
-    },
-    "exa": {
-      "title": "Exa Search Results",
-      "provider": "Web Search",
-      "auth": "none",
-      "config_fields": [
-        "SEARCH_QUERY"
-      ],
-      "description": "Archive new Exa results for a search query.",
-      "settings_fields": [
-        "EXA_SEARCH_API_KEY"
-      ]
-    }
-  },
+  "binaries": [],
   "properties": {
     "SEARCH_QUERY": {
       "type": "string",

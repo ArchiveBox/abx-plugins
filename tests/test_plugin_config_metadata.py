@@ -16,7 +16,7 @@ REQUIRED_METADATA_FIELDS = (
     "title",
     "description",
     "required_plugins",
-    "required_binaries",
+    "binaries",
     "output_mimetypes",
 )
 
@@ -29,9 +29,20 @@ def _iter_plugin_dirs() -> list[Path]:
         # A template-only collection view has no capture settings or hooks.
         # Keep enforcing the metadata contract on every other plugin.
         views = path / "templates" / "snapshot_list"
-        if views.is_dir() and not (path / "config.json").exists():
-            assert {entry.name for entry in path.iterdir()} <= {"templates", "static", "__pycache__"}, path
-            assert any(views.glob("*/index.html")), path
+        cards = path / "templates" / "cards"
+        if (views.is_dir() or cards.is_dir()) and not (path / "config.json").exists():
+            assert {entry.name for entry in path.iterdir()} <= {
+                "templates",
+                "static",
+                "models.py",
+                "replay",
+                "urls.py",
+                "views.py",
+                "__pycache__",
+            }, path
+            assert any(views.glob("*/index.html")) or any(cards.glob("*/card.html")), (
+                path
+            )
         else:
             configured.append(path)
     return configured
@@ -98,9 +109,9 @@ def test_every_plugin_has_config_json_with_required_metadata() -> None:
                     f"{plugin_name}: {field!r} must contain only non-empty strings",
                 )
 
-        required_binaries = config.get("required_binaries")
+        required_binaries = config.get("binaries")
         if not isinstance(required_binaries, list):
-            failures.append(f"{plugin_name}: 'required_binaries' must be a list")
+            failures.append(f"{plugin_name}: 'binaries' must be a list")
         else:
             for index, item in enumerate(required_binaries):
                 label = f"{plugin_name}: required_binaries[{index}]"
@@ -199,16 +210,20 @@ def test_directory_cards_open_their_output_folders() -> None:
     for plugin, folder, layout in (
         ("liteparse", "liteparse/", "grid"),
         ("responses", "responses/all/", "grid"),
-        ("gallerydl", "gallerydl/", "grid"),
         ("caddl", "caddl/files/", "list"),
         ("sourcemaps", "sourcemaps/", "list"),
     ):
-        preview = (PLUGINS_ROOT / plugin / "templates/full.html").read_text()
+        preview = (
+            PLUGINS_ROOT / plugin / f"templates/cards/{plugin}/full.html"
+        ).read_text()
         assert '{% plugin_ui "base" "directory" %}' in preview
         assert f'folder="{folder}" layout="{layout}"' in preview
         assert "snapshot_results" not in preview
-        if plugin == "gallerydl":
-            assert 'file_type="Images"' in preview
+    gallery = (PLUGINS_ROOT / "gallery/templates/cards/gallery/full.html").read_text()
+    assert 'layout="grid"' in gallery and "entries=files" in gallery
+    assert (
+        PLUGINS_ROOT / "gallery/templates/cards/gallery/filetypes.txt"
+    ).read_text().strip() == "image"
 
 
 def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
@@ -241,7 +256,9 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
         }, recipe_path
         assert not (recipe.get("url") and recipe.get("view")), recipe_path
         if "importer" in recipe:
-            assert recipe["importer"] in config.get("importers", {}), recipe_path
+            assert (
+                plugin_dir / "importers" / (recipe["importer"] + ".json")
+            ).is_file(), recipe_path
         assert isinstance(recipe.get("enabled", True), bool), recipe_path
         for key in ("url", "view", "wait_for_text", "wait_for_frame_text"):
             if key in recipe:
@@ -298,7 +315,9 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
                 recipe_path
             )
         if example := recipe.get("settings_example"):
-            assert example["feed"] in config["importers"], recipe_path
+            assert (plugin_dir / "importers" / (example["feed"] + ".json")).is_file(), (
+                recipe_path
+            )
             assert example["settings"].keys() <= config["properties"].keys(), (
                 recipe_path
             )
@@ -307,7 +326,7 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
                 recipe_path
             )
         for hook in recipe.get("diagnostics", {}).get("phases", {}).values():
-            assert any(plugin_dir.glob(f"{hook}.*")), (recipe_path, hook)
+            assert any((plugin_dir / "hooks").glob(f"{hook}.*")), (recipe_path, hook)
         if ready := recipe.get("output_ready"):
             assert _is_non_empty_string(ready["selector"]) and recipe["outputs"], (
                 recipe_path
@@ -365,7 +384,7 @@ def test_required_binary_configs_follow_provider_policy() -> None:
             dict[str, Any],
             json.loads(config_path.read_text(encoding="utf-8")),
         )
-        required_binaries = config.get("required_binaries")
+        required_binaries = config.get("binaries")
         if not isinstance(required_binaries, list):
             continue
         for index, item in enumerate(required_binaries):
@@ -428,7 +447,7 @@ def test_uv_required_cli_binaries_enable_postinstall_scripts() -> None:
             dict[str, Any],
             json.loads(config_path.read_text(encoding="utf-8")),
         )
-        required_binaries = config.get("required_binaries")
+        required_binaries = config.get("binaries")
         if not isinstance(required_binaries, list):
             continue
         for index, item in enumerate(required_binaries):
@@ -562,7 +581,7 @@ def test_required_binary_configs_prefer_hosts_or_declared_managed_runtimes() -> 
 
 
 def _required_binary_names(config: dict[str, Any]) -> set[str]:
-    required_binaries = config.get("required_binaries")
+    required_binaries = config.get("binaries")
     if not isinstance(required_binaries, list):
         return set()
     return {
@@ -627,7 +646,7 @@ def test_pnpm_required_binaries_resolve_through_plugin_config() -> None:
             dict[str, Any],
             json.loads(config_path.read_text(encoding="utf-8")),
         )
-        required_binaries = config.get("required_binaries")
+        required_binaries = config.get("binaries")
         if not isinstance(required_binaries, list):
             continue
         for index, item in enumerate(required_binaries):
@@ -721,7 +740,7 @@ def test_opencode_provider_schema_reaches_only_declared_hook_consumers() -> None
     manifest = json.loads(schema.read_text())
     assert manifest["title"] == "LLM Provider API Keys"
     assert manifest["hidden"] and manifest["x-auto-run"] is False
-    assert not manifest["required_binaries"] and not list(schema.parent.glob("on_*"))
+    assert not manifest["binaries"] and not list(schema.parent.glob("hooks/on_*"))
     for plugin, expected in (
         ("browserharness", set(provider_keys)),
         ("stagehand", set(provider_keys)),
@@ -762,7 +781,7 @@ def test_plugins_prefer_compatible_host_binaries() -> None:
         if not config.exists():
             continue
         schema = json.loads(config.read_text())
-        for key in ("required_binaries", "x-python-dependencies"):
+        for key in ("binaries", "x-python-dependencies"):
             for binary in schema.get(key, []):
                 providers = binary["binproviders"].split(",")
                 label = f"{plugin.name}: {binary['name']}"

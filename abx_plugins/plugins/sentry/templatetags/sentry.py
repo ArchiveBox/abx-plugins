@@ -1,0 +1,44 @@
+from django import template
+from ..apps import CONFIG_PATH
+from abx_plugins.plugins.base.utils import load_config
+
+register = template.Library()
+
+
+@register.simple_tag
+def sentry_head(request, config):
+    """Render only for the host's currently enabled machine configuration."""
+    resolved = load_config(
+        CONFIG_PATH,
+        global_config=config,
+        environ={},
+        hydrate_binaries=False,
+        hydrate_user_agent=False,
+    )
+    if not resolved.SENTRY_ENABLED or not resolved.SENTRY_BROWSER_ENABLED:
+        return ""
+    from django.template.loader import render_to_string
+    from ..runtime import get_release
+
+    user = getattr(request, "user", None)
+    user_info = None
+    if resolved.SENTRY_SEND_DEFAULT_PII and user is not None and user.is_authenticated:
+        user_info = {"id": str(user.pk), "username": user.get_username()}
+        if getattr(user, "email", None):
+            user_info["email"] = user.email
+    return render_to_string(
+        "sentry/head.html",
+        {
+            "sentry_config": {
+                "dsn": resolved.SENTRY_DSN,
+                "environment": resolved.SENTRY_ENVIRONMENT,
+                "release": get_release(),
+                "sendDefaultPii": resolved.SENTRY_SEND_DEFAULT_PII,
+                "tracesSampleRate": resolved.SENTRY_TRACES_SAMPLE_RATE,
+                "enableLogs": resolved.SENTRY_ENABLE_LOGS,
+                "enableMetrics": resolved.SENTRY_ENABLE_METRICS,
+                "user": user_info,
+            },
+        },
+        request=request,
+    )

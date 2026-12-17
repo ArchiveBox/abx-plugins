@@ -9,7 +9,8 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 from abx_plugins.plugins.parse_txt_urls.tests.test_saved_documents import run_parser
 
 GOOGLEDOCS = (
-    Path(__file__).resolve().parents[2] / "googledocs/on_Snapshot__53_googledocs.js"
+    Path(__file__).resolve().parents[2]
+    / "googledocs/hooks/on_Snapshot__53_googledocs.js"
 )
 
 

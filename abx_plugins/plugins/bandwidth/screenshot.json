@@ -2,7 +2,7 @@
   "view": "Bandwidth",
   "app_page": {
     "path": "/admin/bandwidth/",
-    "source": "templates/index.html",
+    "source": "templates/bandwidth/index.html",
     "wait_for_selector": "#sites"
   }
 }

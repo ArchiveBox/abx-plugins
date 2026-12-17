@@ -8,7 +8,7 @@
     "chrome",
     "opencode_providers"
   ],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "browser-harness",
       "binproviders": "env,uv",
@@ -61,7 +61,6 @@
     "binaries": [
       "browser-harness"
     ],
-    "environment": "abx_plugins.plugins.browserharness.runtime:agent_environment",
     "scope": "browser"
   },
   "agent_skills": {

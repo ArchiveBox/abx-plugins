@@ -2,7 +2,7 @@
   "view": "Storage",
   "app_page": {
     "path": "/admin/storage/",
-    "source": "templates/index.html",
+    "source": "templates/storage/index.html",
     "wait_for_selector": "#storage-ui:has(#storage-map button)"
   }
 }

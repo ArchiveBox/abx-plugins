@@ -6,7 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": ["application/json", "application/warc", "application/zip", "application/octet-stream"],
   "category": "media",
   "display_order": 66,

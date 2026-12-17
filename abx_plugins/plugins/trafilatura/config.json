@@ -12,7 +12,7 @@
   },
   "required_plugins": [],
   "wait_for_background_cleanup": true,
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{TRAFILATURA_BINARY}",
       "binproviders": "env,uv",

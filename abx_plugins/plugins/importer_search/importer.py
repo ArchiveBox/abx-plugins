@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 """Finite search result discovery through the native importer JSONL contract."""
 
 import json
@@ -11,7 +7,7 @@ from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from abx_plugins.plugins.base.importers import NeedsLogin, emit_collection, item_id, run
+from abx_plugins.plugins.base.importers import NeedsLogin, emit_collection, item_id
 from abx_plugins.plugins.base.utils import load_config
 
 ENDPOINTS = {
@@ -215,7 +211,3 @@ def main(request):
     # Search rankings are not chronological cursors: re-query the finite result
     # window, and let native item IDs/checkpoints deduplicate scheduled runs.
     emit_collection(request, records, message=f"{len(records)} search results.")
-
-
-if __name__ == "__main__":
-    run(main)

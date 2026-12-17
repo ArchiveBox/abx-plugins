@@ -9,7 +9,7 @@ from abx_plugins.plugins.chrome.tests.browser_hook_helpers import (
     assert_script_capture,
 )
 
-HOOK = Path(__file__).parents[1] / "on_Snapshot__31_browserharness.py"
+HOOK = Path(__file__).parents[1] / "hooks/on_Snapshot__31_browserharness.py"
 
 
 def test_prompt_capture(tmp_path, httpserver, ensure_chrome_test_prereqs):

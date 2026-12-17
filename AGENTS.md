@@ -44,7 +44,7 @@ trap 'rm -rf -- "$output_dir"' EXIT
 printf 'hello\n' >"$output_dir/output.html"
 (cd "$output_dir" && uv run --project "$OLDPWD" --no-sync --no-sources \
   bash -c 'exec "$1" --url=https://example.com' bash \
-  "$OLDPWD/abx_plugins/plugins/hashes/on_Snapshot__93_hashes.py" \
+  "$OLDPWD/abx_plugins/plugins/hashes/hooks/on_Snapshot__93_hashes.py" \
   >result.jsonl)
 grep -q '"status": "succeeded"' "$output_dir/result.jsonl"
 test -s "$output_dir/hashes/hashes.json"
@@ -58,7 +58,7 @@ Inspect plugin config and hooks:
 set -euo pipefail
 test -d abx_plugins/plugins/title
 uv run --no-sync --no-sources python -m json.tool abx_plugins/plugins/chrome/config.json >/dev/null
-test -x abx_plugins/plugins/title/on_Snapshot__54_title.js
+test -x abx_plugins/plugins/title/hooks/on_Snapshot__54_title.js
 ```
 
 Run targeted plugin tests:
@@ -79,7 +79,7 @@ config = load_config(
     hydrate_binaries=False,
 )
 assert config.ABXPKG_LIB_DIR == str(lib_dir)
-assert Path("abx_plugins/plugins/title/on_Snapshot__54_title.js").is_file()
+assert Path("abx_plugins/plugins/title/hooks/on_Snapshot__54_title.js").is_file()
 PY
 ```
 
@@ -88,12 +88,12 @@ Run JS syntax checks for edited hook scripts:
 ```bash
 set -euo pipefail
 node -c abx_plugins/plugins/chrome/chrome_utils.js
-node -c abx_plugins/plugins/title/on_Snapshot__54_title.js
+node -c abx_plugins/plugins/title/hooks/on_Snapshot__54_title.js
 ```
 
 ## Hook Rules
 
-- `config.json` owns user-facing plugin config and `required_binaries`.
+- `config.json` owns user-facing plugin config and `binaries`.
 - Plugins inherit config from `required_plugins`; do not duplicate config already provided by dependencies.
 - Hook ordering is lexicographic by hook filename.
 - Foreground hooks block later work.

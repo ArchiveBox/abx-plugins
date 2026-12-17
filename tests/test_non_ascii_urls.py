@@ -94,7 +94,7 @@ def basic_auth(credentials: str) -> str:
 
 
 def run_hook(plugin: str, url: str, snap_dir: Path) -> subprocess.CompletedProcess:
-    script = next((PLUGINS_DIR / plugin).glob("on_Snapshot__*.py"))
+    script = next((PLUGINS_DIR / plugin).glob("hooks/on_Snapshot__*.py"))
     return subprocess.run(
         [str(script), "--url", url],
         cwd=snap_dir,
@@ -169,7 +169,7 @@ def test_rss_importer_fetches_non_ascii_feed_url(tmp_path, httpserver):
         "settings": {"IMPORTER_RSS_URL": httpserver.url_for("/flux/über.xml")},
     }
     result = subprocess.run(
-        [str(PLUGINS_DIR / "importer_rss" / "importer.py")],
+        [str(PLUGINS_DIR / "importer_rss" / "commands/import")],
         input=json.dumps(request),
         cwd=tmp_path,
         env=os.environ.copy(),
@@ -312,7 +312,7 @@ def test_rss_importer_sends_url_credentials(tmp_path, httpserver, credentials):
         },
     }
     result = subprocess.run(
-        [str(PLUGINS_DIR / "importer_rss" / "importer.py")],
+        [str(PLUGINS_DIR / "importer_rss" / "commands/import")],
         input=json.dumps(request),
         cwd=tmp_path,
         env=os.environ.copy(),
@@ -336,7 +336,7 @@ def run_wget(url: str, snap_dir: Path, **env: str) -> subprocess.CompletedProces
     from abx_plugins.plugins.base.testing import install_required_binary_from_config
 
     wget = install_required_binary_from_config(PLUGINS_DIR / "wget", "wget")
-    hook = next((PLUGINS_DIR / "wget").glob("on_Snapshot__*_wget.*"))
+    hook = next((PLUGINS_DIR / "wget").glob("hooks/on_Snapshot__*_wget.*"))
     return subprocess.run(
         [str(hook), "--url", url],
         cwd=snap_dir,

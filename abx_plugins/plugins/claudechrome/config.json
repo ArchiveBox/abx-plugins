@@ -8,7 +8,7 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "claudechrome",
       "binproviders": "env,chromewebstore",
@@ -23,6 +23,7 @@
       }
     }
   ],
+  "snapshot_stack_order": 9,
   "snapshot_output_group": "metadata",
   "output_mimetypes": [
     "application/json",

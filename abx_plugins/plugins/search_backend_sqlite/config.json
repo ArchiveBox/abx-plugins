@@ -1,13 +1,13 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "search_order": 200,
-  "app_module": "abx_plugins.plugins.search_backend_sqlite.app",
   "title": "SQLite Search",
   "description": "Index archived snapshot content into a SQLite FTS database for local search.",
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [],
-  "required_binaries": [],
+  "binaries": [],
+  "snapshot_stack_order": 9,
   "snapshot_output_group": "metadata",
   "output_mimetypes": [
     "application/vnd.sqlite3"
@@ -44,11 +44,6 @@
       ],
       "description": "FTS5 tokenizer configuration"
     }
-  },
-  "commands": {
-    "search_candidates": ["search.py", "search_candidates"],
-    "search": ["search.py", "search"],
-    "flush": ["search.py", "flush"]
   },
   "x-auto-run": false,
   "hidden": true,

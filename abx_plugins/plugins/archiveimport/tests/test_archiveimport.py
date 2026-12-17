@@ -5,7 +5,7 @@ import os
 import subprocess
 from pathlib import Path
 
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__34_archiveimport.py"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__34_archiveimport.py"
 
 
 def run_hook(tmp_path, url, **settings):

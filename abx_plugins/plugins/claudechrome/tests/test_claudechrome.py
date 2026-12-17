@@ -207,8 +207,8 @@ assert.equal(wire.screenshotOptions(viewport, 2).clip.scale, 1568 / 2560);
         """Template files should exist."""
         templates_dir = PLUGIN_DIR / "templates"
         assert (templates_dir / "icon.html").exists()
-        assert (templates_dir / "card.html").exists()
-        assert (templates_dir / "full.html").exists()
+        assert (templates_dir / "cards/claudechrome/card.html").exists()
+        assert (templates_dir / "cards/claudechrome/full.html").exists()
 
     def test_required_binaries_include_claudechrome(self):
         """required_binaries should declare the claudechrome extension asset."""

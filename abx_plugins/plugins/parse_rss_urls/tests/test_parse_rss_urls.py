@@ -15,7 +15,7 @@ from abx_plugins.plugins.parse_rss_urls.parse_rss_test_helpers import (
 )
 
 PLUGIN_DIR = Path(__file__).parent.parent
-SCRIPT_PATH = next(PLUGIN_DIR.glob("on_Snapshot__*_parse_rss_urls.*"), None)
+SCRIPT_PATH = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_parse_rss_urls.*"), None)
 
 
 class TestParseRssUrls:
@@ -23,8 +23,8 @@ class TestParseRssUrls:
 
     def test_managed_feedparser_dependency_imports(self):
         config = json.loads((PLUGIN_DIR / "config.json").read_text())
-        assert config["required_binaries"][0]["binproviders"] == "env,uv"
-        uv_override = config["required_binaries"][0]["overrides"]["uv"]
+        assert config["binaries"][0]["binproviders"] == "env,uv"
+        uv_override = config["binaries"][0]["overrides"]["uv"]
         assert uv_override["install_args"] == ["feedparser==6.0.14"]
         assert uv_override["install_root"].endswith(
             "/uv/packages/parse_rss_urls-6.0.14",

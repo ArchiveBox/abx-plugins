@@ -1,5 +1,5 @@
 # Preserve vendored upstream source byte-for-byte.
-exclude: ^abx_plugins/plugins/(papersdl/papers-dl-patches/|networkgraph/static/vendor/|caddl/static/model-viewer/three\.bundle\.js$)
+exclude: ^abx_plugins/plugins/(papersdl/papers-dl-patches/|networkgraph/static/vendor/|model/static/model-viewer/three\.bundle\.js$)
 
 repos:
   - repo: https://github.com/asottile/yesqa
@@ -38,7 +38,7 @@ repos:
         types_or: [python, pyi]
       - id: ty-check
         name: ty-check
-        entry: bash -lc 'ARGS=""; [ -d ./abxpkg ] && ARGS="$ARGS --extra-search-path ./abxpkg"; [ -d ../abxpkg ] && ARGS="$ARGS --extra-search-path ../abxpkg"; uv run --locked --no-sources ty check $ARGS'
+        entry: bash -lc 'ARGS=""; [ -d ./abxpkg ] && ARGS="$ARGS --extra-search-path ./abxpkg"; [ -d ../abxpkg ] && ARGS="$ARGS --extra-search-path ../abxpkg"; uv run --locked --no-sources ty check --extra-search-path .github/pages $ARGS'
         language: system
         files: ^(abx_plugins/|tests/)
         pass_filenames: false

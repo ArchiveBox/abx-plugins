@@ -9,7 +9,7 @@
     "error_rate": "0%"
   },
   "required_plugins": [],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{PAPERSDL_BINARY}",
       "binproviders": "env,uv",

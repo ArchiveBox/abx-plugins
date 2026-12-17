@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from abx_plugins.plugins.search_backend_sqlite.app import search_content_ids
+from abx_plugins.plugins.search_backend_sqlite.postings import search_content_ids
 from abx_plugins.plugins.search_backend_sqlite.search import (
     get_db_path,
     search,

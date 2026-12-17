@@ -178,7 +178,9 @@ def test_real_scan_preserves_dfdu_sizes_and_isolates_paths(binary, tmp_path):
     collection.mkdir()
     nested = collection / "captured%_'漢字"
     nested.mkdir()
-    (nested / "index.html").write_bytes((ROOT / "templates/index.html").read_bytes())
+    (nested / "index.html").write_bytes(
+        (ROOT / "templates/storage/index.html").read_bytes(),
+    )
     (nested / "empty").touch()
     (nested / ".hidden").write_bytes((ROOT / "static/storage.css").read_bytes())
     os.link(nested / "index.html", nested / "hardlink.html")
@@ -251,7 +253,7 @@ def test_directory_paging_filter_and_background_refresh(tmp_path):
     collection.mkdir()
     for i in range(260):
         (collection / f"{i:03}.html").write_bytes(
-            (ROOT / "templates/index.html").read_bytes(),
+            (ROOT / "templates/storage/index.html").read_bytes(),
         )
     config = {
         "DATA_DIR": str(collection),
@@ -293,7 +295,7 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
         "STORAGE_BATCH_SIZE": 16,
     }
     destination = scan.cache_dir(config) / "pending" / "scan.sqlite3"
-    html = (ROOT / "templates/index.html").read_bytes()
+    html = (ROOT / "templates/storage/index.html").read_bytes()
     index = collection / "index.html"
     index.write_bytes(html)
     scan.scan(collection, binary, destination)
@@ -392,7 +394,7 @@ def test_cache_inside_collection_does_not_scan_its_own_output(binary, tmp_path):
     collection = tmp_path / "collection"
     collection.mkdir()
     (collection / "index.html").write_bytes(
-        (ROOT / "templates/index.html").read_bytes(),
+        (ROOT / "templates/storage/index.html").read_bytes(),
     )
     config = {"DATA_DIR": str(collection), "TMP_DIR": str(collection / "tmp")}
     directory = scan.cache_dir(config)

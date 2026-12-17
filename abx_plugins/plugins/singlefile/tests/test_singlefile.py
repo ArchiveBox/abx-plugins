@@ -98,7 +98,7 @@ def test_browser_http_errors_preserve_previous_outputs(
             for plugin, hook, output in (
                 (
                     "dom",
-                    PLUGIN_DIR.parent / "dom/on_Snapshot__53_dom.js",
+                    PLUGIN_DIR.parent / "dom/hooks/on_Snapshot__53_dom.js",
                     "output.html",
                 ),
                 ("singlefile", SNAPSHOT_HOOK, "singlefile.html"),

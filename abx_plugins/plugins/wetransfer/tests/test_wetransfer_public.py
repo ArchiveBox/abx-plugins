@@ -21,7 +21,7 @@ from abx_plugins.plugins.wetransfer.tests.test_wetransfer import (
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 URL = "https://we.tl/t-JU6cMxNNFJMrW72K"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_wetransfer.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_wetransfer.js"
 MEDIA_KIT_URL = "https://we.tl/t-vRtsYmlUVM"
 ZIP_FILENAME = "katherinehunt_headshots-dr-katherine-hunt_2025-10-06_0144.zip"
 HEADSHOTS = {

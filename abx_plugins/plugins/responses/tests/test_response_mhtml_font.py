@@ -24,9 +24,9 @@ from abx_plugins.plugins.responses.tests.test_responses import (
 
 FIXTURES = Path(__file__).parent / "fixtures"
 assert RESPONSES_HOOK is not None, "Responses hook is required for real browser tests"
-CHROME_UTILS = RESPONSES_HOOK.parent.parent / "chrome/chrome_utils.js"
+CHROME_UTILS = RESPONSES_HOOK.parents[2] / "chrome/chrome_utils.js"
 MHTML_HOOK = (
-    RESPONSES_HOOK.parent.parent / "chrome_mhtml/on_Snapshot__54_chrome_mhtml.js"
+    RESPONSES_HOOK.parents[2] / "chrome_mhtml/hooks/on_Snapshot__54_chrome_mhtml.js"
 )
 OBSERVER = r"""
 const fs = require('fs');
@@ -373,7 +373,7 @@ const utils = require(process.argv[1]);
     )
     httpserver.stop()
     raw_mhtml = (mhtml / "snapshot.mhtml").read_bytes()
-    templates = MHTML_HOOK.parent / "templates"
+    templates = MHTML_HOOK.parent.parent / "templates/cards/chrome_mhtml"
     with HTTPServer(threaded=True) as replay, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=env["CHROME_BINARY"])
         for manifest in ("saved", "embedded", "absent", "malformed", "unsafe"):
@@ -485,7 +485,7 @@ def test_responses_card_filters_url_later_classified_as_font(
     ensure_chrome_test_prereqs,
 ):
     """A later FontResource record classifies the earlier captured fetch alias."""
-    card_template = Path(__file__).parent.parent / "templates" / "card.html"
+    card_template = Path(__file__).parent.parent / "templates/cards/responses/card.html"
     source = card_template.read_text(encoding="utf-8")
     script = source.split("<script>", 1)[1].split("</script>", 1)[0]
     script = script.replace(

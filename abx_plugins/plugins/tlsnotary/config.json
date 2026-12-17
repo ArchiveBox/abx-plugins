@@ -11,7 +11,7 @@
   },
   "required_plugins": ["chrome"],
   "x-chrome-extension-load": "on-demand",
-  "required_binaries": [
+  "binaries": [
     {
       "name": "tlsnotary",
       "binproviders": "env,chromewebstore",
@@ -83,5 +83,6 @@
     }
   },
   "x-install-in-docker": true,
+  "snapshot_stack_order": 2,
   "snapshot_output_group": "metadata"
 }

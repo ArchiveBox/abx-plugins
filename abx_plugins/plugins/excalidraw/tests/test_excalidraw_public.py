@@ -19,7 +19,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 )
 
 URL = "https://excalidraw.com/#json=pJK6JcJMr7LGOuy1NbCKP,YneEARvxllEU6vlDQfz81A"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_excalidraw.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_excalidraw.js"
 
 
 def test_public_encrypted_scene(tmp_path, ensure_chrome_test_prereqs):

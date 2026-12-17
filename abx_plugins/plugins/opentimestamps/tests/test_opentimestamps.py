@@ -67,8 +67,8 @@ def test_host_card_contains_standalone_preview():
 
 def test_proof_cards_keep_full_viewers_separate():
     for plugin in ("git", "tlsnotary", "opentimestamps"):
-        card = (PLUGINS / plugin / "templates/card.html").read_text()
-        full = (PLUGINS / plugin / "templates/full.html").read_text()
+        card = (PLUGINS / plugin / "templates/cards" / plugin / "card.html").read_text()
+        full = (PLUGINS / plugin / "templates/cards" / plugin / "full.html").read_text()
         assert "<!doctype html>" in card
         assert "srcdoc=" not in card
         assert not (PLUGINS / plugin / "templates/card_frame.html").exists()
@@ -83,7 +83,7 @@ def test_proof_cards_keep_full_viewers_separate():
 
 def test_tlsnotary_card_keeps_complete_receipt_verification():
     verifier = (PLUGINS / "tlsnotary/hub/web/verify.mjs").read_text().strip()
-    card = (PLUGINS / "tlsnotary/templates/card.html").read_text()
+    card = (PLUGINS / "tlsnotary/templates/cards/tlsnotary/card.html").read_text()
     assert verifier in card
 
 

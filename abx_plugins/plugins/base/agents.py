@@ -1,6 +1,6 @@
 """Plugin-declared tools and instructions for agents, independent of the host."""
 
-import importlib
+import subprocess
 import json
 import os
 from pathlib import Path
@@ -65,11 +65,20 @@ def agent_environment(scope, endpoint, *, config=None, environ=None):
             ],
             base_env=env,
         )
-        if registration.get("environment"):
-            module, function = registration["environment"].split(":")
-            env.update(
-                getattr(importlib.import_module(module), function)(endpoint, binaries),
-            )
+        command = path.parent / "commands/agent-environment"
+        request = {
+            "endpoint": endpoint,
+            "binaries": {
+                name: str(binary.loaded_abspath) for name, binary in binaries.items()
+            },
+        }
+        output = subprocess.check_output(
+            [str(command)],
+            input=json.dumps(request),
+            env=env,
+            text=True,
+        )
+        env.update(json.loads(output))
     # Python tools use their own executable shebangs; keep the host Python intact.
     for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
         env.pop(key, None)

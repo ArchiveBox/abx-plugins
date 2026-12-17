@@ -61,9 +61,7 @@ def test_chrome_bootstrap_timeout_reaps_real_browser_installer(
     config_path = Path(isolated_lib.name) / "config.json"
     config = json.loads((CHROME_PLUGIN_DIR / "config.json").read_text())
     chromium = next(
-        binary
-        for binary in config["required_binaries"]
-        if binary["name"] == "{CHROME_BINARY}"
+        binary for binary in config["binaries"] if binary["name"] == "{CHROME_BINARY}"
     )
     chromium["binproviders"] = "puppeteer"
     config_path.write_text(json.dumps(config))

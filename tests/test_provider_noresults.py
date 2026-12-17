@@ -40,7 +40,7 @@ NAVIGATION_GATED_PROVIDERS = tuple(p for p in PROVIDERS if p != "calendar")
 
 def run_provider_without_browser(provider, url, snapshot, env):
     """Run a provider hook in a snapshot whose chrome dir has no live session."""
-    hooks = list((PLUGINS / provider).glob("on_Snapshot__*"))
+    hooks = list((PLUGINS / provider).glob("hooks/on_Snapshot__*"))
     assert len(hooks) == 1, f"{provider}: expected one snapshot hook, found {hooks}"
     assert not (snapshot / "chrome/cdp_url.txt").exists()
     assert not (snapshot / "chrome/target_id.txt").exists()

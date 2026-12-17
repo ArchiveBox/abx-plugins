@@ -31,7 +31,7 @@ def test_runtime_loads_sdk_from_configured_library_root(tmp_path):
                 from django.conf import settings as django_settings
                 from django.core.asgi import get_asgi_application
                 from abx_plugins.plugins.base.utils import load_required_binary_from_config
-                from abx_plugins.plugins.sentry.app import CONFIG_PATH, wrap_asgi
+                from abx_plugins.plugins.sentry.telemetry import CONFIG_PATH, wrap_asgi
 
                 library = Path(sys.argv[1])
                 settings = {

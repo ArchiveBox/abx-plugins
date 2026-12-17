@@ -13,7 +13,7 @@ import pytest
 from abx_plugins.plugins.base.testing import parse_jsonl_output
 
 PLUGIN_DIR = Path(__file__).parent.parent
-_HTMLTOTEXT_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_htmltotext.*"), None)
+_HTMLTOTEXT_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_htmltotext.*"), None)
 if _HTMLTOTEXT_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 HTMLTOTEXT_HOOK = _HTMLTOTEXT_HOOK

@@ -13,7 +13,7 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": [
     "text/plain"
   ],
@@ -37,6 +37,7 @@
   },
   "category": "metadata",
   "display_order": 10,
+  "snapshot_stack_order": 6,
   "snapshot_output_group": "metadata",
   "snapshot_title_source": true,
   "default_output_path": "title.txt",

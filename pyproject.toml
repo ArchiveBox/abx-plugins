@@ -54,6 +54,7 @@ dev = [
     "ruff>=0.15.2",
     "playwright>=1.62.0",
     "django-stubs>=6.0",
+    "markdown>=3.7",
 ]
 
 
@@ -127,22 +128,64 @@ reportMissingImports = true
 reportMissingTypeStubs = false
 pythonVersion = "3.12"
 pythonPlatform = "Linux"
-# The optional host adapter is shipped here but exercised in ArchiveBox's suite.
+# Only the Django integration files rely on packages installed by the host.
 executionEnvironments = [
     { root = "abx_plugins/plugins/opencode/archivebox", reportMissingImports = false },
     { root = "abx_plugins/plugins/importers_browser/archivebox", reportMissingImports = false },
-    { root = "abx_plugins/plugins/chrome/app.py", reportMissingImports = false },
-    { root = "abx_plugins/plugins/chrome_screencast/app.py", reportMissingImports = false },
-    { root = "abx_plugins/plugins/sentry/app.py", reportMissingImports = false },
-    { root = "abx_plugins/plugins/opencode/app.py", reportMissingImports = false },
-    { root = "abx_plugins/plugins/networkgraph/app.py", reportMissingImports = false },
-    { root = "abx_plugins/plugins/bandwidth/app.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/bandwidth/urls.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/bandwidth/views.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/base/django.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/model/replay/urls.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/model/replay/views.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/chrome_screencast/api.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/chrome_screencast/apps.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/networkgraph/apps.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/networkgraph/templatetags/networkgraph.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/networkgraph/urls.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/networkgraph/views.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/opencode/apps.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/opencode/asgi.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/opencode/cli.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/opencode/urls.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/sentry/apps.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/sentry/middleware.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/sentry/telemetry.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/sentry/templatetags/sentry.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/seo/apps.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/seo/templatetags/seo.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/storage/urls.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/storage/views.py", reportMissingImports = false },
     { root = "." },
 ]
 
 [[tool.ty.overrides]]
-include = ["abx_plugins/plugins/opencode/archivebox/**", "abx_plugins/plugins/importers_browser/archivebox/**", "abx_plugins/plugins/base/django.py", "abx_plugins/plugins/chrome/app.py", "abx_plugins/plugins/chrome_screencast/app.py", "abx_plugins/plugins/sentry/app.py", "abx_plugins/plugins/opencode/app.py", "abx_plugins/plugins/networkgraph/app.py", "abx_plugins/plugins/bandwidth/app.py"]
+include = [
+    "abx_plugins/plugins/opencode/archivebox/**",
+    "abx_plugins/plugins/importers_browser/archivebox/**",
+    "abx_plugins/plugins/bandwidth/urls.py",
+    "abx_plugins/plugins/bandwidth/views.py",
+    "abx_plugins/plugins/base/django.py",
+    "abx_plugins/plugins/model/replay/urls.py",
+    "abx_plugins/plugins/model/replay/views.py",
+    "abx_plugins/plugins/chrome_screencast/api.py",
+    "abx_plugins/plugins/chrome_screencast/apps.py",
+    "abx_plugins/plugins/networkgraph/apps.py",
+    "abx_plugins/plugins/networkgraph/templatetags/networkgraph.py",
+    "abx_plugins/plugins/networkgraph/urls.py",
+    "abx_plugins/plugins/networkgraph/views.py",
+    "abx_plugins/plugins/opencode/apps.py",
+    "abx_plugins/plugins/opencode/asgi.py",
+    "abx_plugins/plugins/opencode/cli.py",
+    "abx_plugins/plugins/opencode/urls.py",
+    "abx_plugins/plugins/sentry/apps.py",
+    "abx_plugins/plugins/sentry/middleware.py",
+    "abx_plugins/plugins/sentry/telemetry.py",
+    "abx_plugins/plugins/sentry/templatetags/sentry.py",
+    "abx_plugins/plugins/seo/apps.py",
+    "abx_plugins/plugins/seo/templatetags/seo.py",
+    "abx_plugins/plugins/storage/urls.py",
+    "abx_plugins/plugins/storage/views.py",
+]
 rules = { unresolved-import = "ignore" }
 
 [tool.codespell]

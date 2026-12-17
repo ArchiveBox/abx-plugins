@@ -129,7 +129,10 @@ def _resolve_config_path(
         base_utils_path = Path(__file__).resolve()
         while frame:
             caller_file = Path(frame.f_code.co_filename).resolve()
-            candidate = caller_file.parent / "config.json"
+            directory = caller_file.parent
+            if directory.name in {"hooks", "commands"}:
+                directory = directory.parent
+            candidate = directory / "config.json"
             if caller_file != base_utils_path and candidate.exists():
                 return candidate.resolve()
             frame = frame.f_back
@@ -609,7 +612,7 @@ def hydrate_required_binary(
     record: Mapping[str, Any],
     config: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Hydrate one required_binaries record from a resolved plugin config payload."""
+    """Hydrate one binaries record from a resolved plugin config payload."""
     return cast(dict[str, Any], _hydrate_value(dict(record), config))
 
 
@@ -620,7 +623,7 @@ def load_required_binary(
     environ: Mapping[str, str] | None = None,
     install: bool = False,
 ) -> Any:
-    """Load or install one required_binaries record with abxpkg."""
+    """Load or install one binaries record with abxpkg."""
     from abxpkg import Binary, SemVer
 
     payload: dict[str, Any] = dict(os.environ if environ is None else environ)
@@ -632,7 +635,7 @@ def load_required_binary(
     hydrated_record = hydrate_required_binary(record, payload)
     name = str(hydrated_record.get("name") or "").strip()
     if not name:
-        raise ValueError("required_binaries record is missing a name")
+        raise ValueError("binaries record is missing a name")
 
     min_version = hydrated_record.get("min_version")
     max_version = hydrated_record.get("max_version")
@@ -682,7 +685,7 @@ def _schema_properties(schema: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _schema_required_binaries(schema: Mapping[str, Any]) -> list[dict[str, Any]]:
-    raw_records = schema["required_binaries"] if "required_binaries" in schema else []
+    raw_records = schema["binaries"] if "binaries" in schema else []
     if not isinstance(raw_records, list):
         return []
     return [dict(record) for record in raw_records if isinstance(record, Mapping)]
@@ -1086,7 +1089,7 @@ def get_hydrated_required_binary(
     user_config: Mapping[str, str] | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Return one hydrated required_binaries record by resolved binary name."""
+    """Return one hydrated binaries record by resolved binary name."""
     resolved_path, _, properties, payload = _resolve_config_payload(
         config_path,
         stack_depth=2,
@@ -2130,7 +2133,7 @@ def find_article_html_source(url: str = "") -> str | None:
     source = find_html_source(prefer_dom=True)
     if source or not url:
         return source
-    from abx_plugins.plugins.base.wacz import find_wacz_html_source
+    from abx_plugins.plugins.wacz.reader import find_wacz_html_source
 
     return find_wacz_html_source(url)
 

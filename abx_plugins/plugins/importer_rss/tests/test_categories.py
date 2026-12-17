@@ -2,7 +2,6 @@
 
 import json
 import subprocess
-import sys
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -40,7 +39,12 @@ def test_categories_are_always_imported_as_tags(tmp_path, kind, enabled):
         request["settings"]["IMPORTER_RSS_IMPORT_TAGS"] = enabled
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "abx_plugins.plugins.importer_rss.importer"],
+            [
+                str(
+                    __import__("abx_plugins").get_plugins_dir()
+                    / "importer_rss/commands/import",
+                ),
+            ],
             input=json.dumps(request),
             text=True,
             capture_output=True,

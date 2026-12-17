@@ -1,0 +1,12 @@
+{
+  "title": "Kagi Search Results",
+  "provider": "Web Search",
+  "auth": "none",
+  "config_fields": [
+    "SEARCH_QUERY"
+  ],
+  "description": "Archive new Kagi results for a search query.",
+  "settings_fields": [
+    "KAGI_SEARCH_API_KEY"
+  ]
+}

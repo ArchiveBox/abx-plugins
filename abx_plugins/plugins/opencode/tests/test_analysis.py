@@ -52,7 +52,7 @@ def test_saved_capture_without_selected_model_is_skipped(
         f"{plugin.upper()}_ENABLED": "true",
         f"{plugin.upper()}_MODEL": "",
     }
-    hook = next((PLUGIN.parent / plugin).glob("on_Snapshot__*.py"))
+    hook = next((PLUGIN.parent / plugin).glob("hooks/on_Snapshot__*.py"))
     # Install the core wheel alone. The lock records the published dependency
     # artifacts, including releases too recent for a runner's cached index.
     env.pop("PYTHONPATH", None)

@@ -684,7 +684,7 @@ jobs:
         if: inputs.replay_tests && matrix.test.shared_chrome_runtime
         run: |
           uv run --no-cache --no-sync --no-sources abxpkg env --install --json \
-            --deps-from=abx_plugins/plugins/chrome/config.json:required_binaries browsers \
+            --deps-from=abx_plugins/plugins/chrome/config.json:binaries browsers \
             > "$RUNNER_TEMP/chrome-env.json"
 
       - name: Login to Docker Hub for verifier builds

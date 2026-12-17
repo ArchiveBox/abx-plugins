@@ -5,7 +5,7 @@
   "type": "object",
   "additionalProperties": false,
   "required_plugins": ["responses"],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": ["application/json"],
   "properties": {
     "SOURCEMAPS_ENABLED": {
@@ -25,6 +25,7 @@
   "category": "metadata",
   "display_order": 25,
   "wait_for_background_cleanup": true,
+  "snapshot_stack_order": 9,
   "snapshot_output_group": "metadata",
   "screenshot": "screenshot.json"
 }

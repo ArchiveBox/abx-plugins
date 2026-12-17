@@ -1,0 +1,17 @@
+{% if output_path %}
+{% load core_tags %}
+{# pdftoppm mirrors the snapshot path. Match the selected paper even when several PDFs were captured. #}
+{% snapshot_results snapshot 'pdftoppm' as previews %}
+{% snapshot_result_file_url snapshot previews.0 output_path_raw|add:".png" as thumbnail_url %}
+{% if thumbnail_url %}
+<img src="{{ thumbnail_url }}" alt="Preview of archived PDF" class="extractor-thumbnail papersdl-thumbnail"
+     style="display:block;width:100%;height:100%;object-fit:contain;object-position:top center;background:white;"
+     loading="lazy" decoding="async" fetchpriority="low" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+{% endif %}
+<div class="extractor-thumbnail papersdl-thumbnail" style="width: 100%; height: 100%; overflow: hidden; background: #1a1a1a; display: {% if thumbnail_url %}none{% else %}flex{% endif %}; align-items: center; justify-content: center;">
+    <div style="display: flex; flex-direction: column; align-items: center; color: #888; font-size: 12px;">
+        <span style="font-size: 32px;">📄</span>
+        <span>Paper</span>
+    </div>
+</div>
+{% endif %}

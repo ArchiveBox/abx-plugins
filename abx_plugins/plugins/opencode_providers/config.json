@@ -4,9 +4,10 @@
   "description": "Configure language models for capture plugins and browser importers.",
   "type": "object",
   "hidden": true,
+  "category": "shared_settings",
   "x-auto-run": false,
   "required_plugins": [],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": [],
   "additionalProperties": false,
   "properties": {

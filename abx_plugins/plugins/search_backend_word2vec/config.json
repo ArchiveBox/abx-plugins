@@ -4,7 +4,7 @@
   "description": "Find snapshots with similar meaning using local text embeddings.",
   "type": "object",
   "additionalProperties": false,
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{NODE_BINARY}",
       "binproviders": "env,node",
@@ -24,7 +24,6 @@
   "required_plugins": [],
   "output_mimetypes": [],
   "search_order": 300,
-  "app_module": "abx_plugins.plugins.search_backend_word2vec.app",
   "x-auto-run": false,
   "hidden": true,
   "wait_for_background_cleanup": true,
@@ -67,24 +66,6 @@
       "icon": "\u2248",
       "description": "Find snapshots with similar meaning"
     }
-  },
-  "commands": {
-    "search_scope": [
-      "search.py",
-      "search_scope"
-    ],
-    "search_candidates": [
-      "search.py",
-      "search_candidates"
-    ],
-    "flush": [
-      "search.py",
-      "flush"
-    ],
-    "search": [
-      "search.py",
-      "search"
-    ]
   },
   "x-runtimes": [
     "archivebox"

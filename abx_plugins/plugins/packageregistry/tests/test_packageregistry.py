@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__34_packageregistry.py"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__34_packageregistry.py"
 
 
 def run_hook(tmp_path, url, **settings):

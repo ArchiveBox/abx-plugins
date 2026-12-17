@@ -3,7 +3,7 @@
   "title": "Playwright",
   "type": "object",
   "additionalProperties": false,
-  "required_binaries": [
+  "binaries": [
     {
       "name": "playwright",
       "binproviders": "env,pnpm",

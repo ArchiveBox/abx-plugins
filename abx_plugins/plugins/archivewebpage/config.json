@@ -12,7 +12,7 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "archivewebpage",
       "binproviders": "env,chromewebstore",
@@ -82,9 +82,5 @@
   "display_order": 80,
   "snapshot_output_group": "html",
   "snapshot_output_order": 0,
-  "snapshot_display_name": "ArchiveWebpage",
-  "presentation_module": "abx_plugins.plugins.archivewebpage.presentation",
-  "replay_assets": {
-    "wacz": ["replay/ui.js", "replay/sw.js", "replay/sw-index.js", "replay/replay.html"]
-  }
+  "snapshot_display_name": "ArchiveWebpage"
 }

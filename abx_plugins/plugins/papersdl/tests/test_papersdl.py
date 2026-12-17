@@ -27,7 +27,7 @@ from abx_plugins.plugins.base.testing import (
 )
 
 PLUGIN_DIR = Path(__file__).parent.parent
-_PAPERSDL_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_papersdl.*"), None)
+_PAPERSDL_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_papersdl.*"), None)
 if _PAPERSDL_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 PAPERSDL_HOOK = _PAPERSDL_HOOK
@@ -290,7 +290,7 @@ def test_papersdl_replaces_cached_vulnerable_trust_bundle(tmp_path):
     from abx_plugins.plugins.base.utils import load_required_binary
 
     config = json.loads((PLUGIN_DIR / "config.json").read_text())
-    current = config["required_binaries"][0]
+    current = config["binaries"][0]
     # The Chrome fixture puts a shared env/bin on PATH. Exercise the uv cache
     # in this test's lib even when an earlier capture installed papers-dl.
     current["binproviders"] = "uv"

@@ -1,0 +1,13 @@
+{
+  "provider": "Facebook",
+  "title": "Posts",
+  "description": "Import your Facebook posts. Learns the browser workflow on first use and repairs it when needed.",
+  "auth": "persona",
+  "timeout": 900,
+  "task": "- Discover canonical URLs for this account's Facebook posts.\n- Start at the configured URL, or https://www.facebook.com.\n- Identify the signed-in account; exclude unrelated recommendations.",
+  "config_fields": [
+    "IMPORTERS_BROWSER_ACCOUNT",
+    "IMPORTERS_BROWSER_URL"
+  ],
+  "icon": "icons/facebook.svg"
+}

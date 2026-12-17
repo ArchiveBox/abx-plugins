@@ -19,7 +19,7 @@ UBLOCK_CONFIG = REPO_ROOT / "abx_plugins" / "plugins" / "ublock" / "config.json"
 
 def _resolve_node_binary(config: dict, lib_dir: Path, env: dict[str, str]) -> str:
     record = next(
-        item for item in config["required_binaries"] if item["name"] == "{NODE_BINARY}"
+        item for item in config["binaries"] if item["name"] == "{NODE_BINARY}"
     )
     node_record = {
         **record,
@@ -40,9 +40,7 @@ def _resolve_node_binary(config: dict, lib_dir: Path, env: dict[str, str]) -> st
 
 def test_chrome_config_installs_abxbus_js_module(tmp_path: Path) -> None:
     config = json.loads(CHROME_CONFIG.read_text(encoding="utf-8"))
-    record = next(
-        item for item in config["required_binaries"] if item["name"] == "abxbus"
-    )
+    record = next(item for item in config["binaries"] if item["name"] == "abxbus")
 
     lib_dir = tmp_path / "lib"
     env = os.environ.copy()
@@ -110,7 +108,7 @@ def test_chrome_config_keeps_min_release_age_zero_packages_in_separate_pnpm_root
     config = json.loads(CHROME_CONFIG.read_text(encoding="utf-8"))
     pnpm_records = [
         item
-        for item in config["required_binaries"]
+        for item in config["binaries"]
         if "pnpm" in str(item.get("binproviders") or "").split(",")
     ]
     roots_by_policy: dict[str, set[object]] = {}
@@ -132,7 +130,7 @@ def test_chrome_config_keeps_min_release_age_zero_packages_in_separate_pnpm_root
 
 def test_chrome_js_modules_stay_package_scoped() -> None:
     config = json.loads(CHROME_CONFIG.read_text(encoding="utf-8"))
-    records = {item["name"]: item for item in config["required_binaries"]}
+    records = {item["name"]: item for item in config["binaries"]}
     dependencies = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"][
         "dependencies"
     ]
@@ -163,9 +161,7 @@ def test_chrome_js_modules_stay_package_scoped() -> None:
 
 def test_chrome_config_pins_puppeteer_dependencies() -> None:
     config = json.loads(CHROME_CONFIG.read_text(encoding="utf-8"))
-    record = next(
-        item for item in config["required_binaries"] if item["name"] == "browsers"
-    )
+    record = next(item for item in config["binaries"] if item["name"] == "browsers")
 
     assert record["overrides"]["pnpm"]["install_args"] == [
         "@puppeteer/browsers@3.3.3",
@@ -183,9 +179,7 @@ def test_chrome_config_installs_puppeteer_js_module(tmp_path: Path) -> None:
 
 def test_chrome_config_upgrades_cached_puppeteer_runtime(tmp_path: Path) -> None:
     config = json.loads(CHROME_CONFIG.read_text(encoding="utf-8"))
-    record = next(
-        item for item in config["required_binaries"] if item["name"] == "browsers"
-    )
+    record = next(item for item in config["binaries"] if item["name"] == "browsers")
     previous = json.loads(json.dumps(record))
     previous["min_version"] = "3.0.4"
     previous["overrides"]["pnpm"].update(
@@ -212,13 +206,13 @@ def test_chrome_config_upgrades_cached_puppeteer_runtime(tmp_path: Path) -> None
 def test_archivewebpage_config_depends_on_chrome_for_puppeteer_js_module() -> None:
     config = json.loads(ARCHIVEWEBPAGE_CONFIG.read_text(encoding="utf-8"))
     assert "chrome" in config["required_plugins"]
-    assert not any(item["name"] == "browsers" for item in config["required_binaries"])
+    assert not any(item["name"] == "browsers" for item in config["binaries"])
 
 
 def test_chrome_extension_configs_pin_release_archives() -> None:
     for config_path in (ARCHIVEWEBPAGE_CONFIG, UBLOCK_CONFIG):
         config = json.loads(config_path.read_text(encoding="utf-8"))
-        record = config["required_binaries"][0]
+        record = config["binaries"][0]
         install_args = record["overrides"]["chromewebstore"]["install_args"]
 
         assert any(arg.startswith("--url=https://github.com/") for arg in install_args)
@@ -228,9 +222,7 @@ def test_chrome_extension_configs_pin_release_archives() -> None:
 
 def _assert_config_installs_puppeteer(config_path: Path, tmp_path: Path) -> None:
     config = json.loads(config_path.read_text(encoding="utf-8"))
-    record = next(
-        item for item in config["required_binaries"] if item["name"] == "browsers"
-    )
+    record = next(item for item in config["binaries"] if item["name"] == "browsers")
 
     lib_dir = tmp_path / "lib"
     env = os.environ.copy()

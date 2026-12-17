@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 """Readwise Reader discovery through the standalone importer JSONL contract."""
 
 import csv
@@ -19,7 +15,6 @@ from abx_plugins.plugins.base.importers import (
     emit_collection,
     fetch,
     item_id,
-    run,
 )
 
 
@@ -206,7 +201,3 @@ def import_csv(request):
         if record:
             records.append(record)
     emit_collection(request, records, message=f"{len(records)} Reader documents.")
-
-
-if __name__ == "__main__":
-    run(main)

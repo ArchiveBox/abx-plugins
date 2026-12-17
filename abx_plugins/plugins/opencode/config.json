@@ -1,13 +1,12 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "OpenCode Agent",
-  "app_module": "abx_plugins.plugins.opencode.app",
   "description": "Expose an admin-only embedded OpenCode web agent UI for ArchiveBox.",
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{NODE_BINARY}",
       "binproviders": "env,node,apt,brew",
@@ -103,10 +102,5 @@
     }
   },
   "x-auto-run": false,
-  "hidden": true,
-  "commands": {
-    "configure-gallery": [
-      "runtime.py"
-    ]
-  }
+  "hidden": true
 }

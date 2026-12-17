@@ -31,8 +31,12 @@ pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
 
 PLUGIN_DIR = Path(__file__).parent.parent
-SNAPSHOT_HOOK = PLUGIN_DIR / "on_Snapshot__13_istilldontcareaboutcookies.daemon.bg.js"
-NAVIGATE_HOOK = PLUGIN_DIR.parent / "chrome" / "on_Snapshot__30_chrome_navigate.js"
+SNAPSHOT_HOOK = (
+    PLUGIN_DIR / "hooks/on_Snapshot__13_istilldontcareaboutcookies.daemon.bg.js"
+)
+NAVIGATE_HOOK = (
+    PLUGIN_DIR.parent / "chrome" / "hooks/on_Snapshot__30_chrome_navigate.js"
+)
 BASE_UTILS_JS = PLUGIN_DIR.parent / "base" / "utils.js"
 CHROME_UTILS_JS = PLUGIN_DIR.parent / "chrome" / "chrome_utils.js"
 CHROME_STARTUP_TIMEOUT_SECONDS = 45

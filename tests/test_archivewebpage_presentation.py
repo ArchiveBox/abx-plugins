@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from abx_plugins.plugins.archivewebpage import presentation
+from abx_plugins.plugins.wacz.replay import assets, installed, full
 
 
 def test_replay_uses_supplied_asset_base_without_inferring_host_routes():
     fixture = Path(__file__).parent / "fixtures/replay/iframetest.wacz"
-    response = presentation.render_full_response(
+    response = full.render_full_response(
         "capture.wacz",
         "/saved/capture.wacz",
         source_path=fixture,
@@ -47,7 +47,7 @@ def test_replay_reports_real_document_or_unsupported_platform(
     from abx_plugins.plugins.base.testing import install_required_binary_from_config
     from abx_plugins.plugins.base.utils import load_config
 
-    plugin_dir = Path(presentation.__file__).parent
+    plugin_dir = Path(full.__file__).parents[2] / "archivewebpage"
     install_required_binary_from_config(
         plugin_dir,
         "archivewebpage",
@@ -57,7 +57,7 @@ def test_replay_reports_real_document_or_unsupported_platform(
     fixture = Path(__file__).parent / "fixtures/replay/iframetest.wacz"
     source = "/archivewebpage/capture.wacz"
     for asset in ("ui.js", "sw-index.js", "sw.js", "replay.html"):
-        response = presentation.serve_replay_asset(f"replay/{asset}", config)
+        response = assets.serve_replay_asset(f"replay/{asset}", config)
         assert response is not None
         body, content_type, headers = response
         httpserver.expect_request(f"/replay/{asset}").respond_with_data(
@@ -66,7 +66,7 @@ def test_replay_reports_real_document_or_unsupported_platform(
             headers=headers,
         )
     archive = fixture.read_bytes()
-    viewer_html = presentation.render_replay_html(
+    viewer_html = full.render_replay_html(
         "capture.wacz",
         source,
         None if missing_record else fixture,
@@ -167,7 +167,7 @@ def test_replay_storage_fix_preserves_installed_bundle_and_rejects_changes(tmp_p
     from abx_plugins.plugins.base.testing import install_required_binary_from_config
     from abx_plugins.plugins.base.utils import load_config
 
-    plugin_dir = Path(presentation.__file__).parent
+    plugin_dir = Path(full.__file__).parents[2] / "archivewebpage"
     env = {**os.environ, "ABXPKG_LIB_DIR": str(tmp_path / "lib")}
     install_required_binary_from_config(plugin_dir, "archivewebpage", env=env)
     config = load_config(
@@ -175,23 +175,23 @@ def test_replay_storage_fix_preserves_installed_bundle_and_rejects_changes(tmp_p
         environ=env,
         hydrate_binaries=False,
     )
-    extension_dir = presentation.find_extension_dir(config)
-    assert extension_dir is not None
-    source = extension_dir / "sw.js"
-    original = source.read_bytes()
-    result = presentation.serve_replay_asset("replay/sw.js", config)
+    source = assets.asset_path(config, "sw.js")
+    import gzip
+
+    original = gzip.decompress(source.read_bytes())
+    result = assets.serve_replay_asset("replay/sw.js", config)
     assert result is not None
     transformed, content_type, headers = result
     assert transformed != original
-    assert source.read_bytes() == original
+    assert gzip.decompress(source.read_bytes()) == original
     assert content_type == "application/javascript; charset=utf-8"
     assert headers["Service-Worker-Allowed"] == "/"
     assert headers["Cache-Control"] == "public, no-cache"
-    indexed_result = presentation.serve_replay_asset("replay/sw-index.js", config)
+    indexed_result = assets.serve_replay_asset("replay/sw-index.js", config)
     assert indexed_result is not None
     assert indexed_result[0] == transformed
     with pytest.raises(RuntimeError, match="requires the pinned 0.17.0 worker bundle"):
-        presentation._replay_worker_body(original + b"\n")
+        assets._replay_worker_body(original + b"\n")
 
 
 def test_replay_index_stops_file_reads_after_metadata_budget(tmp_path):
@@ -210,7 +210,7 @@ def test_replay_index_stops_file_reads_after_metadata_budget(tmp_path):
     def profile(frame, event, function):
         if (
             event == "c_call"
-            and frame.f_code is presentation._replay_index.__code__
+            and frame.f_code is full._replay_index.__code__
             and getattr(function, "__name__", "") == "read"
         ):
             reads.append(function.__self__.tell())
@@ -218,7 +218,7 @@ def test_replay_index_stops_file_reads_after_metadata_budget(tmp_path):
     previous = sys.getprofile()
     try:
         sys.setprofile(profile)
-        index = presentation._replay_index(path)
+        index = full._replay_index(path)
     finally:
         sys.setprofile(previous)
 
@@ -243,7 +243,7 @@ def test_replay_index_does_not_read_warc_local_headers():
     def profile(frame, event, function):
         if (
             event == "c_call"
-            and frame.f_code is presentation._replay_index.__code__
+            and frame.f_code is full._replay_index.__code__
             and getattr(function, "__name__", "") == "read"
         ):
             reads.append(function.__self__.tell())
@@ -251,7 +251,7 @@ def test_replay_index_does_not_read_warc_local_headers():
     previous = sys.getprofile()
     try:
         sys.setprofile(profile)
-        index = presentation._replay_index(path)
+        index = full._replay_index(path)
     finally:
         sys.setprofile(previous)
     assert index["ranges"]
@@ -269,7 +269,7 @@ def test_replay_index_bounds_tail_read_when_archive_grows(tmp_path):
 
     def profile(frame, event, function):
         if (
-            frame.f_code is not presentation._replay_index.__code__
+            frame.f_code is not full._replay_index.__code__
             or getattr(function, "__name__", "") != "read"
         ):
             return
@@ -285,7 +285,7 @@ def test_replay_index_bounds_tail_read_when_archive_grows(tmp_path):
     previous = sys.getprofile()
     try:
         sys.setprofile(profile)
-        index = presentation._replay_index(path)
+        index = full._replay_index(path)
     finally:
         sys.setprofile(previous)
     assert path.stat().st_size == original_size + 1024 * 1024
@@ -309,7 +309,7 @@ def test_replay_prefers_requested_page_over_unrelated_first_page(
                 ]
             ),
         )
-    html = presentation.render_replay_html(
+    html = full.render_replay_html(
         "archivewebpage.wacz",
         "/archivewebpage/archivewebpage.wacz",
         source_path=wacz_path,
@@ -353,7 +353,7 @@ def test_replay_prefers_latest_capture_of_requested_page_including_post(
                 ]
             ),
         )
-    html = presentation.render_replay_html(
+    html = full.render_replay_html(
         "archivewebpage.wacz",
         "/archivewebpage/archivewebpage.wacz",
         source_path=wacz_path,
@@ -400,7 +400,7 @@ def test_replay_prefers_recorded_final_navigation_over_initial_document(
     navigation.write_text(
         json.dumps({"url": original, "finalUrl": final, "status": 200}),
     )
-    html = presentation.render_replay_html(
+    html = full.render_replay_html(
         "archivewebpage.wacz",
         "/archivewebpage/archivewebpage.wacz",
         source_path=capture,
@@ -421,7 +421,7 @@ def test_replay_prefers_recorded_final_navigation_over_initial_document(
         [],
     ]:
         navigation.write_text(json.dumps(metadata))
-        html = presentation.render_replay_html(
+        html = full.render_replay_html(
             "archivewebpage.wacz",
             "/archivewebpage/archivewebpage.wacz",
             source_path=capture,
@@ -430,7 +430,7 @@ def test_replay_prefers_recorded_final_navigation_over_initial_document(
         )
         assert f'data-url="{original}"' in html
     navigation.write_text("{")
-    html = presentation.render_replay_html(
+    html = full.render_replay_html(
         "archivewebpage.wacz",
         "/archivewebpage/archivewebpage.wacz",
         source_path=capture,
@@ -442,10 +442,7 @@ def test_replay_prefers_recorded_final_navigation_over_initial_document(
     navigation.unlink()
 
     def trace(frame, event, arg):
-        if (
-            event == "call"
-            and frame.f_code is presentation._first_archived_url.__code__
-        ):
+        if event == "call" and frame.f_code is full._first_archived_url.__code__:
             # A navigation record arriving after the cache key was sampled must
             # not leave its final URL cached under the missing-file identity.
             navigation.write_text(json.dumps({"url": original, "finalUrl": final}))
@@ -453,7 +450,7 @@ def test_replay_prefers_recorded_final_navigation_over_initial_document(
     previous = sys.getprofile()
     sys.setprofile(trace)
     try:
-        changed = presentation.render_replay_html(
+        changed = full.render_replay_html(
             "archivewebpage.wacz",
             "/archivewebpage/archivewebpage.wacz",
             source_path=capture,
@@ -464,7 +461,7 @@ def test_replay_prefers_recorded_final_navigation_over_initial_document(
         sys.setprofile(previous)
     assert "noCache" in changed
     navigation.unlink()
-    stable = presentation.render_replay_html(
+    stable = full.render_replay_html(
         "archivewebpage.wacz",
         "/archivewebpage/archivewebpage.wacz",
         source_path=capture,
@@ -489,7 +486,7 @@ def test_replay_bootstrap_gates_ui_on_worker_and_exposes_readiness(
             "\n".join(json.dumps(page) for page in pages),
         )
 
-    html = presentation.render_replay_html(
+    html = full.render_replay_html(
         "archivewebpage.wacz",
         "/archivewebpage/archivewebpage.wacz",
         source_path=wacz_path,
@@ -523,7 +520,7 @@ def test_replay_bootstrap_gates_ui_on_worker_and_exposes_readiness(
     assert '<script src="/replay/ui.js"></script>' in html
     assert "#replay-root, replay-web-page" in html
 
-    onedomain_html = presentation.render_replay_html(
+    onedomain_html = full.render_replay_html(
         "archivewebpage.wacz",
         "/snapshot/06a219240eb5778d8000f850baa5d427/archivewebpage/archivewebpage.wacz",
         source_path=wacz_path,
@@ -552,19 +549,19 @@ def test_hashed_replay_metadata_is_cached_by_generation(tmp_path):
     reads = []
 
     def trace(frame, event, arg):
-        if event == "call" and frame.f_code is presentation._replay_index.__code__:
+        if event == "call" and frame.f_code is full._replay_index.__code__:
             reads.append(source)
 
     previous = sys.getprofile()
     sys.setprofile(trace)
     try:
-        first = presentation.render_replay_html(
+        first = full.render_replay_html(
             "capture.wacz",
             "/capture.wacz",
             source,
             source_revision="hash-generation-1",
         )
-        repeat = presentation.render_replay_html(
+        repeat = full.render_replay_html(
             "capture.wacz",
             "/capture.wacz",
             source,
@@ -572,7 +569,7 @@ def test_hashed_replay_metadata_is_cached_by_generation(tmp_path):
         )
         assert first == repeat
         assert len(reads) == 1
-        changed = presentation.render_replay_html(
+        changed = full.render_replay_html(
             "capture.wacz",
             "/capture.wacz",
             source,
@@ -581,7 +578,7 @@ def test_hashed_replay_metadata_is_cached_by_generation(tmp_path):
         assert len(reads) == 2
         assert 'source="/capture.wacz?replay-cache=hash-generation-2-' in changed
         assert "noCache" not in changed
-        unsealed = presentation.render_replay_html(
+        unsealed = full.render_replay_html(
             "capture.wacz",
             "/capture.wacz",
             source,
@@ -590,8 +587,7 @@ def test_hashed_replay_metadata_is_cached_by_generation(tmp_path):
         assert "replay-cache=" in unsealed
         assert len(reads) == 3
         assert (
-            presentation.render_replay_html("capture.wacz", "/capture.wacz", source)
-            == unsealed
+            full.render_replay_html("capture.wacz", "/capture.wacz", source) == unsealed
         )
         assert len(reads) == 3
     finally:
@@ -613,14 +609,14 @@ def test_replay_metadata_and_payload_version_follow_file_stat(
     reads = []
 
     def trace(frame, event, arg):
-        if event == "call" and frame.f_code is presentation._replay_index.__code__:
+        if event == "call" and frame.f_code is full._replay_index.__code__:
             reads.append(source)
 
     def render():
         previous = sys.getprofile()
         sys.setprofile(trace)
         try:
-            return presentation.render_replay_html(
+            return full.render_replay_html(
                 "capture.wacz",
                 "/capture.wacz",
                 source,
@@ -669,10 +665,7 @@ def test_replay_does_not_cache_metadata_from_different_file_versions(
     before = source.stat()
 
     def trace(frame, event, arg):
-        if (
-            event == "return"
-            and frame.f_code is presentation._first_archived_url.__code__
-        ):
+        if event == "return" and frame.f_code is full._first_archived_url.__code__:
             # Replace the real file between page selection and ZIP inspection,
             # as an upload can, while preserving its size and modification time.
             replacement.replace(source)
@@ -681,7 +674,7 @@ def test_replay_does_not_cache_metadata_from_different_file_versions(
     previous = sys.getprofile()
     sys.setprofile(trace)
     try:
-        changed = presentation.render_replay_html(
+        changed = full.render_replay_html(
             "capture.wacz",
             "/capture.wacz",
             source,
@@ -695,7 +688,7 @@ def test_replay_does_not_cache_metadata_from_different_file_versions(
     assert (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino)
     assert "noCache" in changed
     assert "replay-cache=" not in changed
-    stable = presentation.render_replay_html(
+    stable = full.render_replay_html(
         "capture.wacz",
         "/capture.wacz",
         source,
@@ -712,7 +705,7 @@ def test_hashed_incomplete_wacz_never_reuses_hash_only_payload_cache(tmp_path):
         before = source.stat()
         for modified in (before.st_mtime_ns, before.st_mtime_ns + 1_000_000_000):
             os.utime(source, ns=(before.st_atime_ns, modified))
-            html = presentation.render_replay_html(
+            html = full.render_replay_html(
                 "capture.wacz",
                 "/capture.wacz",
                 source,
@@ -721,7 +714,7 @@ def test_hashed_incomplete_wacz_never_reuses_hash_only_payload_cache(tmp_path):
             assert "noCache" in html
             assert "replay-cache=" not in html
     # Raw WARC replay has no ZIP metadata. Its supplied revision remains usable.
-    warc = presentation.render_replay_html(
+    warc = full.render_replay_html(
         "capture.warc.gz",
         "/capture.warc.gz",
         source_revision="warc-revision",
@@ -738,7 +731,7 @@ def test_replay_without_hashes_reuses_payloads_until_file_changes(tmp_path):
     shutil.copyfile(Path(__file__).parent / "fixtures/replay/iframetest.wacz", source)
 
     def render():
-        return presentation.render_replay_html("capture.wacz", "/capture.wacz", source)
+        return full.render_replay_html("capture.wacz", "/capture.wacz", source)
 
     # A ZIP comment can change without changing member payloads or total size.
     with zipfile.ZipFile(source, "a") as archive:
@@ -771,7 +764,7 @@ def test_replay_without_hashes_reuses_payloads_until_file_changes(tmp_path):
 def test_replay_index_contains_exact_metadata_but_no_warc_response_bytes():
     path = Path(__file__).parent / "fixtures/replay/iframetest.wacz"
     raw = path.read_bytes()
-    index = presentation._replay_index(path)
+    index = full._replay_index(path)
     assert index["size"] == len(raw)
     ranges = [
         (offset, base64.b64decode(encoded)) for offset, encoded in index["ranges"]
@@ -814,7 +807,7 @@ def test_replay_canvas_preserves_recorded_color_scheme(
     from abx_plugins.plugins.base.testing import install_required_binary_from_config
     from abx_plugins.plugins.base.utils import load_config
 
-    plugin_dir = Path(presentation.__file__).parent
+    plugin_dir = Path(full.__file__).parents[2] / "archivewebpage"
     install_required_binary_from_config(
         plugin_dir,
         "archivewebpage",
@@ -825,7 +818,7 @@ def test_replay_canvas_preserves_recorded_color_scheme(
     original = fixture.read_bytes()
     source = "/archivewebpage/capture.wacz"
     for asset in ("ui.js", "sw-index.js", "sw.js", "replay.html"):
-        response = presentation.serve_replay_asset(f"replay/{asset}", config)
+        response = assets.serve_replay_asset(f"replay/{asset}", config)
         assert response is not None
         body, content_type, headers = response
         httpserver.expect_request(f"/replay/{asset}").respond_with_data(
@@ -833,7 +826,7 @@ def test_replay_canvas_preserves_recorded_color_scheme(
             content_type=content_type,
             headers=headers,
         )
-    viewer = presentation.render_replay_html("capture.wacz", source, fixture)
+    viewer = full.render_replay_html("capture.wacz", source, fixture)
 
     def serve_capture(request):
         if request.args.get("preview") == "1":
@@ -955,7 +948,7 @@ def test_replay_streams_large_page_member_with_unchanged_fallback(
     tracemalloc.start()
     try:
         assert (
-            presentation._first_archived_url(capture, "https://example.invalid/absent")
+            full._first_archived_url(capture, "https://example.invalid/absent")
             == "https://example.invalid/first"
         )
         _, peak = tracemalloc.get_traced_memory()
@@ -976,7 +969,7 @@ def test_replay_pages_stream_keeps_latest_tie_and_invalid_utf8_replacement(tmp_p
             + json.dumps({"url": url, "ts": "2026-11-19T18:00:00Z"}).encode(),
         )
         archive.writestr("pages/extraPages.jsonl", b"\r\ninvalid\n" + invalid)
-    actual = presentation.render_replay_html(
+    actual = full.render_replay_html(
         "capture.wacz",
         "/capture.wacz",
         source_path=capture,
@@ -1008,7 +1001,7 @@ def test_replay_does_not_keep_early_match_from_corrupt_page_member(tmp_path):
     capture.write_bytes(contents.replace(b"crc-test-marker", b"crc-test-parsex"))
     with zipfile.ZipFile(capture) as archive:
         assert archive.testzip() == "pages/extraPages.jsonl"
-    assert presentation._first_archived_url(capture, url) == url
+    assert full._first_archived_url(capture, url) == url
 
 
 def test_prepared_replay_assets_reuse_a_bounded_installed_representation(
@@ -1018,7 +1011,7 @@ def test_prepared_replay_assets_reuse_a_bounded_installed_representation(
     import gzip
     from types import SimpleNamespace
 
-    extension = tmp_path / "chromewebstore/extensions/installed__archivewebpage"
+    extension = tmp_path / "wacz"
     extension.mkdir(parents=True)
     (extension / "ui.js").write_bytes(b"const replayUI = true;")
     (extension / "sw.js").write_bytes(b"const replayWorker = true;")
@@ -1035,12 +1028,12 @@ def test_prepared_replay_assets_reuse_a_bounded_installed_representation(
             base["Service-Worker-Allowed"] = "/"
         return SimpleNamespace(content=original[path], headers=base)
 
-    monkeypatch.setattr(presentation, "serve_replay_asset_response", render)
+    monkeypatch.setattr(installed, "serve_replay_asset_response", render)
     config = SimpleNamespace(ABXPKG_LIB_DIR=tmp_path)
     args = ({"ABXPKG_LIB_DIR": tmp_path}, None)
-    presentation.prepare_installed_replay_assets(*args, max_asset_bytes=512 * 1024)
+    installed.prepare_installed_replay_assets(*args, max_asset_bytes=512 * 1024)
     for path, body in original.items():
-        result = presentation.installed_replay_asset(config, path)
+        result = installed.installed_replay_asset(config, path)
         assert result is not None
         file, headers = result
         assert gzip.decompress(file.read_bytes()) == body
@@ -1050,10 +1043,10 @@ def test_prepared_replay_assets_reuse_a_bounded_installed_representation(
         assert headers.get("Service-Worker-Allowed") == (
             "/" if path.endswith("sw-index.js") else None
         )
-    assert presentation.installed_replay_asset(config, "replay/other.js") is None
-    presentation.prepare_installed_replay_assets(*args, max_asset_bytes=512 * 1024)
+    assert installed.installed_replay_asset(config, "replay/other.js") is None
+    installed.prepare_installed_replay_assets(*args, max_asset_bytes=512 * 1024)
     assert prepared == list(original)
 
     # A dependency replacement must not continue serving the prepared bytes.
     (extension / "sw.js").write_bytes(b"const replacementReplayWorker = false;")
-    assert presentation.installed_replay_asset(config, "replay/sw-index.js") is None
+    assert installed.installed_replay_asset(config, "replay/sw-index.js") is None

@@ -10,7 +10,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 URL = "https://cloud.nextcloud.com/s/Ha8J6so77yXNrQ3"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_nextcloud.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_nextcloud.js"
 
 
 def test_public_press_folder(tmp_path, ensure_chrome_test_prereqs):

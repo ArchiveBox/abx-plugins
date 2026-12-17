@@ -15,7 +15,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     fetch_devtools_targets,
 )
 
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_calendar.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_calendar.js"
 GOVUK = "https://www.gov.uk/bank-holidays/england-and-wales.ics"
 W3C = "https://www.w3.org/events/meetings/f7fc20fd-5d9e-4427-94cd-34268db72ca8/"
 
@@ -100,10 +100,10 @@ def test_public_calendar(tmp_path, ensure_chrome_test_prereqs, url, files):
             assert item["format"] == "ics"
             calendars.append(body)
         assert (output / "ical.js").read_bytes() == (
-            HOOK.parent / "vendor/ical.cjs"
+            HOOK.parent.parent / "vendor/ical.cjs"
         ).read_bytes()
         assert (output / "ICAL-LICENSE.txt").read_bytes() == (
-            HOOK.parent / "vendor/LICENSE"
+            HOOK.parent.parent / "vendor/LICENSE"
         ).read_bytes()
         assert (
             manifest["event_count"]

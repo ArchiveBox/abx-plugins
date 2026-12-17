@@ -320,7 +320,7 @@ def test_concurrent_snapshot_screencasts_keep_their_own_frames(tmp_path, httpser
             hook = (
                 CHROME_UTILS.parent.parent
                 / "chrome_screencast"
-                / "on_Snapshot__02_chrome_screencast.daemon.bg.js"
+                / "hooks/on_Snapshot__02_chrome_screencast.daemon.bg.js"
             )
             for cast_env, name in ((env, "red"), (second_env, "blue")):
                 cast = subprocess.Popen(

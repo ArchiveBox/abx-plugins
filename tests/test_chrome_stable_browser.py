@@ -29,7 +29,7 @@ def test_managed_browser_is_stable_chrome(
     chrome = next(
         binary
         for binary in json.loads((CHROME_UTILS.parent / "config.json").read_text())[
-            "required_binaries"
+            "binaries"
         ]
         if binary["name"] == "{CHROME_BINARY}"
     )

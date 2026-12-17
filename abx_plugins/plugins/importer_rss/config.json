@@ -12,7 +12,7 @@
   "required_plugins": [
     "base"
   ],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "feedparser",
       "binproviders": "env,uv",
@@ -29,21 +29,6 @@
       }
     }
   ],
-  "commands": {
-    "import": [
-      "importer.py"
-    ]
-  },
-  "importers": {
-    "feed": {
-      "title": "Feed articles",
-      "auth": "optional",
-      "config_fields": [
-        "IMPORTER_RSS_URL"
-      ],
-      "provider": "RSS & Atom"
-    }
-  },
   "properties": {
     "IMPORTER_RSS_URL": {
       "type": "string",
