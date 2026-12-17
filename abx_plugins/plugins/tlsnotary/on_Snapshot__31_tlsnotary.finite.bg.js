@@ -503,7 +503,9 @@ async function capture() {
       if (!substituted) throw new Error("Managed window response was not intercepted");
     } finally {
       await session.send("Fetch.disable").catch(() => {});
-      await session.detach();
+      // The extension can close its managed page while Fetch.disable is in
+      // flight. Chrome already detached that session when it closed the page.
+      if (!session.detached) await session.detach();
     }
   } else throw new Error("Extension-managed window did not open");
   console.error("[tlsnotary] request headers captured; proof in progress");
