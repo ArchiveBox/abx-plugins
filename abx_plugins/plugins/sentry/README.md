@@ -73,19 +73,19 @@ absent from add/persona settings and cannot be overridden or frozen on a crawl.
 
 ## Host hooks
 
-`config.json` declares `app_module`, settings and optional
+`config.json` declares settings and optional
 pinned dependencies. ArchiveBox registers the native Django `AppConfig`; `ready()`
 reads `settings.CONFIG.model_dump(mode="json")` and initializes the SDK only after
-explicit opt-in. Its `render_page_head(request, config)` hook renders browser setup
+explicit opt-in. Its `templates/base/head.html` fragment renders browser setup
 using the current machine configuration and Django's safe JSON serialization.
 The plugin imports neither ArchiveBox nor abx-dl.
 
-`app.wrap_asgi(application, config)` returns the unchanged application when
+`telemetry.wrap_asgi(application, config)` returns the unchanged application when
 disabled, otherwise the native OpenTelemetry ASGI middleware. Its context is
 entered and exited in the same async request lifetime, including disconnects;
 no separate Django tracing context is kept on a request awaiting cleanup.
 
-ArchiveBox calls `app.register_eventbus(bus, config)` before dispatch on its crawl,
+ArchiveBox calls `telemetry.register_eventbus(bus, config)` before dispatch on its crawl,
 binary-resolution and install buses. The plugin
 checks its own enable flag before importing its runtime and attaching the native
 `OtelTracingMiddleware`, backed by a private tracer provider and the standard

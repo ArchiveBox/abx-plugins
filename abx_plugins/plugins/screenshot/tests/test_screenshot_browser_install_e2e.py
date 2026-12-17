@@ -23,8 +23,8 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 
 SCREENSHOT_PLUGIN_DIR = Path(__file__).resolve().parent.parent
 CHROME_PLUGIN_DIR = SCREENSHOT_PLUGIN_DIR.parent / "chrome"
-SCREENSHOT_HOOK = next(SCREENSHOT_PLUGIN_DIR.glob("on_Snapshot__*_screenshot.*"))
-CHROME_NAVIGATE_HOOK = CHROME_PLUGIN_DIR / "on_Snapshot__30_chrome_navigate.js"
+SCREENSHOT_HOOK = next(SCREENSHOT_PLUGIN_DIR.glob("hooks/on_Snapshot__*_screenshot.*"))
+CHROME_NAVIGATE_HOOK = CHROME_PLUGIN_DIR / "hooks/on_Snapshot__30_chrome_navigate.js"
 
 
 def _machine_type() -> str:
@@ -103,9 +103,7 @@ def test_live_install_and_screenshot_extraction_uses_declared_browser_providers(
 
     config = json.loads((CHROME_PLUGIN_DIR / "config.json").read_text())
     browser = next(
-        binary
-        for binary in config["required_binaries"]
-        if binary["name"] == "{CHROME_BINARY}"
+        binary for binary in config["binaries"] if binary["name"] == "{CHROME_BINARY}"
     )
     assert "puppeteer" in browser["binproviders"].split(",")
     browser["binproviders"] = "puppeteer"

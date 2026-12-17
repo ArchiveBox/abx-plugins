@@ -17,7 +17,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 
 URL = "https://app.diagrams.net/#Uhttps%3A%2F%2Fraw.githubusercontent.com%2Fjgraph%2Fdrawio-diagrams%2Fmaster%2Fdiagrams%2Fschema.xml"
 EMPTY_URL = "https://app.diagrams.net/#Uhttps://raw.githubusercontent.com/jgraph/mxgraph/ff141aab158417bd866e2dfebd06c61d40773cd2/javascript/examples/editors/diagrams/empty.xml"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_drawio.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_drawio.js"
 
 
 @pytest.mark.parametrize(
@@ -176,7 +176,7 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
         for name, original in markers.items():
             assert (chrome / name).read_bytes() == original
 
-        dom_hook = HOOK.parents[1] / "dom" / "on_Snapshot__53_dom.js"
+        dom_hook = HOOK.parents[2] / "dom" / "hooks/on_Snapshot__53_dom.js"
         dom_result = subprocess.run(
             [str(dom_hook), f"--url={url}"],
             cwd=chrome.parent,

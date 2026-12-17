@@ -50,9 +50,9 @@ def test_gallery_cards_include_screenshots_without_a_plugin_allowlist(
             else {}
         )
         if not recipe and not (
-            (plugin_dir / "templates/full.html").is_file()
+            any((plugin_dir / "templates/cards").glob("*/full.html"))
             or (
-                (plugin_dir / "templates/card.html").is_file()
+                any((plugin_dir / "templates/cards").glob("*/card.html"))
                 and not config.get("card_hidden")
             )
         ):

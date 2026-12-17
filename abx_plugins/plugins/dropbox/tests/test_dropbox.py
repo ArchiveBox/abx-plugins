@@ -16,7 +16,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 )
 
 URL = "https://www.dropbox.com/scl/fo/kf9a29cwaebpkbtug6a7k/AFiq9xq2XcvTcmHl_z-tsIc/Lockups?rlkey=4mrp0lpvxmwrlwdy349nspygn&dl=0"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_dropbox.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_dropbox.js"
 
 
 def tab_identity(targets: list[dict[str, Any]]) -> dict[str, str]:

@@ -10,7 +10,6 @@ import io
 from contextlib import redirect_stdout
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -165,8 +164,12 @@ def test_url_identity_and_invalid_api_shape():
 
 def test_catalog_secret_fields_are_not_schedule_requirements():
     config = json.loads((Path(__file__).parents[1] / "config.json").read_text())
-    assert list(config["importers"]) == ["kagi", "brave", "duckduckgo", "exa"]
-    for feed in config["importers"].values():
+    feeds = {
+        path.stem: json.loads(path.read_text())
+        for path in (Path(__file__).parents[1] / "importers").glob("*.json")
+    }
+    assert sorted(feeds) == ["brave", "duckduckgo", "exa", "kagi"]
+    for feed in feeds.values():
         assert feed["provider"] == config["title"] == "Web Search"
         assert feed["config_fields"] == ["SEARCH_QUERY"]
     for provider in ["KAGI", "BRAVE", "EXA"]:
@@ -206,7 +209,12 @@ def test_cli_missing_key_cannot_use_source_endpoint(httpserver):
     }
     env = {**os.environ, "BRAVE_SEARCH_API_KEY": ""}
     result = subprocess.run(
-        [sys.executable, "-m", "abx_plugins.plugins.importer_search.importer"],
+        [
+            str(
+                __import__("abx_plugins").get_plugins_dir()
+                / "importer_search/commands/import",
+            ),
+        ],
         input=json.dumps(request),
         text=True,
         capture_output=True,

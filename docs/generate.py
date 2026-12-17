@@ -283,7 +283,7 @@ def parse_hook_filename(filename: str) -> dict[str, Any]:
 
 def collect_hooks(plugin_dir: Path) -> list[dict[str, Any]]:
     hooks: list[dict[str, Any]] = []
-    for path in sorted(plugin_dir.iterdir()):
+    for path in sorted((plugin_dir / "hooks").glob("on_*")):
         if not path.is_file():
             continue
         if not path.name.startswith(
@@ -448,9 +448,9 @@ def plugin_added_times(repo_root: Path, plugins_dir: Path) -> dict[str, int]:
 def template_badges(plugin_dir: Path) -> list[str]:
     templates_dir = plugin_dir / "templates"
     badges: list[str] = []
-    if (templates_dir / "card.html").exists():
+    if any((templates_dir / "cards").glob("*/card.html")):
         badges.append("Embed")
-    if (templates_dir / "full.html").exists():
+    if any((templates_dir / "cards").glob("*/full.html")):
         badges.append("Fullscreen")
     return badges
 
@@ -495,7 +495,7 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     )
     required_plugins = as_string_list(config_schema.get("required_plugins"))
     required_binaries = as_required_binary_list(
-        config_schema.get("required_binaries"),
+        config_schema.get("binaries"),
         config_schema.get("properties", {}),
     )
     required_binary_names = [item["name"] for item in required_binaries]
@@ -550,7 +550,7 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         "commands": commands,
         "template_labels": template_labels,
         "required_plugins": required_plugins,
-        "required_binaries": required_binaries,
+        "binaries": required_binaries,
         "required_binary_names": required_binary_names,
         "required_binary_summaries": required_binary_summaries,
         "output_mimetypes": output_mimetypes,

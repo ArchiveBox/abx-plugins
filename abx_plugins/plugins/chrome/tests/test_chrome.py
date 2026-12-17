@@ -82,10 +82,10 @@ TEST_EXTENSION_NAME = "ublock"
 TEST_EXTENSION_WEBSTORE_ID = "ddkjiahejlhfcafbddmgiahcphecmpfh"
 ARCHIVEWEBPAGE_PLUGIN_DIR = CHROME_UTILS.parent.parent / "archivewebpage"
 ARCHIVEWEBPAGE_PREPARE_HOOK = (
-    ARCHIVEWEBPAGE_PLUGIN_DIR / "on_CrawlSetup__80_archivewebpage_prepare.py"
+    ARCHIVEWEBPAGE_PLUGIN_DIR / "hooks/on_CrawlSetup__80_archivewebpage_prepare.py"
 )
 ARCHIVEWEBPAGE_START_HOOK = (
-    ARCHIVEWEBPAGE_PLUGIN_DIR / "on_Snapshot__16_archivewebpage_start.js"
+    ARCHIVEWEBPAGE_PLUGIN_DIR / "hooks/on_Snapshot__16_archivewebpage_start.js"
 )
 CHROME_EXTENSION_PLUGIN_NAMES = (
     "archivewebpage",
@@ -3347,7 +3347,7 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
             crawl_screencast_hook = (
                 CHROME_UTILS.parent.parent
                 / "chrome_screencast"
-                / "on_CrawlSetup__90_chrome_screencast.daemon.bg.js"
+                / "hooks/on_CrawlSetup__90_chrome_screencast.daemon.bg.js"
             )
             crawl_screencast_process = subprocess.Popen(
                 [str(crawl_screencast_hook), f"--url={chrome_test_url}"],
@@ -3902,7 +3902,7 @@ http.server.test(HandlerClass=functools.partial(RevalidatedFiles, directory=sys.
                     str(
                         CHROME_UTILS.parent.parent
                         / "title"
-                        / "on_Snapshot__54_title.js",
+                        / "hooks/on_Snapshot__54_title.js",
                     ),
                     f"--url={url}",
                 ],
@@ -4621,7 +4621,7 @@ const utils = require(process.argv[1]);
         assert result.returncode == 0, result.stderr
         assert "renderer crash invalidated only its owned target" in result.stdout
         assert is_pid_alive(chrome_pid), "renderer failure killed the shared browser"
-        box_hook = CHROME_UTILS.parent.parent / "box" / "on_Snapshot__53_box.js"
+        box_hook = CHROME_UTILS.parent.parent / "box" / "hooks/on_Snapshot__53_box.js"
         # A Box share URL keeps the provider from ruling itself out via
         # navigation.json, so it must attach to the crashed snapshot target.
         followup = subprocess.run(
@@ -4991,7 +4991,7 @@ def test_published_target_is_resolvable_from_fresh_cdp_connections(chrome_test_u
             crawl_screencast_hook = (
                 CHROME_UTILS.parent.parent
                 / "chrome_screencast"
-                / "on_CrawlSetup__90_chrome_screencast.daemon.bg.js"
+                / "hooks/on_CrawlSetup__90_chrome_screencast.daemon.bg.js"
             )
             crawl_screencast_result = subprocess.run(
                 [str(crawl_screencast_hook), f"--url={chrome_test_url}"],
@@ -5028,7 +5028,7 @@ def test_published_target_is_resolvable_from_fresh_cdp_connections(chrome_test_u
             screencast_hook = (
                 CHROME_UTILS.parent.parent
                 / "chrome_screencast"
-                / "on_Snapshot__02_chrome_screencast.daemon.bg.js"
+                / "hooks/on_Snapshot__02_chrome_screencast.daemon.bg.js"
             )
             screencast_process = subprocess.Popen(
                 [str(screencast_hook), f"--url={chrome_test_url}"],
@@ -5664,7 +5664,7 @@ def test_kill_zombie_chrome_does_not_kill_its_launcher(tmp_path):
     crawl_dir = tmp_path / "crawl"
     chrome_dir = crawl_dir / "chrome"
     chrome_dir.mkdir(parents=True)
-    hook_path = CHROME_UTILS.parent / "on_CrawlSetup__89_chrome_kill_zombies.js"
+    hook_path = CHROME_UTILS.parent / "hooks/on_CrawlSetup__89_chrome_kill_zombies.js"
     env = _isolated_test_env(
         tmp_path,
         CRAWL_DIR=str(crawl_dir),
@@ -5696,7 +5696,7 @@ def test_zombie_cleanup_does_not_walk_saved_plugin_outputs(tmp_path):
     env = _isolated_test_env(tmp_path)
     crawl_dir = Path(env["CRAWL_DIR"])
     snap_dir = Path(env["SNAP_DIR"])
-    hook_path = CHROME_UTILS.parent / "on_CrawlSetup__89_chrome_kill_zombies.js"
+    hook_path = CHROME_UTILS.parent / "hooks/on_CrawlSetup__89_chrome_kill_zombies.js"
     first = subprocess.Popen(
         [str(hook_path)],
         cwd=crawl_dir,
@@ -6034,7 +6034,7 @@ const utils = require(process.argv[1]);
         seed_file = chrome_dir / "random_seed.json"
         original = seed_file.read_bytes()
         hashes_hook = (
-            CHROME_UTILS.parent.parent / "hashes" / "on_Snapshot__93_hashes.py"
+            CHROME_UTILS.parent.parent / "hashes" / "hooks/on_Snapshot__93_hashes.py"
         )
         roots = []
         for payload in (

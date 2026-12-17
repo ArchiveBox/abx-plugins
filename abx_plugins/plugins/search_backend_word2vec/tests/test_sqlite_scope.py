@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from abx_plugins.plugins.base.testing import install_required_binary_from_config
 from abx_plugins.plugins.search_backend_word2vec import search
-from abx_plugins.plugins.search_backend_word2vec.app import search_scope_sqlite
+from abx_plugins.plugins.search_backend_word2vec.scope import search_scope_sqlite
 
 
 def test_sqlite_scope_ranks_only_matching_embeddings(tmp_path):

@@ -1,0 +1,5 @@
+{% if files|length > 1 %}
+<select aria-label="Social source" onchange="location.href=this.value" style="max-width:90%;margin:6px 12px">
+{% for source in files %}<option value="{{ source.preview_url }}&amp;card=social"{% if source.path == file.path %} selected{% endif %}>{{ source.path }}</option>{% endfor %}
+</select>
+{% endif %}

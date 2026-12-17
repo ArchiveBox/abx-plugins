@@ -14,7 +14,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     fetch_devtools_targets,
 )
 
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_calendar.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_calendar.js"
 
 
 @pytest.mark.parametrize("explicit", [False, True])

@@ -9,7 +9,7 @@ from pathlib import Path
 from abx_plugins.plugins.base.testing import install_required_binary_from_config
 
 PLUGIN = Path(__file__).resolve().parent.parent
-HOOK = next(PLUGIN.glob("on_Snapshot__*"))
+HOOK = next(PLUGIN.glob("hooks/on_Snapshot__*"))
 
 
 def test_live_podcast_capture(tmp_path):

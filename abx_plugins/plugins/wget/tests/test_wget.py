@@ -29,7 +29,7 @@ from abx_plugins.plugins.base.testing import (
 )
 
 PLUGIN_DIR = Path(__file__).parent.parent
-WGET_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_wget.*"))
+WGET_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_wget.*"))
 TEST_URL = "https://example.com"
 PLUGIN_CONFIG = json.loads((PLUGIN_DIR / "config.json").read_text())
 
@@ -41,7 +41,7 @@ def test_hook_script_exists():
 
 def test_wget_declares_only_env_apt_brew_providers():
     """required_binaries should prefer non-root Homebrew before apt."""
-    required_binaries = PLUGIN_CONFIG["required_binaries"]
+    required_binaries = PLUGIN_CONFIG["binaries"]
     assert required_binaries[0]["name"] == "{WGET_BINARY}"
     binary_record = next(
         (

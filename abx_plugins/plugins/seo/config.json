@@ -13,7 +13,7 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
+  "binaries": [],
   "output_mimetypes": [
     "application/json"
   ],
@@ -37,9 +37,7 @@
   },
   "category": "metadata",
   "display_order": 90,
+  "snapshot_group_order": 7,
   "snapshot_output_group": "metadata",
-  "presentation_module": "abx_plugins.plugins.seo.presentation",
-  "snapshot_thumbnail_cards": [
-    {"archive_result_name": "seo", "order": 3}
-  ]
+  "snapshot_thumbnail_order": 3
 }

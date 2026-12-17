@@ -81,8 +81,8 @@ def test_hook_script_exists():
 def test_mhtml_preview_templates_live_with_mhtml_plugins(plugin_name):
     plugin_dir = PLUGIN_DIR.parent / plugin_name
 
-    card_template = plugin_dir / "templates" / "card.html"
-    full_template = plugin_dir / "templates" / "full.html"
+    card_template = plugin_dir / "templates/cards/chrome_mhtml/card.html"
+    full_template = plugin_dir / "templates/cards/chrome_mhtml/full.html"
 
     assert card_template.exists()
     assert full_template.exists()
@@ -144,7 +144,7 @@ def test_mhtml_preview_selects_main_document(
             saved.read_bytes(),
             content_type="multipart/related",
         )
-        viewer = (PLUGIN_DIR / "templates/full.html").read_text()
+        viewer = (PLUGIN_DIR / "templates/cards/chrome_mhtml/full.html").read_text()
         viewer = viewer.replace("{{ output_path }}", output_path).replace(
             '{{ output_path_raw|default:"snapshot.mhtml" }}',
             "snapshot.mhtml",
@@ -156,7 +156,7 @@ def test_mhtml_preview_selects_main_document(
         card = (
             Environment(autoescape=True)
             .from_string(
-                (PLUGIN_DIR / "templates/card.html").read_text(),
+                (PLUGIN_DIR / "templates/cards/chrome_mhtml/card.html").read_text(),
             )
             .render(output_path=output_path)
         )

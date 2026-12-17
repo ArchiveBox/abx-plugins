@@ -85,7 +85,7 @@ def test_structured_import_preserves_url_fields(tmp_path, format):
         suffix = ".html"
     input_file = tmp_path / f"urls{suffix}"
     input_file.write_text(source)
-    script = next((PLUGINS_DIR / plugin).glob("on_Snapshot__*.py"))
+    script = next((PLUGINS_DIR / plugin).glob("hooks/on_Snapshot__*.py"))
     result = subprocess.run(
         [str(script), "--url", input_file.as_uri()],
         cwd=tmp_path,
@@ -126,7 +126,7 @@ def test_csv_quoted_url_fields(tmp_path, quotechar, delimiter, quoting):
         )
     input_file = tmp_path / "urls.csv"
     input_file.write_text(source.getvalue())
-    script = next((PLUGINS_DIR / "parse_txt_urls").glob("on_Snapshot__*.py"))
+    script = next((PLUGINS_DIR / "parse_txt_urls").glob("hooks/on_Snapshot__*.py"))
     result = subprocess.run(
         [str(script), "--url", input_file.as_uri()],
         cwd=tmp_path,

@@ -1,0 +1,7 @@
+#!/usr/bin/env -S abxpkg run --script python3
+# /// script
+# requires-python = ">=3.12"
+# ///
+from abx_plugins.plugins.chrome.browser import main
+
+main("profile")

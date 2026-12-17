@@ -7,7 +7,7 @@
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{RIPGREP_BINARY}",
       "binproviders": "env,apt,brew",
@@ -70,11 +70,6 @@
       ],
       "description": "Extra arguments to append to ripgrep command"
     }
-  },
-  "commands": {
-    "search_candidates": ["search.py", "search_candidates"],
-    "search": ["search.py", "search"],
-    "flush": ["search.py", "flush"]
   },
   "hidden": true
 }

@@ -16,7 +16,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 PLUGIN_DIR = Path(__file__).parent.parent
-HOOK = PLUGIN_DIR / "on_Snapshot__60_mobilesize.js"
+HOOK = PLUGIN_DIR / "hooks/on_Snapshot__60_mobilesize.js"
 
 
 def inspect_page(env, chrome_dir, prepare=False, stall=False):

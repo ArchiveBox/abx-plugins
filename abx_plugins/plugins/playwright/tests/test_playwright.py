@@ -13,7 +13,7 @@ from abx_plugins.plugins.chrome.tests.browser_hook_helpers import (
 )
 
 PLUGIN = Path(__file__).parents[1]
-HOOK = PLUGIN / "on_Snapshot__31_playwright.js"
+HOOK = PLUGIN / "hooks/on_Snapshot__31_playwright.js"
 
 
 def test_unconfigured_hook(tmp_path):

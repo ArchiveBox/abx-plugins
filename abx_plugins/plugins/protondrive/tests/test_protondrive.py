@@ -10,7 +10,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 URL = "https://drive.proton.me/urls/KGER0RS624#LzmiMIuikOuj"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_protondrive.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_protondrive.js"
 
 
 def test_public_nested_folder(tmp_path, ensure_chrome_test_prereqs):

@@ -4,7 +4,7 @@ from html import escape
 
 import pytest
 
-from abx_plugins.plugins.caddl.presentation import render_file_preview
+from abx_plugins.plugins.model.replay.preview import render_file_preview
 
 
 @pytest.mark.parametrize("extension", ["STL", "3mf", "glb"])

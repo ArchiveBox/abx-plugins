@@ -33,7 +33,7 @@ pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
 
 PLUGIN_DIR = Path(__file__).parent.parent
-INFINISCROLL_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_infiniscroll.*"), None)
+INFINISCROLL_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_infiniscroll.*"), None)
 TEST_URL = "https://example.com/"
 CHROME_STARTUP_TIMEOUT_SECONDS = 45
 INFINISCROLL_TEST_PAGE_HTML = """
@@ -127,7 +127,7 @@ def infiniscroll_test_url(httpserver):
 def save_dom(snapshot_chrome_dir, env, url):
     dom_dir = snapshot_chrome_dir.parent / "dom"
     dom_dir.mkdir(exist_ok=True)
-    hook = PLUGIN_DIR.parent / "dom" / "on_Snapshot__53_dom.js"
+    hook = PLUGIN_DIR.parent / "dom" / "hooks/on_Snapshot__53_dom.js"
     result = subprocess.run(
         [str(hook), f"--url={url}"],
         cwd=dom_dir,

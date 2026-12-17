@@ -26,8 +26,8 @@ def cache_filename(persona, identifier, *options) -> str:
 
 def cached_snapshot_dirs(config, url: str):
     """Return untrusted locations for the host's scoped query, never authorization."""
-    from abx_plugins.plugins.git import normalize_git_url
-    from abx_plugins.plugins.papersdl import direct_paper_identifier
+    from abx_plugins.plugins.base.git_urls import normalize_git_url
+    from abx_plugins.plugins.base.papersdl_identifiers import direct_paper_identifier
 
     for plugin in ("gallerydl", "ytdlp", "git", "papersdl"):
         prefix = plugin.upper()

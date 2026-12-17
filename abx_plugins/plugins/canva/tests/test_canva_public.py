@@ -13,7 +13,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 URL = (
     "https://www.canva.com/design/DAFzz5bvS5k/Fd3WlIpCPDxW9j8dQ_z7Bg/view?mode=preview"
 )
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_canva.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_canva.js"
 
 
 @pytest.mark.parametrize(

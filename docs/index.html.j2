@@ -1202,14 +1202,14 @@
                       <span class="chip">{{ label }}</span>
                       {% endfor %}
                     </div>
-                    {% if plugin.required_binaries or plugin.output_mimetypes %}
+                    {% if plugin.binaries or plugin.output_mimetypes %}
                     <div class="plugin-summary-facts">
-                      {% if plugin.required_binaries %}
+                      {% if plugin.binaries %}
                       <div>
-                        {% for item in plugin.required_binaries[:2] %}
+                        {% for item in plugin.binaries[:2] %}
                         <span class="chip chip--binary-summary">{{ item.display_name }}{% if item.min_version %}&gt;={{ item.min_version }}{% endif %} <small>({{ item.binproviders }})</small></span>
                         {% endfor %}
-                        {% if plugin.required_binaries|length > 2 %}<span class="chip">+{{ plugin.required_binaries|length - 2 }} more</span>{% endif %}
+                        {% if plugin.binaries|length > 2 %}<span class="chip">+{{ plugin.binaries|length - 2 }} more</span>{% endif %}
                       </div>
                       {% endif %}
                       {% if plugin.output_mimetypes %}
@@ -1267,10 +1267,10 @@
                       {% endfor %}
                     </div>
                   {% endif %}
-                  {% if plugin.required_binaries %}
+                  {% if plugin.binaries %}
                     <span>Required Binaries</span>
                     <div class="pill-list">
-                      {% for item in plugin.required_binaries %}
+                      {% for item in plugin.binaries %}
                       <span class="chip chip--binary" title="{{ item.title }}">
                         <code>{{ item.display_name }}</code>
                         <small>providers={{ item.binproviders }}</small>
@@ -1281,7 +1281,7 @@
                       {% endfor %}
                     </div>
                   {% endif %}
-                    {% if not plugin.required_plugins and not plugin.required_binaries %}<span>Dependencies</span><p class="note">None</p>{% endif %}
+                    {% if not plugin.required_plugins and not plugin.binaries %}<span>Dependencies</span><p class="note">None</p>{% endif %}
                   </article>
                   <article class="plugin-info-card">
                     <span>Hook Scripts</span>

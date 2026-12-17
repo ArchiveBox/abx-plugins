@@ -62,8 +62,8 @@ class TestClaudeCodePlugin:
         """Template files should exist."""
         templates_dir = PLUGIN_DIR / "templates"
         assert (templates_dir / "icon.html").exists()
-        assert (templates_dir / "card.html").exists()
-        assert (templates_dir / "full.html").exists()
+        assert (templates_dir / "cards/claudecode/card.html").exists()
+        assert (templates_dir / "cards/claudecode/full.html").exists()
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,7 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "twocaptcha",
       "binproviders": "env,chromewebstore",

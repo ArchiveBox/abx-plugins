@@ -76,7 +76,7 @@ def unrelated_page(request, tmp_path_factory, ensure_chrome_test_prereqs):
 @pytest.mark.parametrize("provider", PROVIDERS)
 def test_provider_noresults(provider, unrelated_page):
     url, snapshot, env = unrelated_page
-    hooks = list((PLUGINS / provider).glob("on_Snapshot__*"))
+    hooks = list((PLUGINS / provider).glob("hooks/on_Snapshot__*"))
     assert len(hooks) == 1, f"{provider}: expected one snapshot hook, found {hooks}"
     output = snapshot / provider
     assert not output.exists(), f"{provider}: unexpected pre-existing output"

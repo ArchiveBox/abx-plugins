@@ -13,7 +13,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 URL = "https://notion.notion.site/Notion-Cookie-Tables-c38abeb47f8e420a94ade9ac053d90fd"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_notion.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_notion.js"
 
 
 @pytest.fixture(scope="module")
@@ -96,7 +96,7 @@ const utils = require(process.argv[1]);
   } finally { await browser.disconnect(); }
 })().catch(error => { console.error(error); process.exit(1); });
 """,
-                str(HOOK.parent.parent / "chrome/chrome_utils.js"),
+                str(HOOK.parents[2] / "chrome/chrome_utils.js"),
                 str(chrome),
             ],
             env=env,
@@ -115,7 +115,7 @@ const utils = require(process.argv[1]);
                 "--install",
                 "--json",
                 "--binproviders=pnpm",
-                f"--deps-from={HOOK.parent.parent / 'defuddle/config.json'}:required_binaries",
+                f"--deps-from={HOOK.parent.parent.parent / 'defuddle/config.json'}:binaries",
             ],
             env={**env, "DEFUDDLE_BINARY": "defuddle"},
             capture_output=True,
@@ -150,7 +150,7 @@ const utils = require(process.argv[1]);
     assert not defuddle_output.exists()
     converted = subprocess.run(
         [
-            str(HOOK.parent.parent / "defuddle/on_Snapshot__66_defuddle.py"),
+            str(HOOK.parents[2] / "defuddle/hooks/on_Snapshot__66_defuddle.py"),
             f"--url={URL}",
         ],
         cwd=chrome.parent,
@@ -253,7 +253,7 @@ const utils = require(process.argv[1]);
   } finally { await browser.disconnect(); }
 })().catch(error => { console.error(error); process.exit(1); });
 """,
-                str(HOOK.parent.parent / "chrome/chrome_utils.js"),
+                str(HOOK.parents[2] / "chrome/chrome_utils.js"),
                 str(chrome),
                 str(tmp_path / "notion-login.png"),
             ],

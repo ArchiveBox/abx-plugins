@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 """
 SQLite FTS5 search backend - search and flush operations.
 
@@ -357,11 +353,14 @@ def flush(
         conn.close()
 
 
-if __name__ == "__main__":
+def main(operation):
+    import sys
+
     raise SystemExit(
         run_search_command(
             search_content_ids,
             flush,
+            argv=[operation, *sys.argv[1:]],
             search_candidates=search_candidates,
         ),
     )

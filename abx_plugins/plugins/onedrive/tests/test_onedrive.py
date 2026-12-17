@@ -11,7 +11,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 URL = "https://1drv.ms/b/s!Ag5FKK35oL7BgoVMG0S2okA5Z7fwMQ?e=NycsI4"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_onedrive.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_onedrive.js"
 
 
 def test_public_pdf(tmp_path, ensure_chrome_test_prereqs):

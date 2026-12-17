@@ -13,7 +13,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 
-WGET_HOOK = next(Path(__file__).parent.parent.glob("on_Snapshot__*_wget.*"))
+WGET_HOOK = next(Path(__file__).parent.parent.glob("hooks/on_Snapshot__*_wget.*"))
 
 
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")

@@ -8,11 +8,11 @@ import pytest
 
 from abx_plugins.plugins.base.testing import parse_jsonl_records, run_hook
 
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__86_autosummary.py"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__86_autosummary.py"
 
 
 def test_summary_output_uses_markdown():
-    schema = json.loads((HOOK.parent / "config.json").read_text())
+    schema = json.loads((HOOK.parent.parent / "config.json").read_text())
     assert schema["default_output_path"] == "summary.md"
     assert "text/markdown" in schema["output_mimetypes"]
 

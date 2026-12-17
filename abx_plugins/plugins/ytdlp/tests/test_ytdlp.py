@@ -37,7 +37,7 @@ from abx_plugins.plugins.base.testing import (
 
 PLUGIN_DIR = Path(__file__).parent.parent
 PLUGINS_ROOT = PLUGIN_DIR.parent
-_YTDLP_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_ytdlp.*"), None)
+_YTDLP_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_ytdlp.*"), None)
 if _YTDLP_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 YTDLP_HOOK = _YTDLP_HOOK
@@ -147,7 +147,7 @@ def test_hook_script_exists():
 
 def test_card_template_lists_files_without_links_or_eager_players():
     """The card lists filenames without individual links or eager media downloads."""
-    template = (PLUGIN_DIR / "templates" / "card.html").read_text()
+    template = (PLUGIN_DIR.parent / "media/templates/cards/media/card.html").read_text()
     assert 'class="thumbnail-wrapper"' not in template
     assert 'class="ytdlp-file-badge"' in template
     assert "<a " not in template
@@ -170,9 +170,7 @@ def test_verify_deps_with_abxpkg(ytdlp_runtime_env):
 def test_installed_ytdlp_has_browser_impersonation(tmp_path, media_test_url):
     from abx_plugins.plugins.base.utils import load_required_binary
 
-    declaration = json.loads((PLUGIN_DIR / "config.json").read_text())[
-        "required_binaries"
-    ][0]
+    declaration = json.loads((PLUGIN_DIR / "config.json").read_text())["binaries"][0]
     # Exercise the declared Python installation, not a host-provided executable.
     declaration["binproviders"] = "uv"
     env = {**os.environ, "ABXPKG_LIB_DIR": str(tmp_path / "lib")}

@@ -26,7 +26,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 )
 
 
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_googledocs.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_googledocs.js"
 
 _EXPORT_STAGE = re.compile(
     rb"(?m)^\[googledocs-stage\] [0-9]{1,8}ms "
@@ -187,7 +187,7 @@ def test_reuses_real_captured_export(tmp_path, ensure_chrome_test_prereqs):
         snap_dir = chrome_dir.parent
         index = snap_dir / "responses" / "index.jsonl"
         responses_hook = next(
-            (HOOK.parent.parent / "responses").glob("on_Snapshot__*.js"),
+            (HOOK.parent.parent.parent / "responses").glob("hooks/on_Snapshot__*.js"),
         )
         capture = start_process_and_wait_for_file(
             [str(responses_hook), f"--url={url}"],

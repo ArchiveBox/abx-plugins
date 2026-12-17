@@ -13,7 +13,7 @@
     "on_Snapshot__35_wget.finite.bg": ["saved-documents"]
   },
   "required_plugins": [],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{WGET_BINARY}",
       "binproviders": "env,apt,brew",
@@ -121,6 +121,5 @@
   "snapshot_output_group": "html",
   "snapshot_output_order": 3,
   "snapshot_html_replay": true,
-  "snapshot_html_replay_order": 2,
-  "presentation_module": "abx_plugins.plugins.wget.presentation"
+  "snapshot_html_replay_order": 2
 }

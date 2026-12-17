@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 PLUGIN_DIR = Path(__file__).parent.parent
-SCRIPT_PATH = next(PLUGIN_DIR.glob("on_Snapshot__*_parse_jsonl_urls.*"), None)
+SCRIPT_PATH = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_parse_jsonl_urls.*"), None)
 
 
 class TestParseJsonlUrls:
@@ -58,7 +58,7 @@ class TestParseJsonlUrls:
     def test_pocket_export_metadata(self, tmp_path, parser, source, expected_tags):
         input_file = tmp_path / "stdin.txt"
         input_file.write_text(source)
-        script = next((PLUGIN_DIR.parent / parser).glob("on_Snapshot__*"))
+        script = next((PLUGIN_DIR.parent / parser).glob("hooks/on_Snapshot__*"))
         result = subprocess.run(
             [str(script), "--url", input_file.as_uri()],
             cwd=tmp_path,
@@ -106,7 +106,7 @@ class TestParseJsonlUrls:
                 output.write(json.dumps([record], indent=2))
             else:
                 output.write(json.dumps(record) + "\n")
-        script = next((PLUGIN_DIR.parent / parser).glob("on_Snapshot__*"))
+        script = next((PLUGIN_DIR.parent / parser).glob("hooks/on_Snapshot__*"))
         result = subprocess.run(
             [str(script), "--url", source.as_uri()],
             cwd=tmp_path,

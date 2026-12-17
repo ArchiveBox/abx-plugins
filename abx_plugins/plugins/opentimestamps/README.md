@@ -40,8 +40,8 @@ After your capture hooks finish, run these from any working directory, with
 ```console
 export SNAP_DIR=/path/to/snapshot
 export HASHES_ENABLED=true OPENTIMESTAMPS_ENABLED=true
-"$PLUGIN_ROOT/hashes/on_Snapshot__93_hashes.py" --url='https://example.com/'
-"$PLUGIN_ROOT/opentimestamps/on_Snapshot__99_opentimestamps.py" --url='https://example.com/'
+"$PLUGIN_ROOT/hashes/hooks/on_Snapshot__93_hashes.py" --url='https://example.com/'
+"$PLUGIN_ROOT/opentimestamps/hooks/on_Snapshot__99_opentimestamps.py" --url='https://example.com/'
 ```
 
 Hooks accept the usual `--snapshot-id` / `--depth` arguments without requiring

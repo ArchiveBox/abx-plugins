@@ -1,0 +1,13 @@
+{
+  "provider": "Reddit",
+  "title": "Replies",
+  "description": "Import your Reddit replies. Learns the browser workflow on first use and repairs it when needed.",
+  "auth": "persona",
+  "timeout": 900,
+  "task": "- Discover canonical URLs for this account's Reddit replies.\n- Start at the configured URL, or https://www.reddit.com.\n- Identify the signed-in account; exclude unrelated recommendations.",
+  "config_fields": [
+    "IMPORTERS_BROWSER_ACCOUNT",
+    "IMPORTERS_BROWSER_URL"
+  ],
+  "icon": "icons/reddit.svg"
+}

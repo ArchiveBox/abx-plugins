@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 """RSS/Atom discovery command; JSON request on stdin, importer JSONL on stdout."""
 
 import re
@@ -9,7 +5,7 @@ from html import unescape
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 import feedparser
-from abx_plugins.plugins.base.importers import emit_collection, fetch, item_id, run
+from abx_plugins.plugins.base.importers import emit_collection, fetch, item_id
 
 
 def _is_google_alerts_url(url):
@@ -115,7 +111,3 @@ def import_feed(request, content, source_url):
         records,
         message=f"Readable feed: {feed.feed.get('title', 'Untitled')}; {len(records)} article links.",
     )
-
-
-if __name__ == "__main__":
-    run(main)

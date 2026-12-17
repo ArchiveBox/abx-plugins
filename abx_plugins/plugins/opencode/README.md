@@ -170,7 +170,7 @@ packages into ArchiveBox CLI subprocesses.
 ## Plugin agent tools and instructions
 
 Plugins declare `agent_tools` in `config.json`: a `scope` (currently `browser`),
-`binaries` resolved from that plugin's `required_binaries`, and an optional
+`binaries` resolved from that plugin's `binaries`, and an optional
 `environment` entry point (`module:function`). The entry point receives the
 selected CDP endpoint and resolved binaries and returns environment values.
 `agent_skills` maps the `browser` and `screenshot` instruction sections to local

@@ -40,7 +40,7 @@ abxbus_version = next(
 )
 config_path = Path('abx_plugins/plugins/chrome/config.json')
 config = json.loads(config_path.read_text())
-record = next(item for item in config['required_binaries'] if item['name'] == 'abxbus')
+record = next(item for item in config['dependencies'] if item['name'] == 'abxbus')
 record['min_version'] = abxbus_version
 record['overrides']['pnpm']['install_args'] = [f'abxbus@{abxbus_version}']
 record['overrides']['pnpm']['version'] = abxbus_version

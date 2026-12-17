@@ -40,7 +40,7 @@ if __name__ == "__main__":
                 "env",
                 "--install",
                 "--json",
-                f"--deps-from={config}:required_binaries",
+                f"--deps-from={config}:binaries",
                 "browsers",
             ],
             text=True,

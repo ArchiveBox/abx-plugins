@@ -21,7 +21,7 @@
   },
   "category": "text",
   "display_order": 233,
-  "required_binaries": [],
+  "binaries": [],
   "snapshot_display_name": "WhatsApp",
   "snapshot_output_group": "article_text",
   "default_output_path": "whatsapp.json"

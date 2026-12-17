@@ -11,7 +11,7 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
+  "binaries": [],
   "snapshot_output_group": "images",
   "output_mimetypes": [
     "image/jpeg"
@@ -52,7 +52,6 @@
   },
   "category": "media",
   "display_order": 30,
-  "app_module": "abx_plugins.plugins.chrome_screencast.app",
   "snapshot_live_preview": true,
   "snapshot_live_preview_route": "api-1:snapshot_screencast"
 }

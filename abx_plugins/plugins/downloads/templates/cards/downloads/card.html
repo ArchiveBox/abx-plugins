@@ -1,0 +1,6 @@
+{% if STATIC_EXPORT %}
+<strong>{{ file.name }}</strong>
+{% else %}
+<iframe title="Downloads preview" src="{{ file.preview_url }}&amp;card={{ card }}&amp;titlebar=0"
+        loading="lazy" fetchpriority="low" sandbox="allow-scripts allow-same-origin" scrolling="no"></iframe>
+{% endif %}

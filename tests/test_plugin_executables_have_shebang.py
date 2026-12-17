@@ -12,18 +12,17 @@ SCRIPT_SUFFIXES = {".py", ".js", ".sh"}
 
 
 def _iter_plugin_entrypoints() -> list[Path]:
-    """Return hooks and manifest commands users can launch through abx-dl."""
+    """Return hooks and commands users can launch through abx-dl."""
     entrypoints = {
         path
-        for path in PLUGINS_ROOT.rglob("on_*.*")
+        for path in PLUGINS_ROOT.glob("*/hooks/on_*.*")
         if path.is_file()
         and path.suffix in SCRIPT_SUFFIXES
         and "tests" not in path.parts
     }
-    for config_path in PLUGINS_ROOT.glob("*/config.json"):
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-        for command in config.get("commands", {}).values():
-            entrypoints.add(config_path.parent / command[0])
+    entrypoints.update(
+        path for path in PLUGINS_ROOT.glob("*/commands/*") if path.is_file()
+    )
     return sorted(entrypoints)
 
 
@@ -79,7 +78,7 @@ def test_plugin_entrypoints_declare_valid_abxpkg_script_commands() -> None:
             )
 
         metadata_marker = (
-            "# /// script" if script_path.suffix == ".py" else "// /// script"
+            "# /// script" if command[-1] == "python3" else "// /// script"
         )
         if metadata_marker not in lines[:5]:
             failures.append(f"{rel_path}: missing abxpkg script metadata block")
@@ -108,7 +107,7 @@ def test_plugin_entrypoints_declare_valid_abxpkg_script_commands() -> None:
 
 def test_sonic_client_commands_do_not_resolve_the_server_binary() -> None:
     """Client RPCs must not install the separately managed Sonic daemon."""
-    search_script = PLUGINS_ROOT / "search_backend_sonic" / "search.py"
+    search_script = PLUGINS_ROOT / "search_backend_sonic" / "commands/search"
     command = shlex.split(search_script.read_text(encoding="utf-8").splitlines()[0][2:])
 
     selectors = [
@@ -116,9 +115,9 @@ def test_sonic_client_commands_do_not_resolve_the_server_binary() -> None:
         for argument in command
         if argument.startswith("--deps-from=")
     ]
-    assert selectors == ["./config.json:x-python-dependencies"]
+    assert selectors == ["../config.json:x-python-dependencies"]
     config = json.loads(
-        search_script.with_name("config.json").read_text(encoding="utf-8"),
+        search_script.parent.with_name("config.json").read_text(encoding="utf-8"),
     )
     assert [
         (dep["name"], dep["binproviders"]) for dep in config["x-python-dependencies"]

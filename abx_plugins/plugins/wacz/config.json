@@ -1,0 +1,22 @@
+{
+  "title": "WACZ",
+  "description": "Preview saved WACZ files.",
+  "type": "object",
+  "hidden": true,
+  "x-auto-run": false,
+  "output_mimetypes": [],
+  "properties": {},
+  "required_plugins": [],
+  "binaries": [],
+  "category": "main",
+  "snapshot_output_group": "html",
+  "snapshot_display_name": "WACZ",
+  "replay_assets": {
+    "wacz": [
+      "replay/ui.js",
+      "replay/sw.js",
+      "replay/sw-index.js",
+      "replay/replay.html"
+    ]
+  }
+}

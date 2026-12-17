@@ -35,7 +35,7 @@ def test_primary_article_survives_longer_infinite_scroll_story(
     source.parent.mkdir()
     source.write_text(original)
     result = subprocess.run(
-        [str(PLUGIN / "on_Snapshot__66_readability.py"), "--url", URL],
+        [str(PLUGIN / "hooks/on_Snapshot__66_readability.py"), "--url", URL],
         cwd=tmp_path,
         env={
             **os.environ,
@@ -122,7 +122,7 @@ def test_ambiguous_or_continuing_articles_keep_native_selection(tmp_path, case):
     assert native.returncode == 0, native.stderr
     native_text = json.loads(native.stdout)["textContent"]
     result = subprocess.run(
-        [str(PLUGIN / "on_Snapshot__66_readability.py"), "--url", URL],
+        [str(PLUGIN / "hooks/on_Snapshot__66_readability.py"), "--url", URL],
         cwd=tmp_path,
         env={
             **os.environ,
@@ -170,7 +170,7 @@ def test_metadata_selects_one_of_multiple_captured_article_headings(tmp_path, me
     source.write_text(original)
     result = subprocess.run(
         [
-            str(PLUGIN / "on_Snapshot__66_readability.py"),
+            str(PLUGIN / "hooks/on_Snapshot__66_readability.py"),
             "--url",
             "https://divemagazine.com/scuba-diving-news/"
             "ss-united-states-to-be-sunk-as-worlds-largest-artificial-reef-in-november",

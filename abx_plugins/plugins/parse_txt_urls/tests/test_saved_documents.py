@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__71_parse_txt_urls.py"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__71_parse_txt_urls.py"
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 R = "http://schemas.openxmlformats.org/package/2006/relationships"

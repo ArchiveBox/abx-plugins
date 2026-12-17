@@ -78,7 +78,7 @@ def test_sonic_daemon_config_normalizes_localhost_bind_host(tmp_path: Path) -> N
 def test_sonic_required_binary_avoids_build_chain_on_linux_x86_64() -> None:
     config = json.loads((PLUGIN_DIR / "config.json").read_text(encoding="utf-8"))
 
-    [sonic_binary] = config["required_binaries"]
+    [sonic_binary] = config["binaries"]
     provider_names = sonic_binary["binproviders"].split(",")
     bash_override = sonic_binary["overrides"]["bash"]
     apt_override = sonic_binary["overrides"]["apt"]

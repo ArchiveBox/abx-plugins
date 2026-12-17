@@ -20,7 +20,10 @@ from werkzeug.wrappers import Response
 from abx_plugins.plugins.base.testing import parse_jsonl_output
 
 PLUGIN_DIR = Path(__file__).parent.parent
-_ARCHIVEDOTORG_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_archivedotorg.*"), None)
+_ARCHIVEDOTORG_HOOK = next(
+    PLUGIN_DIR.glob("hooks/on_Snapshot__*_archivedotorg.*"),
+    None,
+)
 if _ARCHIVEDOTORG_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 ARCHIVEDOTORG_HOOK = _ARCHIVEDOTORG_HOOK

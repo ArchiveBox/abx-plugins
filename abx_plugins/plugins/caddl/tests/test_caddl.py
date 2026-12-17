@@ -17,7 +17,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
 PLUGIN_DIR = Path(__file__).parent.parent
-CADDL_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_caddl.*"), None)
+CADDL_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_caddl.*"), None)
 CHROME_STARTUP_TIMEOUT_SECONDS = 45
 
 

@@ -13,7 +13,7 @@ import time
 
 import pytest
 
-from abx_plugins.plugins.search_backend_sonic.app import (
+from abx_plugins.plugins.search_backend_sonic.postings import (
     search_word_hits,
     search_word_pages,
 )
@@ -150,7 +150,7 @@ def test_discovery_walks_content_once_and_prunes_runtime_trees(
     expected["article_alias/padding.txt"] = padding.strip()
     hook = (
         Path(__file__).parents[2]
-        / f"search_backend_{backend}/on_Snapshot__{order}_index_{backend}.py"
+        / f"search_backend_{backend}/hooks/on_Snapshot__{order}_index_{backend}.py"
     )
     # Observe actual filesystem traversal without replacing any filesystem API.
     probe = """
@@ -288,7 +288,7 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             },
         ),
     }
-    hook = Path(__file__).parents[1] / "on_Snapshot__99_index_sonic.py"
+    hook = Path(__file__).parents[1] / "hooks/on_Snapshot__99_index_sonic.py"
     with (tmp_path / "sonic-test.log").open("w") as log:
         daemon = subprocess.Popen(
             shlex.split(worker["command"]),
@@ -418,13 +418,11 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
                 ],
                 "candidates": [{"id": "explicit-sonic-id"}, {"id": "unindexed"}],
             }
-            command = json.loads(hook.with_name("config.json").read_text())["commands"][
-                "search_candidates"
-            ]
+            command = hook.parent.parent / "commands/search_candidates"
 
             def scoped_result(payload):
                 return subprocess.run(
-                    [str(hook.with_name(command[0])), *command[1:]],
+                    [str(command)],
                     input=json.dumps(payload),
                     capture_output=True,
                     text=True,
@@ -533,11 +531,11 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
                 "ABXPKG_LIB_DIR": str(client_lib),
                 "SONIC_BINARY": str(tmp_path / "unavailable-local-sonic"),
             }
-            search_executable = hook.with_name("search.py")
+            search_executable = hook.parent.parent / "commands"
 
             def run_client(*args: str) -> str:
                 result = subprocess.run(
-                    [str(search_executable), *args],
+                    [str(search_executable / args[0]), *args[1:]],
                     cwd=tmp_path,
                     env=client_env,
                     capture_output=True,
@@ -563,10 +561,9 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
                     "--locked",
                     "--no-default-groups",
                     "--project",
-                    str(hook.parents[3]),
+                    str(hook.parents[4]),
                     "env",
-                    str(search_executable),
-                    "search",
+                    str(search_executable / "search"),
                     "--query=metatitleuniqueneedle",
                 ],
                 cwd=tmp_path,
@@ -646,7 +643,7 @@ def test_unpacked_exports_index_text_and_ocr_end_to_end(tmp_path: Path):
     worker = get_sonic_supervisord_worker(config)
     assert worker
     env = {**os.environ, **config}
-    hook = Path(__file__).parents[1] / "on_Snapshot__99_index_sonic.py"
+    hook = Path(__file__).parents[1] / "hooks/on_Snapshot__99_index_sonic.py"
     with (tmp_path / "sonic.log").open("w") as log:
         daemon = subprocess.Popen(
             shlex.split(worker["command"]),
@@ -709,7 +706,7 @@ def test_embedded_media_is_removed_with_bounded_memory(
     (article / "small.txt").write_text("small extracted text")
     hook = (
         Path(__file__).parents[2]
-        / f"search_backend_{backend}/on_Snapshot__{order}_index_{backend}.py"
+        / f"search_backend_{backend}/hooks/on_Snapshot__{order}_index_{backend}.py"
     )
     probe = """
 import json, resource, runpy, sys

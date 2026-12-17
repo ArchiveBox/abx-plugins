@@ -34,21 +34,23 @@ pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
 ARCHIVEWEBPAGE_PLUGIN_DIR = CHROME_UTILS.parent.parent / "archivewebpage"
 ARCHIVEWEBPAGE_START_HOOK = (
-    ARCHIVEWEBPAGE_PLUGIN_DIR / "on_Snapshot__16_archivewebpage_start.js"
+    ARCHIVEWEBPAGE_PLUGIN_DIR / "hooks/on_Snapshot__16_archivewebpage_start.js"
 )
 ARCHIVEWEBPAGE_STOP_HOOK = (
-    ARCHIVEWEBPAGE_PLUGIN_DIR / "on_Snapshot__65_archivewebpage_stop.js"
+    ARCHIVEWEBPAGE_PLUGIN_DIR / "hooks/on_Snapshot__65_archivewebpage_stop.js"
 )
-CHROME_NAVIGATE_HOOK = CHROME_UTILS.parent / "on_Snapshot__30_chrome_navigate.js"
+CHROME_NAVIGATE_HOOK = CHROME_UTILS.parent / "hooks/on_Snapshot__30_chrome_navigate.js"
 UBLOCK_CONFIG_HOOK = (
-    CHROME_UTILS.parent.parent / "ublock" / "on_CrawlSetup__95_ublock_config.js"
+    CHROME_UTILS.parent.parent / "ublock" / "hooks/on_CrawlSetup__95_ublock_config.js"
 )
 AWP_INTERNAL = ARCHIVEWEBPAGE_PLUGIN_DIR / "awp_internal.js"
 AWP_PREPARE_HOOK = (
-    ARCHIVEWEBPAGE_PLUGIN_DIR / "on_CrawlSetup__80_archivewebpage_prepare.py"
+    ARCHIVEWEBPAGE_PLUGIN_DIR / "hooks/on_CrawlSetup__80_archivewebpage_prepare.py"
 )
 INFINISCROLL_HOOK = (
-    CHROME_UTILS.parent.parent / "infiniscroll" / "on_Snapshot__45_infiniscroll.js"
+    CHROME_UTILS.parent.parent
+    / "infiniscroll"
+    / "hooks/on_Snapshot__45_infiniscroll.js"
 )
 
 
@@ -1543,7 +1545,8 @@ const utils = require(process.argv[1]);
             str(CHROME_UTILS),
             str(snapshot / "chrome"),
             str(
-                CHROME_UTILS.parent.parent / "singlefile/on_Snapshot__50_singlefile.py",
+                CHROME_UTILS.parent.parent
+                / "singlefile/hooks/on_Snapshot__50_singlefile.py",
             ),
             str(output),
             url,
@@ -1633,7 +1636,9 @@ const utils = require(process.argv[1]);
     output = snapshot / "singlefile"
     output.mkdir()
     log = tmp_path / "singlefile.stderr.log"
-    hook_path = CHROME_UTILS.parent.parent / "singlefile/on_Snapshot__50_singlefile.py"
+    hook_path = (
+        CHROME_UTILS.parent.parent / "singlefile/hooks/on_Snapshot__50_singlefile.py"
+    )
     with (
         log.open("w") as stderr,
         subprocess.Popen(
@@ -2238,7 +2243,7 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
 
     from jinja2 import Environment
 
-    from abx_plugins.plugins.archivewebpage.presentation import serve_replay_asset
+    from abx_plugins.plugins.wacz.replay.assets import serve_replay_asset
 
     env, _crawl_chrome_dir, tab_processes = archivewebpage_crawl
     # Use ArchiveBox's actual replay viewer to capture Webrecorder's published
@@ -2262,7 +2267,9 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
     viewer = (
         Environment(autoescape=True)
         .from_string(
-            (ARCHIVEWEBPAGE_PLUGIN_DIR / "templates" / "full.html").read_text(),
+            (
+                ARCHIVEWEBPAGE_PLUGIN_DIR.parent / "wacz/templates/cards/wacz/full.html"
+            ).read_text(),
         )
         .render(
             output_path=source,

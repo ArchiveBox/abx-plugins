@@ -6,7 +6,7 @@ from pathlib import Path
 from abx_plugins.plugins.base.testing import parse_jsonl_output
 
 
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_canva.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_canva.js"
 
 
 def test_export_failure_keeps_native_callsite(tmp_path, ensure_chrome_test_prereqs):

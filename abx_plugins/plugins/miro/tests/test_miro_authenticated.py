@@ -15,7 +15,7 @@ from abx_plugins.plugins.base.testing import (
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 URL = "https://miro.com/app/board/uXjVK4c-_uU=/"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_miro.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_miro.js"
 
 
 def test_authenticated_public_board_pdf(tmp_path, ensure_chrome_test_prereqs):
@@ -105,7 +105,7 @@ def test_authenticated_public_board_pdf(tmp_path, ensure_chrome_test_prereqs):
             ),
         )
         tesseract = install_required_binary_from_config(
-            HOOK.parent.parent / "liteparse",
+            HOOK.parents[2] / "liteparse",
             "tesseract",
             env=env,
         )

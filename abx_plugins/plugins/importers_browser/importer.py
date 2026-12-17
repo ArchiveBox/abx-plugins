@@ -1,16 +1,10 @@
-#!/usr/bin/env -S abxpkg run --script python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 """Replay browser importers; let a fresh OpenCode session learn or repair them."""
 
 import json
 import os
 import select
 import shutil
-import signal
 import subprocess
-import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -50,12 +44,9 @@ def connection(run_dir):
                     "Provide BU_CDP_WS/BU_CDP_URL or ACTIVE_PERSONA and PERSONAS_DIR for browser discovery.",
                 )
             chrome = PLUGIN.parent / "chrome"
-            command = json.loads((chrome / "config.json").read_text())["commands"][
-                "browser-open"
-            ]
             log = (run_dir / "browser.log").open("w")
             owner = subprocess.Popen(
-                [sys.executable, str(chrome / command[0]), *command[1:]],
+                [str(chrome / "commands/browser-open")],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=log,
@@ -167,9 +158,10 @@ def learn(binary, task, env, workspace, run_dir, failure, attempt, deadline):
 def main():
     deadline = time.monotonic() + int(os.environ.get("IMPORTERS_TIMEOUT", "900")) - 25
     request = read_request()
-    task = json.loads((PLUGIN / "config.json").read_text())["importers"][
-        request["feed"]
-    ]["task"]
+    feed = request["feed"]
+    if not isinstance(feed, str) or not feed.isidentifier():
+        raise ValueError("Invalid importer feed")
+    task = json.loads((PLUGIN / "importers" / f"{feed}.json").read_text())["task"]
     if request["action"] == "preview":
         # A preview never advances the checkpoint. Researching full history first
         # can exhaust the learning budget before a single sample is saved.
@@ -280,29 +272,3 @@ def main():
                 raise RuntimeError(error.message)
         for record in records:
             emit(record)
-
-
-if __name__ == "__main__":
-
-    def terminate(signum, frame):
-        raise SystemExit(128 + signum)
-
-    signal.signal(signal.SIGTERM, terminate)
-    try:
-        main()
-    except (
-        OSError,
-        ValueError,
-        KeyError,
-        RuntimeError,
-        TypeError,
-        subprocess.TimeoutExpired,
-    ) as error:
-        Path("failure.log").write_text(f"{type(error).__name__}: {error}\n")
-        emit(
-            {
-                "type": "ImporterResult",
-                "status": "failed",
-                "message": f"Browser importer could not complete ({type(error).__name__}). See the private run logs. Progress was not advanced.",
-            },
-        )

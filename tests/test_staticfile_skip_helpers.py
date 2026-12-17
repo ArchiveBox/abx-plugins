@@ -84,7 +84,9 @@ def test_parser_reuses_downloaded_staticfile_when_origin_is_offline(
     assert iter_staticfile_text_inputs(snapshot_dir) == ()
     captured_body.unlink()
     outside_source.rename(captured_body)
-    hook = next((REPO_ROOT / "abx_plugins" / "plugins" / plugin).glob("on_Snapshot__*"))
+    hook = next(
+        (REPO_ROOT / "abx_plugins" / "plugins" / plugin).glob("hooks/on_Snapshot__*"),
+    )
     env = {**os.environ, "SNAP_DIR": str(snapshot_dir)}
     if plugin == "parse_rss_urls":
         env = parse_rss_urls_env(env)
@@ -173,7 +175,9 @@ def test_parser_reuses_raw_main_html_when_origin_is_offline(
     )
     # Normal captures use per-attempt process logs, not this legacy filename.
     (snapshot_dir / "staticfile/stdout.log").unlink()
-    hook = next((REPO_ROOT / "abx_plugins" / "plugins" / plugin).glob("on_Snapshot__*"))
+    hook = next(
+        (REPO_ROOT / "abx_plugins" / "plugins" / plugin).glob("hooks/on_Snapshot__*"),
+    )
     env = {**os.environ, "SNAP_DIR": str(snapshot_dir)}
     if plugin == "parse_rss_urls":
         env = parse_rss_urls_env(env)

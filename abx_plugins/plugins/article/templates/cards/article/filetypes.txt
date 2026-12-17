@@ -1,0 +1,4 @@
+*/content.html
+*/content.txt
+*/content.md
+*/htmltotext.txt

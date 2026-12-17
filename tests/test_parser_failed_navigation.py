@@ -37,7 +37,7 @@ def test_parser_http_request_completes_with_idle_browser_connection(
         body,
         content_type="text/html",
     )
-    hook = next((PLUGINS / "parse_netscape_urls").glob("on_Snapshot__*"))
+    hook = next((PLUGINS / "parse_netscape_urls").glob("hooks/on_Snapshot__*"))
     # Browsers can establish a TCP connection before sending an HTTP request.
     # Keep a real connection idle while the actual parser makes its own request;
     # a serial fixture otherwise waits on that socket instead of serving it.
@@ -158,7 +158,7 @@ def test_parser_does_not_retry_failed_capture(
             body,
             content_type=content_type,
         )
-        hook = next((PLUGINS / plugin).glob("on_Snapshot__*"))
+        hook = next((PLUGINS / plugin).glob("hooks/on_Snapshot__*"))
         if plugin == "parse_rss_urls":
             env = parse_rss_urls_env(env)
         result = subprocess.run(

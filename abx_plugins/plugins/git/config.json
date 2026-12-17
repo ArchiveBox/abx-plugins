@@ -10,7 +10,7 @@
     "error_rate": "3.3%"
   },
   "required_plugins": [],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "{GIT_BINARY}",
       "binproviders": "env,apt,brew",

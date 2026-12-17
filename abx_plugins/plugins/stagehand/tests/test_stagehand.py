@@ -13,7 +13,7 @@ from abx_plugins.plugins.chrome.tests.browser_hook_helpers import (
 )
 
 PLUGIN = Path(__file__).parents[1]
-HOOK = PLUGIN / "on_Snapshot__31_stagehand.js"
+HOOK = PLUGIN / "hooks/on_Snapshot__31_stagehand.js"
 
 
 def test_browser_environment_uses_official_package(ensure_chrome_test_prereqs):

@@ -103,7 +103,7 @@ def get_hook_script(plugin_dir: Path, pattern: str) -> Path | None:
     """
     matches = [
         path
-        for path in plugin_dir.glob(pattern)
+        for path in (plugin_dir / "hooks").glob(pattern)
         if path.is_file() and os.access(path, os.X_OK)
     ]
     return matches[0] if matches else None
@@ -117,7 +117,7 @@ def load_plugin_config(plugin_dir: Path) -> dict[str, Any]:
 def get_required_binaries(plugin_dir: Path) -> list[dict[str, Any]]:
     """Return normalized required_binaries entries from config.json."""
     config = load_plugin_config(plugin_dir)
-    required_binaries = config.get("required_binaries")
+    required_binaries = config.get("binaries")
     if not isinstance(required_binaries, list):
         return []
     return [item for item in required_binaries if isinstance(item, dict)]

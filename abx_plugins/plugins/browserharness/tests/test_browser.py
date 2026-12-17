@@ -459,7 +459,10 @@ if __name__ == '__main__':
             )
             (standalone_workspace / "importer.py").write_text(reader)
             standalone = subprocess.run(
-                [sys.executable, str(Path(importer.__file__))],
+                [
+                    sys.executable,
+                    str(Path(importer.__file__).parent / "commands/import"),
+                ],
                 input=json.dumps(
                     {
                         **request,

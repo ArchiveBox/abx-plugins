@@ -11,7 +11,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
-HOOK = PLUGIN_DIR / "on_Snapshot__53_googledocs.js"
+HOOK = PLUGIN_DIR / "hooks/on_Snapshot__53_googledocs.js"
 CHROME_UTILS = PLUGIN_DIR.parent / "chrome" / "chrome_utils.js"
 
 

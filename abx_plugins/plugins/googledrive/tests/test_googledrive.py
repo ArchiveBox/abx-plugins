@@ -16,7 +16,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 )
 
 URL = "https://drive.google.com/drive/folders/1KpLl_1tcK0eeehzN980zbG-3M2nhbVks"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_googledrive.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_googledrive.js"
 
 
 @pytest.mark.parametrize(
@@ -65,7 +65,7 @@ def test_public_folder_zip(
                 [
                     env["NODE_BINARY"],
                     str(Path(__file__).with_name("observe_download.js")),
-                    str(HOOK.parent.parent / "chrome/chrome_utils.js"),
+                    str(HOOK.parents[2] / "chrome/chrome_utils.js"),
                     endpoint,
                 ],
                 env=env,

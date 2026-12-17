@@ -34,7 +34,7 @@ pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
 
 PLUGIN_DIR = Path(__file__).resolve().parent.parent
-MODALCLOSER_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_modalcloser.*"), None)
+MODALCLOSER_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_modalcloser.*"), None)
 TEST_URL = "https://www.singsing.movie/"
 CHROME_STARTUP_TIMEOUT_SECONDS = 45
 

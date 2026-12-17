@@ -99,7 +99,7 @@ async function runTask({
       // it before spawning so tool descendants stay in the task's group.
       const { stdout } = await promisify(execFile)(
         "abxpkg",
-        ["env", "--install", "--json", `--deps-from=${path.join(__dirname, "config.json")}:required_binaries`],
+        ["env", "--install", "--json", `--deps-from=${path.join(__dirname, "config.json")}:binaries`],
         { env: childEnv, signal, timeout: Math.max(1, deadline - Date.now()) },
       );
       Object.assign(childEnv, JSON.parse(stdout));

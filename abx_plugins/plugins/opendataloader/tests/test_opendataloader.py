@@ -34,7 +34,10 @@ from abx_plugins.plugins.base.utils import load_required_binary
 
 PLUGIN_DIR = Path(__file__).parent.parent
 PLUGINS_ROOT = PLUGIN_DIR.parent
-_OPENDATALOADER_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_opendataloader.*"), None)
+_OPENDATALOADER_HOOK = next(
+    PLUGIN_DIR.glob("hooks/on_Snapshot__*_opendataloader.*"),
+    None,
+)
 if _OPENDATALOADER_HOOK is None:
     raise FileNotFoundError(f"Hook not found in {PLUGIN_DIR}")
 OPENDATALOADER_HOOK = _OPENDATALOADER_HOOK
@@ -245,7 +248,7 @@ def test_hook_script_exists():
 
 
 def test_parser_runs_after_papersdl_finishes():
-    papers_hook = next((PLUGINS_ROOT / "papersdl").glob("on_Snapshot__*.py"))
+    papers_hook = next((PLUGINS_ROOT / "papersdl").glob("hooks/on_Snapshot__*.py"))
     assert papers_hook.name < OPENDATALOADER_HOOK.name
 
 
@@ -266,7 +269,7 @@ def test_install_hook_requests_java_dependency():
 
 
 def test_opendataloader_env_executes_exact_abxpkg_selected_java():
-    from abx_plugins.plugins.opendataloader.on_Snapshot__67_opendataloader import (
+    from abx_plugins.plugins.opendataloader.hooks.on_Snapshot__67_opendataloader import (
         _opendataloader_env,
     )
 

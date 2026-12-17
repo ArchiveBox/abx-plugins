@@ -1,0 +1,27 @@
+{% load core_tags %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pinterest</title><style>
+body{--accent:#af0619;--cover:48%}main a{display:inline-block;border-radius:40px;background:#b50619;color:white;font-weight:600;padding:10px 20px}
+main small{display:block;margin-bottom:16px}
+</style></head><body>
+{% include "social/sources.html" %}
+{% with title="Pinterest" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+<script>
+render((entry, data, image) => {
+  const copy = el("div");
+  if (image) {
+    post.classList.add("split");
+    post.append(image);
+  }
+  const count = [entry.interactionStatistic].flat().find(item => item?.description === "Saves")?.userInteractionCount;
+  if (count != null) copy.append(el("small",Number(count).toLocaleString() + " saves"));
+  copy.append(el("h1",entry.headline || data["og:title"]?.split(" | ")[0]));
+  if (entry.author?.name || entry.datePublished) copy.append(el("small", [entry.author?.name, entry.datePublished?.slice(0,10)].filter(Boolean).join("   ·   ")));
+  copy.append(el("p",entry.articleBody || data["og:description"]));
+  const source = entry.sharedContent?.url || data["og:see_also"];
+  if (URL.canParse(source)) copy.append(safeLink(source,"Visit " + new URL(source).hostname + " ↗"));
+  comments(entry.comment,copy);
+  post.append(copy);
+});
+</script></body></html>

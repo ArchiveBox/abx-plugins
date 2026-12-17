@@ -12,23 +12,7 @@
   "required_plugins": [
     "base"
   ],
-  "required_binaries": [],
-  "commands": {
-    "import": [
-      "importer.py"
-    ]
-  },
-  "importers": {
-    "rows": {
-      "title": "Spreadsheet rows",
-      "auth": "optional",
-      "config_fields": [
-        "IMPORTER_SHEETS_URL",
-        "IMPORTER_SHEETS_COLUMN"
-      ],
-      "provider": "Google"
-    }
-  },
+  "binaries": [],
   "properties": {
     "IMPORTER_SHEETS_URL": {
       "type": "string",

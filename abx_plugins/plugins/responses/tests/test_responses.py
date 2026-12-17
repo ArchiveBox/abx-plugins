@@ -97,7 +97,7 @@ const {connectToPage} = require(process.argv[1]);
   }
 })().catch(error => {console.error(error); process.exitCode = 1;});
 """,
-                    str(CHROME_NAVIGATE_HOOK.with_name("chrome_utils.js")),
+                    str(CHROME_NAVIGATE_HOOK.parent.parent / "chrome_utils.js"),
                     str(chrome_dir),
                 ],
                 env=env,

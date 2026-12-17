@@ -9,7 +9,7 @@ import pytest
 from abx_plugins.plugins.parse_rss_urls.parse_rss_test_helpers import run_parse_rss_urls
 
 PLUGIN_DIR = Path(__file__).parent.parent
-SCRIPT_PATH = next(PLUGIN_DIR.glob("on_Snapshot__*_parse_rss_urls.*"), None)
+SCRIPT_PATH = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_parse_rss_urls.*"), None)
 
 
 class TestRssVariants:

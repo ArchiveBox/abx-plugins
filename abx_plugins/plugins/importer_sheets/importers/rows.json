@@ -1,0 +1,9 @@
+{
+  "title": "Spreadsheet rows",
+  "auth": "optional",
+  "config_fields": [
+    "IMPORTER_SHEETS_URL",
+    "IMPORTER_SHEETS_COLUMN"
+  ],
+  "provider": "Google"
+}

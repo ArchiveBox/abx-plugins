@@ -1,0 +1,8 @@
+{
+  "title": "Reader CSV export",
+  "provider": "Readwise",
+  "auth": "none",
+  "config_fields": [
+    "READWISE_EXPORT_URL"
+  ]
+}

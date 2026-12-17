@@ -1,0 +1,14 @@
+{
+  "title": "Social",
+  "description": "View archived social.",
+  "type": "object",
+  "hidden": true,
+  "x-auto-run": false,
+  "output_mimetypes": [],
+  "properties": {},
+  "required_plugins": [],
+  "binaries": [],
+  "category": "main",
+  "snapshot_output_group": "embedded_media",
+  "snapshot_display_name": "Social"
+}

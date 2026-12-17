@@ -55,7 +55,8 @@ def test_staticfile_completion_without_legacy_log(tmp_path, httpserver, html):
             saved = chrome_dir.parent / record["output_str"]
             assert saved.read_text() == content
             screenshot = (
-                ROOT / "abx_plugins/plugins/screenshot/on_Snapshot__51_screenshot.js"
+                ROOT
+                / "abx_plugins/plugins/screenshot/hooks/on_Snapshot__51_screenshot.js"
             )
             result = subprocess.run(
                 [str(screenshot), f"--url={url}"],

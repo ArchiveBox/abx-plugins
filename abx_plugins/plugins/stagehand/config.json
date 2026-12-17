@@ -9,7 +9,7 @@
     "opencode_providers",
     "opencode"
   ],
-  "required_binaries": [
+  "binaries": [
     {
       "name": "stagehand",
       "binproviders": "env,pnpm",
@@ -84,7 +84,6 @@
     "binaries": [
       "stagehand"
     ],
-    "environment": "abx_plugins.plugins.stagehand.runtime:agent_environment",
     "scope": "browser"
   },
   "agent_skills": {

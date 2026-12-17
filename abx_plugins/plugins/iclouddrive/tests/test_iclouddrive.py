@@ -16,7 +16,7 @@ URL = "https://www.icloud.com/iclouddrive/09bul5IE1NC7UNrQMRSWznvnw#Tammy's_Poem
 DRIVE_URL = (
     "https://drive.icloud.com/shared/09bul5IE1NC7UNrQMRSWznvnw#Tammy's_Poem_FINAL"
 )
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_iclouddrive.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_iclouddrive.js"
 
 
 @pytest.mark.parametrize(

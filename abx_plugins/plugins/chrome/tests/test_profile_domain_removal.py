@@ -110,13 +110,11 @@ def test_remove_profile_domain_preserves_other_hosts(tmp_path, profile_site_url,
             "user_data_dir": user_data_dir,
             "cdp_url": cdp_url,
         }
-        command = json.loads((CHROME_UTILS.parent / "config.json").read_text())[
-            "commands"
-        ]["browser-profile"]
+        command = CHROME_UTILS.parent / "commands/browser-profile"
         if not live:
             request.pop("cdp_url")
         result = subprocess.run(
-            [sys.executable, str(CHROME_UTILS.parent / command[0]), *command[1:]],
+            [sys.executable, str(command)],
             input=json.dumps({**request, "action": "inspect-domains"}),
             env=env,
             capture_output=True,
@@ -138,7 +136,7 @@ def test_remove_profile_domain_preserves_other_hosts(tmp_path, profile_site_url,
             assert inventory["session-only.localhost"]["session_entries"] == 1
         assert "keep-or-remove" not in result.stdout
         result = subprocess.run(
-            [sys.executable, str(CHROME_UTILS.parent / command[0]), *command[1:]],
+            [sys.executable, str(command)],
             input=json.dumps(request),
             env=env,
             capture_output=True,
@@ -280,11 +278,9 @@ const utils = require(process.argv[1]);
         if not live:
             sessions.close()
             request.pop("cdp_url")
-        command = json.loads((CHROME_UTILS.parent / "config.json").read_text())[
-            "commands"
-        ]["browser-profile"]
+        command = CHROME_UTILS.parent / "commands/browser-profile"
         result = subprocess.run(
-            [sys.executable, str(CHROME_UTILS.parent / command[0]), *command[1:]],
+            [sys.executable, str(command)],
             input=json.dumps(request),
             env=env,
             capture_output=True,
@@ -457,11 +453,9 @@ def test_import_profile_creates_native_playwright_database(
         if not live:
             sessions.close()
             request.pop("cdp_url")
-        command = json.loads((CHROME_UTILS.parent / "config.json").read_text())[
-            "commands"
-        ]["browser-profile"]
+        command = CHROME_UTILS.parent / "commands/browser-profile"
         result = subprocess.run(
-            [sys.executable, str(CHROME_UTILS.parent / command[0]), *command[1:]],
+            [sys.executable, str(command)],
             input=json.dumps(request),
             env=env,
             capture_output=True,

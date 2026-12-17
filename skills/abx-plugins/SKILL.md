@@ -49,7 +49,7 @@ import abx_plugins
 package = Path(abx_plugins.__file__).resolve().parent
 title = package / "plugins" / "title"
 assert (title / "config.json").is_file()
-assert (title / "on_Snapshot__54_title.js").is_file()
+assert (title / "hooks/on_Snapshot__54_title.js").is_file()
 PY
 ```
 
@@ -59,7 +59,7 @@ PY
 set -euo pipefail
 test -d abx_plugins/plugins/title
 uv run --no-sync --no-sources python -m json.tool abx_plugins/plugins/chrome/config.json >/dev/null
-test -x abx_plugins/plugins/title/on_Snapshot__54_title.js
+test -x abx_plugins/plugins/title/hooks/on_Snapshot__54_title.js
 node -c abx_plugins/plugins/chrome/chrome_utils.js
 ```
 

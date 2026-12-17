@@ -18,9 +18,11 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 )
 
 PLUGIN_DIR = Path(__file__).parent.parent
-CONFIG_SCRIPT = PLUGIN_DIR / "on_CrawlSetup__95_twocaptcha_config.js"
-SNAPSHOT_HOOK = PLUGIN_DIR / "on_Snapshot__14_twocaptcha.daemon.bg.js"
-NAVIGATE_HOOK = PLUGIN_DIR.parent / "chrome" / "on_Snapshot__30_chrome_navigate.js"
+CONFIG_SCRIPT = PLUGIN_DIR / "hooks/on_CrawlSetup__95_twocaptcha_config.js"
+SNAPSHOT_HOOK = PLUGIN_DIR / "hooks/on_Snapshot__14_twocaptcha.daemon.bg.js"
+NAVIGATE_HOOK = (
+    PLUGIN_DIR.parent / "chrome" / "hooks/on_Snapshot__30_chrome_navigate.js"
+)
 BASE_UTILS_JS = PLUGIN_DIR.parent / "base" / "utils.js"
 CHROME_UTILS_JS = PLUGIN_DIR.parent / "chrome" / "chrome_utils.js"
 EXTENSION_NAME = "twocaptcha"

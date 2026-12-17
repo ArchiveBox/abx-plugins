@@ -1,0 +1,10 @@
+{
+  "title": "Reader documents",
+  "provider": "Readwise",
+  "auth": "none",
+  "config_fields": [
+    "READWISE_TOKEN",
+    "READWISE_LOCATION",
+    "READWISE_API_URL"
+  ]
+}

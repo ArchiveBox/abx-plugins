@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 """CSV discovery with content identities, independent of mutable row positions."""
 
 import csv
@@ -14,7 +10,6 @@ from abx_plugins.plugins.base.importers import (
     emit_collection,
     fetch,
     item_id,
-    run,
 )
 
 
@@ -66,7 +61,3 @@ def main(request):
         records,
         message=f"Readable CSV; {len(records)} URL entries.",
     )
-
-
-if __name__ == "__main__":
-    run(main)

@@ -16,7 +16,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 )
 
 URL = "https://www.figma.com/design/0YpAEiii3cM0l3xidTbWPk/Style-Guide-Starter--Copy---Copy-?node-id=0-1&p=f"
-HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_figma.js"
+HOOK = Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__53_figma.js"
 
 
 @pytest.mark.parametrize(

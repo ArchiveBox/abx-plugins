@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:binaries node
 /**
  * Chrome Browser Session Utilities
  *

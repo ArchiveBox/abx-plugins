@@ -97,8 +97,8 @@ def test_extracts_article_without_closed_consent_dialog(tmp_path):
 
 def test_verify_deps_with_install_hooks():
     config = json.loads((PLUGIN_DIR / "config.json").read_text())
-    assert config["required_binaries"][0]["binproviders"] == "env,uv"
-    uv_override = config["required_binaries"][0]["overrides"]["uv"]
+    assert config["binaries"][0]["binproviders"] == "env,uv"
+    uv_override = config["binaries"][0]["overrides"]["uv"]
     assert uv_override["install_args"] == [
         "trafilatura==2.4.0",
         "lxml==6.1.3",
@@ -112,7 +112,7 @@ def test_verify_deps_with_install_hooks():
     from abx_plugins.plugins.base.utils import load_required_binary
 
     loaded = load_required_binary(
-        {**config["required_binaries"][0], "binproviders": "uv"},
+        {**config["binaries"][0], "binproviders": "uv"},
         config={"TRAFILATURA_BINARY": "trafilatura"},
         install=True,
     )

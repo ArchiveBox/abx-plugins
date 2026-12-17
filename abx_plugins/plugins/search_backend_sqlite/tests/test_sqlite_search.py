@@ -20,7 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from abx_plugins.plugins.search_backend_sqlite.app import search_content_ids
+from abx_plugins.plugins.search_backend_sqlite.postings import search_content_ids
 from abx_plugins.plugins.search_backend_sqlite.search import (
     get_db_path,
     search,
@@ -31,7 +31,7 @@ from abx_plugins.plugins.search_backend_sqlite.search import (
 
 SQLITEFTS_DB = "search.sqlite3"
 FTS_TOKENIZERS = "porter unicode61 remove_diacritics 2"
-SEARCH_SCRIPT = Path(__file__).resolve().parents[1] / "search.py"
+COMMANDS = Path(__file__).resolve().parents[1] / "commands"
 
 
 def test_load_sqlite_config_resolves_runtime_values_and_aliases(tmp_path: Path):
@@ -228,7 +228,7 @@ class TestSqliteSearchBackend:
         env = {**os.environ, "DATA_DIR": self.temp_dir}
 
         search_result = subprocess.run(
-            [str(SEARCH_SCRIPT), "search", "--query=contract"],
+            [str(COMMANDS / "search"), "--query=contract"],
             env=env,
             text=True,
             capture_output=True,
@@ -238,7 +238,7 @@ class TestSqliteSearchBackend:
         assert search_result.stdout.splitlines() == ["snap-command"]
 
         subprocess.run(
-            [str(SEARCH_SCRIPT), "flush"],
+            [str(COMMANDS / "flush")],
             input="snap-command\n",
             env=env,
             text=True,

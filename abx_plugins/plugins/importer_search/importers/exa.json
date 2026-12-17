@@ -1,0 +1,12 @@
+{
+  "title": "Exa Search Results",
+  "provider": "Web Search",
+  "auth": "none",
+  "config_fields": [
+    "SEARCH_QUERY"
+  ],
+  "description": "Archive new Exa results for a search query.",
+  "settings_fields": [
+    "EXA_SEARCH_API_KEY"
+  ]
+}

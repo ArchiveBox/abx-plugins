@@ -37,7 +37,7 @@ def test_late_browser_connection_is_released(
         targets = {t["id"]: t["url"] for t in before if t["type"] == "page"}
         if operation == "calendar":
             command = [
-                str(PLUGINS_ROOT / "calendar/on_Snapshot__53_calendar.js"),
+                str(PLUGINS_ROOT / "calendar/hooks/on_Snapshot__53_calendar.js"),
                 f"--url={url}",
             ]
         else:

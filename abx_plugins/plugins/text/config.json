@@ -1,0 +1,14 @@
+{
+  "title": "Text",
+  "description": "View archived text.",
+  "type": "object",
+  "hidden": true,
+  "x-auto-run": false,
+  "output_mimetypes": [],
+  "properties": {},
+  "required_plugins": [],
+  "binaries": [],
+  "category": "main",
+  "snapshot_output_group": "article_text",
+  "snapshot_display_name": "Text"
+}

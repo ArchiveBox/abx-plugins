@@ -73,7 +73,7 @@ The snapshot's `tlsnotary/` contains:
 - `metadata.json`: display metadata, never a substitute for signature verification.
 
 The hook writes no HTML or viewer assets. Its result points to `receipt.json`;
-ArchiveBox renders `templates/full.html` dynamically, with the shared verifier
+ArchiveBox renders `templates/cards/tlsnotary/full.html` dynamically, with the shared verifier
 module included from the installed plugin. The preview links to
 https://tlsnotary.archivebox.io/ for independent verification without embedding it.
 

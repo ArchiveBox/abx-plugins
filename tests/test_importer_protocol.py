@@ -6,7 +6,6 @@ from abx_plugins.plugins.base.importers import emit, read_records
 def test_delivered_ids_reject_real_rss_reemission(tmp_path):
     import json
     import subprocess
-    import sys
     from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
     from threading import Thread
@@ -38,7 +37,12 @@ def test_delivered_ids_reject_real_rss_reemission(tmp_path):
 
     def discover(current):
         process = subprocess.run(
-            [sys.executable, "-m", "abx_plugins.plugins.importer_rss.importer"],
+            [
+                str(
+                    __import__("abx_plugins").get_plugins_dir()
+                    / "importer_rss/commands/import",
+                ),
+            ],
             input=json.dumps(current),
             text=True,
             capture_output=True,

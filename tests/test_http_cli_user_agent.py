@@ -107,7 +107,7 @@ def test_downloader_sends_configured_user_agent(
             ][key]["default"]
             args = [*defaults, *args]
         env[key] = json.dumps(args)
-    hook = next((PLUGINS / plugin).glob("on_Snapshot__*.py"))
+    hook = next((PLUGINS / plugin).glob("hooks/on_Snapshot__*.py"))
     request_start = len(httpserver.log)
     result = subprocess.run(
         [str(hook), "--url", httpserver.url_for(path)],

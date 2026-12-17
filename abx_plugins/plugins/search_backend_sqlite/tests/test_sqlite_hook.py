@@ -9,11 +9,11 @@ import pytest
 from abx_plugins.plugins.search_backend_sqlite.search import flush
 
 
-HOOK = Path(__file__).parent.parent / "on_Snapshot__99_index_sqlite.py"
+HOOK = Path(__file__).parent.parent / "hooks/on_Snapshot__99_index_sqlite.py"
 
 
 def extract_htmltotext(snapshot_dir: Path) -> None:
-    htmltotext = HOOK.parents[1] / "htmltotext/on_Snapshot__66_htmltotext.py"
+    htmltotext = HOOK.parents[2] / "htmltotext/hooks/on_Snapshot__66_htmltotext.py"
     extraction = subprocess.run(
         [str(htmltotext), "--url=https://archivebox.io/tests/"],
         cwd=snapshot_dir,

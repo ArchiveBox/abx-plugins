@@ -8,7 +8,8 @@
   "required_plugins": [
     "claudecode"
   ],
-  "required_binaries": [],
+  "binaries": [],
+  "snapshot_group_order": 9,
   "snapshot_output_group": "metadata",
   "output_mimetypes": [
     "text/plain"

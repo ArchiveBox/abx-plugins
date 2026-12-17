@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 """Open, export, or recover browser sessions; JSON request on stdin."""
 
 import argparse
@@ -63,17 +59,12 @@ def local_crawl_profile_lock(profile, browser_cwd, roots, tmp_dir):
         return None
 
 
-def main():
+def run(operation):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "operation",
-        choices=("open", "export-state", "recover", "profile"),
-    )
     parser.add_argument("--persona-dir")
     parser.add_argument("--persona-name")
     parser.add_argument("--headless", action="store_true")
     args = parser.parse_args()
-    operation = args.operation
     if args.persona_dir:
         if operation != "open":
             parser.error("--persona-dir requires open")
@@ -254,7 +245,7 @@ def main():
             return
         dependency = next(
             item
-            for item in json.loads(config_path.read_text())["required_binaries"]
+            for item in json.loads(config_path.read_text())["binaries"]
             if item["name"] == "{NODE_BINARY}"
         )
         try:
@@ -267,7 +258,7 @@ def main():
             print(json.dumps({"processes_orphaned": 0}))
             return
     else:
-        for dependency in json.loads(config_path.read_text())["required_binaries"]:
+        for dependency in json.loads(config_path.read_text())["binaries"]:
             name = dependency["name"]
             if operation == "export-state" and name == "{CHROME_BINARY}":
                 continue
@@ -374,9 +365,9 @@ def main():
         )
 
 
-if __name__ == "__main__":
+def main(operation):
     try:
-        main()
+        run(operation)
     except (ValueError, OSError, KeyError, IndexError) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

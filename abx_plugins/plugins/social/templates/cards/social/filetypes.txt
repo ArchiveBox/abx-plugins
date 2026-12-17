@@ -1,0 +1,8 @@
+*/forum.jsonl
+*/social.jsonl
+*/social.json
+*/comments.json
+*.comments.json
+*/whatsapp.json
+*/telegram.json
+*/pinterest.json

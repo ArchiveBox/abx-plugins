@@ -19,9 +19,7 @@ def test_sandbox_matches_installed_browser(tmp_path, binary):
     root = Path(__file__).resolve().parents[1]
     config = json.loads((root / "abx_plugins/plugins/chrome/config.json").read_text())
     record = next(
-        item
-        for item in config["required_binaries"]
-        if item["name"] == "{CHROME_BINARY}"
+        item for item in config["binaries"] if item["name"] == "{CHROME_BINARY}"
     )
     lib = str(tmp_path / "lib")
     installed = load_required_binary(

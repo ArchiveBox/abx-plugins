@@ -27,7 +27,7 @@ output_dir="$(mktemp -d)"
 mkdir -p "$output_dir/readability"
 printf 'Read https://example.org/article for details.\n' > "$output_dir/readability/content.txt"
 (cd "$output_dir" && uv run --project "$OLDPWD" --no-sync --no-sources \
-  python "$OLDPWD/abx_plugins/plugins/parse_txt_urls/on_Snapshot__71_parse_txt_urls.py" \
+  python "$OLDPWD/abx_plugins/plugins/parse_txt_urls/hooks/on_Snapshot__71_parse_txt_urls.py" \
   --url=https://example.com/ --depth=0 > result.jsonl)
 uv run --no-sync --no-sources python - "$output_dir" <<'PY'
 import json

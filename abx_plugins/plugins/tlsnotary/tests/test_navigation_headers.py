@@ -33,8 +33,8 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 CHROME_UTILS = PLUGIN_DIR.parent / "chrome" / "chrome_utils.js"
-PREPARE_HOOK = PLUGIN_DIR / "on_CrawlSetup__80_tlsnotary_prepare.py"
-SNAPSHOT_HOOK = PLUGIN_DIR / "on_Snapshot__31_tlsnotary.finite.bg.js"
+PREPARE_HOOK = PLUGIN_DIR / "hooks/on_CrawlSetup__80_tlsnotary_prepare.py"
+SNAPSHOT_HOOK = PLUGIN_DIR / "hooks/on_Snapshot__31_tlsnotary.finite.bg.js"
 CHECK_CAPTURE = PLUGIN_DIR / "tests" / "check_capture.mjs"
 TARGET_URL = "https://docs.sweeting.me/s/cookie-dilemma"
 # Lifecycle tests need a real TLS peer, not a third-party site's rate limit.

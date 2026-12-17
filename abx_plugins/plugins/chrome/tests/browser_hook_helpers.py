@@ -35,7 +35,9 @@ def read_config_macro(hook, label, attribute="data-config-insert"):
     parser = Buttons()
     parser.feed(
         (
-            hook.parent / "templates/config" / f"{hook.parent.name.upper()}_SCRIPT.html"
+            hook.parent.parent
+            / "templates/config"
+            / f"{hook.parent.parent.name.upper()}_SCRIPT.html"
         ).read_text(),
     )
     assert parser.code is not None, label
@@ -44,7 +46,7 @@ def read_config_macro(hook, label, attribute="data-config-insert"):
 
 def assert_unconfigured_hook(hook, tmp_path):
     assert hook.is_file(), hook
-    prefix = hook.parent.name.upper()
+    prefix = hook.parent.parent.name.upper()
     env = {
         **os.environ,
         "SNAP_DIR": str(tmp_path),
@@ -97,7 +99,7 @@ def assert_script_capture(
     ):
         snapshot = chrome_dir.parent
         target = (chrome_dir / "target_id.txt").read_text()
-        prefix = hook.parent.name.upper()
+        prefix = hook.parent.parent.name.upper()
         env = {
             **env,
             "SNAP_DIR": str(snapshot),
@@ -149,7 +151,7 @@ const {connectToPage} = require(process.argv[1]);
         if expected_output is not None:
             assert records[-1]["output_str"] == expected_output, records
         assert (chrome_dir / "target_id.txt").read_text() == target
-        result_path = snapshot / hook.parent.name / "result.log"
+        result_path = snapshot / hook.parent.parent.name / "result.log"
         if expected_status == "succeeded":
             result = json.loads(result_path.read_text())
             assert result["target_id"] == target.strip()
@@ -195,7 +197,7 @@ const {connectToPage} = require(process.argv[1]);
             timeout=30,
         )
         assert verify.returncode == 0, verify.stderr
-        title_hook = next((PLUGINS / "title").glob("on_Snapshot__*.js"))
+        title_hook = next((PLUGINS / "title").glob("hooks/on_Snapshot__*.js"))
         code, stdout, stderr = run_hook(
             title_hook,
             httpserver.url_for("/"),
@@ -211,9 +213,9 @@ def assert_challenge_capture(hook, tmp_path):
     """Verify real challenge interactions through a later DOM capture."""
     from html.parser import HTMLParser
 
-    recipe = json.loads((hook.parent / "screenshot.json").read_text())
+    recipe = json.loads((hook.parent.parent / "screenshot.json").read_text())
     configured = recipe["config_overrides"]
-    prefix = hook.parent.name.upper()
+    prefix = hook.parent.parent.name.upper()
     script = configured.get(f"{prefix}_SCRIPT", "")
     if not script:
         assert os.environ.get("OPENAI_API_KEY"), (
@@ -257,10 +259,12 @@ def assert_challenge_capture(hook, tmp_path):
         )
         assert code == 0, stderr + stdout
         assert parse_jsonl_records(stdout)[-1]["status"] == "succeeded", stdout
-        result = json.loads((snapshot / hook.parent.name / "result.log").read_text())
+        result = json.loads(
+            (snapshot / hook.parent.parent.name / "result.log").read_text(),
+        )
         if not script:
             assert result["done"] is True
-        dom_hook = PLUGINS / "dom/on_Snapshot__53_dom.js"
+        dom_hook = PLUGINS / "dom/hooks/on_Snapshot__53_dom.js"
         code, stdout, stderr = run_hook(
             dom_hook,
             url,

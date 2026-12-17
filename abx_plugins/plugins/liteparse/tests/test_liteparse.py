@@ -39,7 +39,7 @@ from abx_plugins.plugins.base.testing import (
 PLUGIN_DIR = Path(__file__).parent.parent
 PLUGINS_ROOT = PLUGIN_DIR.parent
 
-_LITEPARSE_HOOK = next(PLUGIN_DIR.glob("on_Snapshot__*_liteparse.*"), None)
+_LITEPARSE_HOOK = next(PLUGIN_DIR.glob("hooks/on_Snapshot__*_liteparse.*"), None)
 if _LITEPARSE_HOOK is None:
     raise FileNotFoundError(f"Snapshot hook not found in {PLUGIN_DIR}")
 LITEPARSE_HOOK = _LITEPARSE_HOOK
@@ -353,7 +353,7 @@ def test_hook_scripts_exist():
 
 
 def test_parser_runs_after_papersdl_finishes():
-    papers_hook = next((PLUGINS_ROOT / "papersdl").glob("on_Snapshot__*.py"))
+    papers_hook = next((PLUGINS_ROOT / "papersdl").glob("hooks/on_Snapshot__*.py"))
     assert papers_hook.name < LITEPARSE_HOOK.name
 
 
@@ -420,7 +420,7 @@ def test_config_disabled_skips():
 def test_extract_office_documents_without_pdf_conversion(tmp_path):
     # Native text does not need an Office renderer, even for CSV/TSV.
     declarations = json.loads((PLUGIN_DIR / "config.json").read_text())
-    assert "soffice" not in json.dumps(declarations["required_binaries"])
+    assert "soffice" not in json.dumps(declarations["binaries"])
     office = install_required_binary_from_config(PLUGIN_DIR, "sharepoint2text")
     assert office and office.abspath
     sources = {

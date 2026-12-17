@@ -1,0 +1,13 @@
+{
+  "provider": "Google",
+  "title": "Private spreadsheet rows",
+  "description": "Import your Google spreadsheet urls. Learns the browser workflow on first use and repairs it when needed.",
+  "auth": "persona",
+  "timeout": 900,
+  "task": "- Discover canonical URLs for this account's Google spreadsheet urls.\n- Start at the configured URL, or https://drive.google.com.\n- Identify the signed-in account; exclude unrelated recommendations.\n- Return HTTP(S) URLs in spreadsheet rows, with stable row/URL identities.",
+  "config_fields": [
+    "IMPORTERS_BROWSER_ACCOUNT",
+    "IMPORTERS_BROWSER_URL"
+  ],
+  "icon": "icons/google.svg"
+}

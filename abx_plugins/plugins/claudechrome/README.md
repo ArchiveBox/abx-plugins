@@ -46,7 +46,7 @@ The snapshot hook runs an agentic loop:
 | `on_Snapshot__47_claudechrome.js` | `Snapshot` | 47 | Foreground | Runs Claude computer-use on the page via CDP screenshots + Anthropic API. |
 
 The optional Claude for Chrome extension asset is resolved during orchestrator
-preflight from `config.json > required_binaries`; it is not installed by a
+preflight from `config.json > binaries`; it is not installed by a
 plugin hook family.
 
 ### Hook Execution Order (Snapshot)
@@ -93,7 +93,7 @@ trap 'rm -rf -- "$snap_dir"' EXIT
 (
   cd "$snap_dir"
   CLAUDECHROME_ENABLED=false SNAP_DIR="$snap_dir" \
-    "$repo_root/abx_plugins/plugins/claudechrome/on_Snapshot__47_claudechrome.js" \
+    "$repo_root/abx_plugins/plugins/claudechrome/hooks/on_Snapshot__47_claudechrome.js" \
     --url=https://example.com
 ) >"$snap_dir/result.jsonl"
 

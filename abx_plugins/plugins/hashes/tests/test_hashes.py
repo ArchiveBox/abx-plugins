@@ -19,7 +19,7 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 
 # Get the path to the hashes hook
 PLUGIN_DIR = Path(__file__).parent.parent
-HASHES_HOOK = PLUGIN_DIR / "on_Snapshot__93_hashes.py"
+HASHES_HOOK = PLUGIN_DIR / "hooks/on_Snapshot__93_hashes.py"
 
 
 def test_hashes_preserves_independent_outputs_on_real_wget_rerun(tmp_path, httpserver):
@@ -28,7 +28,7 @@ def test_hashes_preserves_independent_outputs_on_real_wget_rerun(tmp_path, https
 
     wget = shutil.which("wget")
     assert wget, "Real wget must be installed"
-    wget_hook = PLUGIN_DIR.parent / "wget" / "on_Snapshot__35_wget.finite.bg.py"
+    wget_hook = PLUGIN_DIR.parent / "wget" / "hooks/on_Snapshot__35_wget.finite.bg.py"
     red = b"body { color: red; }\n"
     blue = b"body { color: blue; }\n"
     html = '<html><head><link rel="stylesheet" href="/style.css"></head><body>Archived article</body></html>'

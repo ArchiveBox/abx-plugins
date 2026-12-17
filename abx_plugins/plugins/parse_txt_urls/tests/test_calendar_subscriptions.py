@@ -11,7 +11,9 @@ def test_published_webcal_subscription(tmp_path):
     subscription = "webcal://calendify.com/session/K7NgQ1qGgL8/ical"
     original = tmp_path / "subscription.txt"
     original.write_text(subscription + "\n")
-    hook = Path(__file__).resolve().parents[1] / "on_Snapshot__71_parse_txt_urls.py"
+    hook = (
+        Path(__file__).resolve().parents[1] / "hooks/on_Snapshot__71_parse_txt_urls.py"
+    )
     result = subprocess.run(
         [str(hook), f"--url={original.as_uri()}"],
         cwd=tmp_path,

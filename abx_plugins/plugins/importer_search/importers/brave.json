@@ -1,0 +1,12 @@
+{
+  "title": "Brave Search Results",
+  "provider": "Web Search",
+  "auth": "none",
+  "config_fields": [
+    "SEARCH_QUERY"
+  ],
+  "description": "Archive new Brave results for a search query.",
+  "settings_fields": [
+    "BRAVE_SEARCH_API_KEY"
+  ]
+}

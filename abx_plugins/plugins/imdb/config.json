@@ -21,7 +21,7 @@
   },
   "category": "text",
   "display_order": 230,
-  "required_binaries": [],
+  "binaries": [],
   "snapshot_display_name": "IMDb",
   "snapshot_output_group": "article_text",
   "default_output_path": "imdb.json"

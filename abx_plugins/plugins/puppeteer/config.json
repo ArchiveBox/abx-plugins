@@ -3,7 +3,7 @@
   "title": "Puppeteer",
   "type": "object",
   "additionalProperties": false,
-  "required_binaries": [],
+  "binaries": [],
   "required_plugins": [
     "chrome"
   ],
