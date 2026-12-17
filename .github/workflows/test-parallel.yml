@@ -632,8 +632,23 @@ jobs:
             abxpkg-v1-${{ matrix.test.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ steps.python.outputs.python-version }}-${{ matrix.test.path }}-
 
       - name: Install locked dependencies
+        env:
+          UV_NO_CACHE: ${{ runner.environment == 'self-hosted' && '0' || '1' }}
+          CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          CI_PYTHON: ${{ steps.python.outputs.python-version }}
         run: |
-          uv sync --locked --dev --no-sources --no-cache --python "$pythonLocation/bin/python"
+          # Checkout cleans .venv and the runner clears its temp directory. Keep
+          # one environment per worker and Python, and reconcile it on every job.
+          if [[ "$CI_RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            root="${RUNNER_TOOL_CACHE:?}/uv/$GITHUB_REPOSITORY/$RUNNER_NAME"
+            export UV_CACHE_DIR="$root/cache"
+            export UV_PROJECT_ENVIRONMENT="$root/$CI_PYTHON"
+          fi
+          uv sync --locked --dev --no-sources --python "$pythonLocation/bin/python"
+          # Keep the override out of nested uv projects launched by tests.
+          if [[ "$CI_RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            ln -sT "$UV_PROJECT_ENVIRONMENT" .venv
+          fi
 
 
       # Browser installation can require privileged APT dependencies. Resolve
