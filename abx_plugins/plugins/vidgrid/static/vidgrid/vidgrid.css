@@ -107,6 +107,16 @@ abx-vidgrid {
     color: white;
     background: #000a;
 }
+/* On phones the preview link covers the tile, including its bottom edge.
+   Keep the link for keyboard access and browsers without native fullscreen. */
+.vidgrid.mobile > div > a {
+    inset: 0;
+    width: auto;
+    height: auto;
+    background: transparent;
+}
+.vidgrid.mobile > div > a svg { display: none; }
+.vidgrid video:fullscreen { object-fit: contain; }
 @media (hover: hover) {
     .vidgrid > div:not(:hover, :focus-within) > a { opacity: 0; }
 }

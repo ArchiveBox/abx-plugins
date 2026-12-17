@@ -11,6 +11,15 @@ customElements.define('abx-vidgrid', class extends HTMLElement {
         const visible = new Set();
         const loading = new Set();
         const active = new Map();
+        const mobile = matchMedia('(max-width: 767px), (hover: none), (pointer: coarse)');
+        function updateControls() {
+            grid.classList.toggle('mobile', mobile.matches);
+            for (const video of active.values()) {
+                video.controls = !mobile.matches || document.fullscreenElement === video;
+            }
+        }
+        updateControls();
+        mobile.onchange = updateControls;
         // Older iPhone web views can require fullscreen even with playsinline.
         // In those views only a tap on an individual player should start video.
         const inline = !('webkitEnterFullscreen' in HTMLVideoElement.prototype)
@@ -45,7 +54,8 @@ customElements.define('abx-vidgrid', class extends HTMLElement {
             const video = document.createElement('video');
             active.set(tile, video);
             loading.add(tile);
-            video.loop = video.muted = video.playsInline = video.controls = true;
+            video.loop = video.muted = video.playsInline = true;
+            video.controls = !mobile.matches;
             video.setAttribute('aria-label', tile.getAttribute('aria-label'));
             video.onloadedmetadata = () => {
                 if (active.get(tile) !== video) return;
@@ -127,8 +137,34 @@ customElements.define('abx-vidgrid', class extends HTMLElement {
             grid.style.setProperty('--columns', columns.value);
         };
         grid.onclick = event => {
-            if (event.target.closest('a')) return;
             const tile = event.target.closest('[data-video-url]');
+            const video = active.get(tile);
+            // Only expand from this user gesture. Reuse the playing element so
+            // scrolling new tiles into view never opens another player.
+            if (mobile.matches && video && video.readyState >= 1) {
+                // A single video can play with sound while the grid is paused.
+                // Restore the grid settings when the native player closes.
+                function returnToGrid() {
+                    video.muted = true;
+                    if (!playing) video.pause();
+                    video.controls = !mobile.matches;
+                    video.onfullscreenchange = null;
+                }
+                if (video.webkitEnterFullscreen) {
+                    video.webkitEnterFullscreen();
+                    video.addEventListener('webkitendfullscreen', returnToGrid, {once: true});
+                } else if (document.fullscreenEnabled) {
+                    video.onfullscreenchange = () => {
+                        if (document.fullscreenElement === video) video.controls = true;
+                        else returnToGrid();
+                    };
+                    video.requestFullscreen().catch(() => location.assign(tile.querySelector('a').href));
+                } else return; // The full-tile link opens the standard preview.
+                event.preventDefault();
+                if (video.paused) resume(video);
+                return;
+            }
+            if (event.target.closest('a')) return;
             if (tile && event.clientY < tile.getBoundingClientRect().bottom - 60) {
                 columns.value = 3;
                 columns.oninput();
@@ -143,6 +179,7 @@ customElements.define('abx-vidgrid', class extends HTMLElement {
             for (const video of active.values()) position(video);
         };
         this.cleanup = () => {
+            mobile.onchange = null;
             changes.disconnect();
             observer.disconnect();
             for (const tile of active.keys()) unload(tile);
