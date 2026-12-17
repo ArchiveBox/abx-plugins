@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The 60-second Retry-After default leaves only a short interval for Chrome
+# to settle the second response. Shared disk stalls consume that interval.
 """Real Chrome navigation respects temporary server refusal and its cooldown."""
 
 import json
