@@ -106,7 +106,9 @@ const u = require(process.argv[1]);
                 # writes. Both bodies and aliases must reach disk before the
                 # first FIFO reader exists, in addition to rendering in Chrome.
                 wait_for_file(output / "127.0.0.1/second.html", process=process)
-                assert (output / "127.0.0.1/second.html").read_bytes() == bodies["second"]
+                assert (output / "127.0.0.1/second.html").read_bytes() == bodies[
+                    "second"
+                ]
             finally:
                 # Release actual kernel backpressure before draining shutdown.
                 reader = os.open(index, os.O_RDWR | os.O_NONBLOCK)
@@ -120,7 +122,9 @@ const u = require(process.argv[1]);
                     os.close(reader)
             assert process.returncode == 0, (stdout, stderr)
             urls = [record["url"] for record in records]
-            assert urls.index(f"{base_url}/first.html") < urls.index(f"{base_url}/second.html")
+            assert urls.index(f"{base_url}/first.html") < urls.index(
+                f"{base_url}/second.html",
+            )
             for name, body in bodies.items():
                 record = next(
                     row for row in records if row["url"] == f"{base_url}/{name}.html"

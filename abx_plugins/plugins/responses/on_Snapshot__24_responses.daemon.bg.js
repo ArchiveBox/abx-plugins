@@ -177,6 +177,21 @@ async function publishResponse(indexPath, entry, target, paths) {
   if (pendingWrites.length >= 8) await pendingWrites.shift().done;
 }
 
+// FUSE_SUPER_MAGIC on Linux. On rclone's S3 mount an unlisted directory
+// makes every new filename pay a remote existence check. A single readdir
+// populates the VFS cache. A resumed capture may already have thousands of
+// files, so consume just the first entry and leave the listing in rclone.
+const fuse = process.platform === "linux" && fs.statfsSync(OUTPUT_DIR).type === 0x65735546;
+async function cacheDirectory(dir) {
+  if (!fuse) return;
+  const handle = await fs.promises.opendir(dir, { bufferSize: 1 });
+  try {
+    await handle.read();
+  } finally {
+    await handle.close();
+  }
+}
+
 const symlinkDirectories = new Map();
 
 async function ensureAliasDirectory(dir) {
@@ -202,7 +217,7 @@ async function makeAliasDirectory(dir) {
   } catch (blocked) {
     if (blocked.code !== "EEXIST") throw blocked;
     const stat = await fs.promises.lstat(dir);
-    if (stat.isDirectory()) return;
+    if (stat.isDirectory()) return cacheDirectory(dir);
     if (!stat.isSymbolicLink()) throw blocked;
     const saved = path.resolve(parent, await fs.promises.readlink(dir));
     // Only promote our response aliases; never move unrelated saved files.
@@ -212,6 +227,7 @@ async function makeAliasDirectory(dir) {
     await fs.promises.mkdir(dir);
     await fs.promises.symlink(path.relative(dir, saved), indexPath);
   }
+  await cacheDirectory(dir);
 }
 
 async function createSymlink(target, linkPath, isIndex = false) {
@@ -275,6 +291,8 @@ async function setupListener() {
   if (!fs.existsSync(allDir)) {
     fs.mkdirSync(allDir, { recursive: true });
   }
+
+  await Promise.all([cacheDirectory(OUTPUT_DIR), cacheDirectory(allDir)]);
 
   // Connect to Chrome page using shared utility
   const { browser, page } = await connectToPage({
