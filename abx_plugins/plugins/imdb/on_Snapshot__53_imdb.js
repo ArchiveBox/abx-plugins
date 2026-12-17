@@ -22,13 +22,18 @@ async function extract(page, url, entries) {
   const site = host(url);
   if (entry) {
     const record = { "@type": entry.node["@type"], isBasedOn: entry.pointer };
-    // Rotten Tomatoes' JSON-LD uses the search teaser as its description.
-    if (site === "rottentomatoes.com") {
-      const synopsis = await page.evaluate(() =>
-        document
-          .querySelector('[data-qa="synopsis-value"]')
-          ?.textContent.trim(),
-      );
+    // Search teasers in structured data can omit the visible synopsis.
+    if (site === "rottentomatoes.com" || site === "imdb.com") {
+      const synopsis = await page.evaluate((site) => {
+        const selectors =
+          site === "imdb.com"
+            ? ['[data-testid="plot-xl"]', '[data-testid="plot-l"]']
+            : ['[data-qa="synopsis-value"]'];
+        for (const selector of selectors) {
+          const text = document.querySelector(selector)?.textContent.trim();
+          if (text) return text;
+        }
+      }, site);
       if (synopsis && synopsis !== entry.node.description)
         record.description = synopsis;
     }

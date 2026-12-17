@@ -10,6 +10,7 @@ const {
 const {
   connectToPage,
   readNavigatedUrls,
+  withTimeout,
 } = require("../chrome/chrome_utils.js");
 
 function readJSON(file) {
@@ -53,9 +54,13 @@ async function capture(name, config, matches, extract) {
     matches(new URL(value));
   if (!urls.some(supported))
     return emitArchiveResultRecord("noresults", "No matching " + name + " URL");
+  // Connecting and reading frames share the same hook budget. Disconnect
+  // the browser in finally even when a widget never answers its CDP call.
+  const timeoutMs = config.TIMEOUT * 1000;
+  const deadline = performance.now() + timeoutMs;
   const { browser, page } = await connectToPage({
     chromeSessionDir,
-    timeoutMs: config.TIMEOUT * 1000,
+    timeoutMs,
     waitForNavigationComplete: true,
   });
   try {
@@ -68,11 +73,16 @@ async function capture(name, config, matches, extract) {
     }
     const result =
       supported(page.url()) &&
-      (await extract(
-        page,
-        new URL(page.url()),
-        saved ? structuredData(root) : [],
-        saved,
+      (await withTimeout(
+        () =>
+          extract(
+            page,
+            new URL(page.url()),
+            saved ? structuredData(root) : [],
+            saved,
+          ),
+        Math.max(1, deadline - performance.now()),
+        "Timed out extracting " + name,
       ));
     if (!result)
       return emitArchiveResultRecord(
@@ -86,7 +96,7 @@ async function capture(name, config, matches, extract) {
       path.join(folder, file),
       JSON.stringify({ "@context": "https://schema.org", ...result }, null, 2),
     );
-    emitArchiveResultRecord("succeeded", file);
+    emitArchiveResultRecord("succeeded", name + "/" + file);
   } finally {
     await browser.disconnect();
   }

@@ -9,9 +9,11 @@ main small:first-child{display:block;margin-bottom:8px;font-weight:600}
 {% with title="IMDb" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
 <script>
 render((entry, data, image) => {
-    const names = value => [value].flat().map(v => typeof v === "string" ? v : v?.name).filter(Boolean);
+    // IMDb sometimes entity-encodes plain text inside JSON-LD.
+    const decode = text => String(text).replaceAll("&apos;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+    const names = value => [value].flat().map(v => typeof v === "string" ? v : v?.name).filter(Boolean).map(decode);
     const site = data["og:site_name"] || (URL.canParse(data.url) ? new URL(data.url).hostname.replace(/^www\./,"") : entry["@type"]);
-    const title = entry.name;
+    const title = decode(entry.name);
     const copy = el("div");
     const rating = entry.aggregateRating;
     copy.append(el("small", [site, entry.datePublished, entry.contentRating,
@@ -28,8 +30,6 @@ render((entry, data, image) => {
 
     for (const genre of new Set(genres)) copy.append(el("span", genre, "pill"));
     const synopsis = entry.description;
-    // IMDb sometimes entity-encodes plain text inside JSON-LD.
-    const decode = text => String(text).replaceAll("&apos;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
     if (synopsis) copy.append(el("p", decode(synopsis)));
     for (const [label, people] of [["Directed by", entry.director], ["Cast", entry.actor], ["Created by", entry.creator], ["Network", entry.productionCompany]]) {
       if (!names(people).length) continue;
@@ -39,7 +39,7 @@ render((entry, data, image) => {
     }
     for (const review of [entry.review || []].flat().slice(0,8)) {
       if (!review?.reviewBody) continue;
-      const detail = panel([review.author?.name,review.datePublished || review.dateCreated].filter(Boolean).join("   ·   ") || "Review");
+      const detail = panel([review.author?.name && decode(review.author.name),review.datePublished || review.dateCreated].filter(Boolean).join("   ·   ") || "Review");
       if (review.name) detail.append(el("strong", decode(review.name)));
       detail.append(el("p",decode(review.reviewBody)));
       copy.append(detail);
@@ -52,7 +52,7 @@ render((entry, data, image) => {
 
     for (const episode of [entry.episode || []].flat()) {
       if (!episode?.name) continue;
-      const item = panel([episode.name,episode.datePublished].filter(Boolean).join("  ·  "));
+      const item = panel([decode(episode.name),episode.datePublished].filter(Boolean).join("  ·  "));
       item.append(el("p",episode.description));
       copy.append(item);
     }

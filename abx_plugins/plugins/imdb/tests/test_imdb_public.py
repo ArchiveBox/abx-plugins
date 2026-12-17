@@ -33,7 +33,8 @@ def test_imdb_capture(tmp_path, ensure_chrome_test_prereqs):
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record and record["status"] == "succeeded", result.stdout
-        data = json.loads((chrome.parent / "imdb/imdb.json").read_text())
+        assert record["output_str"] == "imdb/imdb.json"
+        data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert data["@type"] == "Movie"
         assert data["isBasedOn"].startswith("../seo/jsonld.json#/")
         source = json.loads((chrome.parent / "seo/jsonld.json").read_text())

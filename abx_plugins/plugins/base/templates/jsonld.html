@@ -47,6 +47,8 @@ function comments(value, parent) {
 
 async function render(draw) {
   const output = new URL("{{ output_path|escapejs }}",location.href);
+  output.searchParams.delete("preview");
+  output.searchParams.delete("titlebar");
   output.searchParams.set("raw","1");
   document.getElementById("json").href = output;
   const read = async url => {
