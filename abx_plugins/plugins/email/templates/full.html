@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Gmail</title>
+<title>Email</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fc;color:#202124;font:15px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
 main{max-width:940px;margin:clamp(10px,4vw,42px) auto;padding:clamp(16px,4vw,38px);background:#fff;border-radius:18px}
@@ -18,7 +18,9 @@ small{display:block}p{white-space:pre-wrap;margin:24px 0;line-height:1.6}
 <body><main><header><strong id="count"></strong><a id="raw">JSON</a></header><h1></h1></main>
 <script>
 const url=new URL('{{ output_path|escapejs }}',location.href);
-url.search="?raw=1";
+url.searchParams.delete("preview");
+url.searchParams.delete("titlebar");
+url.searchParams.set("raw","1");
 document.querySelector("#raw").href=url;
 function el(tag,text,cls){
   const node=document.createElement(tag);
@@ -28,7 +30,7 @@ function el(tag,text,cls){
 }
 fetch(url).then(r=>r.json()).then(mail=>{
   document.querySelector("h1").textContent=mail.subject||"(No subject)";
-  document.querySelector("#count").textContent="Gmail   /   "+mail.messages.length+(mail.messages.length===1?" message":" messages");
+  document.querySelector("#count").textContent="Email   /   "+mail.messages.length+(mail.messages.length===1?" message":" messages");
   for(const message of mail.messages){
     const panel=el("details"),summary=el("summary"),sender=el("div",null,"sender"),identity=el("div");
     panel.open=true;

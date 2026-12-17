@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Gmail",
-  "description": "Save open Gmail conversations and downloaded .eml messages with headers and attachment names.",
+  "title": "Email",
+  "description": "Read saved email messages, .eml exports and expanded Gmail conversations.",
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
@@ -14,16 +14,16 @@
     "application/json"
   ],
   "properties": {
-    "GMAIL_ENABLED": {
+    "EMAIL_ENABLED": {
       "type": "boolean",
-      "default": false,
-      "description": "Save open Gmail conversations and downloaded .eml messages with headers and attachment names."
+      "default": true,
+      "description": "Read saved email messages, .eml exports and expanded Gmail conversations."
     }
   },
   "category": "text",
   "display_order": 235,
   "snapshot_output_group": "article_text",
-  "default_output_path": "gmail.json",
+  "default_output_path": "email.json",
   "card_interactive": true,
   "required_binaries": [
     {
@@ -43,21 +43,21 @@
       }
     },
     {
-      "name": "cheerio",
+      "name": "node-html-parser",
       "binproviders": "pnpm",
-      "min_version": "1.2.0",
+      "min_version": "9.0.15",
       "postinstall_scripts": false,
       "overrides": {
         "pnpm": {
-          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/cheerio",
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser",
           "install_args": [
-            "cheerio@1.2.0"
+            "node-html-parser@9.0.15"
           ],
-          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/cheerio/node_modules/cheerio/dist/commonjs/index.js",
-          "version": "1.2.0"
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser/node_modules/node-html-parser/dist/index.cjs",
+          "version": "9.0.15"
         }
       }
     }
   ],
-  "snapshot_display_name": "Gmail"
+  "snapshot_display_name": "Email"
 }

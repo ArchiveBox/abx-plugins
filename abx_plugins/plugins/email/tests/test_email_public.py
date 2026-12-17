@@ -10,19 +10,19 @@ from urllib.request import urlopen
 from abx_plugins.plugins.base.testing import get_hook_script, parse_jsonl_output
 
 
-def test_saved_gmail(tmp_path):
+def test_saved_email(tmp_path):
     plugin = Path(__file__).parents[1]
     url = json.loads((plugin / "screenshot.json").read_text())["url"]
     source = tmp_path / "staticfile/nodemailer.eml"
     source.parent.mkdir()
     with urlopen(url, timeout=30) as response:
         source.write_bytes(response.read())
-    hook = get_hook_script(plugin, "on_Snapshot__66_gmail.js")
+    hook = get_hook_script(plugin, "on_Snapshot__66_email.js")
     assert hook is not None
     result = subprocess.run(
-        [str(hook), "--url=" + url],
+        [str(hook), "--url=" + url + "#message"],
         cwd=tmp_path,
-        env={**os.environ, "SNAP_DIR": str(tmp_path), "GMAIL_ENABLED": "true"},
+        env={**os.environ, "SNAP_DIR": str(tmp_path)},
         text=True,
         capture_output=True,
         timeout=60,
@@ -31,8 +31,8 @@ def test_saved_gmail(tmp_path):
     record = parse_jsonl_output(result.stdout)
     assert record is not None, result.stdout
     assert record["status"] == "succeeded", result.stdout
-    assert record["output_str"] == "gmail.json"
-    data = json.loads((tmp_path / "gmail/gmail.json").read_text())
+    assert record["output_str"] == "email/email.json"
+    data = json.loads((tmp_path / "email/email.json").read_text())
     assert data["subject"].startswith("Nodemailer is unicode friendly ✔")
     (message,) = data["messages"]
     assert "Hello to myself!" in message["text"]
