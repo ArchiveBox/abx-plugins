@@ -6,12 +6,23 @@
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [
-    "seo",
-    "dom"
+    "seo"
   ],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "properties": {},
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "PINTEREST_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "View archived Pins with their images, creators, source links and comments."
+    }
+  },
   "category": "text",
-  "display_order": 232
+  "display_order": 232,
+  "required_binaries": [],
+  "snapshot_display_name": "Pinterest",
+  "snapshot_output_group": "images",
+  "default_output_path": "pinterest.json"
 }
