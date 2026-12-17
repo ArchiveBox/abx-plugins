@@ -40,7 +40,7 @@
   },
   "category": "metadata",
   "display_order": 20,
-  "snapshot_stack_order": 9,
+  "snapshot_group_order": 9,
   "snapshot_output_group": "metadata",
   "default_output_path": "favicon.ico",
   "snapshot_list_icon": true,

@@ -59,6 +59,6 @@
       "description": "Minimum successful calendar replies required to save a proof. Must not exceed the number of distinct configured calendars."
     }
   },
-  "snapshot_stack_order": 16,
+  "snapshot_group_order": 16,
   "snapshot_output_group": "metadata"
 }

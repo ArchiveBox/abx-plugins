@@ -245,6 +245,6 @@
   "category": "text",
   "display_order": 70,
   "snapshot_display_name": "Liteparse OCR",
-  "snapshot_stack_order": 1,
+  "snapshot_group_order": 1,
   "snapshot_output_group": "images"
 }

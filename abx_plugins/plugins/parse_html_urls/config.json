@@ -28,6 +28,6 @@
   "x-accepts-internal-input": true,
   "category": "postprocessing",
   "display_order": 20,
-  "snapshot_stack_order": 12,
+  "snapshot_group_order": 12,
   "snapshot_output_group": "metadata"
 }

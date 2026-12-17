@@ -383,6 +383,6 @@
   },
   "category": "page_setup",
   "display_order": 10,
-  "snapshot_stack_order": 0,
+  "snapshot_group_order": 0,
   "snapshot_output_group": "metadata"
 }

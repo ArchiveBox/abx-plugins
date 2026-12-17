@@ -42,7 +42,7 @@
   },
   "category": "media",
   "display_order": 20,
-  "snapshot_stack_order": 1,
+  "snapshot_group_order": 1,
   "snapshot_output_group": "embedded_media",
   "snapshot_thumbnail_order": 4,
   "replay_document_patterns": {

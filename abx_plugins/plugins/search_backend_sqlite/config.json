@@ -7,7 +7,7 @@
   "additionalProperties": false,
   "required_plugins": [],
   "binaries": [],
-  "snapshot_stack_order": 9,
+  "snapshot_group_order": 9,
   "snapshot_output_group": "metadata",
   "output_mimetypes": [
     "application/vnd.sqlite3"

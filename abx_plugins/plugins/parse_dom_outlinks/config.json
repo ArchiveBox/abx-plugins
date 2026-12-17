@@ -37,6 +37,6 @@
   },
   "category": "postprocessing",
   "display_order": 10,
-  "snapshot_stack_order": 11,
+  "snapshot_group_order": 11,
   "snapshot_output_group": "metadata"
 }

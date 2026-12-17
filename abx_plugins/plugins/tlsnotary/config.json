@@ -83,6 +83,6 @@
     }
   },
   "x-install-in-docker": true,
-  "snapshot_stack_order": 2,
+  "snapshot_group_order": 2,
   "snapshot_output_group": "metadata"
 }

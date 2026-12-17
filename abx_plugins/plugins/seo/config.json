@@ -37,7 +37,7 @@
   },
   "category": "metadata",
   "display_order": 90,
-  "snapshot_stack_order": 7,
+  "snapshot_group_order": 7,
   "snapshot_output_group": "metadata",
   "snapshot_thumbnail_order": 3
 }

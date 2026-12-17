@@ -303,6 +303,13 @@
           byId("empty").hidden = true;
         }
         if (files.length) {
+            const roots = new Set(files.map(item => item.path.split("/files/")[0]));
+            if (roots.size === 1 && files[0].path.includes("/files/")) {
+              const folder = fileUrl(files[0]);
+              folder.pathname = folder.pathname.split("/files/")[0] + "/files/";
+              folder.search = "?files=1";
+              byId("files").href = folder.href;
+            }
             const formats = [...new Set(files.map((item) => item.format))];
             byId("summary").textContent =
               formats.length +

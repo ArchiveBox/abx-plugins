@@ -7,7 +7,7 @@
   "screenshot": "screenshot.json",
   "category": "utilities",
   "snapshot_output_group": "metadata",
-  "snapshot_stack_order": 17,
+  "snapshot_group_order": 17,
   "display_order": 1010,
   "required_plugins": [],
   "binaries": [],

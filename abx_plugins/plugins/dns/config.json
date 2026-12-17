@@ -36,7 +36,7 @@
   },
   "category": "metadata",
   "display_order": 80,
-  "snapshot_stack_order": 1,
+  "snapshot_group_order": 1,
   "snapshot_output_group": "metadata",
   "output_str_type": "text"
 }
