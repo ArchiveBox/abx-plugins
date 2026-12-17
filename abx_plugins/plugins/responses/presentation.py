@@ -61,6 +61,18 @@ def _encoded_responses_image_url(image_url: str, page_url: str | None) -> str | 
     if not absolute_url.startswith(("http://", "https://")):
         return None
 
+    # GitHub serves README uploads from signed CDN URLs without a redirect
+    # or data-canonical-src. Both paths retain the uploader and attachment ID.
+    if "/assets/" in absolute_url or "githubusercontent.com/" in absolute_url:
+        attachment = re.fullmatch(
+            r"https://(?:github\.com/[^/?#]+/[^/?#]+/assets/|(?:private-)?user-images\.githubusercontent\.com/)"
+            r"(\d+)/(?:\d+-)?([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\.\w+)?(?:[?#].*)?",
+            absolute_url,
+            flags=re.IGNORECASE,
+        )
+        if attachment:
+            absolute_url = f"https://github.com/assets/{attachment[1]}/{attachment[2]}"
+
     return quote(absolute_url, safe="").replace("%", "_")
 
 

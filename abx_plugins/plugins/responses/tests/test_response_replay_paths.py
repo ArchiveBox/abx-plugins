@@ -175,3 +175,14 @@ def test_replay_collects_aliases_from_the_original_dom(tmp_path):
     rewritten, count = rewrite_replay_document(display, source_text=source, **args)
     assert rewritten.count('src="../responses/saved.png"') == 2
     assert count == 2
+
+
+def test_github_readme_attachment_matches_saved_image():
+    original = "https://github.com/ArchiveBox/abxpkg/assets/511499/a9980217-f39e-434e-b266-20cd6feb17c3"
+    saved = "https://private-user-images.githubusercontent.com/511499/332288580-a9980217-f39e-434e-b266-20cd6feb17c3.png"
+    key = _encoded_responses_image_url(original, None)
+    assert key and key == _encoded_responses_image_url(saved, None)
+    assert key != _encoded_responses_image_url(saved.replace("511499", "511490"), None)
+    assert key != _encoded_responses_image_url(
+        saved.replace("githubusercontent.com", "github.com"), None
+    )
