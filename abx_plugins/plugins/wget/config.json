@@ -96,6 +96,7 @@
         "--page-requisites",
         "--restrict-file-names=windows",
         "--tries=2",
+        "--connect-timeout=15",
         "-e",
         "robots=off"
       ],

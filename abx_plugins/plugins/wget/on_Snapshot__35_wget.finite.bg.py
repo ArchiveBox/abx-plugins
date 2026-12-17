@@ -107,11 +107,13 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
     wget_args_extra = config.WGET_ARGS_EXTRA
     warc_enabled = config.WGET_WARC_ENABLED
 
-    # Build wget command (later options take precedence)
+    # --timeout resets the connection timeout too. Apply the shorter TCP
+    # deadline afterwards so one unreachable asset cannot consume minutes of
+    # the page budget before wget even tries the remaining requisites.
     cmd = [
         binary,
-        *wget_args,
         f"--timeout={timeout}",
+        *wget_args,
     ]
 
     if user_agent:

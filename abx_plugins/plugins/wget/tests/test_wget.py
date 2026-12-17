@@ -20,6 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import psutil
 import pytest
 from werkzeug import Response
 
@@ -527,6 +528,48 @@ def test_selects_requested_page_instead_of_previously_downloaded_iframe(
     expected_name = "/start.html" if redirect else "/news/article.html"
     assert record["output_str"].endswith(expected_name), record
     assert "The requested article" in (tmp_path / record["output_str"]).read_text()
+
+
+def test_wget_connection_timeout_leaves_time_for_other_requisites(httpserver, tmp_path):
+    loaded = install_required_binary_from_config(PLUGIN_DIR, "wget")
+    assert loaded.loaded_abspath is not None
+    url = httpserver.url_for("/article.html")
+    commands = []
+
+    def article(_request):
+        # Inspect the running wget. Option order matters because --timeout
+        # resets all three of wget's DNS, connection and read timeouts.
+        for child in psutil.Process().children(recursive=True):
+            try:
+                args = child.cmdline()
+                if args and args[-1] == url and Path(args[0]).name == "wget":
+                    commands.append(args)
+            except psutil.NoSuchProcess:
+                continue
+        return Response("<h1>Article</h1>", content_type="text/html")
+
+    httpserver.expect_request("/article.html").respond_with_handler(article)
+    result = subprocess.run(
+        [str(WGET_HOOK), "--url", url],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "WGET_BINARY": str(loaded.loaded_abspath),
+            "WGET_TIMEOUT": "600",
+            "WGET_WARC_ENABLED": "False",
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded"
+    assert "Article" in (tmp_path / record["output_str"]).read_text()
+    (command,) = commands
+    assert command.index("--timeout=600") < command.index("--connect-timeout=15")
+    assert "--page-requisites" in command
 
 
 def test_config_timeout_honored(local_example_url):
