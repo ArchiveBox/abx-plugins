@@ -550,6 +550,33 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
 
             matches = run_client("search", "--query=metatitleuniqueneedle")
             assert matches.splitlines() == ["outside-scope"]
+            assert not (client_lib / "uv/packages/sonic-client").exists()
+            # The development group includes sonic-client. Exercise the same
+            # command with only the wheel dependencies to verify the fallback.
+            isolated = client_env.copy()
+            isolated.pop("PYTHONPATH", None)
+            fallback = subprocess.run(
+                [
+                    "uv",
+                    "run",
+                    "--isolated",
+                    "--locked",
+                    "--no-default-groups",
+                    "--project",
+                    str(hook.parents[3]),
+                    "env",
+                    str(search_executable),
+                    "search",
+                    "--query=metatitleuniqueneedle",
+                ],
+                cwd=tmp_path,
+                env=isolated,
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=30,
+            )
+            assert fallback.stdout.splitlines() == ["outside-scope"]
             assert run_client("flush", "outside-scope") == ""
             assert run_client("search", "--query=metatitleuniqueneedle") == ""
             assert list(

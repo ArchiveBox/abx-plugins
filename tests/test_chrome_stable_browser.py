@@ -34,7 +34,10 @@ def test_managed_browser_is_stable_chrome(
         if binary["name"] == "{CHROME_BINARY}"
     )
     expected_version = chrome["min_version"]
-    assert chrome["max_version"] == expected_version
+    assert (
+        chrome["overrides"]["puppeteer"]["install_args"][0]
+        == f"chrome@{expected_version}"
+    )
     assert version.stdout.strip() == f"Google Chrome for Testing {expected_version}"
     httpserver.expect_request("/").respond_with_data(
         "<!doctype html><title>Stable Chrome capture</title><h1>ArchiveBox</h1>",

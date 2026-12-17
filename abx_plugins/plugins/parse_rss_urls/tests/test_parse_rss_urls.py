@@ -23,19 +23,42 @@ class TestParseRssUrls:
 
     def test_managed_feedparser_dependency_imports(self):
         config = json.loads((PLUGIN_DIR / "config.json").read_text())
-        assert config["required_binaries"][0]["binproviders"] == "uv,env"
+        assert config["required_binaries"][0]["binproviders"] == "env,uv"
         uv_override = config["required_binaries"][0]["overrides"]["uv"]
         assert uv_override["install_args"] == ["feedparser==6.0.14"]
         assert uv_override["install_root"].endswith(
             "/uv/packages/parse_rss_urls-6.0.14",
         )
 
+        import feedparser
+
+        # The dev group supplies a compatible import. Without it the same
+        # declaration must still install and expose its pinned uv fallback.
         env = parse_rss_urls_env()
+        assert Path(feedparser.__file__).is_file()
+        result = subprocess.run(
+            [sys.executable, "-c", "import feedparser; print(feedparser.__file__)"],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert Path(result.stdout.strip()).samefile(feedparser.__file__)
+        env.pop("PYTHONPATH", None)
         result = subprocess.run(
             [
-                sys.executable,
+                "uv",
+                "run",
+                "--isolated",
+                "--locked",
+                "--no-default-groups",
+                "--project",
+                str(PLUGIN_DIR.parents[2]),
+                "python",
                 "-c",
-                "import feedparser; print(feedparser.__version__, feedparser.__file__)",
+                "import subprocess, sys; "
+                "from abx_plugins.plugins.parse_rss_urls.parse_rss_test_helpers import parse_rss_urls_env; "
+                "subprocess.run([sys.executable, '-c', 'import feedparser; print(feedparser.__version__, feedparser.__file__)'], env=parse_rss_urls_env(), check=True)",
             ],
             capture_output=True,
             text=True,
