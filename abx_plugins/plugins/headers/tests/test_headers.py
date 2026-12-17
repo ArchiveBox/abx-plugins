@@ -87,7 +87,9 @@ def normalize_root_url(url: str) -> str:
     return url.rstrip("/")
 
 
-def run_headers_capture(headers_dir, snapshot_chrome_dir, env, url, snapshot_id):
+def run_headers_capture(
+    headers_dir, snapshot_chrome_dir, env, url, snapshot_id, *, remove_output=False
+):
     headers_file = headers_dir / "headers.json"
     hook_proc = start_process_and_wait_for_file(
         [str(HEADERS_HOOK), f"--url={url}", f"--snapshot-id={snapshot_id}"],
@@ -95,6 +97,12 @@ def run_headers_capture(headers_dir, snapshot_chrome_dir, env, url, snapshot_id)
         cwd=headers_dir,
         env=env,
     )
+
+    if remove_output:
+        # The mount can forget the empty output directory during recapture.
+        # Drop the readiness file and its directory before Chrome navigates.
+        headers_file.unlink()
+        headers_dir.rmdir()
 
     nav_result = subprocess.run(
         [
@@ -138,7 +146,10 @@ def test_node_is_available_from_abxpkg():
     )
 
 
-def test_extracts_headers_from_example_com(require_chrome_runtime, headers_test_urls):
+@pytest.mark.parametrize("remove_output", [False, True])
+def test_extracts_headers_from_example_com(
+    require_chrome_runtime, headers_test_urls, remove_output
+):
     """Test full workflow: extract headers from deterministic local fixture."""
     test_url = headers_test_urls["base"]
 
@@ -165,6 +176,7 @@ def test_extracts_headers_from_example_com(require_chrome_runtime, headers_test_
                 env,
                 test_url,
                 "test789",
+                remove_output=remove_output,
             )
 
         hook_code, stdout, stderr, nav_result, headers_file = result

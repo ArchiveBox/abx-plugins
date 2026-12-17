@@ -156,6 +156,9 @@ function writeHeadersFile(navigationState = null, forceRewrite = false) {
     record.response_url = responseUrl;
   }
 
+  // A remote mount can forget an empty prefix between readiness and capture.
+  // Recreate only the plugin directory, never a deleted snapshot.
+  if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR);
   fs.writeFileSync(outputPath, JSON.stringify(record, null, 2));
   const wasWritten = headersWritten;
   headersWritten = true;
@@ -213,7 +216,9 @@ async function setupListener(url) {
       responseUrl = response.url || null;
       writeHeadersFile(null, true);
     } catch (e) {
-      // Ignore errors
+      // A write error must finish the hook instead of waiting for another
+      // main-document response that may never arrive.
+      headersReadyReject(e);
     }
   });
 
@@ -239,6 +244,8 @@ async function setupListener(url) {
 
   // Create the output file only after listeners are attached so callers can
   // use its existence as a readiness signal before triggering navigation.
+  // Removing the previous headers may have removed the last object here.
+  if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR);
   fs.closeSync(fs.openSync(outputPath, "a"));
 
   return { browser, page, cdpSession };
