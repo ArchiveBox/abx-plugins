@@ -1,0 +1,33 @@
+{
+  if (["whatsapp.com","www.whatsapp.com"].includes(page.hostname) && /^\/channel\/[\w-]+(?:\/\d+)?\/?$/.test(page.pathname)) {
+    const dom = await savedDOM();
+    // WhatsApp may show the latest channel updates even on a permalink.
+    // Keep each caption with its own timestamp instead of inferring a post ID.
+    const rows = dom?.querySelectorAll("._aruu") || [];
+    const feed = el("div");
+    for (const row of rows) {
+      const body = row.querySelector("._aruz");
+      if (!body) continue;
+      for (const br of body.querySelectorAll("br")) br.replaceWith("\n");
+      if (!body.textContent.trim()) continue;
+      const bubble = el("div");
+      bubble.style.cssText = "padding:14px 18px;background:#fff;border-radius:4px 16px 16px;margin:12px 0;max-width:620px;box-shadow:0 1px 2px #11332220";
+      const message = el("div");
+      message.style.whiteSpace = "pre-line";
+      // Never replay HTML or handlers from a captured post.
+      for (const part of body.textContent.trim().split(/(https?:\/\/[^\s]+)/)) {
+        message.append(/^https?:/.test(part) ? safeLink(part) : part);
+      }
+      const reactions = [...row.querySelectorAll("._artc > div")].map(item => item.textContent).join(" ");
+      const stamp = row.querySelector("._artb")?.textContent;
+      bubble.append(message,el("small",[reactions, stamp].filter(Boolean).join("    ·    ")));
+      feed.append(bubble);
+    }
+    if (feed.childElementCount) {
+      post.style.background = "#e8f3eb";
+      const heading = el("h2", title);
+      heading.style.color="#075e54";
+      post.append(heading, el("strong", "Channel updates"), feed);
+    }
+  }
+}
