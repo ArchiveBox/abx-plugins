@@ -1,1 +1,17 @@
-{% for item in files %}<div style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:5px">📄 {{ item.name }}</div>{% endfor %}
+{% comment %}
+Use the saved first page for this exact PDF. Only the page printed from the
+snapshot can also use the page screenshot. Keep the filename underneath
+so missing previews still leave the document identifiable.
+{% endcomment %}
+<div style="position:relative;overflow:hidden">
+    {% for item in files %}<div style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:5px">📄 {{ item.name }}</div>{% endfor %}
+    {% with preview="pdftoppm/"|add:file.path|add:".png" %}
+    {% for image in all_files %}
+        {% if image.path == preview or file.path == "pdf/output.pdf" and image.path == "pdf/preview.png" %}
+            <img alt="" src="{{ image.raw_url }}" loading="lazy" style="position:absolute;inset:0;z-index:1;object-position:top;background:white">
+        {% elif file.path == "pdf/output.pdf" and image.path == "screenshot/screenshot.png" %}
+            <img alt="" src="{{ image.raw_url }}" loading="lazy" style="position:absolute;inset:0;object-position:top">
+        {% endif %}
+    {% endfor %}
+    {% endwith %}
+</div>

@@ -1,18 +1,11 @@
 """Keep each exported file once even if several captures reference its digest."""
 
+from abx_plugins.plugins.base.hash_inventory import unique_files
+
 
 def select_files(files):
-    seen = set()
-    result = []
-    for file in files:
-        digest = file.get("sha256")
-        if digest and digest in seen:
-            continue
-        if digest:
-            seen.add(digest)
-        result.append(file)
     return sorted(
-        result,
+        unique_files(files),
         key=lambda file: (
             file["name"] == "downloads.json",
             not file["name"].lower().endswith(".pdf"),

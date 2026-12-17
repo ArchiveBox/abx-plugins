@@ -61,3 +61,18 @@ def read_snapshot_inventory(snapshot_dir, *, verify=False):
         if not re.fullmatch("[0-9a-f]{64}", expected) or expected != digest:
             raise ValueError("Hash inventory is incomplete or changed.")
     return inventory
+
+
+def unique_files(files):
+    """Keep first occurrence of each known digest and all unverified paths."""
+    seen = set()
+    result = []
+    for file in files:
+        digest = file.get("sha256") or file.get("hash")
+        if isinstance(digest, str) and re.fullmatch("[0-9a-fA-F]{64}", digest):
+            digest = digest.lower()
+            if digest in seen:
+                continue
+            seen.add(digest)
+        result.append(file)
+    return result

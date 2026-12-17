@@ -302,7 +302,6 @@ def render_full_response(
     last_modified: str = "",
     etag: str = "",
     cache_control: str = "",
-    content_encoding: str = "",
 ) -> tuple[str, str, dict[str, str]] | None:
     if not is_replay_target(filename):
         return None
@@ -320,8 +319,8 @@ def render_full_response(
     headers["Cache-Control"] = (
         f"{cache_control}, no-cache" if cache_control else "no-cache"
     )
-    if content_encoding:
-        headers["Content-Encoding"] = content_encoding
+    # Content-Encoding describes the saved archive. Forwarding gzip on
+    # generated HTML makes the browser reject the replay before it loads.
     return (
         render_replay_html(
             filename,

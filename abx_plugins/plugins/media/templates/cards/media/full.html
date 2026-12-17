@@ -99,7 +99,11 @@ const formatSize = (value) => {
     $('playlist-name').textContent = playlist?.data.title || entries.find(e => e.info?.data.playlist_title)?.info.data.playlist_title || 'In this archive';
     const totalDuration = entries.reduce((total,entry) => total + (Number(entry.info?.data.duration) || 0),0);
     const expected = playlist?.data.playlist_count || entries.find(e => e.info?.data.playlist_count)?.info.data.playlist_count;
-    $('count').textContent = `${entries.length}${expected > entries.length ? ' of '+expected : ''} item${entries.length === 1 ? '' : 's'} · ${entries.filter(e => e.file).length} playable${totalDuration ? ' · '+time(totalDuration) : ''}`;
+    function updateCount() {
+        const playable = entries.filter(e => e.file && !e.failed).length;
+        $('count').textContent = `${entries.length}${expected > entries.length ? ' of '+expected : ''} item${entries.length === 1 ? '' : 's'} · ${playable} playable${totalDuration ? ' · '+time(totalDuration) : ''}`;
+    }
+    updateCount();
     $('queue-kicker').textContent = playlist ? 'Saved playlist' : 'In this archive';
     const curator = playlist?.data.uploader || entries.find(e => e.info?.data.playlist_uploader)?.info.data.playlist_uploader;
     if (curator) $('playlist-owner').append('Curated by ',safeLink(playlist?.data.uploader_url,curator));
@@ -195,13 +199,29 @@ const formatSize = (value) => {
             }
             if (!audio) {player.playsInline = true;if (image) player.poster = raw(image.url);}
             if (partial(entry.file)) $('notice').textContent = 'Partial download';
+            player.addEventListener('loadedmetadata', () => {
+                if (current !== version || !entry.failed) return;
+                entry.failed = false;
+                updateCount();
+            });
             player.addEventListener('error', () => {
                 if (current !== version) return;
                 if (partial(entry.file)) {
                     $('notice').textContent = player.currentTime > 0
                         ? 'Partial download ended at ' + time(player.currentTime)
                         : 'This partial MP4 could not be played.';
-                } else $('notice').textContent = 'Your browser could not play this file. Download it to play with a compatible media player.';
+                } else {
+                    // A range capture can be a suffix without a playable header.
+                    // Keep the bytes downloadable even when decoding fails.
+                    entry.failed = true;
+                    updateCount();
+                    const message = el('p','Your browser could not play this file.','empty');
+                    message.style.color = 'white';
+                    const download = el('a','↓ Download media','action');
+                    download.href = raw(entry.file.url);
+                    download.download = '';
+                    $('stage').replaceChildren(message, download);
+                }
             });
             player.addEventListener('timeupdate', () => {for (const cue of cues) cue.button.classList.toggle('active',player.currentTime >= cue.start && player.currentTime < cue.end);});
             player.addEventListener('ended',async()=>{if($('autoplay').checked && index+1<entries.length){await select(entries[index+1],index+1);if(player)player.play().catch(()=>{});}});

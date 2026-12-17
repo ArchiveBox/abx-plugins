@@ -40,6 +40,7 @@
   "display_order": 70,
   "snapshot_default_preview": true,
   "snapshot_default_preview_order": 1,
+  "snapshot_display_name": "MHTML",
   "snapshot_output_group": "html",
   "snapshot_output_order": 2,
   "archive_result_aliases": ["chrome_extension_mhtml"]

@@ -13,6 +13,13 @@ def select_files(files):
     def score(item):
         folder = item["path"].rpartition("/")[0]
         html = item["name"].lower().endswith(".html")
-        return (lengths.get(folder, item["size"]), html, item["size"])
+        # A whole-page text dump includes menus and footers and can easily
+        # outweigh every article. Keep it selectable as a fallback.
+        return (
+            item["name"].lower() != "htmltotext.txt",
+            lengths.get(folder, item["size"]),
+            html,
+            item["size"],
+        )
 
     return sorted(files, key=score, reverse=True)
