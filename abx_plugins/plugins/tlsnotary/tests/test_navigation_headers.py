@@ -547,8 +547,9 @@ const sockets = new Set();
 const started = Date.now();
 const progress = (...args) => console.error(`TLSNotary headers +${Date.now() - started}ms:`, ...args);
 async function approve(browser, extensionId, requestId) {
+  // The matching tab target has the same URL but no Runtime domain.
   const offscreen = await browser.waitForTarget(
-    target => target.url() === `chrome-extension://${extensionId}/offscreen.html`,
+    target => target.type() === 'background_page' && target.url() === `chrome-extension://${extensionId}/offscreen.html`,
     {timeout: 10000},
   );
   const session = await offscreen.createCDPSession();
