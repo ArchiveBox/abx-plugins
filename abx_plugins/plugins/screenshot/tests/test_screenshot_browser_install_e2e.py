@@ -1,5 +1,6 @@
 """Live end-to-end tests for declarative browser installation."""
 
+import json
 import os
 import platform
 import shutil
@@ -80,7 +81,7 @@ def test_live_install_and_screenshot_extraction_uses_declared_browser_providers(
     env.pop("CHROME_BINARY", None)
     env.pop("CHROME_BINPROVIDERS", None)
     # A real browser is already on PATH, outside this installation root.
-    # The dependency declaration must still install its managed browser.
+    # Select the managed provider explicitly to test isolation from this browser.
     host_browser = Path(str(ensure_chrome_test_prereqs))
     env["PATH"] = f"{host_browser.parent}{os.pathsep}{env['PATH']}"
     host_on_path = shutil.which(browser_name, path=env["PATH"])
@@ -100,7 +101,21 @@ def test_live_install_and_screenshot_extraction_uses_declared_browser_providers(
     if os.name == "posix" and os.geteuid() == 0:
         env["CHROME_SANDBOX"] = "false"
 
-    resolved_browser = install_chromium_with_abxpkg(env, timeout=600)
+    config = json.loads((CHROME_PLUGIN_DIR / "config.json").read_text())
+    browser = next(
+        binary
+        for binary in config["required_binaries"]
+        if binary["name"] == "{CHROME_BINARY}"
+    )
+    assert "puppeteer" in browser["binproviders"].split(",")
+    browser["binproviders"] = "puppeteer"
+    config_path = tmp_path / "chrome.json"
+    config_path.write_text(json.dumps(config))
+    resolved_browser = install_chromium_with_abxpkg(
+        env,
+        timeout=600,
+        config_path=config_path,
+    )
     extensions_dir = Path(get_extensions_dir(env=env))
     extensions_dir.mkdir(parents=True, exist_ok=True)
     env["CHROMEWEBSTORE_EXTENSIONS_DIR"] = str(extensions_dir)

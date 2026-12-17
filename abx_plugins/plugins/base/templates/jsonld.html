@@ -57,12 +57,15 @@ async function render(draw) {
   try {
     const result = await read(output);
     const data = await read(new URL("../seo/seo.json?raw=1",output)).catch(()=>({}));
+    for (const [key,value] of Object.entries(data)) {
+      if (Array.isArray(value)) data[key] = value[0];
+    }
     // Resolve only the JSON pointers emitted by the capture hooks. A page's
     // own isBasedOn property must never trigger a network request.
     let source;
     const ref = result.isBasedOn;
-    if (typeof ref === "string" && /^\.\.\/seo\/social\.json#\/json_ld\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
-      const graph = await read(new URL("../seo/social.json?raw=1",output));
+    if (typeof ref === "string" && /^\.\.\/seo\/jsonld\.json#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
+      const graph = await read(new URL("../seo/jsonld.json?raw=1",output));
       source = ref.split("#/")[1].split("/").reduce((item,key)=>item?.[key],graph);
       if (!source) throw new Error("Missing JSON-LD");
     }

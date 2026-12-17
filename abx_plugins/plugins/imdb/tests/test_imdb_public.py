@@ -35,5 +35,9 @@ def test_imdb_capture(tmp_path, ensure_chrome_test_prereqs):
             assert record and record["status"] == "succeeded", result.stdout
         data = json.loads((chrome.parent / "imdb/imdb.json").read_text())
         assert data["@type"] == "Movie"
-        assert data["isBasedOn"].startswith("../seo/social.json#/json_ld/")
+        assert data["isBasedOn"].startswith("../seo/jsonld.json#/")
+        source = json.loads((chrome.parent / "seo/jsonld.json").read_text())
+        for key in data["isBasedOn"].split("#/")[1].split("/"):
+            source = source[int(key)] if key.isdigit() else source[key]
+        assert source["name"].startswith("Arrival")
         assert "actor" not in data

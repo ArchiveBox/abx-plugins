@@ -58,6 +58,9 @@ def template_context(slot, context):
             return {}
 
     def plain(value, limit):
+        # Repeated Open Graph properties are ordered by preference.
+        if isinstance(value, list) and value:
+            value = value[0]
         if not isinstance(value, str):
             return ""
         parser = _Text()

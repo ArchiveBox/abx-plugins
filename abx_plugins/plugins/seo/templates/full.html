@@ -28,7 +28,9 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
   const content = document.getElementById('content');
 
   output.searchParams.set('raw', '1');
-  fetch(output).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async data => {
+  fetch(output).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async metadata => {
+    // Use the first value for the link preview, but show all the original tags.
+    const data = Object.fromEntries(Object.entries(metadata).map(([key,value]) => [key, Array.isArray(value) ? value[0] : value]));
     const badges = el('div', null, 'badges');
     for (const [key, icon] of [['language','🌐'],['author','✍'],['robots','◉'],['theme-color','●']]) {
       if (!data[key]) continue;
@@ -105,12 +107,13 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
     if (title) linkCopy.append(el('h2', title));
     if (description) linkCopy.append(el('p', description));
     preview.append(linkCopy); card.append(preview);
-    const extra = seoFiles.includes("social.json")
-      ? await fetch(new URL("social.json?raw=1", folder)).then(r => r.ok ? r.json() : {}).catch(() => ({}))
-      : {};
-    const social = extra && typeof extra === "object" ? extra : {};
-    const graphs = (Array.isArray(social?.json_ld) ? social.json_ld : [])
-      .flat(1).flatMap(node => Array.isArray(node?.["@graph"]) ? node["@graph"] : [node]).filter(Boolean);
+    const readList = async name => {
+      if (!seoFiles.includes(name)) return [];
+      const items = await fetch(new URL(name + "?raw=1", folder))
+        .then(r => r.ok ? r.json() : []).catch(() => []);
+      return Array.isArray(items) ? items.filter(item => item && typeof item === "object") : [];
+    };
+    const [graphs, embeds] = await Promise.all([readList("jsonld.json"), readList("embeds.json")]);
     const panel = (label, open = false) => {
       const section = el('details', null, 'metadata');
       section.open = open;
@@ -118,12 +121,12 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
       return section;
     };
     content.append(card, badges);
-    for (const [label, match] of [["Open Graph", /^(og|article|profile|video|music|book):/i], ["Twitter", /^twitter:/i], ["Metadata", null]]) {
+    const openGraph = /^(og|article|profile|video|music|book):/i;
+    for (const label of ["Open Graph", "Metadata"]) {
       const fields = el("dl");
-      for (const [key, value] of Object.entries(data)) {
-        if (match ? !match.test(key) : /^(og|article|profile|video|music|book|twitter):/i.test(key)) continue;
-        const earlier = social?.repeated?.[key];
-        for (const item of new Set([...(Array.isArray(earlier) ? earlier : []), value])) fields.append(el("dt",key), el("dd",item));
+      for (const [key, value] of Object.entries(metadata)) {
+        if (openGraph.test(key) !== (label === "Open Graph")) continue;
+        for (const item of Array.isArray(value) ? value : [value]) fields.append(el("dt",key), el("dd",item));
       }
       if (!fields.childElementCount) continue;
       const section = panel(label + " · " + fields.childElementCount / 2, label === "Open Graph");
@@ -137,12 +140,12 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
       }
       content.append(section);
     }
-    if (Array.isArray(social?.embeds) && social.embeds.length) {
-      const section = panel("Embeds · " + social.embeds.length);
-      for (const item of social.embeds) {
+    if (embeds.length) {
+      const section = panel("Embeds · " + embeds.length);
+      for (const item of embeds) {
         if (!item?.url) continue;
         const row = el("p");
-        row.append(el("span", item.type + "  ·  ", "badge"), safeLink(item.url, item.title || hostname(item.url)));
+        row.append(el("span", item.type, "badge"), " ", safeLink(item.url, item.title || hostname(item.url)));
         section.append(row);
       }
       content.append(section);
