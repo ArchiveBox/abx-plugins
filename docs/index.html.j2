@@ -192,6 +192,10 @@
         line-height: 1.5;
       }
 
+      .hero__showcase {
+        align-self: center;
+      }
+
       .hero__playback {
         display: block;
         width: 100%;
@@ -211,10 +215,9 @@
 
       .plugin-stack {
         display: grid;
-        grid-template-columns: repeat(10, minmax(0, 54px));
-        justify-content: center;
-        margin: var(--ab-s-4) auto 0;
-        padding: 0 20px 0 0;
+        grid-template-columns: repeat(10, 41px);
+        margin: 0;
+        padding: 0 14px 0 0;
         list-style: none;
       }
 
@@ -236,8 +239,8 @@
 
       .plugin-stack a {
         position: relative;
-        width: 68px;
-        height: 68px;
+        width: 52px;
+        height: 52px;
         transform: rotate(var(--tilt));
       }
 
@@ -250,8 +253,8 @@
       }
 
       .plugin-stack img {
-        width: 44px;
-        height: 44px;
+        width: 34px;
+        height: 34px;
         object-fit: contain;
       }
 
@@ -349,8 +352,9 @@
 
       .catalog__head {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
-        align-items: end;
+        align-items: center;
         gap: var(--ab-s-4);
         margin-bottom: var(--ab-s-5);
       }
@@ -963,6 +967,7 @@
         .hero__showcase {
           grid-row: 3;
           width: min(100%, 660px);
+          justify-self: center;
           margin-top: var(--ab-s-4);
         }
 
@@ -1093,23 +1098,11 @@
 
             <div class="hero__showcase">
               <button class="hero__playback" type="button" aria-label="Play or pause the ArchiveBox plugin showcase">
-                <video class="hero__video" poster="./assets/plugins.jpg?v=2" width="1320" height="880" autoplay muted loop playsinline>
-                  <source src="./assets/plugins.webm?v=2" type='video/webm; codecs="av01.0.08M.08"'>
-                  <source src="./assets/plugins.mp4" type="video/mp4">
+                <video class="hero__video" poster="./assets/plugins.jpg?v=3" width="1320" height="880" autoplay muted loop playsinline>
+                  <source src="./assets/plugins.webm?v=3" type='video/webm; codecs="av01.0.08M.08"'>
+                  <source src="./assets/plugins.mp4?v=3" type="video/mp4">
                 </video>
               </button>
-              <ul class="plugin-stack" aria-label="Featured plugins">
-                <li><a class="abx-platform abx-integration" href="#chrome" aria-label="Chrome plugin" title="Chrome"><img src="./assets/plugins/chrome.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#ublock" aria-label="uBlock Origin plugin" title="uBlock Origin"><img src="./assets/plugins/ublock.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#git" aria-label="GitHub / Git plugin" title="GitHub / Git"><img src="./assets/plugins/github.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#archivedotorg" aria-label="Internet Archive plugin" title="Internet Archive"><img src="./assets/plugins/archive-org.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#claudecode" aria-label="Claude / Anthropic plugin" title="Claude / Anthropic"><img src="./assets/plugins/claude.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#archivewebpage" aria-label="Webrecorder plugin" title="Webrecorder"><img src="./assets/plugins/webrecorder.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#singlefile" aria-label="SingleFile plugin" title="SingleFile"><img src="./assets/plugins/singlefile.png" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#ytdlp" aria-label="YouTube / yt-dlp plugin" title="YouTube / yt-dlp"><img src="./assets/plugins/youtube.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="https://tailscale.com/" aria-label="Tailscale" title="Tailscale"><img src="./assets/plugins/tailscale.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="https://tlsnotary.archivebox.io/" aria-label="TLSNotary" title="TLSNotary"><img src="./assets/plugins/tlsnotary.svg" width="44" height="44" alt=""></a></li>
-              </ul>
             </div>
           </div>
         </div>
@@ -1146,8 +1139,20 @@
             <div>
               <span class="ab-eyebrow">Catalog</span>
               <h2>Plugin catalog</h2>
+              <span class="ab-meta">Open any entry for commands, hook scripts, config, outputs, and dependency details.</span>
             </div>
-            <span class="ab-meta">Open any entry for commands, hook scripts, config, outputs, and dependency details.</span>
+            <ul class="plugin-stack" aria-label="Featured plugins">
+              <li><a class="abx-platform abx-integration" href="#chrome" aria-label="Chrome plugin" title="Chrome"><img src="./assets/plugins/chrome.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#ublock" aria-label="uBlock Origin plugin" title="uBlock Origin"><img src="./assets/plugins/ublock.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#git" aria-label="GitHub / Git plugin" title="GitHub / Git"><img src="./assets/plugins/github.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#archivedotorg" aria-label="Internet Archive plugin" title="Internet Archive"><img src="./assets/plugins/archive-org.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#claudecode" aria-label="Claude / Anthropic plugin" title="Claude / Anthropic"><img src="./assets/plugins/claude.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#archivewebpage" aria-label="Webrecorder plugin" title="Webrecorder"><img src="./assets/plugins/webrecorder.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#singlefile" aria-label="SingleFile plugin" title="SingleFile"><img src="./assets/plugins/singlefile.png" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#ytdlp" aria-label="YouTube / yt-dlp plugin" title="YouTube / yt-dlp"><img src="./assets/plugins/youtube.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="https://tailscale.com/" aria-label="Tailscale" title="Tailscale"><img src="./assets/plugins/tailscale.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="https://tlsnotary.archivebox.io/" aria-label="TLSNotary" title="TLSNotary"><img src="./assets/plugins/tlsnotary.svg" width="44" height="44" alt=""></a></li>
+            </ul>
           </div>
 
           <main class="gallery" id="plugin-gallery">
