@@ -166,8 +166,11 @@ async function main() {
       );
     // Wait for stable control layout instead of clicking a previously sampled
     // coordinate while the export dialog is still rendering its preview.
-    const click = async (selector) =>
-      page.locator(selector).setTimeout(remaining()).click();
+    const click = async (selector) => {
+      if (process.env.ARCHIVEBOX_PROVIDER_CAPTURE_TRACE === "1")
+        console.error("Excalidraw export control:", selector);
+      await page.locator(selector).setTimeout(remaining()).click();
+    };
     for (const format of ["excalidraw", "svg"]) {
       downloads.push(
         ...(await captureBrowserDownloads({
@@ -209,6 +212,13 @@ async function main() {
         })),
       );
       await page.keyboard.press("Escape");
+      // The native download can complete before the dialog releases its
+      // backdrop. The menu button behind it still has a visible bounding box.
+      if (format === "excalidraw")
+        await page.waitForSelector(".Modal.Dialog", {
+          hidden: true,
+          timeout: remaining(),
+        });
     }
     for (const download of downloads) {
       const data = await fs.promises.readFile(download.filePath, "utf8");

@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# Suspending the real helper requires observing its lock before the eight-second
+# deadline. On a busy shared disk the wrapper can still be starting at that point.
 """A real suspended helper must retain diagnostics at the hard deadline."""
 
 import json

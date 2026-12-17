@@ -249,6 +249,8 @@ async function navigate(url) {
     let mainRequestMethod = null;
     let mainDocumentResponse = null;
     let mainDocumentLoaderId = null;
+    let lastDocument = null;
+    let mainRequestAborted = false;
     const earlyResponses = new Map();
     const rememberResponse = (requestId, status, headers, mimeType = null) => {
       if (status < 200) return;
@@ -265,6 +267,7 @@ async function navigate(url) {
       if (event.type !== "Document" || event.frameId !== frameTree.frame.id) return;
       mainRequestId = event.requestId;
       mainRequestMethod = event.request.method;
+      mainRequestAborted = false;
       mainDocumentResponse = null;
       mainDocumentLoaderId = null;
       observedResponse = earlyResponses.get(mainRequestId) || null;
@@ -277,7 +280,12 @@ async function navigate(url) {
       if (requestId === mainRequestId) {
         mainDocumentResponse = response;
         mainDocumentLoaderId = loaderId;
+        lastDocument = { loaderId, status: response.status };
       }
+    });
+    network.on("Network.loadingFailed", ({ requestId, errorText }) => {
+      if (requestId === mainRequestId && errorText === "net::ERR_ABORTED")
+        mainRequestAborted = true;
     });
     // Downloads abort page navigation and may never become Puppeteer Response
     // objects. ExtraInfo still carries their actual HTTP status and headers.
@@ -386,8 +394,11 @@ async function navigate(url) {
     const finalDocument = await withTimeout(async () => {
       while (true) {
         const requestId = mainRequestId;
-        const response = mainDocumentResponse;
-        const loaderId = mainDocumentLoaderId;
+        // An app link (e.g. whatsapp://) starts a Document request that Chrome
+        // aborts without committing a new page. Only reuse the HTTP status if
+        // the frame still has that response's loader. A pending replacement
+        // must still settle, and an initial download still fails navigation.
+        const documentResponse = (mainDocumentResponse || mainRequestAborted) ? lastDocument : null;
         const { frameTree: currentTree } = await network.send("Page.getFrameTree");
         const state = await page.evaluate(() => ({
           url: location.href,
@@ -395,8 +406,8 @@ async function navigate(url) {
           contentType: document.contentType,
         })).catch(() => null);
         if (requestId === mainRequestId && readyStates.includes(state?.readyState) &&
-            (!requestId || (response && loaderId === currentTree.frame.loaderId))) {
-          return { ...state, status: response?.status || null };
+            (!requestId || (documentResponse && documentResponse.loaderId === currentTree.frame.loaderId))) {
+          return { ...state, status: documentResponse?.status || null };
         }
         await sleep(50);
       }
