@@ -20,7 +20,7 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/liteparse",
           "install_args": [
-            "@llamaindex/liteparse@2.18.0"
+            "@llamaindex/liteparse@2.26.0"
           ],
           "min_release_age": 0
         }

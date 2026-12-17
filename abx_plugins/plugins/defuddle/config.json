@@ -26,9 +26,9 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/defuddle",
           "install_args": [
-            "defuddle@0.19.6"
+            "defuddle@0.19.13"
           ],
-          "version": "0.19.6"
+          "version": "0.19.13"
         }
       }
     }
