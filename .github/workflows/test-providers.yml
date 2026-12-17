@@ -105,9 +105,7 @@ jobs:
         env:
           ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
         run: |
-          chrome_sandbox="$(uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py)"
-          sudo install -o root -g root -m 4755 "$chrome_sandbox" /usr/local/sbin/archivebox-chrome-sandbox
-          echo 'CHROME_DEVEL_SANDBOX=/usr/local/sbin/archivebox-chrome-sandbox' >> "$GITHUB_ENV"
+          uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
       - name: Prepare authorized provider persona
         if: "!matrix.test.paid_captcha && !contains(matrix.test.path, '/ytdlp/')"
         env:
@@ -249,9 +247,7 @@ jobs:
           ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
           TEST_PATH: ${{ matrix.test.path }}
         run: |
-          chrome_sandbox="$(uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py)"
-          sudo install -o root -g root -m 4755 "$chrome_sandbox" /usr/local/sbin/archivebox-chrome-sandbox
-          echo 'CHROME_DEVEL_SANDBOX=/usr/local/sbin/archivebox-chrome-sandbox' >> "$GITHUB_ENV"
+          uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
           # Preserve the WebGL configuration these public tests used in Parallel
           # Tests. Routing 2D PDF export through the emulated GPU stalls Figma.
           case "$TEST_PATH" in
