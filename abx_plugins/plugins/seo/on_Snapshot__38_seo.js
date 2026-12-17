@@ -26,6 +26,7 @@ const {
   getEnvBool,
   getEnvInt,
   loadConfig,
+  writeFileAtomic,
   parseArgs,
   emitArchiveResultRecord,
   hasStaticFileOutput,
@@ -70,23 +71,30 @@ async function extractSeo(url) {
     console.log("extracting seo metadata...");
 
     // Extract all meta tags
-    const seoData = await page.evaluate(() => {
+    const { seoData, social } = await page.evaluate(() => {
       const metaTags = Array.from(document.querySelectorAll("meta"));
       const seo = {
         url: window.location.href,
         title: document.title || "",
       };
 
-      // Process each meta tag
+      const social = {};
+      const repeated = Object.create(null);
+      // Keep scalar keys for existing consumers. Preserve earlier values of
+      // repeated social tags in document order, including image attributes.
       metaTags.forEach((tag) => {
         // Get the key (name or property attribute)
-        const key =
-          tag.getAttribute("name") || tag.getAttribute("property") || "";
+        const property = tag.getAttribute("property") || "";
+        const key = /^og:/i.test(property) ? property : tag.getAttribute("name") || property;
         const content = tag.getAttribute("content") || "";
 
         if (key && content) {
-          // Store by key
-          seo[key] = content;
+          const name = /^(og|twitter|article|video|music|profile|book):/i.test(key)
+            ? key.toLowerCase() : key;
+          if (name.includes(":") && Object.hasOwn(seo, name) && seo[name] !== content) {
+            (repeated[name] ??= []).push(seo[name]);
+          }
+          seo[name] = content;
         }
       });
 
@@ -102,7 +110,31 @@ async function extractSeo(url) {
         seo.language = htmlLang;
       }
 
-      return seo;
+      if (Object.keys(repeated).length) social.repeated = repeated;
+
+      // Keep structured data separate so large graphs never push the small
+      // seo.json past the bounded reader used by snapshot link previews.
+      let remaining = 2_000_000;
+      for (const node of document.querySelectorAll('script[type="application/ld+json" i]')) {
+        const text = node.textContent.trim();
+        if (!text || text.length > remaining) continue;
+        try {
+          const graph = JSON.parse(text);
+          (social.json_ld ??= []).push(graph);
+          remaining -= text.length;
+        } catch { /* One malformed block must not hide the following graphs. */ }
+      }
+      const embeds = new Set();
+      for (const element of document.querySelectorAll(
+        'link[type="application/json+oembed"], link[type="text/xml+oembed"], iframe[src], video[src], audio[src], source[src], blockquote[cite]',
+      )) {
+        const url = element.href || element.src || element.cite;
+        if (!/^https?:/i.test(url) || embeds.has(url) || url.length > 8192) continue;
+        embeds.add(url);
+        (social.embeds ??= []).push({url, title: element.title.slice(0, 512), type: element.type || element.localName});
+        if (social.embeds.length >= 100) break;
+      }
+      return {seoData: seo, social};
     });
 
     // Archive the social preview image even when it is not displayed in the page.
@@ -128,7 +160,10 @@ async function extractSeo(url) {
     }
 
     // Write output
-    fs.writeFileSync(outputPath, JSON.stringify(seoData, null, 2));
+    const extra = path.join(OUTPUT_DIR, "social.json");
+    if (Object.keys(social).length) writeFileAtomic(extra, JSON.stringify(social));
+    else fs.rmSync(extra, {force: true});
+    writeFileAtomic(outputPath, JSON.stringify(seoData, null, 2));
 
     return { success: true, output: OUTPUT_PATH_STR, seoData };
   } catch (e) {

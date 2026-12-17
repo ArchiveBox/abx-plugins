@@ -1,0 +1,25 @@
+{% load core_tags %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhatsApp</title><style>
+body{--width:700px;--bg:#e8f3eb;--accent:#076454}body main{background:transparent;box-shadow:none;padding-top:0}main h1{color:var(--accent);margin-bottom:4px}
+article{padding:16px 20px;background:white;border-radius:4px 16px 16px;margin:14px 0;box-shadow:0 1px 3px #11332226}article small{display:flex;justify-content:space-between;gap:12px}
+</style></head><body>
+{% with title="WhatsApp" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+<script>
+render((entry, data, image) => {
+  post.append(el("h1",data["og:title"] || "WhatsApp"),el("strong","Channel posts"));
+  for (const update of entry.itemListElement || [entry]) {
+    const bubble = el("article");
+    const message = el("p");
+    for (const part of update.articleBody.split(/(https?:\/\/[^\s]+)/)) {
+      message.append(/^https?:/.test(part) ? safeLink(part) : part);
+    }
+    const meta = el("small");
+    meta.append(el("span",update.interactionStatistic?.description),el("time",update.datePublished));
+    bubble.append(message,meta);
+    comments(update.comment,bubble);
+    post.append(bubble);
+  }
+});
+</script></body></html>
