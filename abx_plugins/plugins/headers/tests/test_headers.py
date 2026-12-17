@@ -88,7 +88,13 @@ def normalize_root_url(url: str) -> str:
 
 
 def run_headers_capture(
-    headers_dir, snapshot_chrome_dir, env, url, snapshot_id, *, remove_output=False
+    headers_dir,
+    snapshot_chrome_dir,
+    env,
+    url,
+    snapshot_id,
+    *,
+    remove_output=False,
 ):
     headers_file = headers_dir / "headers.json"
     hook_proc = start_process_and_wait_for_file(
@@ -148,7 +154,9 @@ def test_node_is_available_from_abxpkg():
 
 @pytest.mark.parametrize("remove_output", [False, True])
 def test_extracts_headers_from_example_com(
-    require_chrome_runtime, headers_test_urls, remove_output
+    require_chrome_runtime,
+    headers_test_urls,
+    remove_output,
 ):
     """Test full workflow: extract headers from deterministic local fixture."""
     test_url = headers_test_urls["base"]
