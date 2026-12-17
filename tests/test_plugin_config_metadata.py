@@ -30,7 +30,11 @@ def _iter_plugin_dirs() -> list[Path]:
         # Keep enforcing the metadata contract on every other plugin.
         views = path / "templates" / "snapshot_list"
         if views.is_dir() and not (path / "config.json").exists():
-            assert {entry.name for entry in path.iterdir()} <= {"templates", "static", "__pycache__"}, path
+            assert {entry.name for entry in path.iterdir()} <= {
+                "templates",
+                "static",
+                "__pycache__",
+            }, path
             assert any(views.glob("*/index.html")), path
         else:
             configured.append(path)

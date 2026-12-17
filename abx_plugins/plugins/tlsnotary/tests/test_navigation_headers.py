@@ -385,7 +385,7 @@ def tlsnotary_env(tmp_path_factory):
     # Download the pinned extension once. The prepare hook still patches a
     # separate copy under each persona, with its own browser and proof state.
     env, extensions = chrome_extension_install_env(
-        tmp_path_factory.mktemp("tlsnotary-ext")
+        tmp_path_factory.mktemp("tlsnotary-ext"),
     )
     loaded = install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
     assert loaded.loaded_abspath.parent == extensions
@@ -536,7 +536,8 @@ const chrome = require(process.argv[1]);
 
 
 def test_extension_reports_real_main_request_headers_before_proof(
-    tmp_path, tlsnotary_env
+    tmp_path,
+    tlsnotary_env,
 ):
     """Exercise the pinned extension's user-facing API and actual managed window."""
 
