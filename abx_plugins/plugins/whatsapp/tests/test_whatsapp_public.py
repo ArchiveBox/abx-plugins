@@ -33,7 +33,15 @@ def test_whatsapp_capture(tmp_path, ensure_chrome_test_prereqs):
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record and record["status"] == "succeeded", result.stdout
-        data = json.loads((chrome.parent / "whatsapp/whatsapp.json").read_text())
+        assert record["output_str"] == "whatsapp/whatsapp.json"
+        data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert data["@type"] == "ItemList"
-        assert all(item["articleBody"] for item in data["itemListElement"])
-        assert data["itemListElement"]
+        posts = data["itemListElement"]
+        assert posts
+        for item in posts:
+            assert item["@type"] == "SocialMediaPosting"
+            assert item["articleBody"].strip()
+            assert item["datePublished"].strip()
+            if counter := item.get("interactionStatistic"):
+                assert counter["interactionType"] == "https://schema.org/ReactAction"
+                assert counter["description"].strip()
