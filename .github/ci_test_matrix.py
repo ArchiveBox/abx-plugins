@@ -243,6 +243,10 @@ if __name__ == "__main__":
             )
 
     # Submit the measured long jobs first so they overlap the short batches.
+    public_provider_matrix.sort(
+        key=lambda item: durations.get(item["path"], 60),
+        reverse=True,
+    )
     test_matrix.sort(
         key=lambda item: sum(durations.get(path, 60) for path in item["paths"]),
         reverse=True,

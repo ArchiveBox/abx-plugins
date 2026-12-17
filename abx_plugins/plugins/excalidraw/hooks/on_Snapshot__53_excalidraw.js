@@ -185,6 +185,9 @@ async function main() {
             if (format === "excalidraw")
               await click('button[aria-label="Save to file"]');
             else {
+              // Excalidraw now shows one download button for the selected
+              // format. A fresh export page starts with PNG selected.
+              await click('input[name="exportFileType"][aria-label="SVG"]');
               const embed = await page.waitForSelector("#exportEmbedSwitch", {
                 timeout: remaining(),
               });

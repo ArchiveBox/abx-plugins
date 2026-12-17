@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 import platform
+import re
 import subprocess
 import tomllib
 import zipfile
@@ -38,6 +39,24 @@ if len(wheels) != 1:
     )
 (wheel,) = wheels
 
+
+def add_to_path(bin_dir: Path) -> None:
+    for name in ("uv", "uvx"):
+        subprocess.run([bin_dir / name, "--version"], check=True)
+    with Path(os.environ["GITHUB_PATH"]).open("a") as output:
+        print(bin_dir, file=output)
+
+
+# Only the implicit install can reuse the read-only, preverified runner mount.
+# Explicit wheel downloads and installs still need to check their input.
+if args.wheel is None and args.download is None:
+    digest = re.fullmatch(r"sha256:([0-9a-f]{64})", wheel["hash"])
+    if digest:
+        cached = Path("/opt/runner-cache/ci-uv") / digest[1]
+        if all(os.access(cached / name, os.X_OK) for name in ("uv", "uvx")):
+            add_to_path(cached)
+            raise SystemExit(0)
+
 # Verify before extracting anything, so a stale or corrupt proxy response
 # cannot become a tool that runs with the CI job's privileges.
 if args.wheel is not None:
@@ -64,7 +83,5 @@ with zipfile.ZipFile(io.BytesIO(data)) as archive:
         executable = bin_dir / name
         executable.write_bytes(archive.read(f"uv-{uv['version']}.data/scripts/{name}"))
         executable.chmod(0o755)
-        subprocess.run([executable, "--version"], check=True)
 
-with Path(os.environ["GITHUB_PATH"]).open("a") as output:
-    print(bin_dir, file=output)
+add_to_path(bin_dir)
