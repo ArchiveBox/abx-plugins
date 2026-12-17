@@ -22,6 +22,54 @@ from abx_plugins.plugins.base.utils import (
 )
 
 
+def recipe_output(recipe, source):
+    """Reuse an identical saved Recipe, retaining site-specific scraper improvements."""
+    result = {
+        key: recipe[key]
+        for key in (
+            "title",
+            "description",
+            "author",
+            "site_name",
+            "prep_time",
+            "cook_time",
+            "total_time",
+            "yields",
+            "ingredients",
+            "instructions_list",
+        )
+        if recipe.get(key)
+    }
+    # A site scraper may correct, split or reorder steps. Only reference the
+    # archived graph when replay will produce exactly the same checklist.
+    try:
+        social = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return result
+    blocks = social.get("json_ld") if isinstance(social, dict) else None
+    if not isinstance(blocks, list):
+        return result
+    for index, node in enumerate(blocks):
+        if not isinstance(node, dict) or node.get("@type") != "Recipe":
+            continue
+        steps = node.get("recipeInstructions")
+        if (
+            node.get("name") != result["title"]
+            or node.get("recipeIngredient") != result["ingredients"]
+            or not isinstance(steps, list)
+            or [step.get("text") if isinstance(step, dict) else step for step in steps]
+            != result["instructions_list"]
+        ):
+            continue
+        result["isBasedOn"] = f"../seo/social.json#/json_ld/{index}"
+        for key in ("title", "ingredients", "instructions_list"):
+            del result[key]
+        if node.get("description") == result.get("description"):
+            result.pop("description", None)
+        break
+    return result
+
+
 @click.command(
     context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
 )
@@ -61,9 +109,7 @@ def main(url: str):
         and recipe.get("instructions_list")
     ):
         return emit_archive_result_record("noresults", "No complete recipe")
-    # The viewer renders each step and ingredient from the lists.
-    recipe.pop("instructions", None)
-    recipe.pop("ingredient_groups", None)
+    recipe = recipe_output(recipe, output.parent / "seo/social.json")
     write_text_atomic(
         Path("recipes.json"),
         json.dumps(recipe, ensure_ascii=False, indent=2),

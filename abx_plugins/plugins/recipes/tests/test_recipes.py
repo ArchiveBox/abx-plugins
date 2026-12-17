@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from abx_plugins.plugins.base.testing import parse_jsonl_output
+from abx_plugins.plugins.base.testing import get_hook_script, parse_jsonl_output
 
 
 @pytest.mark.parametrize(
@@ -14,7 +14,8 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
     [("true", "noresults"), ("false", "skipped")],
 )
 def test_no_recipes_output(tmp_path, enabled, status):
-    hook = Path(__file__).parents[1] / "on_Snapshot__66_recipes.py"
+    hook = get_hook_script(Path(__file__).parents[1], "on_Snapshot__66_recipes.py")
+    assert hook is not None
     result = subprocess.run(
         [str(hook), "--url=https://news.ycombinator.com/"],
         cwd=tmp_path,

@@ -9,6 +9,21 @@
     "dom"
   ],
   "wait_for_background_cleanup": true,
+  "output_mimetypes": [
+    "application/json"
+  ],
+  "properties": {
+    "RECIPES_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Extract ingredients, cooking times and instructions from saved pages with recipe-scrapers."
+    }
+  },
+  "category": "text",
+  "display_order": 231,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "recipes.json",
+  "card_interactive": true,
   "required_binaries": [
     {
       "name": "recipe-scrapers",
@@ -26,19 +41,5 @@
       }
     }
   ],
-  "output_mimetypes": [
-    "application/json"
-  ],
-  "properties": {
-    "RECIPES_ENABLED": {
-      "type": "boolean",
-      "default": true,
-      "description": "Extract ingredients, cooking times and instructions from saved pages with recipe-scrapers."
-    }
-  },
-  "category": "text",
-  "display_order": 231,
-  "snapshot_output_group": "article_text",
-  "default_output_path": "recipes.json",
-  "card_interactive": true
+  "snapshot_display_name": "Recipes"
 }

@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 from urllib.request import urlopen
 
-from abx_plugins.plugins.base.testing import parse_jsonl_output
+from abx_plugins.plugins.base.testing import get_hook_script, parse_jsonl_output
 
 
 def test_saved_recipes(tmp_path):
@@ -17,8 +17,10 @@ def test_saved_recipes(tmp_path):
     source.parent.mkdir()
     with urlopen(url, timeout=30) as response:
         source.write_bytes(response.read())
+    hook = get_hook_script(plugin, "on_Snapshot__66_recipes.py")
+    assert hook is not None
     result = subprocess.run(
-        [str(plugin / "on_Snapshot__66_recipes.py"), "--url=" + url],
+        [str(hook), "--url=" + url],
         cwd=tmp_path,
         env={**os.environ, "SNAP_DIR": str(tmp_path), "RECIPES_ENABLED": "true"},
         text=True,
