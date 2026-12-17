@@ -1,7 +1,6 @@
 """Discover saved content by format, independently of the producing plugin."""
 
 import csv
-import os
 import re
 import zipfile
 import xml.etree.ElementTree as ET
@@ -50,12 +49,12 @@ def iter_document_sources(snap_dir: Path):
         ):
             continue
         candidates = []
-        for directory, dirs, files in os.walk(plugin_dir, followlinks=False):
+        # Path.walk lists links as files without reading their targets. On a
+        # remote mount only candidate documents should need that lookup.
+        for directory, dirs, files in plugin_dir.walk(follow_symlinks=False):
             dirs[:] = sorted(name for name in dirs if not skip_directory(name))
             candidates.extend(
-                Path(directory) / name
-                for name in sorted(files)
-                if not name.startswith(".")
+                directory / name for name in sorted(files) if not name.startswith(".")
             )
         for path in candidates:
             if path.suffix.lower() not in TEXT_EXTENSIONS | OFFICE_EXTENSIONS:

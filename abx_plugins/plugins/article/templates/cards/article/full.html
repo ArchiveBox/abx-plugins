@@ -53,6 +53,8 @@ html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh
     document.getElementById('files').href = new URL('./?files=1', selected).href;
     document.getElementById('download').href = rawBytes(selected).href;
     document.getElementById('raw').href = rawBytes(selected).href + '&preview=1';
+    const revision = new URLSearchParams(location.search).get('_abx_rev');
+    if (revision) selected.searchParams.set('_abx_rev', revision);
     reader.src = selected.href;
   }
   const preferred = new URLSearchParams(location.search).get('file');

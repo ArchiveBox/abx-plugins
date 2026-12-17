@@ -186,8 +186,9 @@ def find_wacz_html_source(url: str) -> str | None:
     import sys
 
     # A recording can come from a browser capture or an archive import.
-    for path in sorted(Path.cwd().parent.glob("*/*.wacz")):
-        if not path.is_file():
+    root = Path.cwd().parent
+    for path in sorted(root.glob("*/*.wacz")):
+        if path.is_symlink() or path.parent.is_symlink() or not path.is_file():
             continue
         try:
             body = extract(path, url)

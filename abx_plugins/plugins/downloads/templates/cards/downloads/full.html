@@ -329,7 +329,8 @@
               byId("formats").append(button);
             }
             const preferred = files.find(item => fileUrl(item).href === output.href);
-            select(preferred || files.find(item => previewOrder.includes(item.format)) || files[0]);
+            const best = previewOrder.map(format => files.find(item => item.format === format)).find(Boolean);
+            select(preferred && previewOrder.includes(preferred.format) ? preferred : best || files[0]);
         } else {
           byId("empty").textContent = "No exports saved.";
         }

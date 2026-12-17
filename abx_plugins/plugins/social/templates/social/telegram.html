@@ -5,6 +5,7 @@
 body{--bg:#e3f0f7;--accent:#126d9e;--width:700px}body main{border-top:4px solid #259cd6}
 blockquote{border-left:3px solid #259cd6;padding:10px 14px;background:#f0f8ff;margin:14px 0;font-size:15px;border-radius:0 8px 8px 0}main h1{margin-top:6px}
 </style></head><body>
+{% include "social/sources.html" %}
 {% with title="Telegram" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
 <script>
 render((entry, data, image) => {

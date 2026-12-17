@@ -5,6 +5,7 @@
 body{--width:700px;--bg:#e8f3eb;--accent:#076454}body main{background:transparent;box-shadow:none;padding-top:0}main h1{color:var(--accent);margin-bottom:4px}
 article{padding:16px 20px;background:white;border-radius:4px 16px 16px;margin:14px 0;box-shadow:0 1px 3px #11332226}article small{display:flex;justify-content:space-between;gap:12px}
 </style></head><body>
+{% include "social/sources.html" %}
 {% with title="WhatsApp" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
 <script>
 render((entry, data, image) => {

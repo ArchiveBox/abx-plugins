@@ -2268,7 +2268,7 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
         Environment(autoescape=True)
         .from_string(
             (
-                ARCHIVEWEBPAGE_PLUGIN_DIR / "templates/cards/archivewebpage/full.html"
+                ARCHIVEWEBPAGE_PLUGIN_DIR.parent / "wacz/templates/cards/wacz/full.html"
             ).read_text(),
         )
         .render(
