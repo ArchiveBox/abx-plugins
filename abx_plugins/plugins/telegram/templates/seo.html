@@ -1,0 +1,39 @@
+{
+  const match = page.pathname.match(/^\/(?:s\/)?([\w]{3,32})\/(?:\d+\/)?(\d+)\/?$/);
+  if (["t.me","www.t.me","telegram.me","www.telegram.me","telegram.dog"].includes(page.hostname) && match) {
+    const id = match[1] + "/" + match[2];
+    // A /s/ page shows many nearby messages. Match both channel and post
+    // before using any text. A normal permalink can instead contain a widget.
+    const widget = social?.posts?.find?.(item => !item.comment && item.post?.toLowerCase() === id.toLowerCase());
+    const dom = widget ? null : await savedDOM();
+    const row = dom?.querySelector('.tgme_widget_message[data-post="' + id + '" i]');
+    const body = row?.querySelector(".tgme_widget_message_text");
+    for (const br of body?.querySelectorAll("br") || []) br.replaceWith("\n");
+    const fallback = !page.pathname.startsWith("/s/") && data["og:site_name"] === "Telegram";
+    const message = widget?.text || body?.textContent || (fallback && description);
+    if (message || row || widget) {
+      const author = widget?.author || row?.querySelector(".tgme_widget_message_owner_name")?.textContent || title;
+      const date = widget?.date || row?.querySelector("time")?.dateTime;
+      const views = widget?.views || row?.querySelector(".tgme_widget_message_views")?.textContent;
+      post.style.cssText = "max-width:690px;margin:auto;border-top:4px solid #259cd6";
+      post.append(el("small","Telegram   ·   @" + match[1] + "   /   " + match[2]), el("h2",author));
+      if (message) post.append(el("p",message));
+      const photo = row?.querySelector(".tgme_widget_message_photo_wrap")?.style.backgroundImage;
+      const saved = photo && localImage(photo.slice(5,-2),author);
+      if (saved) post.append(saved);
+      const links = widget?.links || [...(row?.querySelectorAll(".tgme_widget_message_text a, .tgme_widget_message_link_preview") || [])].map(a => ({url:a.getAttribute("href"),title:a.textContent.trim()}));
+      // Prefer the rich preview when the same URL occurs in the text.
+      const previews = new Map(links.map(link => [link.url?.replace(/^http:/,"https:"), link]));
+      for (const link of previews.values()) {
+        const quote = el("div");
+        quote.style.cssText = "border-left:3px solid #259cd6;padding:8px 12px;background:#f0f8ff;margin-bottom:10px";
+        quote.append(safeLink(link.url,link.title));
+        post.append(quote);
+      }
+      post.append(el("small",[date?.replace("T"," ").slice(0,16),views && views+" views"].filter(Boolean).join("    ·    ")));
+      for (const reply of social?.posts || []) {
+        if (reply.comment && reply.text) post.append(el("strong",reply.author),el("p",reply.text));
+      }
+    }
+  }
+}

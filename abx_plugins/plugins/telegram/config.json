@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Telegram",
+  "description": "Read public Telegram posts, link previews and comments from archived pages.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required_plugins": [
+    "seo",
+    "dom"
+  ],
+  "required_binaries": [],
+  "output_mimetypes": [],
+  "properties": {},
+  "category": "text",
+  "display_order": 234
+}
