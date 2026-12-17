@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
@@ -38,17 +39,32 @@ def task_tab(env, run_dir):
                 timeout=30,
                 check=True,
             )
-            env["IMPORTERS_TAB_ID"] = json.loads(process.stdout)
+            tab_id = json.loads(process.stdout)
+            env["IMPORTERS_TAB_ID"] = tab_id
             env["BH_REQUIRE_EXISTING_DAEMON"] = "1"
             try:
                 yield
             except BaseException:
                 # Cancellation and shutdown still need the last visible screen
-                # before browser-harness closes this run's dedicated tab.
+                # before we close this run's dedicated tab.
                 capture_failure(env, run_dir)
                 raise
+            finally:
+                # --reload stops the daemon but can leave its tab in external
+                # Chrome. Close the original task ID even if the importer has
+                # switched tabs or was interrupted before navigating.
+                subprocess.run(
+                    ["browser-harness"],
+                    input=f"close_tab({tab_id!r})\n",
+                    env=env,
+                    text=True,
+                    stdout=log,
+                    stderr=log,
+                    timeout=15,
+                    # Preserve an importer error when Chrome has already exited.
+                    check=sys.exception() is None,
+                )
         finally:
-            # browser-harness owns both its daemon and dedicated tab.
             subprocess.run(
                 ["browser-harness", "--reload"],
                 env=env,

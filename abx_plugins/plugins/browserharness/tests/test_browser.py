@@ -204,6 +204,9 @@ print(json.dumps(js("window.agentHeap = 'still-live'; sessionStorage.setItem('ag
                     raise RuntimeError("Later discovery failure")
             assert (evidence_dir / "failure-0.png").read_bytes() == screens[0]
             assert (evidence_dir / "failure-1.png").read_bytes() == screens[1]
+            assert evidence_env["IMPORTERS_TAB_ID"] not in run_harness(
+                "print(json.dumps(list_tabs()))",
+            )
             assert "still-live" in run_harness("print(js('window.agentHeap'))")
             task = tmp_path / "stagehand.mts"
             task.write_text((PLUGIN.parent / "stagehand/tests/browser.mts").read_text())
