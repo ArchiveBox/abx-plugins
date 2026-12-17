@@ -43,12 +43,12 @@
       }
 
       .hero .ab-container {
-        max-width: 1600px;
+        max-width: 1416px;
       }
 
       .hero__layout {
         display: grid;
-        grid-template-columns: minmax(380px, 0.9fr) minmax(520px, 1.1fr);
+        grid-template-columns: minmax(380px, 1fr) minmax(520px, 1fr);
         gap: var(--ab-s-6);
         align-items: start;
       }
@@ -192,18 +192,32 @@
         line-height: 1.5;
       }
 
-      .hero__quickstart {
-        min-width: 0;
+      .hero__showcase {
+        align-self: center;
+      }
+
+      .hero__playback {
+        display: block;
+        width: 100%;
+        max-width: 660px;
+        border: 0;
+        padding: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+
+      .hero__video {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: var(--ab-r-3);
       }
 
       .plugin-stack {
         display: grid;
-        grid-template-columns: repeat(5, 54px);
-        justify-content: center;
-        gap: 12px 0;
-        margin: 0 0 12px auto;
-        width: fit-content;
-        padding: 12px 20px 12px 0;
+        grid-template-columns: repeat(10, 41px);
+        margin: 0;
+        padding: 0 14px 0 0;
         list-style: none;
       }
 
@@ -225,13 +239,9 @@
 
       .plugin-stack a {
         position: relative;
-        width: 68px;
-        height: 68px;
+        width: 52px;
+        height: 52px;
         transform: rotate(var(--tilt));
-      }
-
-      .plugin-stack li:nth-child(n + 6) a {
-        left: 12px;
       }
 
       .plugin-stack a:hover,
@@ -243,17 +253,15 @@
       }
 
       .plugin-stack img {
-        width: 44px;
-        height: 44px;
+        width: 34px;
+        height: 34px;
         object-fit: contain;
       }
 
       @media (max-width: 980px) {
         .plugin-stack {
           grid-template-columns: repeat(10, 26px);
-          justify-content: start;
-          padding: 10px 0 16px;
-          margin-left: 0;
+          padding-right: 18px;
         }
 
         .plugin-stack a {
@@ -262,85 +270,10 @@
           border-radius: 12px;
         }
 
-        .plugin-stack li:nth-child(n + 6) a {
-          left: 0;
-        }
-
         .plugin-stack img {
           width: 28px;
           height: 28px;
         }
-      }
-
-      .hero-example {
-        border: 1px solid var(--ab-rule-strong);
-        border-radius: var(--ab-r-3);
-        background: var(--ab-bg-elev);
-        overflow: hidden;
-      }
-
-      .hero-example-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: flex-start;
-        gap: var(--ab-s-4);
-        padding: var(--ab-s-4);
-        border-bottom: 1px solid var(--ab-rule);
-        background: var(--ab-bg-sunken);
-      }
-
-      .hero-example-title {
-        margin: 0;
-        font-family: var(--ab-font-label);
-        font-size: var(--ab-size-base);
-        letter-spacing: 0;
-        color: var(--ab-fg);
-      }
-
-      .hero-example-copy {
-        margin: 6px 0 0;
-        max-width: 50ch;
-        font-size: var(--ab-size-sm);
-      }
-
-      .hero-runner-links {
-        display: flex;
-        align-items: center;
-        gap: var(--ab-s-2);
-        flex-wrap: wrap;
-        font-family: var(--ab-font-mono);
-        font-size: var(--ab-size-xs);
-        color: var(--ab-fg-muted);
-      }
-
-      .runner-link {
-        text-decoration: none;
-      }
-
-      .hero-code-block {
-        padding: var(--ab-s-4);
-      }
-
-      .hero-code-toolbar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: var(--ab-s-3);
-        margin-bottom: var(--ab-s-3);
-      }
-
-      .hero-code-meta {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--ab-s-2);
-        align-items: center;
-      }
-
-      .hero-code-kicker {
-        font-family: var(--ab-font-label);
-        font-size: var(--ab-size-xs);
-        letter-spacing: 0;
-        color: var(--ab-fg-muted);
       }
 
       .run-tab {
@@ -358,40 +291,6 @@
 
       .run-tab:hover {
         background: var(--ab-bg-sunken);
-      }
-
-      .hero-code-block .ab-terminal {
-        box-shadow: none;
-      }
-
-      .hero-code-block .ab-terminal__bar {
-        display: none;
-      }
-
-      .hero-code-block .ab-terminal__body pre {
-        font-size: var(--ab-size-sm);
-        line-height: 1.55;
-      }
-
-      .install-details {
-        padding: 0 var(--ab-s-4) var(--ab-s-4);
-      }
-
-      .install-details summary {
-        cursor: pointer;
-        font-family: var(--ab-font-label);
-        font-size: var(--ab-size-xs);
-        letter-spacing: 0;
-        color: var(--ab-fg-muted);
-      }
-
-      .install-details pre {
-        margin-top: var(--ab-s-3);
-      }
-
-      .install-details .ab-terminal {
-        margin-top: var(--ab-s-3);
-        box-shadow: none;
       }
 
       .catalog-toolbar {
@@ -453,8 +352,9 @@
 
       .catalog__head {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
-        align-items: end;
+        align-items: center;
         gap: var(--ab-s-4);
         margin-bottom: var(--ab-s-5);
       }
@@ -1012,7 +912,6 @@
         .plugin-screenshots img { height: 85px; }
       }
 
-      .ab-terminal code,
       .run-tab-panel code {
         background: none;
         border: 0;
@@ -1051,9 +950,25 @@
       @media (max-width: 1100px) {
         .footer-intro,
         .plugin-info-grid,
-        .hero__layout,
         .hero__workflow {
           grid-template-columns: 1fr;
+        }
+
+        /* Show the video after the introduction before the workflow fills the phone screen. */
+        .hero__layout {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 0;
+        }
+
+        .hero__intro {
+          display: contents;
+        }
+
+        .hero__showcase {
+          grid-row: 3;
+          width: min(100%, 660px);
+          justify-self: center;
+          margin-top: var(--ab-s-4);
         }
 
         .gallery {
@@ -1083,8 +998,6 @@
         }
 
         .catalog-toolbar__grid,
-        .hero-example-header,
-        .hero-code-toolbar,
         .plugin-card__frame {
           grid-template-columns: 1fr;
           flex-direction: column;
@@ -1108,9 +1021,7 @@
         .plugin-body,
         .plugin-card__frame,
         .footer-card,
-        .plugin-modal-header,
-        .hero-code-block,
-        .hero-example-header {
+        .plugin-modal-header {
           padding-left: var(--ab-s-4);
           padding-right: var(--ab-s-4);
         }
@@ -1158,7 +1069,7 @@
               </div>
               <div class="hero__actions">
                 <a class="ab-btn ab-btn--primary" href="#browser">Find a plugin</a>
-                <a href="#quickstart-heading">See command example</a>
+                <a id="quickstart-heading" href="#screenshot">See command example</a>
               </div>
               <div class="hero__support">
                 <span>screenshot</span>
@@ -1185,69 +1096,13 @@
               </ol>
             </div>
 
-            <div class="hero__quickstart">
-              <ul class="plugin-stack" aria-label="Featured plugins">
-                <li><a class="abx-platform abx-integration" href="#chrome" aria-label="Chrome plugin" title="Chrome"><img src="./assets/plugins/chrome.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#ublock" aria-label="uBlock Origin plugin" title="uBlock Origin"><img src="./assets/plugins/ublock.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#git" aria-label="GitHub / Git plugin" title="GitHub / Git"><img src="./assets/plugins/github.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#archivedotorg" aria-label="Internet Archive plugin" title="Internet Archive"><img src="./assets/plugins/archive-org.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#claudecode" aria-label="Claude / Anthropic plugin" title="Claude / Anthropic"><img src="./assets/plugins/claude.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#archivewebpage" aria-label="Webrecorder plugin" title="Webrecorder"><img src="./assets/plugins/webrecorder.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#singlefile" aria-label="SingleFile plugin" title="SingleFile"><img src="./assets/plugins/singlefile.png" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="#ytdlp" aria-label="YouTube / yt-dlp plugin" title="YouTube / yt-dlp"><img src="./assets/plugins/youtube.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="https://tailscale.com/" aria-label="Tailscale" title="Tailscale"><img src="./assets/plugins/tailscale.svg" width="44" height="44" alt=""></a></li>
-                <li><a class="abx-platform abx-integration" href="https://tlsnotary.archivebox.io/" aria-label="TLSNotary" title="TLSNotary"><img src="./assets/plugins/tlsnotary.svg" width="44" height="44" alt=""></a></li>
-              </ul>
-              <section class="hero-example" aria-labelledby="quickstart-heading">
-                <div class="hero-example-header">
-                  <div>
-                    <h2 class="hero-example-title" id="quickstart-heading">Try a plugin in one command</h2>
-                    <p class="hero-example-copy">
-                      Click a plugin card below and this example updates with the selected plugin.
-                    </p>
-                  </div>
-                  <div class="hero-runner-links">
-                    <span>Install:</span>
-                    <a class="runner-link" href="https://pypi.org/project/abx-dl/" target="_blank" rel="noreferrer">abx-dl</a>
-                    <a class="runner-link" href="https://pypi.org/project/archivebox/" target="_blank" rel="noreferrer">ArchiveBox</a>
-                  </div>
-                </div>
-
-                <div class="hero-code-block">
-                  <div class="hero-code-toolbar">
-                    <div class="hero-code-meta">
-                      <span class="hero-code-kicker">Quick start</span>
-                      <code id="selected-plugin-name">abx-dl</code>
-                    </div>
-                  </div>
-                  <div class="ab-terminal">
-                    <div class="ab-terminal__bar">
-                      <div class="ab-terminal__dots"><span class="ab-terminal__dot"></span><span class="ab-terminal__dot"></span><span class="ab-terminal__dot"></span></div>
-                      <span>~/archive · abx-dl · quickstart</span>
-                    </div>
-                    <div class="ab-terminal__body">
-                      <pre><code id="hero-command-example" aria-live="polite"></code></pre>
-                    </div>
-                  </div>
-                </div>
-
-                <details class="install-details">
-                  <summary>Expand to see pip install details</summary>
-                  <div class="ab-terminal">
-                    <div class="ab-terminal__bar">
-                      <div class="ab-terminal__dots"><span class="ab-terminal__dot"></span><span class="ab-terminal__dot"></span><span class="ab-terminal__dot"></span></div>
-                      <span>~/archive · setup · pip install details</span>
-                    </div>
-                    <div class="ab-terminal__body">
-                      <pre><code data-highlight-shell>pip install abx-dl
-abx-dl install
-mkdir archive
-cd archive
-abx-dl 'https://news.ycombinator.com/'</code></pre>
-                    </div>
-                  </div>
-                </details>
-              </section>
+            <div class="hero__showcase">
+              <button class="hero__playback" type="button" aria-label="Play or pause the ArchiveBox plugin showcase">
+                <video class="hero__video" poster="./assets/plugins.jpg?v=3" width="1320" height="880" autoplay muted loop playsinline>
+                  <source src="./assets/plugins.webm?v=3" type='video/webm; codecs="av01.0.08M.08"'>
+                  <source src="./assets/plugins.mp4?v=3" type="video/mp4">
+                </video>
+              </button>
             </div>
           </div>
         </div>
@@ -1284,8 +1139,20 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
             <div>
               <span class="ab-eyebrow">Catalog</span>
               <h2>Plugin catalog</h2>
+              <span class="ab-meta">Open any entry for commands, hook scripts, config, outputs, and dependency details.</span>
             </div>
-            <span class="ab-meta">Open any entry for commands, hook scripts, config, outputs, and dependency details.</span>
+            <ul class="plugin-stack" aria-label="Featured plugins">
+              <li><a class="abx-platform abx-integration" href="#chrome" aria-label="Chrome plugin" title="Chrome"><img src="./assets/plugins/chrome.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#ublock" aria-label="uBlock Origin plugin" title="uBlock Origin"><img src="./assets/plugins/ublock.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#git" aria-label="GitHub / Git plugin" title="GitHub / Git"><img src="./assets/plugins/github.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#archivedotorg" aria-label="Internet Archive plugin" title="Internet Archive"><img src="./assets/plugins/archive-org.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#claudecode" aria-label="Claude / Anthropic plugin" title="Claude / Anthropic"><img src="./assets/plugins/claude.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#archivewebpage" aria-label="Webrecorder plugin" title="Webrecorder"><img src="./assets/plugins/webrecorder.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#singlefile" aria-label="SingleFile plugin" title="SingleFile"><img src="./assets/plugins/singlefile.png" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="#ytdlp" aria-label="YouTube / yt-dlp plugin" title="YouTube / yt-dlp"><img src="./assets/plugins/youtube.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="https://tailscale.com/" aria-label="Tailscale" title="Tailscale"><img src="./assets/plugins/tailscale.svg" width="44" height="44" alt=""></a></li>
+              <li><a class="abx-platform abx-integration" href="https://tlsnotary.archivebox.io/" aria-label="TLSNotary" title="TLSNotary"><img src="./assets/plugins/tlsnotary.svg" width="44" height="44" alt=""></a></li>
+            </ul>
           </div>
 
           <main class="gallery" id="plugin-gallery">
@@ -1294,9 +1161,6 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
               id="{{ plugin.name }}"
               class="plugin-card{% if 'Snapshot' in plugin.phases %} plugin-card--snapshot{% elif plugin.phases == ['Crawl'] %} plugin-card--crawl-only{% elif plugin.phases == ['Binary'] %} plugin-card--binary-only{% endif %}"
               data-search="{{ plugin.search_text }}"
-              data-hero-plugin="{{ plugin.name }}"
-              data-hero-abx-command="uvx {{ plugin.commands.abx_dl }}"
-              data-hero-archivebox-command="{{ plugin.commands.archivebox }}"
             >
               <summary>
                 <div class="plugin-card__frame">
@@ -1737,6 +1601,13 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
     </dialog>
 
     <script>
+      // Keep playback accessible by keyboard and touch when the browser blocks autoplay.
+      const showcase = document.querySelector(".hero__video");
+      document.querySelector(".hero__playback").addEventListener("click", () => {
+        if (showcase.paused) showcase.play();
+        else showcase.pause();
+      });
+
       const searchInput = document.getElementById("plugin-search");
       const cards = Array.from(document.querySelectorAll(".plugin-card"));
       // Screenshot publication can lag a new plugin; keep its card usable until the image exists.
@@ -1746,10 +1617,6 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
       });
       const visibleCount = document.getElementById("visible-count");
       const emptyState = document.getElementById("empty-state");
-      const selectedPluginName = document.getElementById("selected-plugin-name");
-      const heroCommandExample = document.getElementById("hero-command-example");
-      let selectedCard = null;
-
       const escapeHtml = (value) =>
         value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -1793,52 +1660,6 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
           }
           return `<span class="ab-prompt">$</span> ${highlightShell(normalizedLine)}`;
         }).join("\n");
-
-      const getHeroExample = (card) => {
-        if (!card) return null;
-
-        // Opening details selects that plugin's command; unrelated inputs cannot
-        // share one URL just because their cards were visited in the same session.
-        return {
-          plugin: card.dataset.heroPlugin,
-          abx: card.dataset.heroAbxCommand,
-          archivebox: card.dataset.heroArchiveboxCommand,
-        };
-      };
-
-      const renderHeroExample = (example) => {
-        return renderShellBlock([
-          "# abx-dl",
-          example.abx,
-          "# ArchiveBox",
-          example.archivebox,
-        ].join("\n"));
-      };
-
-      const setHeroExample = (card) => {
-        const example = getHeroExample(card);
-        if (!example) return;
-
-        selectedCard = card;
-        selectedPluginName.textContent = example.plugin;
-        heroCommandExample.innerHTML = renderHeroExample(example);
-      };
-
-      const defaultHeroExample = {
-        plugin: "abx-dl",
-        abx: "uvx abx-dl 'https://news.ycombinator.com/'",
-        archivebox: "archivebox add 'https://news.ycombinator.com/'",
-      };
-
-      const syncHeroExample = () => {
-        if (selectedCard) {
-          setHeroExample(selectedCard);
-          return;
-        }
-
-        selectedPluginName.textContent = defaultHeroExample.plugin;
-        heroCommandExample.innerHTML = renderHeroExample(defaultHeroExample);
-      };
 
       const applyFilter = () => {
         const query = searchInput.value.trim().toLowerCase();
@@ -1888,7 +1709,6 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
 
       searchInput.addEventListener("input", () => {
         applyFilter();
-        syncHeroExample();
         setHash(searchInput.value.trim());
       });
 
@@ -1944,7 +1764,6 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
         modalEl.showModal();
 
         setHash(card.id);
-        setHeroExample(card);
       };
 
       const closeModal = () => {
@@ -1993,7 +1812,6 @@ abx-dl 'https://news.ycombinator.com/'</code></pre>
       highlightAllShell(document);
       applyFilter();
       navigateToHash();
-      syncHeroExample();
       window.addEventListener("hashchange", navigateToHash);
     </script>
   </body>
