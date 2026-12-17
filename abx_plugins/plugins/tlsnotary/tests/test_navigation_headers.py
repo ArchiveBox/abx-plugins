@@ -23,6 +23,7 @@ import pytest
 
 from abx_plugins.plugins.base.testing import install_required_binary_from_config
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_extension_install_env,
     chrome_session,
     kill_chromium_session,
     launch_chromium_session,
@@ -379,8 +380,23 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(
     assert result.returncode == 0, (result.stdout, result.stderr)
 
 
-def _install_and_prepare(env: dict[str, str], _chrome_dir: Path) -> None:
-    install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
+@pytest.fixture(scope="module")
+def tlsnotary_env(tmp_path_factory):
+    # Download the pinned extension once. The prepare hook still patches a
+    # separate copy under each persona, with its own browser and proof state.
+    env, extensions = chrome_extension_install_env(
+        tmp_path_factory.mktemp("tlsnotary-ext")
+    )
+    loaded = install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
+    assert loaded.loaded_abspath.parent == extensions
+    return {
+        "ABXPKG_CHROMEWEBSTORE_ROOT": str(extensions.parent),
+        "CHROMEWEBSTORE_EXTENSIONS_DIR": str(extensions),
+        "TLSNOTARY_ENABLED": "true",
+    }
+
+
+def _prepare(env: dict[str, str], _chrome_dir: Path) -> None:
     prepared = subprocess.run(
         [str(PREPARE_HOOK)],
         cwd=env["CRAWL_DIR"],
@@ -475,12 +491,11 @@ const chrome = require(process.argv[1]);
     return json.loads(result.stdout)
 
 
-def test_tlsnotary_extension_loads_only_for_capture(tmp_path):
+def test_tlsnotary_extension_loads_only_for_capture(tmp_path, tlsnotary_env):
     """Selected TLSNotary remains available without a large idle renderer."""
 
     env = setup_test_env(tmp_path)
-    env.update({"PLUGINS": "tlsnotary", "TLSNOTARY_ENABLED": "true"})
-    install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
+    env.update(tlsnotary_env, PLUGINS="tlsnotary")
     chrome_dir = Path(env["CRAWL_DIR"]) / "chrome"
     launch, cdp_url = launch_chromium_session(env, chrome_dir, "test-crawl")
     try:
@@ -520,7 +535,9 @@ const chrome = require(process.argv[1]);
         kill_chromium_session(launch, chrome_dir)
 
 
-def test_extension_reports_real_main_request_headers_before_proof(tmp_path):
+def test_extension_reports_real_main_request_headers_before_proof(
+    tmp_path, tlsnotary_env
+):
     """Exercise the pinned extension's user-facing API and actual managed window."""
 
     with chrome_session(
@@ -528,8 +545,8 @@ def test_extension_reports_real_main_request_headers_before_proof(tmp_path):
         test_url=TARGET_URL,
         navigate=True,
         timeout=45,
-        env_overrides={"TLSNOTARY_ENABLED": "true"},
-        crawl_setup=_install_and_prepare,
+        env_overrides=tlsnotary_env,
+        crawl_setup=_prepare,
     ) as (_process, _pid, snapshot_chrome_dir, env):
         cdp_url = (snapshot_chrome_dir / "cdp_url.txt").read_text().strip()
         script = r"""
@@ -670,7 +687,7 @@ export default {config,main};`;
         assert {"accept", "user-agent"}.issubset(set(result["headerNames"]))
 
 
-def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier):
+def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier, tlsnotary_env):
     """Verify terminal output and owned cleanup around a real live response."""
 
     with chrome_session(
@@ -680,10 +697,10 @@ def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier):
         timeout=45,
         env_overrides={
             **verifier,
-            "TLSNOTARY_ENABLED": "true",
+            **tlsnotary_env,
             "TLSNOTARY_TIMEOUT": "5",
         },
-        crawl_setup=_install_and_prepare,
+        crawl_setup=_prepare,
     ) as (_process, _pid, _snapshot_chrome_dir, env):
         hook_output_dir = Path(env["SNAP_DIR"]) / "tlsnotary"
         hook_output_dir.mkdir(parents=True)
@@ -748,6 +765,7 @@ def test_sigterm_finishes_proof_and_closes_its_managed_window(
     tmp_path,
     unrelated_tab,
     verifier,
+    tlsnotary_env,
 ):
     """Snapshot cleanup's SIGTERM lets a real proof finish within its deadline.
 
@@ -764,10 +782,10 @@ def test_sigterm_finishes_proof_and_closes_its_managed_window(
         timeout=45,
         env_overrides={
             **verifier,
-            "TLSNOTARY_ENABLED": "true",
+            **tlsnotary_env,
             "TLSNOTARY_TIMEOUT": "25",
         },
-        crawl_setup=_install_and_prepare,
+        crawl_setup=_prepare,
     ) as (_process, _pid, snapshot_chrome_dir, env):
         output_dir = Path(env["SNAP_DIR"]) / "tlsnotary"
         output_dir.mkdir()
@@ -926,7 +944,9 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
 
     env, crawl_chrome, tabs = archivewebpage_crawl
     env["TLSNOTARY_ENABLED"] = "true"
-    _install_and_prepare(env, crawl_chrome)
+    # Keep both extensions in the recorder's own Chrome Web Store directory.
+    install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
+    _prepare(env, crawl_chrome)
     url = PUBLIC_PROOF_URL
     snapshot, env = _start_snapshot_recording(
         tmp_path / "snapshots",
@@ -989,6 +1009,7 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
 def test_background_readiness_preserves_target_before_waiting_for_proof_lock(
     tmp_path,
     verifier,
+    tlsnotary_env,
 ):
     """A queued proof can outlive snapshot-tab cleanup after its ready signal."""
     import select
@@ -1004,8 +1025,8 @@ def test_background_readiness_preserves_target_before_waiting_for_proof_lock(
         tmp_path,
         test_url=url,
         timeout=45,
-        env_overrides={**verifier, "TLSNOTARY_ENABLED": "true"},
-        crawl_setup=_install_and_prepare,
+        env_overrides={**verifier, **tlsnotary_env},
+        crawl_setup=_prepare,
     ) as (_, _, _, env):
         snapshot_dir = tmp_path / "contended-snapshot"
         chrome_dir = snapshot_dir / "chrome"

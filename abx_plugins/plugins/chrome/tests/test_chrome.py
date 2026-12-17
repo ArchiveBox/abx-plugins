@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# Reopening persisted extension profiles and timing renderer crash recovery
+# need predictable disk access while other jobs are also launching Chrome.
 """
 Integration tests for chrome plugin
 
