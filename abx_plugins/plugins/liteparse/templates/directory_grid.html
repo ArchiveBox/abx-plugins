@@ -1,0 +1,35 @@
+{% load core_tags %}
+{% if directory == "liteparse/" and snapshot %}
+{% snapshot_results snapshot 'responses,staticfile,wget,papersdl' as captures %}
+          categories = ["All", "Images", "Documents"];
+  const sources=[{% for capture in captures %}{% if capture.plugin == 'responses' or capture.plugin == 'staticfile' or capture.plugin == 'wget' or capture.plugin == 'papersdl' %}{% for path, info in capture.output_files.items %}{path:'{{ path|escapejs }}',plugin:'{{ capture.plugin|escapejs }}',root:{{ info.root_relative|yesno:'true,false' }},mime:'{{ info.mimetype|escapejs }}',size:'{{ info.size|escapejs }}'},{% endfor %}{% endif %}{% endfor %}];
+  const jsonText=text=>{const data=JSON.parse(text);if(Array.isArray(data))return data.flatMap(item=>item.document?.units||[]).map(unit=>[unit.text?.startsWith(unit.title)?null:unit.title,unit.text].filter(Boolean).join('\n')).join('\n\n');if(Array.isArray(data.pages))return data.pages.map((page,index)=>{const rawItems=page.text_items||page.textItems,items=Array.isArray(rawItems)?rawItems.map(item=>item&&item.text).filter(Boolean):[];const body=page.text?.trim()?page.text:items.join('\n');return body.trim()?'Page '+(page.page_number||page.page||index+1)+'\n'+body:''}).filter(Boolean).join('\n\n');return [data.text,data.content,data.body].find(value=>typeof value==='string')||JSON.stringify(data,null,2)};
+          // The extractor sanitizes and truncates stems. Resolve a source only
+          // when exactly one saved file matches, never from a live URL.
+          const originals = new Map(), names = new Map(entries.map(file => [file.name, file]));
+          for (const source of sources) {
+            const path = source.path.replace(/^\.\//, "");
+            if (source.plugin === "responses" && !path.replace(/^responses\//, "").startsWith("all/")) continue;
+            const parts = path.split("/");
+            if (parts.includes("..") || parts.includes("")) continue;
+            const name = parts.at(-1);
+            const key = name.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 96) || "source";
+            const url = new URL("../" + (source.root ? "" : source.plugin + "/") + parts.map(encodeURIComponent).join("/") + "?raw=1", location.href).href;
+            if (originals.has(key) && originals.get(key)?.url !== url) originals.set(key, null);
+            else originals.set(key, {name, url, type: source.mime || mime(name)});
+          }
+          for (const file of entries) {
+            if (!/\.(txt|json)$/i.test(file.name)) continue;
+            const stem = file.name.slice(0, file.name.lastIndexOf("."));
+            const json = names.get(stem + ".json");
+            if (json === file && names.has(stem + ".txt")) {
+              file.companion = true;
+              continue;
+            }
+            file.original = originals.get(stem);
+            file.links = {};
+            if (file.original) file.links.Original = file.original.url;
+            if (json && json !== file) file.links.JSON = json.url;
+            file.text = json === file ? jsonText : text => text.replace(/^\uFEFF?<!-- source: [^\r\n]+ -->\r?\n/, "");
+          }
+{% endif %}

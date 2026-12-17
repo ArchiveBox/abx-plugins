@@ -185,9 +185,22 @@ def test_liteparse_display_name() -> None:
     icon = (plugin / "templates/icon.html").read_text()
     assert 'title="Liteparse OCR"' in icon
     assert 'aria-label="Liteparse OCR"' in icon
-    preview = (plugin / "templates/full.html").read_text()
-    assert "<title>Liteparse OCR</title>" in preview
-    assert "Liteparse OCR</h1>" in preview
+
+
+def test_directory_cards_open_their_output_folders() -> None:
+    for plugin, folder, layout in (
+        ("liteparse", "liteparse/", "grid"),
+        ("responses", "responses/all/", "grid"),
+        ("gallerydl", "gallerydl/", "grid"),
+        ("caddl", "caddl/files/", "list"),
+        ("sourcemaps", "sourcemaps/", "list"),
+    ):
+        preview = (PLUGINS_ROOT / plugin / "templates/full.html").read_text()
+        assert '{% plugin_ui "base" "directory" %}' in preview
+        assert f'folder="{folder}" layout="{layout}"' in preview
+        assert "snapshot_results" not in preview
+        if plugin == "gallerydl":
+            assert 'file_type="Images"' in preview
 
 
 def test_plugin_screenshot_recipes_reference_real_inputs() -> None:

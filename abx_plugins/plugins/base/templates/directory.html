@@ -1,0 +1,7 @@
+{% load core_tags %}{% snapshot_url snapshot folder as url %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Files</title></head>
+<body>
+<a id="files" href="{{ url }}{% if STATIC_EXPORT %}index.html#{% else %}?files=1&amp;{% endif %}layout={{ layout }}{% if file_type %}&amp;type={{ file_type }}{% endif %}">View files</a>
+<script>location.replace(document.getElementById("files").href)</script>
+</body></html>
