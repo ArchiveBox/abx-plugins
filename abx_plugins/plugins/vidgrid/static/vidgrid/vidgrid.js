@@ -11,7 +11,12 @@ customElements.define('abx-vidgrid', class extends HTMLElement {
         const visible = new Set();
         const loading = new Set();
         const active = new Map();
-        let playing = true;
+        // Older iPhone web views can require fullscreen even with playsinline.
+        // In those views only a tap on an individual player should start video.
+        const inline = !('webkitEnterFullscreen' in HTMLVideoElement.prototype)
+            || matchMedia('(-webkit-video-playable-inline)').matches;
+        play.hidden = !inline;
+        let playing = inline;
         let percent = 0;
         let elapsed = 0;
         let started = performance.now();
@@ -96,6 +101,7 @@ customElements.define('abx-vidgrid', class extends HTMLElement {
         fill();
 
         play.onclick = () => {
+            if (!inline) return;
             if (playing) elapsed += performance.now() - started;
             else started = performance.now();
             playing = !playing;
