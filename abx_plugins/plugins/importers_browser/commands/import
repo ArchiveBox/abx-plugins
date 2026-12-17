@@ -22,7 +22,7 @@ except (
     KeyError,
     RuntimeError,
     TypeError,
-    subprocess.TimeoutExpired,
+    subprocess.SubprocessError,
 ) as error:
     Path("failure.log").write_text(f"{type(error).__name__}: {error}\n")
     emit(

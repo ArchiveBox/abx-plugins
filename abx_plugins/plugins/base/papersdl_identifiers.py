@@ -24,9 +24,13 @@ def extract_arxiv_id_from_doi(doi: str) -> str | None:
 
 def extract_arxiv_id_from_url(url: str) -> str | None:
     """Extract arXiv identifier from common arxiv.org URL paths."""
-    match = re.search(
-        rf"arxiv\.org/(?:abs|pdf|html)/({ARXIV_ID})",
-        unquote(url),
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    if host != "arxiv.org" and not host.endswith(".arxiv.org"):
+        return None
+    match = re.fullmatch(
+        rf"/(?:abs|pdf|html)/({ARXIV_ID})(?:\.pdf)?/?",
+        unquote(parsed.path),
         re.IGNORECASE,
     )
     if not match:
@@ -41,7 +45,7 @@ def normalize_identifier(identifier: str) -> str:
         identifier = identifier[:-1].rstrip(".,;:")
     arxiv_id = extract_arxiv_id_from_doi(identifier)
     if arxiv_id:
-        return f"arXiv:{arxiv_id.lower()}"
+        return f"arxiv:{arxiv_id.lower()}"
     return identifier.lower()
 
 
