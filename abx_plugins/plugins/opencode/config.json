@@ -39,7 +39,7 @@
       "name": "{OPENCODE_BINARY}",
       "binproviders": "env,bash",
       "min_version": "1.19.5",
-      "max_version": "1.19.5",
+      "max_version": "1.999.999",
       "overrides": {
         "bash": {
           "install_root": "{ABXPKG_LIB_DIR}/bash/opencode",

@@ -14,13 +14,12 @@
       "name": "{YTDLP_BINARY}",
       "binproviders": "env,uv",
       "min_version": "2026.11.23",
-      "max_version": "2026.11.23",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "yt-dlp[default,curl-cffi]==2026.11.23",
-            "--exclude-newer-package=yt-dlp=2026-11-24T00:00:00Z"
+            "yt-dlp[default,curl-cffi]==2026.12.12",
+            "--exclude-newer-package=yt-dlp=2026-12-14T00:00:00Z"
           ],
           "min_release_age": 0
         }

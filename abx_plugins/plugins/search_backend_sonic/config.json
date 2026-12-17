@@ -64,8 +64,9 @@
   "x-python-dependencies": [
     {
       "name": "sonic-client",
-      "binproviders": "uv",
+      "binproviders": "env,uv",
       "overrides": {
+        "env": {"library_names": ["sonic"]},
         "uv": {
           "postinstall_scripts": true,
           "library_names": ["sonic"],

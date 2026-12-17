@@ -12,9 +12,8 @@
   "required_binaries": [
     {
       "name": "{FORUMDL_BINARY}",
-      "binproviders": "uv,env",
+      "binproviders": "env,uv",
       "min_version": "0.3.0",
-      "max_version": "0.3.0",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,

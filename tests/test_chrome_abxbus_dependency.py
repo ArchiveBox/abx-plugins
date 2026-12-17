@@ -142,15 +142,22 @@ def test_chrome_js_modules_stay_package_scoped() -> None:
         if dependency.startswith("abxbus==")
     )
 
-    assert records["abxbus"]["binproviders"] == "pnpm"
-    assert "env" not in records["abxbus"]["overrides"]
+    assert records["abxbus"]["binproviders"] == "env,pnpm"
+    assert records["abxbus"]["overrides"]["env"] == {"library_names": ["abxbus"]}
     assert records["abxbus"]["min_version"] == abxbus_version
     assert records["abxbus"]["overrides"]["pnpm"]["install_args"] == [
         f"abxbus@{abxbus_version}",
     ]
     assert records["abxbus"]["overrides"]["pnpm"]["version"] == abxbus_version
-    assert records["browsers"]["binproviders"] == "pnpm"
-    assert "env" not in records["browsers"]["overrides"]
+    assert records["browsers"]["binproviders"] == "env,pnpm"
+    assert records["browsers"]["overrides"]["env"] == {
+        "library_names": [
+            "@puppeteer/browsers",
+            "puppeteer",
+            "dexie",
+            "dexie-export-import",
+        ]
+    }
     assert records["browsers"]["overrides"]["pnpm"]["version"] == "3.2.6"
 
 

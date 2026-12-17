@@ -16,7 +16,6 @@
       "name": "{OPENDATALOADER_BINARY}",
       "binproviders": "env,uv",
       "min_version": "2.5.20",
-      "max_version": "2.5.20",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,
