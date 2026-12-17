@@ -18,7 +18,7 @@
       "min_version": null,
       "overrides": {
         "uv": {
-          "install_args": ["opentimestamps-client==0.7.2"],
+          "install_args": ["opentimestamps-client==0.8.0"],
           "postinstall_scripts": true
         }
       }

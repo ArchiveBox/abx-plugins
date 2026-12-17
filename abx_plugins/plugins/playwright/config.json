@@ -8,11 +8,13 @@
       "name": "playwright",
       "binproviders": "env,pnpm",
       "min_version": "1.64.1",
+      "min_release_age": 6,
       "overrides": {
         "env": {"library_names": ["playwright"]},
         "pnpm": {
+          "min_release_age": 6,
           "install_args": [
-            "playwright@1.65.0"
+            "playwright@1.66.0"
           ],
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/playwright"
         }

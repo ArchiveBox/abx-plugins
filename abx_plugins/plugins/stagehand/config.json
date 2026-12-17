@@ -22,7 +22,7 @@
           "min_release_age": 0,
           "install_args": [
             "@browserbasehq/stagehand@4.5.0",
-            "tsx@4.23.15"
+            "tsx@4.23.16"
           ],
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/opencode-browser/node_modules/@browserbasehq/stagehand/dist/index.mjs",
           "version": "4.5.0"
