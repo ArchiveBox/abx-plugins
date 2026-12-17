@@ -3,6 +3,7 @@
 import json
 import subprocess
 
+from abx_plugins.plugins.base.utils import load_required_binary
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_UTILS,
     chrome_session,
@@ -16,14 +17,6 @@ def test_managed_browser_is_stable_chrome(
     ensure_chrome_test_prereqs,
 ):
     env = get_test_env()
-    version = subprocess.run(
-        [env["CHROME_BINARY"], "--version"],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=10,
-    )
     # Dependency updates change the committed Chrome pin. Check the real
     # installed binary and browser session against that same exact version.
     chrome = next(
@@ -38,12 +31,34 @@ def test_managed_browser_is_stable_chrome(
         chrome["overrides"]["puppeteer"]["install_args"][0]
         == f"chrome@{expected_version}"
     )
+    # The normal runtime also accepts a compatible system Chromium. Exercise
+    # the managed provider explicitly even when that browser is on PATH.
+    managed = load_required_binary(
+        {**chrome, "name": "chromium", "binproviders": "puppeteer"},
+        environ=env,
+        install=True,
+    )
+    assert managed.loaded_abspath
+    binary = str(managed.loaded_abspath)
+    version = subprocess.run(
+        [binary, "--version"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=10,
+    )
     assert version.stdout.strip() == f"Google Chrome for Testing {expected_version}"
     httpserver.expect_request("/").respond_with_data(
         "<!doctype html><title>Stable Chrome capture</title><h1>ArchiveBox</h1>",
         content_type="text/html",
     )
-    with chrome_session(tmp_path, test_url=httpserver.url_for("/"), timeout=30) as (
+    with chrome_session(
+        tmp_path,
+        test_url=httpserver.url_for("/"),
+        timeout=30,
+        env_overrides={"CHROME_BINARY": binary},
+    ) as (
         _,
         _,
         chrome,
