@@ -1,0 +1,73 @@
+{
+  const host = page.hostname.replace(/^(www|m)\./, "");
+  const names = value => [value].flat().map(v => typeof v === "string" ? v : v?.name).filter(Boolean);
+  const routes = {
+    "imdb.com": /^\/title\/tt\d+/,
+    "rottentomatoes.com": /^\/(m|tv)\//,
+    "thetvdb.com": /^\/(series|movies)\//,
+    "episodecalendar.com": /^\/(?:[a-z-]+\/)?show\//
+  };
+  if (Object.hasOwn(routes, host) && routes[host].test(page.pathname)) {
+    const entry = graphs.find(node => names(node["@type"]).some(t =>
+      ["Movie", "TVSeries", "TVEpisode", "TVSeason"].includes(t))) || {};
+    // Movie JSON-LD can contain a search teaser in place of the actual synopsis.
+    const dom = host === "imdb.com" && entry.name ? null : await savedDOM();
+    const read = selector => dom?.querySelector(selector)?.textContent.trim();
+    const title = entry.name || read(".show_banner h1, h1.translated_title, #movie_title, #series_title");
+    if (title) {
+      const copy = el("div");
+      const rating = entry.aggregateRating;
+      copy.append(el("small", [site, entry.datePublished, entry.contentRating,
+        entry.duration?.replace(/^PT/,"").toLowerCase()].filter(Boolean).join("  ·  ")));
+      copy.append(el("h2", title));
+      if (rating?.ratingValue) {
+        const score = el("strong", "★ " + rating.ratingValue + (rating.bestRating === "100" ? "%" : " / " + (rating.bestRating || 10)));
+        score.style.color = "#986300";
+        const line = el("p");
+        line.append(score, el("small", "   " + [rating.name, rating.ratingCount && Number(rating.ratingCount).toLocaleString() + " ratings"].filter(Boolean).join("  ·  ")));
+        copy.append(line);
+      }
+      const genres = names(entry.genre);
+      if (!genres.length && dom) {
+        for (const tag of dom.querySelectorAll('.note-wrapper .col-24 strong, li a[href^="/genres/"]')) genres.push(tag.textContent.trim());
+      }
+      for (const genre of new Set(genres)) copy.append(el("span", genre, "pill"));
+      const synopsis = read('[data-qa="synopsis-value"]') || read('.change_translation_text[data-language="eng"] p') || read('.change_translation_text') || entry.description;
+      // IMDb sometimes entity-encodes plain text inside JSON-LD.
+      const decode = text => String(text).replaceAll("&apos;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+      if (synopsis) copy.append(el("p", decode(synopsis)));
+      if (host === "thetvdb.com") {
+        for (const item of dom?.querySelectorAll("li > strong") || []) {
+          if (!["First Aired", "Network", "Runtime", "Status"].includes(item.textContent.trim())) continue;
+          const value = [...item.parentElement.querySelectorAll("span")].map(node => node.textContent.trim()).filter(Boolean);
+          if (value.length) copy.append(el("div",item.textContent.trim() + "  ·  " + value.join(", ")));
+        }
+      }
+      for (const [label, people] of [["Directed by", entry.director], ["Cast", entry.actor], ["Created by", entry.creator]]) {
+        if (!names(people).length) continue;
+        const row = el("div");
+        row.append(el("b",label+"  "), el("span",names(people).join(", ")));
+        copy.append(row);
+      }
+      for (const review of [entry.review || []].flat().slice(0,8)) {
+        if (!review?.reviewBody) continue;
+        const detail = panel([review.author?.name,review.datePublished || review.dateCreated].filter(Boolean).join("   ·   ") || "Review");
+        if (review.name) detail.append(el("strong", decode(review.name)));
+        detail.append(el("p",decode(review.reviewBody)));
+        copy.append(detail);
+      }
+      if (image) {
+        post.classList.add("split");
+        post.append(image);
+      }
+      post.append(copy);
+      for (const episode of dom?.querySelectorAll(".epic-list-episode") || []) {
+        const name = episode.querySelector(".name")?.textContent.trim().replace(/\s+/g," ");
+        const date = episode.querySelector(".date strong")?.textContent;
+        const item = panel([name,date].filter(Boolean).join("  ·  "));
+        item.append(el("p",episode.querySelector(".overview .full, .overview .short")?.textContent.trim()));
+        copy.append(item);
+      }
+    }
+  }
+}
