@@ -47,7 +47,11 @@
       "min_version": "2.5.109",
       "min_release_age": 0,
       "overrides": {
-        "env": {"library_names": ["abxbus"]},
+        "env": {
+          "library_names": [
+            "abxbus"
+          ]
+        },
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/abxbus",
           "min_release_age": 0,
@@ -66,7 +70,14 @@
       "min_version": "3.2.6",
       "postinstall_scripts": false,
       "overrides": {
-        "env": {"library_names": ["@puppeteer/browsers", "puppeteer", "dexie", "dexie-export-import"]},
+        "env": {
+          "library_names": [
+            "@puppeteer/browsers",
+            "puppeteer",
+            "dexie",
+            "dexie-export-import"
+          ]
+        },
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/chrome",
           "install_args": [
