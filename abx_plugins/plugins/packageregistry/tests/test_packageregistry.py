@@ -41,6 +41,57 @@ def run_hook(tmp_path, url, **settings):
         ),
         ("https://crates.io/crates/itoa/1.0.11", "crates", "itoa", "1.0.11"),
         ("https://rubygems.org/gems/rack/versions/3.1.8", "rubygems", "rack", "3.1.8"),
+        (
+            "https://pkg.go.dev/github.com/google/uuid@v1.6.0",
+            "go",
+            "github.com/google/uuid",
+            "v1.6.0",
+        ),
+        (
+            "https://www.nuget.org/packages/Newtonsoft.Json/13.0.3",
+            "nuget",
+            "Newtonsoft.Json",
+            "13.0.3",
+        ),
+        (
+            "https://central.sonatype.com/artifact/junit/junit/4.13.2",
+            "maven",
+            "junit/junit",
+            "4.13.2",
+        ),
+        (
+            "https://packagist.org/packages/psr/log#3.0.2",
+            "packagist",
+            "psr/log",
+            "3.0.2",
+        ),
+        (
+            "https://cocoapods.org/pods/Reachability",
+            "cocoapods",
+            "Reachability",
+            "3.7.7",
+        ),
+        ("https://pub.dev/packages/path/versions/1.9.1", "pub", "path", "1.9.1"),
+        (
+            "https://metacpan.org/release/ETHER/Try-Tiny-0.31",
+            "metacpan",
+            "Try-Tiny",
+            "0.31",
+        ),
+        (
+            "https://cran.r-project.org/src/contrib/Archive/digest/digest_0.6.33.tar.gz",
+            "cran",
+            "digest",
+            "0.6.33",
+        ),
+        ("https://hex.pm/packages/jason/1.4.4", "hex", "jason", "1.4.4"),
+        ("https://clojars.org/hiccup/versions/1.0.5", "clojars", "hiccup", "1.0.5"),
+        (
+            "https://hub.docker.com/_/hello-world",
+            "dockerhub",
+            "library/hello-world",
+            "latest",
+        ),
     ],
 )
 def test_real_registry_release(tmp_path, url, registry, name, version):
@@ -60,11 +111,20 @@ def test_real_registry_release(tmp_path, url, registry, name, version):
     )
     assert json.loads((root / "registry.json").read_text())
     assert metadata["files"]
+    if registry == "dockerhub":
+        raw = json.loads((root / "registry.json").read_text())
+        manifest = raw["manifest"]
+        assert manifest["layers"]
+        assert {f["checksum"] for f in metadata["files"]} == {
+            blob["digest"].removeprefix("sha256:")
+            for blob in [manifest["config"], *manifest["layers"]]
+        }
+        assert all("?" not in f["url"] for f in metadata["files"])
     for item in metadata["files"]:
         file = root / item["filename"]
         assert file.is_file() and file.stat().st_size == item["size"] > 0
         if item["checksum"]:
-            algorithm = "sha1" if len(item["checksum"]) == 40 else "sha256"
+            algorithm = {32: "md5", 40: "sha1", 64: "sha256"}[len(item["checksum"])]
             assert (
                 hashlib.file_digest(file.open("rb"), algorithm).hexdigest()
                 == item["checksum"]

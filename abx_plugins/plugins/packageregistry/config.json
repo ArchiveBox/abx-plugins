@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Package Registry",
-  "description": "Save public PyPI, npm, crates.io, and RubyGems release metadata and distribution files.",
+  "description": "Save release metadata and distributions from PyPI, npm, crates.io, RubyGems, Go, NuGet, Maven Central, Packagist, CocoaPods, pub.dev, MetaCPAN, CRAN, Hex, Clojars and Docker Hub.",
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
