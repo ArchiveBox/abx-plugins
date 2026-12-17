@@ -156,7 +156,7 @@ def test_chrome_js_modules_stay_package_scoped() -> None:
             "puppeteer",
             "dexie",
             "dexie-export-import",
-        ]
+        ],
     }
     assert records["browsers"]["overrides"]["pnpm"]["version"] == "3.3.3"
 
