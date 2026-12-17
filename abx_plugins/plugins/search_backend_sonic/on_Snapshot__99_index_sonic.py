@@ -175,14 +175,15 @@ def find_indexable_content() -> list[tuple[str, str]]:
         has_document_exports = (resolved_plugin / "downloads.json").is_file()
 
         # Match rglob's symlink behavior: follow a plugin-root alias and file
-        # aliases, but never recurse through nested directory symlinks. The
-        # per-file fast path below relies on keeping followlinks=False.
-        for directory, dirnames, filenames in os.walk(plugin_dir, followlinks=False):
+        # aliases, but never recurse through nested directory symlinks.
+        # Path.walk lists links as files so unrelated extensions can be
+        # rejected before fetching any link targets from remote storage.
+        for directory, dirnames, filenames in plugin_dir.walk(follow_symlinks=False):
             dirnames[:] = [
                 name for name in dirnames if not should_skip_nested_dir(name)
             ]
             for filename in sorted(filenames):
-                match = Path(directory) / filename
+                match = directory / filename
                 is_html = match.suffix.lower() in (".html", ".htm")
                 is_primary = True
                 if is_html:
@@ -197,7 +198,7 @@ def find_indexable_content() -> list[tuple[str, str]]:
                     continue
                 if any(match.name.endswith(s) for s in EXECUTOR_ARTIFACT_SUFFIXES):
                     continue
-                # os.walk does not follow nested directory links. Only root
+                # Path.walk does not follow nested directory links. Only root
                 # aliases and file links need resolution; ordinary files reuse
                 # one lstat for their type and size on slow archive storage.
                 # stat would hide the link itself; resolving every normal file

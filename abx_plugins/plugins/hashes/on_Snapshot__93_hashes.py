@@ -58,15 +58,17 @@ def collect_files(
     ]
     files = []
 
-    for root, dirs, filenames in os.walk(snapshot_dir):
+    # os.walk follows each link to classify it even with followlinks=False.
+    # Avoid fetching every response alias before skipping it below.
+    for root, dirs, filenames in snapshot_dir.walk(follow_symlinks=False):
         dirs[:] = [d for d in dirs if d not in exclude_dirs]
-        if Path(root) == snapshot_dir:
+        if root == snapshot_dir:
             # Session state belongs to the runner and can change after this
             # snapshot finishes (or be shared with the next snapshot).
             dirs[:] = [d for d in dirs if d not in {".persona", ".abx-dl"}]
 
         for filename in filenames:
-            filepath = Path(root) / filename
+            filepath = root / filename
             rel_path = filepath.relative_to(snapshot_dir)
 
             # Crawl cleanup can run after the snapshot's final-file hooks when
