@@ -10,7 +10,8 @@ from abx_plugins.plugins.base.testing import parse_jsonl_output
 
 
 @pytest.mark.parametrize(
-    ("enabled", "status"), [("true", "noresults"), ("false", "skipped")]
+    ("enabled", "status"),
+    [("true", "noresults"), ("false", "skipped")],
 )
 def test_no_recipes_output(tmp_path, enabled, status):
     hook = Path(__file__).parents[1] / "on_Snapshot__66_recipes.py"
@@ -23,5 +24,7 @@ def test_no_recipes_output(tmp_path, enabled, status):
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
-    assert parse_jsonl_output(result.stdout)["status"] == status
+    record = parse_jsonl_output(result.stdout)
+    assert record is not None, result.stdout
+    assert record["status"] == status
     assert not (tmp_path / "recipes/recipes.json").exists()

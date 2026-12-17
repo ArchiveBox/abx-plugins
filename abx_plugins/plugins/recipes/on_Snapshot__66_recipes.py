@@ -7,6 +7,7 @@
 import json
 import os
 import re
+from importlib import import_module
 from pathlib import Path
 
 import rich_click as click
@@ -22,7 +23,7 @@ from abx_plugins.plugins.base.utils import (
 
 
 @click.command(
-    context_settings={"ignore_unknown_options": True, "allow_extra_args": True}
+    context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
 )
 @click.option("--url", required=True)
 def main(url: str):
@@ -41,17 +42,17 @@ def main(url: str):
     if not re.search("recipe|ingredient", html, re.I):
         return emit_archive_result_record("noresults", "No recipe markup")
 
-    from recipe_scrapers import scrape_html
-    from recipe_scrapers._exceptions import (
-        RecipeSchemaNotFound,
-        WebsiteNotImplementedError,
-    )
-
+    # abxpkg installs the parser in its own uv environment at hook launch.
+    scraper = import_module("recipe_scrapers")
+    errors = import_module("recipe_scrapers._exceptions")
     try:
-        recipe = scrape_html(
-            html, org_url=url, online=False, supported_only=False
+        recipe = scraper.scrape_html(
+            html,
+            org_url=url,
+            online=False,
+            supported_only=False,
         ).to_json()
-    except (RecipeSchemaNotFound, WebsiteNotImplementedError):
+    except (errors.RecipeSchemaNotFound, errors.WebsiteNotImplementedError):
         recipe = {}
     # Related recipes and article teasers can supply a title without a method.
     if not (
@@ -64,7 +65,8 @@ def main(url: str):
     recipe.pop("instructions", None)
     recipe.pop("ingredient_groups", None)
     write_text_atomic(
-        Path("recipes.json"), json.dumps(recipe, ensure_ascii=False, indent=2)
+        Path("recipes.json"),
+        json.dumps(recipe, ensure_ascii=False, indent=2),
     )
     emit_archive_result_record("succeeded", "recipes.json")
 
