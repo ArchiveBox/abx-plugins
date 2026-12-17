@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
-from abxpkg import PnpmProvider
+from abxpkg import NpmProvider, PnpmProvider
 
 from abx_plugins.plugins.base.utils import (
     find_article_html_source,
@@ -192,7 +192,11 @@ def _parser_module(binary: str) -> Path:
     # The package's API lives beside its entry point, not beside pnpm's launcher.
     entrypoint = Path(binary).resolve()
     entrypoint = PnpmProvider.host_projection_target(entrypoint) or entrypoint
-    return entrypoint.parent / "dist" / "mercury.js"
+    # A package manager may wrap the CLI with its own Node interpreter.
+    # Resolve the module from the manifest that declares this exact command.
+    package = NpmProvider.package_bin(entrypoint)
+    root = package[2].parent if package else entrypoint.parent
+    return root / "dist" / "mercury.js"
 
 
 def parse_captured_html(
