@@ -1,0 +1,111 @@
+#changelist #changelist-form > .results:has(abx-vidgrid) {
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    min-width: 0;
+}
+abx-vidgrid {
+    display: block;
+    container-type: inline-size;
+    background: black;
+    color: white;
+    font: 14px system-ui, -apple-system, sans-serif;
+}
+.vidgrid-controls {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 15px;
+    padding: 10px 20px;
+    background: rgba(0, 0, 0, .8);
+}
+#changelist-form .vidgrid-controls :is(label, button, input, output) {
+    box-sizing: border-box;
+    margin: 0;
+    color: white;
+    font: inherit;
+}
+#changelist-form .vidgrid-controls label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.vidgrid-controls label::before {
+    content: '';
+    width: 1px;
+    height: 20px;
+    margin-right: 5px;
+    background: #ffffff4d;
+}
+.vidgrid-controls input[type=range] {
+    width: clamp(84px, 15cqw, 200px);
+    cursor: pointer;
+}
+.vidgrid-controls output {
+    min-width: 3ch;
+    font-variant-numeric: tabular-nums;
+}
+#changelist .vidgrid-controls :is(button, input[type=number]) {
+    border: 1px solid #ffffff4d;
+    background: #ffffff1a;
+    border-radius: 4px;
+    padding: 5px 15px;
+    cursor: pointer;
+}
+#changelist .vidgrid-controls input[type=number] { width: 64px; padding: 3px 6px; color: white; color-scheme: dark; }
+#changelist .vidgrid-controls button:hover { background: #ffffff33; }
+@container (max-width: 950px) {
+    .vidgrid-controls { gap: 8px; padding: 8px; }
+    #changelist-form .vidgrid-controls label { gap: 6px; }
+    .vidgrid-controls label::before { display: none; }
+    .vidgrid-controls label:has(input[type=range]) { flex: 1 1 160px; }
+    .vidgrid-controls input[type=range] { flex: 1; min-width: 42px; width: 0; }
+    #changelist .vidgrid-controls button { padding: 5px 8px; }
+}
+@container (max-width: 540px) {
+    .vidgrid-controls label:has(input[type=range]) { flex-basis: 42%; }
+}
+.vidgrid {
+    display: grid;
+    grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+}
+.vidgrid > div {
+    position: relative;
+    aspect-ratio: 1;
+    cursor: pointer;
+    overflow: hidden;
+}
+.vidgrid video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+/* Leave the native playback controls reachable along the bottom edge. */
+.vidgrid > div::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 60px;
+    z-index: 1;
+}
+/* Keep the shared file preview reachable above the native video controls. */
+.vidgrid > div > a {
+    position: absolute;
+    z-index: 1;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 5px;
+    color: white;
+    background: #000a;
+}
+@media (hover: hover) {
+    .vidgrid > div:not(:hover, :focus-within) > a { opacity: 0; }
+}

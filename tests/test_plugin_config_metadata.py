@@ -22,11 +22,19 @@ REQUIRED_METADATA_FIELDS = (
 
 
 def _iter_plugin_dirs() -> list[Path]:
-    return sorted(
-        path
-        for path in PLUGINS_ROOT.iterdir()
-        if path.is_dir() and path.name != "__pycache__"
-    )
+    configured = []
+    for path in sorted(PLUGINS_ROOT.iterdir()):
+        if not path.is_dir() or path.name == "__pycache__":
+            continue
+        # A template-only collection view has no capture settings or hooks.
+        # Keep enforcing the metadata contract on every other plugin.
+        views = path / "templates" / "snapshot_list"
+        if views.is_dir() and not (path / "config.json").exists():
+            assert {entry.name for entry in path.iterdir()} <= {"templates", "static", "__pycache__"}, path
+            assert any(views.glob("*/index.html")), path
+        else:
+            configured.append(path)
+    return configured
 
 
 def _is_non_empty_string(value: object) -> bool:
