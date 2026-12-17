@@ -1,0 +1,19 @@
+docs/index.html.j2
+  s_2b6e772b367da7::t_27b73780e5b264 195-199,204,206-207,251,943-958,1009,1057,1084-1088
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f2dee4276f0a227eef1a2512f89f60bd45f48fad",
+  "prompts": {},
+  "sessions": {
+    "s_2b6e772b367da7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27e23-0cc6-7c21-be92-d65ff493f7c4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
