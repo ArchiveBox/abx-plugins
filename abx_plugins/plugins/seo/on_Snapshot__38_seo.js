@@ -134,37 +134,8 @@ async function extractSeo(url) {
         (social.embeds ??= []).push({url, title: element.title.slice(0, 512), type: element.type || element.localName});
         if (social.embeds.length >= 100) break;
       }
-      for (const item of document.querySelectorAll(
-        '[itemtype$="/Comment"], [data-test-id="comment"], [data-test-id="comment-item"], .tgme_post_discussion .tgme_widget_message',
-      )) {
-        const text = item.innerText?.trim();
-        if (text) (social.comments ??= []).push(text.slice(0, 8192));
-        if (social.comments?.length >= 100) break;
-      }
       return {seoData: seo, social};
     });
-
-    // Cross-origin post widgets are missing from the parent's serialized DOM.
-    // Keep only the visible post and links, never scripts or application state.
-    for (const frame of page.frames()) {
-      if (social.posts?.length >= 100) break;
-      if (frame === page.mainFrame() || !/^https:\/\/t\.me\//i.test(frame.url())) continue;
-      const posts = await frame.evaluate(() =>
-        [...document.querySelectorAll(".tgme_widget_message[data-post]")].slice(0, 100).map(node => ({
-          post: node.dataset.post,
-          author: node.querySelector(".tgme_widget_message_owner_name")?.innerText,
-          text: node.querySelector(".tgme_widget_message_text")?.innerText?.slice(0, 16384),
-          date: node.querySelector("time")?.dateTime,
-          views: node.querySelector(".tgme_widget_message_views")?.innerText,
-          links: [...node.querySelectorAll(".tgme_widget_message_text a, .tgme_widget_message_link_preview")].slice(0, 20).map(a => ({url: a.href.slice(0, 4096), title: a.innerText.slice(0, 1024)})),
-          comment: Boolean(node.closest(".tgme_post_discussion")),
-        })),
-      ).catch(() => []); // An optional widget may detach while the page settles.
-      if (posts.length) {
-        social.posts ??= [];
-        social.posts.push(...posts.slice(0, 100 - social.posts.length));
-      }
-    }
 
     // Archive the social preview image even when it is not displayed in the page.
     for (const name of fs.readdirSync(OUTPUT_DIR)) {

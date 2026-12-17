@@ -1,28 +1,17 @@
 {% load core_tags %}
-{% snapshot_results snapshot 'responses,favicon,dom' as captures %}
+{% snapshot_results snapshot 'responses,favicon' as captures %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SEO</title>
 <style>
 :root{color-scheme:light;--ink:#202b36;--muted:#64748b;--line:#e2e6eb;--accent:#446b97;--paper:#fff;--bg:#f5f6f8}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font-family-primary, system-ui, sans-serif)}header{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--paper);border-bottom:1px solid var(--line)}h1{font-size:15px;margin:0}h2{font-size:16px;margin:0}nav{display:flex;gap:5px;margin-left:auto}nav a{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid var(--line);border-radius:5px;background:white;color:var(--ink);padding:5px 8px;text-decoration:none}nav a:hover{background:#edf2f7}a{color:var(--accent);overflow-wrap:anywhere}main{width:100%;min-width:0;padding:8px}.badge{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:5px;background:#f1f5f9;padding:2px 6px;font-size:12px;color:#475569}.badges{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0}.social{overflow:hidden;background:var(--paper);border:1px solid var(--line);border-radius:8px}.social-top{display:flex;align-items:center;gap:8px;padding:8px 10px}.site-icon{width:30px;height:30px;object-fit:contain;flex:none;border-radius:5px}.site-placeholder{display:grid;place-items:center;font-size:22px}.identity{min-width:0;line-height:1.3}.identity strong,.identity span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.identity span{color:var(--muted);font-size:12px}.link-preview{display:block;color:inherit;text-decoration:none}.link-preview:hover{background:#f8fafc}.link-preview>img{display:block;width:100%;max-height:320px;object-fit:contain;background:#eef2f5}.link-copy{padding:8px 10px 10px}.link-copy p{margin:4px 0 0;color:#536471}.metadata{border-top:1px solid var(--line);padding:8px 2px}.metadata>summary{cursor:pointer;color:var(--muted);font-size:12px}.metadata dl{display:grid;grid-template-columns:minmax(100px,180px) minmax(0,1fr);gap:6px 12px;margin:8px 0 0}.metadata dt{color:var(--muted);overflow-wrap:anywhere}.metadata dd{min-width:0;margin:0;overflow-wrap:anywhere}@media(max-width:600px){nav a{min-width:40px;min-height:40px}.label{display:none}header{gap:6px;padding:4px 8px}main{padding:6px}.metadata dl{grid-template-columns:minmax(0,1fr)}.metadata dd{margin-bottom:4px}}
 @media(min-width:601px){.link-preview{display:flex;flex-direction:row-reverse;align-items:center}.link-preview>img{width:40%;max-width:480px;flex:none}.link-copy{flex:1;min-width:0}}
 main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
-.social,.metadata,.post{background:white;border-radius:14px;border:1px solid var(--line);overflow:hidden}
-.social-top,.link-copy,.post{padding:18px}
+.social,.metadata{background:white;border-radius:14px;border:1px solid var(--line);overflow:hidden}
+.social-top,.link-copy{padding:18px}
 .link-copy h2,h2{font-size:clamp(19px,3vw,27px);line-height:1.22;letter-spacing:-.02em}
 .metadata{padding:12px 16px;margin:10px 0}
 .metadata>summary{color:#334155;font-weight:600;font-size:14px}
 .metadata pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;background:#f6f8fa;padding:12px}
-.post{line-height:1.6;overflow-wrap:anywhere}
-.post p{white-space:pre-line}
-.post small,.muted{color:#607184}
-.post a{font-weight:600;text-decoration:none}
-.post a:hover{text-decoration:underline}
-.post img{display:block;max-width:100%;height:auto}
-.split{display:grid;grid-template-columns:minmax(160px,35%) 1fr;gap:24px;align-items:start}
-.split>div{min-width:0}
-.split img{border-radius:10px;margin:auto}
-.pill{display:inline-block;background:#edf1f5;border-radius:20px;padding:3px 11px;font-size:12px;margin:2px 5px 2px 0}
-@media(max-width:570px){.split{grid-template-columns:1fr;gap:15px}.split img{max-height:275px;object-fit:contain}.post{padding:14px}}
 </style></head><body>
 <header><h1>{{ plugin_icon }} SEO</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
 <main id="content"></main>
@@ -37,7 +26,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
   const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = String(text); if (cls) node.className = cls; return node; };
   const safeLink = (value, label) => { const a = el('a', label || value); try { const u = new URL(value); if (['https:', 'http:'].includes(u.protocol)) { a.href = u.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; } } catch {} return a; };
   const content = document.getElementById('content');
-  
+
   output.searchParams.set('raw', '1');
   fetch(output).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async data => {
     const badges = el('div', null, 'badges');
@@ -120,8 +109,6 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
       ? await fetch(new URL("social.json?raw=1", folder)).then(r => r.ok ? r.json() : {}).catch(() => ({}))
       : {};
     const social = extra && typeof extra === "object" ? extra : {};
-    let page;
-    try { page = new URL(data.url); } catch { page = new URL(location.href); }
     const graphs = (Array.isArray(social?.json_ld) ? social.json_ld : [])
       .flat(1).flatMap(node => Array.isArray(node?.["@graph"]) ? node["@graph"] : [node]).filter(Boolean);
     const panel = (label, open = false) => {
@@ -130,38 +117,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
       section.append(el('summary', label));
       return section;
     };
-    const savedDOM = async () => {
-      const available = {% for capture in captures %}{% if capture.plugin == "dom" and "output.html" in capture.output_files %}true || {% endif %}{% endfor %}false;
-      if (!available) return null;
-      // A template keeps scripts and resource URLs inert. Only plain text
-      // and selected http(s) links are ever copied into the visible viewer.
-      const response = await fetch(new URL('../dom/output.html?raw=1', folder));
-      if (!response.ok) return null;
-      const template = document.createElement('template');
-      template.innerHTML = await response.text();
-      return template.content;
-    };
-    const post = el('article', null, 'post');
-    // Optional viewers read the same saved artifacts. A missing or older
-    // capture always retains the ordinary link preview and metadata.
-    try {
-      {% plugin_ui "seo" %}
-    } catch (error) {
-      console.warn("Could not render saved post", error);
-      post.replaceChildren();
-    }
-    content.append(post.childElementCount ? post : card, badges);
-    const comments = new Set(Array.isArray(social?.comments) ? social.comments : []);
-    for (const graph of graphs) {
-      for (const entry of [graph.comment || []].flat()) {
-        if (entry?.text) comments.add(entry.text);
-      }
-    }
-    if (comments.size) {
-      const section = panel("Comments · " + comments.size, true);
-      for (const comment of comments) section.append(el("p", comment));
-      content.append(section);
-    }
+    content.append(card, badges);
     for (const [label, match] of [["Open Graph", /^(og|article|profile|video|music|book):/i], ["Twitter", /^twitter:/i], ["Metadata", null]]) {
       const fields = el("dl");
       for (const [key, value] of Object.entries(data)) {
@@ -170,7 +126,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
         for (const item of new Set([...(Array.isArray(earlier) ? earlier : []), value])) fields.append(el("dt",key), el("dd",item));
       }
       if (!fields.childElementCount) continue;
-      const section = panel(label + " · " + fields.childElementCount / 2, !post.childElementCount && label === "Open Graph");
+      const section = panel(label + " · " + fields.childElementCount / 2, label === "Open Graph");
       section.append(fields);
       content.append(section);
     }
@@ -186,7 +142,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
       for (const item of social.embeds) {
         if (!item?.url) continue;
         const row = el("p");
-        row.append(el("span", item.type, "pill"), safeLink(item.url, item.title || hostname(item.url)));
+        row.append(el("span", item.type + "  ·  ", "badge"), safeLink(item.url, item.title || hostname(item.url)));
         section.append(row);
       }
       content.append(section);
