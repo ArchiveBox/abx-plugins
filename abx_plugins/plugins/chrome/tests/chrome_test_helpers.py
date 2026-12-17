@@ -1478,7 +1478,12 @@ def _required_binary_record(
     )
 
 
-def _ensure_puppeteer_with_abxpkg(env: dict, timeout: int) -> None:
+def _ensure_puppeteer_with_abxpkg(
+    env: dict,
+    timeout: int,
+    *,
+    config_path: Path | None = None,
+) -> None:
     """Install Chrome JS dependencies through plugin required_binaries.
 
     The Chrome JS hooks resolve their module paths from the provider-built env
@@ -1489,6 +1494,7 @@ def _ensure_puppeteer_with_abxpkg(env: dict, timeout: int) -> None:
     env_result = _run_chrome_required_binary_env(
         env,
         timeout=timeout,
+        config_path=config_path,
     )
     if env_result.returncode != 0:
         raise RuntimeError(
@@ -1530,10 +1536,15 @@ def resolve_node_with_abxpkg(env: dict) -> str:
     return node_path
 
 
-def install_chromium_with_abxpkg(env: dict, timeout: int = 300) -> str:
+def install_chromium_with_abxpkg(
+    env: dict,
+    timeout: int = 300,
+    *,
+    config_path: Path | None = None,
+) -> str:
     """Resolve/install Chrome and its runtime dependencies through abxpkg."""
     with _chromium_install_lock(env):
-        _ensure_puppeteer_with_abxpkg(env, timeout=timeout)
+        _ensure_puppeteer_with_abxpkg(env, timeout=timeout, config_path=config_path)
 
         chrome_path = str(env.get("CHROME_BINARY") or "")
         if (

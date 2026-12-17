@@ -59,10 +59,13 @@ def seo_test_url(httpserver):
             <title>Deterministic SEO Title</title>
             <meta name="description" content="SEO fixture description" />
             <meta name="keywords" content="archivebox,seo,fixture" />
-            <meta property="og:image" content="/first.png" />
             <meta property="og:image" content="/featured.png" />
+            <meta property="og:image" content="/second.png" />
+            <script type="application/ld+json">{</script>
+            <script type="application/ld+json">[{"@type":"WebPage"}]</script>
             <script type="application/ld+json">{"@type":"Article","headline":"Testing"}</script>
             <link rel="alternate" type="application/json+oembed" href="/embed.json">
+            <link rel="alternate" type="text/xml+oembed" href="/embed.xml">
             <meta property="og:title" content="Deterministic OG Title" />
             <meta property="og:description" content="Deterministic OG Description" />
             <meta name="twitter:title" content="Deterministic Twitter Title" />
@@ -177,14 +180,21 @@ class TestSEOWithChrome:
                 ).read_bytes()
             )
             seo_data = json.loads(seo_output.read_text())
-            social = json.loads((seo_dir / "social.json").read_text())
-            assert seo_data["og:image"] == "/featured.png"
-            assert social["repeated"]["og:image"] == ["/first.png"]
-            assert social["json_ld"][0]["headline"] == "Testing"
-            assert (
-                social["embeds"][0]["url"]
-                == test_url.removesuffix("/seo") + "/embed.json"
-            )
+            assert seo_data["og:image"] == ["/featured.png", "/second.png"]
+            assert not (seo_dir / "social.json").exists()
+            graphs = json.loads((seo_dir / "jsonld.json").read_text())
+            assert graphs == [
+                {"@type": "WebPage"},
+                {"@type": "Article", "headline": "Testing"},
+            ]
+            embeds = json.loads((seo_dir / "embeds.json").read_text())
+            assert [(item["type"], item["url"]) for item in embeds] == [
+                (
+                    "application/json+oembed",
+                    test_url.removesuffix("/seo") + "/embed.json",
+                ),
+                ("text/xml+oembed", test_url.removesuffix("/seo") + "/embed.xml"),
+            ]
             assert seo_data["title"] == "Deterministic SEO Title"
             assert seo_data["description"] == "SEO fixture description"
             assert seo_data["keywords"] == "archivebox,seo,fixture"
