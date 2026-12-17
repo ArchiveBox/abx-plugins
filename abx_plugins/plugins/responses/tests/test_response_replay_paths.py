@@ -184,5 +184,6 @@ def test_github_readme_attachment_matches_saved_image():
     assert key and key == _encoded_responses_image_url(saved, None)
     assert key != _encoded_responses_image_url(saved.replace("511499", "511490"), None)
     assert key != _encoded_responses_image_url(
-        saved.replace("githubusercontent.com", "github.com"), None
+        saved.replace("githubusercontent.com", "github.com"),
+        None,
     )
