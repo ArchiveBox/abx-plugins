@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Gmail",
+  "description": "Save open Gmail conversations and downloaded .eml messages with headers and attachment names.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required_plugins": [
+    "dom",
+    "responses"
+  ],
+  "wait_for_background_cleanup": true,
+  "required_binaries": [
+    {
+      "name": "bs4",
+      "binproviders": "uv,env",
+      "min_version": null,
+      "postinstall_scripts": true,
+      "overrides": {
+        "uv": {
+          "postinstall_scripts": true,
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/beautifulsoup4-4.15.0",
+          "install_args": [
+            "beautifulsoup4==4.15.0"
+          ]
+        }
+      }
+    }
+  ],
+  "output_mimetypes": [
+    "application/json"
+  ],
+  "properties": {
+    "GMAIL_ENABLED": {
+      "type": "boolean",
+      "default": false,
+      "description": "Save open Gmail conversations and downloaded .eml messages with headers and attachment names."
+    }
+  },
+  "category": "text",
+  "display_order": 235,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "gmail.json",
+  "card_interactive": true
+}

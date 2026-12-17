@@ -1,0 +1,27 @@
+"""Exercise the executable with no previous output and with capture disabled."""
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from abx_plugins.plugins.base.testing import parse_jsonl_output
+
+
+@pytest.mark.parametrize(
+    ("enabled", "status"), [("true", "noresults"), ("false", "skipped")]
+)
+def test_no_gmail_output(tmp_path, enabled, status):
+    hook = Path(__file__).parents[1] / "on_Snapshot__66_gmail.py"
+    result = subprocess.run(
+        [str(hook), "--url=https://news.ycombinator.com/"],
+        cwd=tmp_path,
+        env={**os.environ, "SNAP_DIR": str(tmp_path), "GMAIL_ENABLED": enabled},
+        text=True,
+        capture_output=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert parse_jsonl_output(result.stdout)["status"] == status
+    assert not (tmp_path / "gmail/gmail.json").exists()

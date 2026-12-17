@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gmail</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fc;color:#202124;font:15px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:940px;margin:clamp(10px,4vw,42px) auto;padding:clamp(16px,4vw,38px);background:#fff;border-radius:18px}
+header,summary,.sender{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{justify-content:space-between}header a{color:#2458a8}header,small,time{color:#556379;font-size:13px}
+h1{font-weight:500;line-height:1.3;font-size:clamp(21px,3vw,28px);margin:14px 0 26px}
+details{border-top:1px solid #dfe4ee;padding:20px 0}
+summary{cursor:pointer;justify-content:space-between}
+.sender{flex-wrap:nowrap;max-width:100%}
+.sender>span{background:#345a99;color:white;border-radius:50%;width:40px;height:40px;text-align:center;line-height:40px;flex:none}
+small{display:block}p{white-space:pre-wrap;margin:24px 0;line-height:1.6}
+.attachment{display:inline-block;border:1px solid #cad5e4;border-radius:8px;padding:8px 14px;color:#324561;font-size:14px}
+@media(max-width:600px){main{margin:8px}time{padding-left:52px}}
+</style></head>
+<body><main><header><strong id="count"></strong><a id="raw">JSON</a></header><h1></h1></main>
+<script>
+const url=new URL('{{ output_path|escapejs }}',location.href);
+url.search="?raw=1";
+document.querySelector("#raw").href=url;
+function el(tag,text,cls){
+  const node=document.createElement(tag);
+  if(text) node.textContent=text;
+  if(cls) node.className=cls;
+  return node;
+}
+fetch(url).then(r=>r.json()).then(mail=>{
+  document.querySelector("h1").textContent=mail.subject||"(No subject)";
+  document.querySelector("#count").textContent="Gmail   /   "+mail.messages.length+(mail.messages.length===1?" message":" messages");
+  for(const message of mail.messages){
+    const panel=el("details"),summary=el("summary"),sender=el("div",null,"sender"),identity=el("div");
+    panel.open=true;
+    identity.append(el("strong",message.sender));
+    if(message.address && message.address!==message.sender) identity.append(el("small",message.address));
+    if(message.to) identity.append(el("small","To "+message.to));
+    sender.append(el("span",message.sender.trim().charAt(0).toUpperCase()),identity);
+    summary.append(sender,el("time",message.date));
+    // Email bodies are untrusted. Keep remote image URLs and markup inert.
+    panel.append(summary,el("p",message.text));
+    for(const name of message.attachments) panel.append(el("span",name,"attachment"));
+    document.querySelector("main").append(panel);
+  }
+}).catch(()=>document.querySelector("main").textContent="Message unavailable");
+</script></body></html>
