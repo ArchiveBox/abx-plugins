@@ -16,10 +16,10 @@
   "required_binaries": [
     {
       "name": "sentry_sdk",
-      "binproviders": "uv",
+      "binproviders": "env,uv",
       "min_version": "2.75.0",
-      "max_version": "2.75.0",
       "overrides": {
+        "env": {"library_names": ["sentry_sdk"]},
         "uv": {
           "postinstall_scripts": true,
           "install_root": "{ABXPKG_LIB_DIR}/uv/packages/sentry-2.75.0",

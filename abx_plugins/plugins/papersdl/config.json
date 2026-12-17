@@ -12,8 +12,8 @@
   "required_binaries": [
     {
       "name": "{PAPERSDL_BINARY}",
-      "binproviders": "uv,env",
-      "min_version": null,
+      "binproviders": "env,uv",
+      "min_version": "0.0.25",
       "postinstall_scripts": true,
       "overrides": {
         "uv": {

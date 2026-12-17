@@ -15,14 +15,14 @@
   "required_binaries": [
     {
       "name": "{TRAFILATURA_BINARY}",
-      "binproviders": "uv,env",
-      "min_version": null,
+      "binproviders": "env,uv",
+      "min_version": "2.3.1",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,
-          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/trafilatura-2.3.1",
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/trafilatura-2.4.0",
           "install_args": [
-            "trafilatura==2.3.1",
+            "trafilatura==2.4.0",
             "lxml==6.1.3"
           ]
         }

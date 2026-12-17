@@ -732,3 +732,26 @@ def test_chrome_accepts_system_chromium_and_pins_puppeteer_download() -> None:
         f"chrome@{chrome['min_version']}",
         "--install-deps",
     ]
+
+
+def test_plugins_prefer_compatible_host_binaries() -> None:
+    violations = []
+    for plugin in _iter_plugin_dirs():
+        config = plugin / "config.json"
+        if not config.exists():
+            continue
+        schema = json.loads(config.read_text())
+        for key in ("required_binaries", "x-python-dependencies"):
+            for binary in schema.get(key, []):
+                providers = binary["binproviders"].split(",")
+                label = f"{plugin.name}: {binary['name']}"
+                if providers[0] != "env":
+                    violations.append(f"{label} must check env first")
+                # ArchiveWeb.page has a hash-checked worker patch. OpenCode 2
+                # does not implement the authenticated 1.x server contract.
+                if binary.get("max_version") and binary["name"] not in (
+                    "archivewebpage",
+                    "{OPENCODE_BINARY}",
+                ):
+                    violations.append(f"{label} caps compatible host versions")
+    assert not violations, violations

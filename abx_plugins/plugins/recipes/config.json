@@ -27,10 +27,15 @@
   "required_binaries": [
     {
       "name": "recipe-scrapers",
-      "binproviders": "uv,env",
+      "binproviders": "env,uv",
       "min_version": "15.14.0",
       "postinstall_scripts": true,
       "overrides": {
+        "env": {
+          "library_names": [
+            "recipe_scrapers"
+          ]
+        },
         "uv": {
           "postinstall_scripts": true,
           "install_root": "{ABXPKG_LIB_DIR}/uv/packages/recipe-scrapers-15.14.0",
