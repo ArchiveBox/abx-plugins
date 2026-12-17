@@ -81,9 +81,8 @@
     },
     {
       "name": "{CHROME_BINARY}",
-      "binproviders": "puppeteer",
+      "binproviders": "env,puppeteer",
       "min_version": "157.0.8103.38",
-      "max_version": "157.0.8103.38",
       "min_release_age": 0,
       "postinstall_scripts": true,
       "overrides": {
