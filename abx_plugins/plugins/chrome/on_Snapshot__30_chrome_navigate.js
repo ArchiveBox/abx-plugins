@@ -223,6 +223,7 @@ async function navigate(url) {
 
   let browser = null;
   let page = null;
+  let network = null;
   let observedResponse = null;
   let attempts = 0;
   let retryAfterMs = null;
@@ -237,7 +238,7 @@ async function navigate(url) {
     });
     browser = conn.browser;
     page = conn.page;
-    const network = await page.createCDPSession();
+    network = await page.createCDPSession();
     // Chrome takes navigator.platform for each new document from the newest
     // DevTools session, which is this one: carry the persona identity that
     // hydration applies to every other session (UA, client hints, platform).
@@ -410,12 +411,23 @@ async function navigate(url) {
 
     return { success: !error, error, finalUrl, status, waitUntil, elapsed, challenge, contentType, attempts, retryAfterMs };
   } catch (e) {
-    const pageUrl = page && !page.isClosed() ? page.url() : null;
+    // Chrome can abort Page.navigate before Puppeteer receives the close
+    // event. Check the original session before reporting a surviving page:
+    // a download can also abort navigation while leaving its tab intact.
+    let error = `${e.name}: ${e.message}`;
+    if (network && /\bnet::ERR_ABORTED\b/.test(e.message) && !e.isDownload) {
+      try {
+        await network.send("Page.getFrameTree");
+      } catch (cause) {
+        error += `; ${cause.message}`;
+      }
+    }
+    const pageUrl = page && !page.isClosed() && !network?.detached ? page.url() : null;
     if (browser) browser.disconnect();
     const elapsed = Date.now() - navStartTime;
     return {
       success: false,
-      error: `${e.name}: ${e.message}`,
+      error,
       isDownload: e.isDownload,
       pageUrl,
       status: observedResponse?.status || null,
