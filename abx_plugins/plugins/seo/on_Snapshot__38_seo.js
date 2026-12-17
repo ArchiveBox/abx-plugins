@@ -11,7 +11,7 @@
  * - Any other meta tags
  *
  * Usage: on_Snapshot__38_seo.js --url=<url>
- * Output: Writes seo/seo.json
+ * Output: seo/seo.json plus jsonld.json and embeds.json when present.
  *
  * Environment variables:
  *     SAVE_SEO: Enable SEO extraction (default: true)
@@ -71,17 +71,15 @@ async function extractSeo(url) {
     console.log("extracting seo metadata...");
 
     // Extract all meta tags
-    const { seoData, social } = await page.evaluate(() => {
+    const { seoData, jsonld, embeds } = await page.evaluate(() => {
       const metaTags = Array.from(document.querySelectorAll("meta"));
       const seo = {
         url: window.location.href,
         title: document.title || "",
       };
 
-      const social = {};
-      const repeated = Object.create(null);
-      // Keep scalar keys for existing consumers. Preserve earlier values of
-      // repeated social tags in document order, including image attributes.
+      // Open Graph gives the first tag precedence. Keep single values scalar
+      // for existing readers and only use arrays for repeated properties.
       metaTags.forEach((tag) => {
         // Get the key (name or property attribute)
         const property = tag.getAttribute("property") || "";
@@ -91,10 +89,12 @@ async function extractSeo(url) {
         if (key && content) {
           const name = /^(og|twitter|article|video|music|profile|book):/i.test(key)
             ? key.toLowerCase() : key;
-          if (name.includes(":") && Object.hasOwn(seo, name) && seo[name] !== content) {
-            (repeated[name] ??= []).push(seo[name]);
+          if (name.includes(":") && Object.hasOwn(seo, name)) {
+            if (!Array.isArray(seo[name])) seo[name] = [seo[name]];
+            seo[name].push(content);
+          } else {
+            seo[name] = content;
           }
-          seo[name] = content;
         }
       });
 
@@ -110,31 +110,36 @@ async function extractSeo(url) {
         seo.language = htmlLang;
       }
 
-      if (Object.keys(repeated).length) social.repeated = repeated;
-
-      // Keep structured data separate so large graphs never push the small
-      // seo.json past the bounded reader used by snapshot link previews.
+      // A JSON-LD document can be an array of node objects. Join top-level
+      // arrays only, preserving the context and named graphs of each object.
+      const jsonld = [];
       let remaining = 2_000_000;
       for (const node of document.querySelectorAll('script[type="application/ld+json" i]')) {
         const text = node.textContent.trim();
         if (!text || text.length > remaining) continue;
         try {
-          const graph = JSON.parse(text);
-          (social.json_ld ??= []).push(graph);
+          const parsed = JSON.parse(text);
+          for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
+            if (item && typeof item === "object" && !Array.isArray(item)) jsonld.push(item);
+          }
           remaining -= text.length;
         } catch { /* One malformed block must not hide the following graphs. */ }
       }
-      const embeds = new Set();
+
+      // A discovery link describes a remote resource. Preserve the advertised
+      // media type without contacting the provider or executing its embed.
+      const embeds = [];
+      const seen = new Set();
       for (const element of document.querySelectorAll(
         'link[type="application/json+oembed"], link[type="text/xml+oembed"], iframe[src], video[src], audio[src], source[src], blockquote[cite]',
       )) {
         const url = element.href || element.src || element.cite;
-        if (!/^https?:/i.test(url) || embeds.has(url) || url.length > 8192) continue;
-        embeds.add(url);
-        (social.embeds ??= []).push({url, title: element.title.slice(0, 512), type: element.type || element.localName});
-        if (social.embeds.length >= 100) break;
+        if (!/^https?:/i.test(url) || seen.has(url) || url.length > 8192) continue;
+        seen.add(url);
+        embeds.push({url, title: element.title.slice(0, 512), type: element.type || element.localName});
+        if (embeds.length >= 100) break;
       }
-      return {seoData: seo, social};
+      return {seoData: seo, jsonld, embeds};
     });
 
     // Archive the social preview image even when it is not displayed in the page.
@@ -142,7 +147,7 @@ async function extractSeo(url) {
       if (/^featured-image\.[a-z0-9]+$/i.test(name)) fs.unlinkSync(path.join(OUTPUT_DIR, name));
     }
     const imageTypes = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "image/svg+xml": "svg", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico"};
-    const imageURLs = [...new Set([seoData["og:image:secure_url"], seoData["og:image"], seoData["og:image:url"], seoData["twitter:image"], seoData["twitter:image:src"], seoData.image].filter(Boolean))];
+    const imageURLs = [...new Set([seoData["og:image:secure_url"], seoData["og:image"], seoData["og:image:url"], seoData["twitter:image"], seoData["twitter:image:src"], seoData.image].flat().filter(Boolean))];
     for (const candidate of imageURLs) {
       try {
         const imageURL = new URL(candidate, seoData.url);
@@ -159,10 +164,14 @@ async function extractSeo(url) {
       }
     }
 
-    // Write output
-    const extra = path.join(OUTPUT_DIR, "social.json");
-    if (Object.keys(social).length) writeFileAtomic(extra, JSON.stringify(social));
-    else fs.rmSync(extra, {force: true});
+    // On recapture, remove absent optional outputs so the next hook cannot
+    // read stale data from an earlier version of this page.
+    for (const [name, entries] of [["jsonld.json", jsonld], ["embeds.json", embeds]]) {
+      const file = path.join(OUTPUT_DIR, name);
+      if (entries.length) writeFileAtomic(file, JSON.stringify(entries, null, 2));
+      else fs.rmSync(file, {force: true});
+    }
+    fs.rmSync(path.join(OUTPUT_DIR, "social.json"), {force: true});
     writeFileAtomic(outputPath, JSON.stringify(seoData, null, 2));
 
     return { success: true, output: OUTPUT_PATH_STR, seoData };

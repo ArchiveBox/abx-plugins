@@ -22,7 +22,7 @@ function readJSON(file) {
 }
 
 function structuredData(root) {
-  const blocks = readJSON(path.join(root, "seo/social.json"))?.json_ld;
+  const blocks = readJSON(path.join(root, "seo/jsonld.json"));
   if (!Array.isArray(blocks)) return [];
   const entries = [];
   function collect(node, pointer) {
@@ -33,7 +33,7 @@ function structuredData(root) {
       if (node["@graph"]) collect(node["@graph"], pointer + "/@graph");
     }
   }
-  collect(blocks, "../seo/social.json#/json_ld");
+  collect(blocks, "../seo/jsonld.json#");
   return entries;
 }
 
@@ -62,6 +62,10 @@ async function capture(name, config, matches, extract) {
     // Never point at another page's graph after a redirect or failed recapture.
     const seo = readJSON(path.join(root, "seo/seo.json"));
     const saved = seo?.url === page.url() ? seo : null;
+    // Provider hooks compare the preferred Open Graph values with page text.
+    for (const [key, value] of Object.entries(saved || {})) {
+      if (Array.isArray(value)) saved[key] = value[0];
+    }
     const result =
       supported(page.url()) &&
       (await extract(
