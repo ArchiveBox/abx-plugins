@@ -35,5 +35,9 @@ def test_pinterest_capture(tmp_path, ensure_chrome_test_prereqs):
             assert record and record["status"] == "succeeded", result.stdout
         data = json.loads((chrome.parent / "pinterest/pinterest.json").read_text())
         assert data["@type"] == "SocialMediaPosting"
-        assert data["isBasedOn"].startswith("../seo/social.json#/json_ld/")
+        assert data["isBasedOn"].startswith("../seo/jsonld.json#/")
+        source = json.loads((chrome.parent / "seo/jsonld.json").read_text())
+        for key in data["isBasedOn"].split("#/")[1].split("/"):
+            source = source[int(key)] if key.isdigit() else source[key]
+        assert source["headline"].startswith("Next stop: Pinterest!")
         assert "articleBody" not in data

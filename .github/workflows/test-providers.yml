@@ -39,36 +39,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-        with:
-          version: "0.13.5"
-          enable-cache: false
       - id: matrix
         env:
           CI_TEST_EVENT: ${{ github.event_name }}
           CI_RUN_PAID_CAPTCHA: ${{ github.event_name == 'workflow_dispatch' && inputs.run_paid_captcha == true }}
-        run: uv run --no-cache --no-project python .github/ci_test_matrix.py >> "$GITHUB_OUTPUT"
-
-      # Fetch the pinned browser once. Concurrent 200 MB downloads through
-      # the provider proxy can exhaust Puppeteer's entire install deadline.
-      # Tar preserves the executables and symlinks. Only the Chrome build
-      # is shared, never browser profiles or other runtime state.
-      - name: Prepare Chrome for hosted public providers
-        if: steps.matrix.outputs.public-provider-matrix != '[]'
-        env:
-          ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
-        run: |
-          uv run --locked --no-sources python .github/ci_chrome_sandbox.py
-          tar -C "$ABXPKG_LIB_DIR" --zstd -cf "$RUNNER_TEMP/chrome.tar.zst" puppeteer/cache/chrome
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: steps.matrix.outputs.public-provider-matrix != '[]'
-        with:
-          name: provider-chrome-${{ runner.os }}-${{ runner.arch }}
-          path: ${{ runner.temp }}/chrome.tar.zst
-          compression-level: 0
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
+        run: python3 .github/ci_test_matrix.py >> "$GITHUB_OUTPUT"
 
   provider-capture:
     name: Authenticated provider / ${{ matrix.test.path }}
@@ -268,18 +243,12 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: provider-chrome-${{ runner.os }}-${{ runner.arch }}
-          path: ${{ runner.temp }}
       - name: Install the matching Chrome sandbox helper
         if: runner.environment == 'github-hosted'
         env:
           ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
           TEST_PATH: ${{ matrix.test.path }}
         run: |
-          mkdir -p "$ABXPKG_LIB_DIR"
-          tar -C "$ABXPKG_LIB_DIR" --zstd -xf "$RUNNER_TEMP/chrome.tar.zst"
           chrome_sandbox="$(uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py)"
           sudo install -o root -g root -m 4755 "$chrome_sandbox" /usr/local/sbin/archivebox-chrome-sandbox
           echo 'CHROME_DEVEL_SANDBOX=/usr/local/sbin/archivebox-chrome-sandbox' >> "$GITHUB_ENV"
