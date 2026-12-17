@@ -30,7 +30,9 @@ li::before{content:counter(step);flex:none;font-weight:600;background:#326045;co
 <div><h2>Instructions</h2><ol></ol></div></section></main>
 <script>
 const raw = new URL('{{ output_path|escapejs }}', location.href);
-raw.search="?raw=1";
+raw.searchParams.delete("preview");
+raw.searchParams.delete("titlebar");
+raw.searchParams.set("raw","1");
 const find = selector => document.querySelector(selector);
 find("#raw").href = raw;
 fetch(raw).then(r=>r.json()).then(async recipe=>{

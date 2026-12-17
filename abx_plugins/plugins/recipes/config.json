@@ -28,7 +28,7 @@
     {
       "name": "recipe-scrapers",
       "binproviders": "uv,env",
-      "min_version": null,
+      "min_version": "15.14.0",
       "postinstall_scripts": true,
       "overrides": {
         "uv": {

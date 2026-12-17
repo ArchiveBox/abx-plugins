@@ -24,6 +24,8 @@ from abx_plugins.plugins.base.utils import (
 
 def recipe_output(recipe, source):
     """Reuse an identical saved Recipe, retaining site-specific scraper improvements."""
+    # This is a replay card. The source URL, image and full provenance
+    # already live in the snapshot, so retain only fields the card uses.
     result = {
         key: recipe[key]
         for key in (
@@ -86,7 +88,13 @@ def main(url: str):
     html, _ = read_article_html(source)
     # Most snapshots are unrelated. Avoid loading hundreds of site scrapers
     # unless the page contains recipe markup or an ingredient list.
-    if not re.search("recipe|ingredient", html, re.I):
+    if not re.search(
+        r"""["']@type["']\s*:\s*(?:\[[^\]]{0,256})?["'](?:https?://schema\.org/)?Recipe["']"""
+        r"""|schema\.org/Recipe\b"""
+        r"""|\b(?:id|class|itemprop|data-testid)\s*=\s*["'][^"']*ingredient""",
+        html,
+        re.I,
+    ):
         return emit_archive_result_record("noresults", "No recipe markup")
 
     # abxpkg installs the parser in its own uv environment at hook launch.
@@ -119,7 +127,7 @@ def main(url: str):
         Path("recipes.json"),
         json.dumps(recipe, ensure_ascii=False, indent=2),
     )
-    emit_archive_result_record("succeeded", "recipes.json")
+    emit_archive_result_record("succeeded", "recipes/recipes.json")
 
 
 if __name__ == "__main__":
