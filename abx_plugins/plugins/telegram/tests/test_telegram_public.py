@@ -33,7 +33,8 @@ def test_telegram_capture(tmp_path, ensure_chrome_test_prereqs):
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record and record["status"] == "succeeded", result.stdout
-        data = json.loads((chrome.parent / "telegram/telegram.json").read_text())
+        assert record["output_str"] == "telegram/telegram.json"
+        data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert data["@type"] == "SocialMediaPosting"
         assert "Bonus track" in data["articleBody"]
         assert any(
