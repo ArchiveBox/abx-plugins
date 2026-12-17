@@ -138,33 +138,80 @@ function emitResponseProgress(force = false) {
   emitProgress(line);
 }
 
-const symlinkDirectories = new Set();
+// Keep only paths and index records in flight. Body reads and writes remain
+// serial so slow archive storage cannot pile up whole response buffers.
+const pendingWrites = [];
+
+async function publishResponse(indexPath, entry, target, paths) {
+  // A parent URL can become a directory when a child arrives, and repeated
+  // requests replace aliases. Preserve arrival order for these operations,
+  // while unrelated paths can create their B2 directories concurrently.
+  const previous = pendingWrites.at(-1)?.done;
+  const dependencies = pendingWrites.filter(write => write.paths.some(a =>
+    paths.some(b => a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep))
+  ));
+  const aliases = Promise.all(dependencies.map(write => write.aliases)).then(() =>
+    Promise.allSettled(paths.map(link => createSymlink(target, link)))
+  );
+  // Index readers expect an ordered stream of already published responses.
+  // A failed write must be reported without poisoning the rest of the queue.
+  const done = Promise.all([previous, aliases]).then(async ([, results]) => {
+    for (const alias of results) {
+      if (alias.status === "rejected") {
+        captureFailureCount += 1;
+        const message = `${alias.reason.name}: ${alias.reason.message}`;
+        if (!firstCaptureError) firstCaptureError = message;
+        console.error(`ERROR: Cannot save response alias: ${message}`);
+      }
+    }
+    await fs.promises.appendFile(indexPath, JSON.stringify(entry) + "\n");
+    responseCount += 1;
+    emitResponseProgress();
+  }).catch(error => {
+    captureFailureCount += 1;
+    const message = `${error.name}: ${error.message}`;
+    if (!firstCaptureError) firstCaptureError = message;
+    console.error(`ERROR: Cannot save response: ${message}`);
+  });
+  pendingWrites.push({paths, aliases, done});
+  if (pendingWrites.length >= 8) await pendingWrites.shift().done;
+}
+
+const symlinkDirectories = new Map();
 
 async function ensureAliasDirectory(dir) {
-  if (symlinkDirectories.has(dir)) return;
-  try {
-    await fs.promises.mkdir(dir, { recursive: true });
-  } catch (error) {
-    if (!["EEXIST", "ENOTDIR"].includes(error.code)) throw error;
-    const parent = path.dirname(dir);
-    if (parent === dir) throw error;
-    await ensureAliasDirectory(parent);
-    try {
-      await fs.promises.mkdir(dir);
-    } catch (blocked) {
-      if (blocked.code !== "EEXIST") throw blocked;
-      const stat = await fs.promises.lstat(dir);
-      if (!stat.isSymbolicLink()) throw blocked;
-      const saved = path.resolve(parent, await fs.promises.readlink(dir));
-      // Only promote our response aliases; never move unrelated saved files.
-      if (path.dirname(saved) !== path.join(OUTPUT_DIR, "all")) throw blocked;
-      const indexPath = path.join(dir, "index" + path.extname(saved));
-      await fs.promises.unlink(dir);
-      await fs.promises.mkdir(dir);
-      await fs.promises.symlink(path.relative(dir, saved), indexPath);
-    }
+  // Siblings can need the same parent at once. In particular only one
+  // caller may promote a pre-existing alias to an index in a directory.
+  if (!symlinkDirectories.has(dir)) {
+    symlinkDirectories.set(dir, makeAliasDirectory(dir).catch(error => {
+      symlinkDirectories.delete(dir);
+      throw error;
+    }));
   }
-  symlinkDirectories.add(dir);
+  return symlinkDirectories.get(dir);
+}
+
+async function makeAliasDirectory(dir) {
+  // Create each parent once, top down. Concurrent recursive mkdir calls
+  // otherwise race on shared ancestors, particularly on object mounts.
+  const parent = path.dirname(dir);
+  if (dir === OUTPUT_DIR || parent === dir) return;
+  await ensureAliasDirectory(parent);
+  try {
+    await fs.promises.mkdir(dir);
+  } catch (blocked) {
+    if (blocked.code !== "EEXIST") throw blocked;
+    const stat = await fs.promises.lstat(dir);
+    if (stat.isDirectory()) return;
+    if (!stat.isSymbolicLink()) throw blocked;
+    const saved = path.resolve(parent, await fs.promises.readlink(dir));
+    // Only promote our response aliases; never move unrelated saved files.
+    if (path.dirname(saved) !== path.join(OUTPUT_DIR, "all")) throw blocked;
+    const indexPath = path.join(dir, "index" + path.extname(saved));
+    await fs.promises.unlink(dir);
+    await fs.promises.mkdir(dir);
+    await fs.promises.symlink(path.relative(dir, saved), indexPath);
+  }
 }
 
 async function createSymlink(target, linkPath, isIndex = false) {
@@ -320,7 +367,7 @@ async function setupListener() {
         }
       }
 
-      // Create URL-organized symlink
+      const aliasPaths = [];
       try {
         const urlObj = new URL(url);
         // Opaque data/blob URLs have no site path. Long HTTP paths also exceed
@@ -353,20 +400,7 @@ async function setupListener() {
           // Also create a site-style symlink without resource type for easy browsing
           const siteDir = path.join(OUTPUT_DIR, hostname, dirPath);
           const sitePath = path.join(siteDir, filename);
-          // These two independent aliases can overlap their filesystem waits.
-          // The response queue still retains only one body at a time.
-          const aliases = await Promise.allSettled([
-            createSymlink(uniquePath, symlinkPath),
-            createSymlink(uniquePath, sitePath),
-          ]);
-          for (const alias of aliases) {
-            if (alias.status === "rejected") {
-              captureFailureCount += 1;
-              const message = `${alias.reason.name}: ${alias.reason.message}`;
-              if (!firstCaptureError) firstCaptureError = message;
-              console.error(`ERROR: Cannot save response alias: ${message}`);
-            }
-          }
+          aliasPaths.push(symlinkPath, sitePath);
         }
       } catch (e) {
         // URL parsing or symlink creation failed, skip
@@ -402,9 +436,7 @@ async function setupListener() {
         extension,
       };
 
-      await fs.promises.appendFile(indexPath, JSON.stringify(indexEntry) + "\n");
-      responseCount += 1;
-      emitResponseProgress();
+      await publishResponse(indexPath, indexEntry, uniquePath, aliasPaths);
     } catch (error) {
       // A body/index write failure is not an empty successful capture. Retain
       // other completed responses and surface the storage failure at shutdown.
@@ -476,6 +508,7 @@ async function handleShutdown(signal) {
   // alone cannot show which await prevented the terminal result from emitting.
   const writesStarted = Date.now();
   await pendingResponseWork;
+  await pendingWrites.at(-1)?.done;
   console.error(`Response writes finished after ${Date.now() - writesStarted}ms`);
   try {
     const closeStarted = Date.now();
