@@ -428,7 +428,7 @@ def supervise(config, directory, lock_fd):
     search_path = (
         str(configured.absolute().parent)
         if os.sep in resolved.DFDU_BINARY
-        else os.pathsep.join((str(vendor_path), os.environ.get("PATH", "")))
+        else os.pathsep.join(filter(None, (os.environ.get("PATH"), str(vendor_path))))
     )
     binary = Binary(
         name=resolved.DFDU_BINARY,
@@ -442,7 +442,6 @@ def supervise(config, directory, lock_fd):
             ),
         ],
         min_version=SemVer("0.6.0"),
-        max_version=SemVer("0.6.0"),
     ).load()
     if not binary or not binary.abspath:
         raise RuntimeError("dfdu could not be loaded")

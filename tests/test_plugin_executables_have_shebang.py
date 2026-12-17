@@ -122,4 +122,4 @@ def test_sonic_client_commands_do_not_resolve_the_server_binary() -> None:
     )
     assert [
         (dep["name"], dep["binproviders"]) for dep in config["x-python-dependencies"]
-    ] == [("sonic-client", "uv")]
+    ] == [("sonic-client", "env,uv")]

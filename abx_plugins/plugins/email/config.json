@@ -28,10 +28,15 @@
   "required_binaries": [
     {
       "name": "postal-mime",
-      "binproviders": "pnpm",
+      "binproviders": "env,pnpm",
       "min_version": "4.2.1",
       "postinstall_scripts": false,
       "overrides": {
+        "env": {
+          "library_names": [
+            "postal-mime"
+          ]
+        },
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime",
           "install_args": [
@@ -44,10 +49,15 @@
     },
     {
       "name": "node-html-parser",
-      "binproviders": "pnpm",
+      "binproviders": "env,pnpm",
       "min_version": "9.0.15",
       "postinstall_scripts": false,
       "overrides": {
+        "env": {
+          "library_names": [
+            "node-html-parser"
+          ]
+        },
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser",
           "install_args": [

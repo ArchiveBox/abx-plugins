@@ -99,28 +99,54 @@ def run_trafilatura(
     formats: list[str],
     timeout: int,
 ) -> tuple[bool, str]:
-    managed_python = Path(binary).resolve().with_name("python")
-    cmd = [
-        str(managed_python),
-        "-c",
-        TRAFILATURA_WORKER,
-        html_source,
-        url,
-        json.dumps(formats),
-    ]
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
-    if result.stderr:
-        sys.stderr.write(result.stderr)
-        sys.stderr.flush()
-    if result.returncode != 0:
-        return False, f"trafilatura failed (exit={result.returncode})"
-
-    outputs = json.loads(result.stdout)
+    # A system package can expose only its CLI. Keep the single-parse
+    # worker for virtual environments, but never assume a sibling Python
+    # exists or import an unrelated copy from the caller's interpreter.
+    python = Path(binary).resolve().with_name("python")
+    if (python.parent.parent / "pyvenv.cfg").is_file() and python.is_file():
+        result = subprocess.run(
+            [
+                str(python),
+                "-c",
+                TRAFILATURA_WORKER,
+                html_source,
+                url,
+                json.dumps(formats),
+            ],
+            stdout=subprocess.PIPE,
+            text=True,
+            timeout=timeout,
+        )
+        if result.returncode != 0:
+            return False, f"trafilatura failed (exit={result.returncode})"
+        outputs = json.loads(result.stdout)
+    else:
+        html = Path(html_source).read_text(encoding="utf-8", errors="replace")
+        outputs = {}
+        for fmt in formats:
+            cmd = [binary, "--output-format", fmt]
+            if fmt != "html":
+                cmd.append("--with-metadata")
+            if fmt == "markdown":
+                cmd.append("--formatting")
+            result = subprocess.run(
+                cmd,
+                input=html,
+                stdout=subprocess.PIPE,
+                text=True,
+                timeout=timeout,
+            )
+            if result.returncode != 0:
+                return False, f"trafilatura failed (exit={result.returncode})"
+            if result.stdout.strip():
+                # The CLI takes HTML on stdin. Passing --URL instead would
+                # redownload the page and lose the captured DOM.
+                if fmt == "json":
+                    metadata = json.loads(result.stdout)
+                    metadata["source"] = url
+                    outputs[fmt] = json.dumps(metadata, ensure_ascii=False)
+                else:
+                    outputs[fmt] = result.stdout
     if not outputs:
         return False, "trafilatura returned no extracted content"
     for fmt in formats:

@@ -503,6 +503,7 @@ def _provider_names(binproviders: Any) -> list[str]:
 
 
 _ABXPKG_OVERRIDE_KEYS = {
+    "library_names",
     "PATH",
     "INSTALLER_BIN",
     "euid",
