@@ -1,0 +1,4 @@
+{
+  "url": "https://raw.githubusercontent.com/nodemailer/mailparser/886475f1c501701de3f3e5f110881fe7a9264bdb/examples/nodemailer.eml",
+  "wait_for_text": "Nodemailer is unicode friendly"
+}
