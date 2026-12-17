@@ -13,6 +13,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
+const { isDeepStrictEqual } = require("node:util");
 
 const BASE_CONFIG_PATH = path.join(__dirname, "config.json");
 const PROCESS_EXIT_SKIPPED = 10;
@@ -349,40 +350,35 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
 
   const config = {};
   const explicitConfigKeys = new Set();
-  for (
-    let idx = 0;
-    idx < Math.max(Object.keys(properties).length, 1) + 1;
-    idx++
-  ) {
-    let changed = false;
-    for (const [name, prop] of Object.entries(properties)) {
-      const choices = [name, ...(prop["x-aliases"] || [])];
-      if (prop["x-fallback"]) {
-        choices.push(prop["x-fallback"]);
-      }
+  // Only templates and fallback chains depend on previous passes. Resolve
+  // environment aliases and parse JSON (including ABX_INSTALL_CACHE) once.
+  const inputs = Object.entries(properties).map(([name, prop]) => {
+    const fallback = prop["x-fallback"];
+    const choices = [name, ...(prop["x-aliases"] || [])];
+    if (fallback) choices.push(fallback);
+    const key = choices.find((choice) => Object.hasOwn(process.env, choice));
+    const raw = key === undefined ? undefined : process.env[key];
+    if (raw !== undefined) explicitConfigKeys.add(name);
+    return [name, parseConfigValue(raw, prop), raw === undefined && fallback];
+  });
 
-      let rawValue;
-      for (const choice of choices) {
-        if (Object.prototype.hasOwnProperty.call(process.env, choice)) {
-          rawValue = process.env[choice];
-          break;
+  for (let idx = 0; idx <= inputs.length; idx++) {
+    let changed = false;
+    for (const [name, input, fallback] of inputs) {
+      // An explicit override can travel through multiple fallbacks even
+      // when it equals an intermediate field's default.
+      let value = input;
+      if (fallback && explicitConfigKeys.has(fallback) && Object.hasOwn(config, fallback)) {
+        value = config[fallback];
+        if (!explicitConfigKeys.has(name)) {
+          explicitConfigKeys.add(name);
+          changed = true;
         }
       }
-
-      let value = parseConfigValue(rawValue, prop);
-      if (rawValue !== undefined) explicitConfigKeys.add(name);
-      // Match Python: only explicit overrides propagate through fallback chains.
-      // A base default must not replace the plugin's own schema default.
-      if (
-        rawValue === undefined &&
-        prop["x-fallback"] &&
-        explicitConfigKeys.has(prop["x-fallback"])
-      ) {
-        value = config[prop["x-fallback"]];
-        explicitConfigKeys.add(name);
-      }
       value = hydrateConfigValue(value, config);
-      if (config[name] !== value) {
+      // Hydration creates new arrays and objects. Comparing their identity
+      // forced every hook to run the full schema-sized loop, even for {}.
+      if (config[name] !== value && !isDeepStrictEqual(config[name], value)) {
         config[name] = value;
         changed = true;
       }
@@ -418,7 +414,14 @@ function resolveCallerConfigPath(skipFn) {
 
 function getConfigValue(name, defaultValue, skipFn) {
   try {
-    const config = loadConfig(resolveCallerConfigPath(skipFn));
+    // Resolving the browser identity reads files on the snapshot mount.
+    // Flags, paths and timeouts need only the already parsed schema values.
+    const configPath = resolveCallerConfigPath(skipFn);
+    const config = loadConfig(configPath, { hydrateUserAgent: false });
+    const { properties } = configCache.get(configPath);
+    if (name === "USER_AGENT" || properties[name]?.["x-fallback"] === "USER_AGENT") {
+      hydrateUserAgent(config, properties);
+    }
     if (Object.prototype.hasOwnProperty.call(config, name)) {
       return config[name];
     }

@@ -4,14 +4,6 @@
   "description": "Save original files and unpack shared folders from Box.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_box": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": "box.com",
-      "noresults": "Not a Box share"
-    }
-  },
   "required_plugins": [
     "chrome"
   ],
