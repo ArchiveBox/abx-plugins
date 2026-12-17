@@ -69,15 +69,19 @@ def test_gallery_cards_include_screenshots_without_a_plugin_allowlist(
         summary = card.split("</summary>", maxsplit=1)[0]
         profile = recipe.get("profile", "desktop")
         assert profile in {"desktop", "tablet", "mobile"}
-        assert (
-            f'src="https://archivebox.io/screenshots/{slug}-{profile}.png"' in summary
-        ), plugin_dir.name
+        base = "https://archivebox.io/screenshots"
+        shots = Path("docs/screenshots") / plugin_dir.name
+        if (shots / f"{slug}-desktop.png").exists():
+            base = f"screenshots/{plugin_dir.name}"
+        assert f'src="{base}/{slug}-{profile}.png"' in summary, plugin_dir.name
         for breakpoint in ("desktop", "tablet", "mobile"):
             image = f"{slug}-{breakpoint}.png"
-            assert (
-                f'data-screenshot-src="https://archivebox.io/screenshots/{image}"'
-                in card
-            ), plugin_dir.name
+            assert f'data-screenshot-src="{base}/{image}"' in card, plugin_dir.name
+            if base.startswith("screenshots/"):
+                assert (output_dir / base / image).read_bytes() == (
+                    shots / image
+                ).read_bytes()
+                assert f'href="{base}/{image}"' in card
 
 
 def test_gallery_commands_use_plugin_screenshot_urls() -> None:

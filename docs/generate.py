@@ -486,6 +486,13 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         f"Snapshot View ({plugin_dir.name})",
     )
     screenshot_slug = re.sub(r"[^a-z0-9]+", "-", screenshot_view.lower()).strip("-")
+    # A new plugin can ship before the central gallery has captured it.
+    # Publish complete screenshot sets from the same revision as the viewer.
+    screenshot_dir = Path("screenshots") / plugin_dir.name
+    bundled = all(
+        (SITE_DIR / screenshot_dir / f"{screenshot_slug}-{size}.png").is_file()
+        for size in ("desktop", "tablet", "mobile")
+    )
     required_plugins = as_string_list(config_schema.get("required_plugins"))
     required_binaries = as_required_binary_list(
         config_schema.get("required_binaries"),
@@ -524,6 +531,7 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         "name": plugin_dir.name,
         "display_title": display_title,
         "screenshot_profile": screenshot.get("profile", "desktop"),
+        "screenshot_dir": screenshot_dir.as_posix() if bundled else "",
         "screenshots": [(screenshot_slug, screenshot.get("view", "Snapshot view"))]
         if screenshot
         or "Fullscreen" in template_labels
@@ -609,6 +617,14 @@ def render_marketplace(output_dir: Path, template_name: str) -> Path:
     index_path = output_dir / "index.html"
     index_path.write_text(html + "\n", encoding="utf-8")
     copy_assets(output_dir)
+    for plugin in plugins:
+        if not (directory := plugin["screenshot_dir"]):
+            continue
+        (output_dir / directory).mkdir(parents=True, exist_ok=True)
+        for slug, _ in plugin["screenshots"]:
+            for size in ("desktop", "tablet", "mobile"):
+                image = Path(directory) / f"{slug}-{size}.png"
+                shutil.copyfile(SITE_DIR / image, output_dir / image)
     (output_dir / "CNAME").write_text(
         (SITE_DIR / "CNAME").read_text(),
         encoding="utf-8",
