@@ -291,6 +291,9 @@ def test_papersdl_replaces_cached_vulnerable_trust_bundle(tmp_path):
 
     config = json.loads((PLUGIN_DIR / "config.json").read_text())
     current = config["required_binaries"][0]
+    # The Chrome fixture puts a shared env/bin on PATH. Exercise the uv cache
+    # in this test's lib even when an earlier capture installed papers-dl.
+    current["binproviders"] = "uv"
     previous = json.loads(json.dumps(current))
     args = previous["overrides"]["uv"]["install_args"]
     args[args.index("certifi==2026.10.23")] = "certifi==2024.2.2"
@@ -303,6 +306,7 @@ def test_papersdl_replaces_cached_vulnerable_trust_bundle(tmp_path):
             install=True,
         )
         binary = Path(loaded.loaded_abspath).resolve()
+        assert binary.is_relative_to(tmp_path / "lib")
         result = subprocess.run(
             [
                 "uv",
@@ -312,6 +316,8 @@ def test_papersdl_replaces_cached_vulnerable_trust_bundle(tmp_path):
                 "--python",
                 str(binary.with_name("python")),
                 "python",
+                # Ignore pytest's PYTHONPATH so we inspect the papers-dl venv.
+                "-I",
                 "-c",
                 "import importlib.metadata; print(importlib.metadata.version('certifi'))",
             ],
@@ -334,6 +340,7 @@ def test_installed_papersdl_uses_patched_dependencies():
             "--python",
             str(binary.with_name("python")),
             "python",
+            "-I",
             "-c",
             """
 import importlib.metadata

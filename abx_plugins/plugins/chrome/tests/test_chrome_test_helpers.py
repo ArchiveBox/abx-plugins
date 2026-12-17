@@ -28,6 +28,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     get_node_modules_dir,
     get_test_env,
     install_chromium_with_abxpkg,
+    resolve_node_with_abxpkg,
     setup_test_env,
 )
 
@@ -75,6 +76,11 @@ def test_get_lib_dir_with_env_var(tmp_path: Path):
     custom_lib = tmp_path / "custom_lib"
     custom_lib.mkdir()
     env = os.environ.copy()
+    # Only EnvProvider creates env/bin/node. On a clean runner the initial
+    # install goes to node/bin, so put that real runtime on the child's PATH.
+    node = Path(resolve_node_with_abxpkg(env))
+    env["PATH"] = os.pathsep.join((str(node.parent), env["PATH"]))
+    env["NODE_BINARY"] = "node"
     env["ABXPKG_LIB_DIR"] = str(custom_lib)
     result = subprocess.run(
         [
@@ -91,6 +97,7 @@ def test_get_lib_dir_with_env_var(tmp_path: Path):
     assert result.returncode == 0, result.stderr
     assert Path(result.stdout.strip()) == custom_lib
     assert (custom_lib / "env" / "bin" / "node").is_symlink()
+    assert (custom_lib / "env" / "bin" / "node").samefile(node)
 
 
 def test_get_node_modules_dir_resolves_runtime_env(ensure_chrome_test_prereqs):
