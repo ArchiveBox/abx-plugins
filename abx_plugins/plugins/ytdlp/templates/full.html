@@ -68,14 +68,19 @@ const formatSize = (value) => {
         if (!seen.has(url)) {seen.add(url); files.push({...file, path:relative, url});}
     }
     if (!seen.has(output.href)) files.push({path:decodeURIComponent(output.pathname.split('/').pop()),url:output.href,mime:''});
-    const isMedia = f => /\.(mp4|webm|mkv|avi|mov|flv|wmv|m4v|mp3|m4a|ogg|oga|wav|flac|aac|opus)$/i.test(f.path);
-    const stem = path => path.replace(/\.(info\.json|[^.]+)$/i, '');
+    // yt-dlp leaves the original MP4 prefix in place for a future resume.
+    // Stream that exact file and keep its sidecars grouped under the final name.
+    const partial = file => /\.mp4\.part$/i.test(file.path);
+    const isMedia = f => partial(f) ? f.size !== 0 : /\.(mp4|webm|mkv|avi|mov|flv|wmv|m4v|mp3|m4a|ogg|oga|wav|flac|aac|opus)$/i.test(f.path);
+    const stem = path => path.replace(/\.(mp4\.part|info\.json|[^.]+)$/i, '');
     const time = seconds => {const n = Math.max(0, Math.floor(Number(seconds) || 0));return n >= 3600 ? `${Math.floor(n/3600)}:${String(Math.floor(n/60)%60).padStart(2,'0')}:${String(n%60).padStart(2,'0')}` : `${Math.floor(n/60)}:${String(n%60).padStart(2,'0')}`;};
     const read = async file => {const response = await fetch(raw(file.url));if (!response.ok) throw new Error('File unavailable');return response.text();};
     const infos = await Promise.all(files.filter(f => /\.info\.json$/i.test(f.path)).map(async file => {
         try {return {file, data:JSON.parse(await read(file)) || {}};} catch {return {file, data:{},failed:true};}
     }));
     const media = files.filter(isMedia);
+    // A later successful attempt should be the default playlist selection.
+    media.sort((a,b) => Number(partial(a)) - Number(partial(b)));
     const entries = media.map(file => {
         const base = stem(file.path);
         // yt-dlp --trim-filenames drops one empty suffix component in a title
@@ -83,6 +88,11 @@ const formatSize = (value) => {
         // including other media files, before pairing this native sidecar shape.
         const info = infos.find(info => stem(info.file.path) === base) || infos.find(info =>
             stem(info.file.path) === base + '.' && !media.some(other => stem(other.path) === stem(info.file.path)));
+        // Separate video streams can have a format ID before the extension.
+        if (!info && partial(file) && /\.f[\w-]+$/i.test(base)) {
+            const title = base.slice(0, base.lastIndexOf('.'));
+            return {file, info:infos.find(item => stem(item.file.path) === title)};
+        }
         return {file, info};
     });
     // Keep metadata-only captures visible when a download was unavailable.
@@ -188,7 +198,15 @@ const formatSize = (value) => {
         if (entry.file) {
             player = el(audio ? 'audio' : 'video');player.controls = true;player.preload = 'metadata';player.src = raw(entry.file.url);
             if (!audio) {player.playsInline = true;if (image) player.poster = raw(image.url);}
-            player.addEventListener('error', () => {$('notice').textContent = 'Your browser could not play this file. Download it to play with a compatible media player.';});
+            if (partial(entry.file)) $('notice').textContent = 'Partial download';
+            player.addEventListener('error', () => {
+                if (current !== version) return;
+                if (partial(entry.file)) {
+                    $('notice').textContent = player.currentTime > 0
+                        ? 'Partial download ended at ' + time(player.currentTime)
+                        : 'This partial MP4 could not be played.';
+                } else $('notice').textContent = 'Your browser could not play this file. Download it to play with a compatible media player.';
+            });
             player.addEventListener('timeupdate', () => {for (const cue of cues) cue.button.classList.toggle('active',player.currentTime >= cue.start && player.currentTime < cue.end);});
             player.addEventListener('ended',async()=>{if($('autoplay').checked && index+1<entries.length){await select(entries[index+1],index+1);if(player)player.play().catch(()=>{});}});
             $('stage').append(player);
@@ -215,7 +233,7 @@ const formatSize = (value) => {
     entries.forEach((entry,index) => {
         const button = el('button',null,'item'), image = artwork(entry);button.append(el('span',String(index+1),'item-index'));
         if (image) {const img = el('img',null,'thumb');img.src = raw(image.url);img.alt = '';img.loading = 'lazy';button.append(img);} else button.append(el('span',entry.file && /\.(mp3|m4a|ogg|wav|flac|aac|opus)$/i.test(entry.file.path) ? '♫' : '▶','thumb'));
-        const copy = el('span',null,'item-copy');copy.append(el('span',name(entry),'item-title'),el('span',[entry.info?.data.channel || entry.info?.data.uploader,entry.info?.data.duration != null ? time(entry.info.data.duration) : null,!entry.file ? 'Metadata only' : null].filter(Boolean).join(' · '),'item-detail'));button.append(copy);button.onclick = () => select(entry,index);buttons.push(button);$('queue').append(button);
+        const copy = el('span',null,'item-copy');copy.append(el('span',name(entry),'item-title'),el('span',[entry.info?.data.channel || entry.info?.data.uploader,entry.info?.data.duration != null ? time(entry.info.data.duration) : null,!entry.file ? 'Metadata only' : partial(entry.file) ? 'Partial download' : null].filter(Boolean).join(' · '),'item-detail'));button.append(copy);button.onclick = () => select(entry,index);buttons.push(button);$('queue').append(button);
     });
     if (entries.length) {const index = Math.max(0,entries.findIndex(e => e.file?.url === output.href));await select(entries[index],index);}
     else {$('stage').replaceChildren(el('p','No archived video or audio files found.','empty'));$('notice').textContent = 'Browse files to see the available capture output.';}
