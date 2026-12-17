@@ -209,7 +209,7 @@ jobs:
       fail-fast: false
       # These hosted browsers share one caching proxy with Parallel Tests.
       # Starting the entire matrix at once stalls unrelated page loads on disk I/O.
-      max-parallel: 6
+      max-parallel: 15
       matrix:
         test: ${{ fromJSON(needs.prepare.outputs.public-provider-matrix) }}
     steps:
@@ -244,6 +244,15 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
+      # All public jobs install the same Chrome JS dependencies. Keep one clean
+      # install and reuse only pnpm tools, never profiles or provider outputs.
+      - name: Restore Chrome Node dependencies
+        id: chrome-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          lookup-only: ${{ strategy.job-index == 0 }}
+          path: ${{ runner.temp }}/provider-runtime/pnpm
+          key: provider-pnpm-${{ matrix.test.os }}-${{ runner.arch }}-${{ hashFiles('abx_plugins/plugins/chrome/config.json') }}
       - name: Install the matching Chrome sandbox helper
         if: runner.environment == 'github-hosted'
         env:
@@ -259,6 +268,12 @@ jobs:
               printf 'CHROME_ARGS_EXTRA=%s\n' "$args" >> "$GITHUB_ENV"
               ;;
           esac
+      - name: Save Chrome Node dependencies before running providers
+        if: strategy.job-index == 0 && steps.chrome-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/provider-runtime/pnpm
+          key: ${{ steps.chrome-cache.outputs.cache-primary-key }}
       - name: Run real hosted provider acceptance
         env:
           # Supply only the relevant credential inside its external API test step.
