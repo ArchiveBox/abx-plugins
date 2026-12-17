@@ -207,6 +207,9 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # These hosted browsers share one caching proxy with Parallel Tests.
+      # Starting the entire matrix at once stalls unrelated page loads on disk I/O.
+      max-parallel: 6
       matrix:
         test: ${{ fromJSON(needs.prepare.outputs.public-provider-matrix) }}
     steps:
