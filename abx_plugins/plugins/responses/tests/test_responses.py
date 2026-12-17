@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# Cold profile I/O on a busy shared disk stalls Chrome shutdown while the
+# storage failure cases verify the recorder's real files and process lifetime.
 """
 Tests for the responses plugin.
 
