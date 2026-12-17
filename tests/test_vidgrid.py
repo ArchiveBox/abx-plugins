@@ -7,6 +7,7 @@ def test_view_registration():
     plugin = Path(__file__).parents[1] / "abx_plugins/plugins/vidgrid"
     mode = plugin / "templates/snapshot_list/vidgrid"
     assert not (plugin / "config.json").exists()
+    assert (mode / "title.txt").read_text().strip() == "Video Grid"
     assert (mode / "query.txt").read_text().strip() == "filetype:video"
     assert (mode / "icon.svg").read_text().startswith("<svg")
     assert (
