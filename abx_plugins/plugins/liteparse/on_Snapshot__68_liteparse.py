@@ -54,6 +54,7 @@ from pathlib import Path
 import rich_click as click
 
 from abx_plugins.plugins.base.utils import (
+    walk_output_dir,
     emit_archive_result_record,
     load_config,
     write_text_atomic,
@@ -256,7 +257,12 @@ def find_document_sources(
                 for part in resolved_root.relative_to(SNAP_DIR).parts
             ):
                 continue
-            for match in root_dir.rglob("*"):
+            candidates = (
+                directory / name
+                for directory, _, files in walk_output_dir(root_dir)
+                for name in files
+            )
+            for match in candidates:
                 suffix = match.suffix.lower()
                 embedded_images = (
                     include_images
@@ -269,7 +275,7 @@ def find_document_sources(
                 # hashing, parsing, or embedded-image extraction.
                 # Otherwise an escaping archive can copy private image bytes
                 # into ordinary OCR outputs that no longer look like symlinks.
-                # rglob does not recurse into directory symlinks. Reuse one
+                # The walk does not recurse into directory symlinks. Reuse one
                 # lstat for normal files, resolving only actual file links.
                 # Enabling recursive symlink traversal would invalidate this
                 # fast path; full resolution repeats costly ancestor lookups.

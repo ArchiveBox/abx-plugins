@@ -6,6 +6,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from abx_plugins.plugins.base.utils import walk_output_dir
+
 TEXT_EXTENSIONS = {".txt", ".md", ".markdown", ".csv", ".tsv"}
 OFFICE_EXTENSIONS = {
     ".docx",
@@ -51,7 +53,7 @@ def iter_document_sources(snap_dir: Path):
         candidates = []
         # Path.walk lists links as files without reading their targets. On a
         # remote mount only candidate documents should need that lookup.
-        for directory, dirs, files in plugin_dir.walk(follow_symlinks=False):
+        for directory, dirs, files in walk_output_dir(plugin_dir):
             dirs[:] = sorted(name for name in dirs if not skip_directory(name))
             candidates.extend(
                 directory / name for name in sorted(files) if not name.startswith(".")

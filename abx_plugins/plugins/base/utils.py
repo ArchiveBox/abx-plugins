@@ -173,6 +173,31 @@ def _maybe_skip_unsupported_snapshot_url(schema: Mapping[str, Any]) -> None:
     raise SystemExit(0)
 
 
+def walk_output_dir(root: Path) -> Iterator[tuple[Path, list[str], list[str]]]:
+    """Walk top down like Path.walk, overlapping sibling directory listings."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def listing(directory: Path):
+        return next(directory.walk(follow_symlinks=False), None)
+
+    # One listing can take a network round trip on a FUSE mount. Keep a
+    # bounded lookahead in traversal order. Only queue children after the
+    # caller has pruned dirs, especially for private browser state.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        pending = [root]
+        reads = {}
+        while pending:
+            for directory in reversed(pending[-8:]):
+                if directory not in reads:
+                    reads[directory] = pool.submit(listing, directory)
+            entry = reads.pop(pending.pop()).result()
+            if entry is None:
+                continue
+            yield entry
+            directory, dirs, _ = entry
+            pending.extend(directory / name for name in reversed(dirs))
+
+
 @lru_cache(maxsize=None)
 def _collect_required_schema_path_strs(config_path: Path) -> tuple[str, ...]:
     seen: set[Path] = set()

@@ -25,6 +25,7 @@ from abx_plugins.plugins.hashes.files import sha256_file, deduplicate_files
 
 from abx_plugins.plugins.base.download_cache import shared_file_metadata
 from abx_plugins.plugins.base.utils import (
+    walk_output_dir,
     emit_archive_result_record,
     load_config,
     write_text_atomic,
@@ -60,7 +61,7 @@ def collect_files(
 
     # os.walk follows each link to classify it even with followlinks=False.
     # Avoid fetching every response alias before skipping it below.
-    for root, dirs, filenames in snapshot_dir.walk(follow_symlinks=False):
+    for root, dirs, filenames in walk_output_dir(snapshot_dir):
         dirs[:] = [d for d in dirs if d not in exclude_dirs]
         if root == snapshot_dir:
             # Session state belongs to the runner and can change after this

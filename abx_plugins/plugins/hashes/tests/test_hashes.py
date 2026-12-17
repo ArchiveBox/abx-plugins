@@ -22,6 +22,28 @@ PLUGIN_DIR = Path(__file__).parent.parent
 HASHES_HOOK = PLUGIN_DIR / "on_Snapshot__93_hashes.py"
 
 
+def test_walk_output_dir_preserves_pruning_order_and_links(tmp_path):
+    from abx_plugins.plugins.base.utils import walk_output_dir
+
+    root = tmp_path / "responses"
+    for i in range(19):
+        folder = root / str(i) / "assets"
+        folder.mkdir(parents=True)
+        (folder / "body").write_bytes(b"retained")
+        (folder / "link").symlink_to(root, target_is_directory=True)
+    (root / ".persona").mkdir()
+    (root / ".persona" / "excluded").write_bytes(b"unused")
+
+    def inventory(entries):
+        for directory, dirs, files in entries:
+            dirs[:] = sorted(name for name in dirs if name != ".persona")
+            yield directory, dirs, sorted(files)
+
+    actual = list(inventory(walk_output_dir(root)))
+    assert actual == list(inventory(root.walk(follow_symlinks=False)))
+    assert len(actual) == 39
+
+
 def test_hashes_preserves_independent_outputs_on_real_wget_rerun(tmp_path, httpserver):
     """Deduplication cannot let a later extractor overwrite another saved output."""
     import shutil

@@ -11,7 +11,11 @@ import subprocess
 import sys
 import time
 
-from abx_plugins.plugins.base.utils import load_config, emit_archive_result_record
+from abx_plugins.plugins.base.utils import (
+    load_config,
+    emit_archive_result_record,
+    walk_output_dir,
+)
 
 
 def main():
@@ -37,7 +41,13 @@ def main():
             source_dir = producer / "files"
         else:
             continue
-        for source in sorted(source_dir.rglob("*.[pP][dD][fF]")):
+        sources = (
+            directory / name
+            for directory, _, files in walk_output_dir(source_dir)
+            for name in files
+            if name.lower().endswith(".pdf")
+        )
+        for source in sorted(sources):
             if not source.is_file():
                 continue
             with source.open("rb") as stream:

@@ -29,6 +29,7 @@ from pathlib import Path
 
 from abx_plugins.plugins.base.search_text import clean_index_text, read_indexable_text
 from abx_plugins.plugins.base.utils import (
+    walk_output_dir,
     emit_archive_result_record,
 )
 from abx_plugins.plugins.search_backend_sqlite.search import (
@@ -184,7 +185,7 @@ def find_indexable_content() -> list[tuple[str, str, Path]]:
         # aliases, but never recurse through nested directory symlinks.
         # Path.walk lists links as files so unrelated extensions can be
         # rejected before fetching any link targets from remote storage.
-        for directory, dirnames, filenames in plugin_dir.walk(follow_symlinks=False):
+        for directory, dirnames, filenames in walk_output_dir(plugin_dir):
             dirnames[:] = [
                 name for name in dirnames if not should_skip_nested_dir(name)
             ]
