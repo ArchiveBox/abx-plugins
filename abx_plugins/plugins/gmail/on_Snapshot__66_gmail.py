@@ -8,6 +8,7 @@ import json
 import re
 from email import policy
 from email.parser import BytesParser
+from importlib import import_module
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -23,9 +24,7 @@ from abx_plugins.plugins.base.utils import (
 
 
 def body_text(markup):
-    from bs4 import BeautifulSoup
-
-    body = BeautifulSoup(markup, "html.parser")
+    body = import_module("bs4").BeautifulSoup(markup, "html.parser")
     for element in body.select("script,style,template,[hidden]"):
         element.decompose()
     return body.get_text("\n", strip=True)
@@ -52,15 +51,15 @@ def exported_message(path):
                     for part in mail.iter_attachments()
                     if part.get_filename()
                 ],
-            }
+            },
         ],
     }
 
 
 def conversation(source):
-    from bs4 import BeautifulSoup
-
-    page = BeautifulSoup(read_article_html(str(source))[0], "html.parser")
+    page = import_module("bs4").BeautifulSoup(
+        read_article_html(str(source))[0], "html.parser"
+    )
     # Limit extraction to expanded messages. Inbox rows, drafts and sidebars
     # can belong to other conversations and must never enter this output.
     subject = page.select_one('[role="main"] h2.hP')
@@ -81,7 +80,7 @@ def conversation(source):
                 "to": ", ".join(e["email"] for e in row.select(".g2[email]")),
                 "text": body_text(str(body)),
                 "attachments": [a.get_text(strip=True) for a in row.select(".aV3")],
-            }
+            },
         )
     return (
         {"subject": subject.get_text(strip=True), "messages": messages}
@@ -91,7 +90,7 @@ def conversation(source):
 
 
 @click.command(
-    context_settings={"ignore_unknown_options": True, "allow_extra_args": True}
+    context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
 )
 @click.option("--url", required=True)
 def main(url: str):
@@ -145,11 +144,13 @@ def main(url: str):
         data = conversation(source)
     if not data:
         return emit_archive_result_record(
-            "noresults", "No open Gmail message or saved email"
+            "noresults",
+            "No open Gmail message or saved email",
         )
     output.mkdir(parents=True, exist_ok=True)
     write_text_atomic(
-        output / "gmail.json", json.dumps(data, ensure_ascii=False, indent=2)
+        output / "gmail.json",
+        json.dumps(data, ensure_ascii=False, indent=2),
     )
     emit_archive_result_record("succeeded", "gmail.json")
 

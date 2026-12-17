@@ -27,6 +27,7 @@ def test_saved_gmail(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     record = parse_jsonl_output(result.stdout)
+    assert record is not None, result.stdout
     assert record["status"] == "succeeded", result.stdout
     assert record["output_str"] == "gmail.json"
     data = json.loads((tmp_path / "gmail/gmail.json").read_text())
