@@ -707,6 +707,9 @@ jobs:
           REPLAY_TESTS: ${{ inputs.replay_tests }}
         run: |
           set -Eeuo pipefail
+          # pytest gives each test a fresh HOME. Keep Docling's model files
+          # with the runner's dependencies so OCR runs reuse the same weights.
+          export HF_HUB_CACHE="$ABXPKG_LIB_DIR/cache/huggingface/hub"
           read -r -a test_paths <<< "$TEST_PATHS"
           mkdir -p "$RUNNER_TEMP/pytest"
           test_prefix=()
