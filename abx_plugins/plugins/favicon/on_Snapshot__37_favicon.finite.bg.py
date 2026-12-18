@@ -29,10 +29,11 @@ import re
 import tempfile
 import time
 
+from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote, urljoin, urlparse
-from urllib.request import urlopen
+from urllib.request import HTTPHandler, HTTPSHandler, Request, build_opener
 
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
@@ -60,6 +61,33 @@ class HttpDeadlineExceeded(TimeoutError):
     pass
 
 
+def open_request(request: Request, timeout: float):
+    # urllib uses one socket timeout for both connection setup and reads.
+    # Cap TCP/TLS setup for every candidate and redirect so a dead host
+    # cannot spend minutes on each favicon path. Restore the remaining
+    # read budget once connected, including for slow page downloads.
+    class FaviconHTTPConnection(HTTPConnection):
+        def connect(self) -> None:
+            super().connect()
+            if self.sock is not None:
+                self.sock.settimeout(timeout)
+
+    class FaviconHTTPSConnection(HTTPSConnection):
+        def connect(self) -> None:
+            super().connect()
+            if self.sock is not None:
+                self.sock.settimeout(timeout)
+
+    class FaviconHandler(HTTPSHandler, HTTPHandler):
+        def http_open(self, req):
+            return self.do_open(FaviconHTTPConnection, req)
+
+        def https_open(self, req):
+            return self.do_open(FaviconHTTPSConnection, req)
+
+    return build_opener(FaviconHandler).open(request, timeout=min(15, timeout))
+
+
 def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, bytes]:
     # urllib's socket timeout does not bound total response time after a peer
     # accepts the connection. Fork the already-loaded hook process so the
@@ -76,7 +104,7 @@ def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, by
             returncode = 0
             try:
                 try:
-                    with urlopen(request, timeout=timeout) as response:
+                    with open_request(request, timeout) as response:
                         status = int(response.getcode() or 0)
                         body = response.read()
                 except HTTPError as err:

@@ -12,6 +12,7 @@ Tests verify:
 """
 
 import os
+import socket
 import subprocess
 import tempfile
 import threading
@@ -88,6 +89,41 @@ def test_extracts_linked_favicon_from_httpserver_page(httpserver):
         favicon_file = snap_dir / "favicon" / "favicon.ico"
         assert favicon_file.exists(), "favicon.ico not created"
         assert favicon_file.read_bytes() == TEST_ICON_BYTES
+
+
+def test_stalled_icon_handshake_leaves_time_for_fallback(httpserver, tmp_path):
+    # A listening TCP socket with no accept completes the TCP handshake but
+    # cannot complete TLS. The next candidate on the page origin still works.
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        httpserver.expect_request("/").respond_with_data(
+            f'<link rel="icon" href="https://127.0.0.1:{port}/icon.png">',
+            content_type="text/html",
+        )
+        httpserver.expect_request("/favicon.ico").respond_with_data(
+            TEST_ICON_BYTES,
+            content_type="image/png",
+        )
+        result = _run_favicon_hook(
+            tmp_path,
+            httpserver.url_for("/"),
+            {
+                **os.environ,
+                "FAVICON_TIMEOUT": "22",
+                "FAVICON_PROVIDER": "",
+                "SNAP_DIR": str(tmp_path),
+            },
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "succeeded", result.stdout
+        assert (tmp_path / record["output_str"]).read_bytes() == TEST_ICON_BYTES
+        # Confirm the linked candidate really was attempted before fallback.
+        listener.settimeout(1)
+        with listener.accept()[0] as client:
+            assert client.recv(1) == b"\x16"  # TLS handshake
 
 
 def test_config_timeout_honored(httpserver):
