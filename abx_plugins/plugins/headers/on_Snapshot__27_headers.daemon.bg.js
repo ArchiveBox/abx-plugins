@@ -176,6 +176,7 @@ async function setupListener(url) {
     fs.unlinkSync(outputPath);
   } catch (error) {}
   const connection = await connectToPage({
+    networkEnabled: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
     puppeteer,

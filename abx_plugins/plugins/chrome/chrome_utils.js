@@ -4897,6 +4897,9 @@ async function connectToPage(options = {}) {
       () =>
         connectToBrowserEndpoint(resolvedPuppeteer, state.cdpUrl, {
           defaultViewport: null,
+          // DOM-only hooks and hooks with their own Network.enable listener
+          // don't need Puppeteer to collect a second copy of every request.
+          networkEnabled: options.networkEnabled ?? true,
           protocolTimeout: remainingMs,
         }),
       operationTimeoutMs,

@@ -185,6 +185,7 @@ async function main() {
     } = require("../chrome/chrome_utils.js");
 
     const connection = await connectToPage({
+      networkEnabled: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs,
       requireTargetId: true,

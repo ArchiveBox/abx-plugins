@@ -396,6 +396,7 @@ async function main() {
 
   try {
     const connection = await connectToPage({
+      networkEnabled: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs: connectTimeoutMs,
       requireTargetId: true,

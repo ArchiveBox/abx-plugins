@@ -729,3 +729,50 @@ def test_chrome_session_prelaunch_and_postlaunch_order(
         crawl_setup=after,
     ):
         assert observed == ["before", "after"]
+
+
+def test_cdp_observer_receives_network_events_once(
+    tmp_path,
+    httpserver,
+    ensure_chrome_test_prereqs,
+):
+    """A CDP listener needs the response but no duplicate Puppeteer events."""
+    httpserver.expect_request("/").respond_with_data(
+        "<title>ArchiveBox</title>",
+        content_type="text/html",
+    )
+    httpserver.expect_request("/asset").respond_with_data("archive")
+    with chrome_session(tmp_path, test_url=httpserver.url_for("/")) as (
+        _,
+        _,
+        chrome,
+        env,
+    ):
+        script = """
+const {connectToPage} = require(process.argv[1]);
+(async () => {
+  const {browser, page, cdpSession} = await connectToPage({
+    chromeSessionDir: process.argv[2], networkEnabled: false,
+  });
+  try {
+    const events = [];
+    page.on('response', r => { if (r.url().endsWith('/asset')) events.push('page'); });
+    cdpSession.on('Network.responseReceived', ({response}) => {
+      if (response.url.endsWith('/asset')) events.push(response.status);
+    });
+    await cdpSession.send('Network.enable');
+    const body = await page.evaluate(async () => (await fetch('/asset')).text());
+    await cdpSession.send('Page.getFrameTree');
+    console.log(JSON.stringify({body, events}));
+  } finally { await browser.disconnect(); }
+})().catch(err => { console.error(err); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), str(chrome)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout) == {"body": "archive", "events": [200]}
