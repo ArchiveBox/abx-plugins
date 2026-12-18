@@ -608,6 +608,38 @@ process.stdout.write(JSON.stringify(extensions.map(({name, version, unpacked_pat
     assert disabled.returncode == 0, disabled.stderr
     assert json.loads(disabled.stdout) == []
 
+    # Warm starts must republish the per-crawl selection without replacing
+    # the extension, and a corrupted worker must never reach Chrome.
+    worker = prepared_path / "bg.js"
+    before = worker.stat()
+    prepared_file.unlink()
+    subprocess.run(
+        [str(ARCHIVEWEBPAGE_PREPARE_HOOK)],
+        cwd=env["CRAWL_DIR"],
+        env=env,
+        timeout=120,
+        check=True,
+    )
+    assert json.loads(prepared_file.read_text()) == prepared_data
+    assert worker.stat().st_ino == before.st_ino
+    assert worker.stat().st_mtime_ns == before.st_mtime_ns
+    assert worker.read_text() == prepared_bg
+
+    prepared_file.unlink()
+    worker.write_bytes(worker.read_bytes()[:-1])
+    damaged = subprocess.run(
+        [str(ARCHIVEWEBPAGE_PREPARE_HOOK)],
+        cwd=env["CRAWL_DIR"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert damaged.returncode != 0
+    assert "differs from pinned service-worker patch" in damaged.stderr
+    assert not prepared_file.exists()
+
     prepared_file.write_text("{malformed json")
     unselected_malformed = selected_extensions(
         PLUGINS="title,screenshot",
