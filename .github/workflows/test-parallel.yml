@@ -704,12 +704,25 @@ jobs:
         env:
           CHROME_HEADLESS: "True"
           TEST_PATHS: ${{ join(matrix.test.paths, ' ') }}
+          CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           REPLAY_TESTS: ${{ inputs.replay_tests }}
         run: |
           set -Eeuo pipefail
           # pytest gives each test a fresh HOME. Keep Docling's model files
           # with the runner's dependencies so OCR runs reuse the same weights.
           export HF_HUB_CACHE="$ABXPKG_LIB_DIR/cache/huggingface/hub"
+          # This suite deliberately crashes real renderers. Host crash collectors
+          # can hold their exit for seconds, delaying the CDP events under test.
+          # Only change the disposable hosted VM and restore its collector on exit.
+          if [[ "$CI_RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux &&
+                " $TEST_PATHS " == *" abx_plugins/plugins/chrome/tests/test_chrome.py "* ]]; then
+            ulimit -c 0
+            core_pattern=$(cat /proc/sys/kernel/core_pattern)
+            if [[ "$core_pattern" == '|'* ]]; then
+              sudo sysctl -q -w kernel.core_pattern=core
+              trap 'sudo sysctl -q -w "kernel.core_pattern=$core_pattern"' EXIT
+            fi
+          fi
           read -r -a test_paths <<< "$TEST_PATHS"
           mkdir -p "$RUNNER_TEMP/pytest"
           test_prefix=()
