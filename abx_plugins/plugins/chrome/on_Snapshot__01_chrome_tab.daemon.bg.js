@@ -10,7 +10,6 @@
  * Usage: on_Snapshot__01_chrome_tab.daemon.bg.js --url=<url>
  * Output: Creates chrome/ directory under snapshot output dir with:
  *   - cdp_url.txt: WebSocket URL for CDP connection
- *   - chrome.pid: Chrome process ID (from crawl)
  *   - target_id.txt: Target ID of this snapshot's tab
  *   - url.txt: The URL to be navigated to
  *
@@ -40,6 +39,9 @@ ensureNodeModuleResolution(module);
 const {
   openTabInChromeSession,
   acquireSessionLock,
+  chromeRuntimeDir,
+  cleanupChromeRuntime,
+  getChromeSessionPaths,
   inspectChromeSessionArtifacts,
   connectToPage,
   waitForChromeSessionState,
@@ -63,7 +65,7 @@ if (!fs.existsSync(OUTPUT_DIR)) {
 }
 process.chdir(OUTPUT_DIR);
 const CHROME_SESSION_DIR = ".";
-const TARGET_LOCK_FILE = path.join(OUTPUT_DIR, ".target.lock");
+const targetLockFile = () => path.join(chromeRuntimeDir(OUTPUT_DIR), ".target.lock");
 
 let finalStatus = "failed";
 let finalOutput = "";
@@ -181,7 +183,7 @@ function getPublishedTargetId() {
 
 async function cleanupOwnedSnapshotPageMarkers(expectedTargetId, reason) {
   if (!expectedTargetId) return false;
-  const releaseLock = await acquireSessionLock(TARGET_LOCK_FILE);
+  const releaseLock = await acquireSessionLock(targetLockFile());
   try {
     if (getPublishedTargetId() !== expectedTargetId) {
       return false;
@@ -198,9 +200,19 @@ async function cleanupOwnedSnapshotPageMarkers(expectedTargetId, reason) {
       }));
     }
     cleanupSnapshotPageMarkers(reason);
+    // With crawl isolation the browser owner uses a different directory.
+    // Snapshot isolation still needs its PID until the browser shuts down.
+    if (getEnv("CHROME_ISOLATION", "crawl").toLowerCase() === "crawl" &&
+        path.resolve(OUTPUT_DIR) !== path.resolve(CRAWL_DIR, PLUGIN_DIR)) {
+      cleanupChromeRuntime(OUTPUT_DIR);
+    }
     return true;
   } finally {
     releaseLock();
+    // The lock was the last file in a finished tab's private directory.
+    try { fs.rmdirSync(chromeRuntimeDir(OUTPUT_DIR)); } catch (error) {
+      if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+    }
   }
 }
 
@@ -427,7 +439,7 @@ async function main() {
   let version = "";
 
   try {
-    releaseLock = await acquireSessionLock(TARGET_LOCK_FILE);
+    releaseLock = await acquireSessionLock(targetLockFile());
     const isolation =
       getEnv("CHROME_ISOLATION", "crawl").toLowerCase() === "snapshot"
         ? "snapshot"
@@ -502,12 +514,12 @@ async function main() {
         fs.writeFileSync(path.join(OUTPUT_DIR, "cdp_url.txt"), currentCdpUrl);
         if (existingSnapshotSession.state.pid) {
           fs.writeFileSync(
-            path.join(OUTPUT_DIR, "chrome.pid"),
+            getChromeSessionPaths(OUTPUT_DIR).chromePidFile,
             String(existingSnapshotSession.state.pid)
           );
         } else {
           try {
-            fs.unlinkSync(path.join(OUTPUT_DIR, "chrome.pid"));
+            fs.unlinkSync(getChromeSessionPaths(OUTPUT_DIR).chromePidFile);
           } catch (error) {}
         }
         writeRandomSeedEvidence();
@@ -564,12 +576,12 @@ async function main() {
       fs.writeFileSync(path.join(OUTPUT_DIR, "cdp_url.txt"), currentCdpUrl);
       if (snapshotSession.pid) {
         fs.writeFileSync(
-          path.join(OUTPUT_DIR, "chrome.pid"),
+          getChromeSessionPaths(OUTPUT_DIR).chromePidFile,
           String(snapshotSession.pid)
         );
       } else {
         try {
-          fs.unlinkSync(path.join(OUTPUT_DIR, "chrome.pid"));
+          fs.unlinkSync(getChromeSessionPaths(OUTPUT_DIR).chromePidFile);
         } catch (error) {}
       }
       writeRandomSeedEvidence();
@@ -641,12 +653,12 @@ async function main() {
       );
       if (crawlSession.pid) {
         fs.writeFileSync(
-          path.join(OUTPUT_DIR, "chrome.pid"),
+          getChromeSessionPaths(OUTPUT_DIR).chromePidFile,
           String(crawlSession.pid)
         );
       } else {
         try {
-          fs.unlinkSync(path.join(OUTPUT_DIR, "chrome.pid"));
+          fs.unlinkSync(getChromeSessionPaths(OUTPUT_DIR).chromePidFile);
         } catch (error) {}
       }
       if (crawlSession.browser) {

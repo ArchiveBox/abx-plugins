@@ -5,7 +5,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { writeFileAtomic } = require("../base/utils.js");
-const { getTargetIdFromTarget: idOf } = require("./chrome_utils.js");
+const { getTargetIdFromTarget: idOf, getChromeSessionPaths } = require("./chrome_utils.js");
 const { startPageScreencast } = require("../chrome_screencast/screencast.js");
 
 // tabs.json is rewritten on every tab title/focus/navigation event and frame
@@ -76,7 +76,7 @@ async function observeBrowser(browser, sessionDir, tmpDir) {
   // alone, instead of probing every persona/crawl session dir on archive
   // storage. chrome.pid is written before hydration starts this observer.
   let chromePid = null;
-  try { chromePid = Number(fs.readFileSync(path.join(sessionDir, "chrome.pid"), "utf8")) || null; } catch {}
+  try { chromePid = Number(fs.readFileSync(getChromeSessionPaths(sessionDir).chromePidFile, "utf8")) || null; } catch {}
   const root = await browser.target().createCDPSession();
   const tabs = new Map(), watchers = new Map(), casts = new Map();
   let closed = false, busy = false, again = false;

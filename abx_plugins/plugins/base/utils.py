@@ -1196,11 +1196,7 @@ def _user_agent_metadata_paths(
         )
         or config.get("CHROME_BINARY")
     )
-    if (
-        not config.get("ABXPKG_LIB_DIR")
-        or not candidate
-        or not Path(str(candidate)).is_absolute()
-    ):
+    if not candidate or not Path(str(candidate)).is_absolute():
         return
     keys = (
         "CHROME_BINARY",
@@ -1241,10 +1237,26 @@ def _user_agent_metadata_paths(
     key = hashlib.sha256(
         json.dumps(identity, ensure_ascii=False, separators=(",", ":")).encode(),
     ).hexdigest()
-    yield (
-        Path(str(config["ABXPKG_LIB_DIR"])).expanduser()
-        / f"chrome-user-agent-{key}.json"
+    # Match chromeRuntimeRoot in utils.js. Never trust another user's cache
+    # or a symlink under a shared system temp directory.
+    uid = os.getuid() if hasattr(os, "getuid") else "user"
+    # The hook's HOME and TMPDIR can differ from the orchestrator's.
+    tmp = str(
+        config.get("TMP_DIR")
+        or environ.get("TMPDIR")
+        or environ.get("TMP")
+        or environ.get("TEMP")
+        or tempfile.gettempdir(),
     )
+    if tmp == "~" or tmp.startswith("~/"):
+        tmp = str(Path(environ.get("HOME") or Path.home()) / tmp[2:])
+    root = Path(tmp) / f"abx-chrome-{uid}"
+    try:
+        if root.is_symlink() or (uid != "user" and root.stat().st_uid != uid):
+            return
+    except OSError:
+        return
+    yield root / f"chrome-user-agent-{key}.json"
 
 
 def resolve_user_agent(

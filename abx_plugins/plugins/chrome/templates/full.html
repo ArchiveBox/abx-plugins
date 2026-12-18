@@ -23,8 +23,8 @@
   };
   const get=async(name,json=false)=>{try{const url=new URL(name,folder);url.search=output.search;url.searchParams.set('raw','1');const r=await fetch(url);if(!r.ok)return null;return json?await r.json():await r.text()}catch{return null}};
   const short=value=>{const s=String(value||'').trim();return s.length>24?`${s.slice(0,12)}…${s.slice(-8)}`:s};
-  Promise.all([get('navigation.json',true),get('browser.json',true),get('target_id.txt'),get('cdp_url.txt'),get('chrome.pid'),get('url.txt'),get('../index.jsonl')]).then(([nav,browser,target,endpoint,pid,savedURL,index])=>{
-    target=target?.trim();endpoint=endpoint?.trim();pid=pid?.trim();const records=(index||'').split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}});
+  Promise.all([get('navigation.json',true),get('browser.json',true),get('target_id.txt'),get('cdp_url.txt'),get('url.txt'),get('../index.jsonl')]).then(([nav,browser,target,endpoint,savedURL,index])=>{
+    target=target?.trim();endpoint=endpoint?.trim();const records=(index||'').split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}});
     const binaries=records.filter(record=>record.type==='Binary'&&/chrom(e|ium)/i.test(record.name||''));
     const results=records.filter(record=>record.type==='ArchiveResult'&&record.plugin==='chrome');
     const processes=records.filter(record=>record.type==='Process'&&(record.plugin==='chrome'||(record.cmd||[]).some(part=>/[/]chrome[/]on_/.test(part))));
@@ -65,7 +65,7 @@
         const {result,process}=event,item=el('li',null,'timeline-entry'),heading=el('div',null,'step-heading');heading.append(el('strong',event.title));
         if(event.time){const date=new Date(event.time);if(!Number.isNaN(date.valueOf())){const iso=date.toISOString(),time=el('time',dated?iso.slice(11,23):iso.slice(0,10)+' '+iso.slice(11,23)+' UTC');time.dateTime=iso;time.title=iso;heading.append(time);dated=true}}
         item.append(heading,el('div',event.output||result.status||'No result recorded','step-result'));
-        if(event.title==='Browser Launch')fields(item,[['CDP endpoint',endpoint],['Browser PID',pid],...Object.entries(browser||{}).filter(([key])=>!['extensions','ready'].includes(key))]);
+        if(event.title==='Browser Launch')fields(item,[['CDP endpoint',endpoint],['Browser PID',browser?.pid],...Object.entries(browser||{}).filter(([key])=>!['extensions','ready','pid'].includes(key))]);
         if(event.title==='Tab Open')fields(item,[['Target ID',target]]);
         if(event.title==='Tab Navigate'&&requested){const url=el('div',null,'step-url');url.append(el('span','Requested · ','muted'),safeLink(requested));item.append(url)}
         if(event.title==='Tab Load'&&finalURL){const url=el('div',null,'step-url');url.append(el('span','Final · ','muted'),safeLink(finalURL));item.append(url);fields(item,Object.entries(nav||{}).filter(([key])=>!['url','finalUrl','status','elapsed','waitUntil','timestamp'].includes(key)))}

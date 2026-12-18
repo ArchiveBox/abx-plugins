@@ -32,6 +32,7 @@ const {
   writeFileAtomic,
   loadConfig,
   isAutomaticUserAgent,
+  chromeRuntimeRoot,
   getChromeUserAgentCachePath,
   parseChromiumUserAgentVersion,
   replaceChromeUserAgentVersion,
@@ -732,6 +733,7 @@ function cleanupChromeProfileLockFiles(userDataDir, options = {}) {
  * @param {number} startTimeSeconds - Process start time in seconds
  */
 function writePidWithMtime(filePath, pid, startTimeSeconds) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, String(pid));
   const startTimeMs = startTimeSeconds * 1000;
   fs.utimesSync(filePath, new Date(startTimeMs), new Date(startTimeMs));
@@ -878,7 +880,7 @@ function waitForDebugPort(port, timeout = 30000) {
 
 /**
  * Kill zombie Chrome processes from stale crawls.
- * Recursively scans SNAP_DIR for any .../chrome/chrome.pid files whose owning
+ * Looks up local PID files for Chrome sessions under SNAP_DIR whose owning
  * crawl no longer has a live Chrome hook.
  * @param {string} [snapDir] - Snapshot directory (defaults to SNAP_DIR env or cwd)
  * @param {Object} [options={}] - Cleanup options
@@ -961,7 +963,7 @@ async function killZombieChrome(snapDir = null, options = {}) {
 
         if (entry.name === "chrome") {
           const crawlDir = dir;
-          const chromePidFile = path.join(fullPath, "chrome.pid");
+          const chromePidFile = getChromeSessionPaths(fullPath).chromePidFile;
           try {
             if (fs.existsSync(chromePidFile)) {
               found.chromePids.push({
@@ -1464,7 +1466,8 @@ async function launchChromium(options = {}) {
   // default cap on connections to a single proxy server, so a host never sees
   // more than Chrome already sends one proxy. Only the HappyEyeballsV3 stream
   // pool exposes that limit. A user setting for HappyEyeballsV3 takes precedence.
-  // Chrome honors only the last --enable-features switch, so merge them all.
+  // Chrome honors only the last occurrence of each switch. Otherwise extra
+  // flags can drop the configured HTTP fallback after an HTTPS upgrade fails.
   const featureList = (flag) =>
     chromiumArgs
       .filter((arg) => arg.startsWith(`${flag}=`))
@@ -1472,7 +1475,6 @@ async function launchChromium(options = {}) {
       .filter(Boolean);
   const enabledFeatures = featureList("--enable-features");
   const disabledFeatures = featureList("--disable-features");
-  const isCI = process.env.CI === "true";
   if (
     ![...enabledFeatures, ...disabledFeatures].some(
       (feature) => feature.split(":")[0] === "HappyEyeballsV3"
@@ -1482,18 +1484,13 @@ async function launchChromium(options = {}) {
   }
   for (let index = chromiumArgs.length - 1; index >= 0; index -= 1) {
     const arg = chromiumArgs[index];
-    if (
-      arg.startsWith("--enable-features=") ||
-      (isCI && arg.startsWith("--disable-features="))
-    ) {
+    if (arg.startsWith("--enable-features=") || arg.startsWith("--disable-features=")) {
       chromiumArgs.splice(index, 1);
     }
   }
   chromiumArgs.push(`--enable-features=${[...new Set(enabledFeatures)].join(",")}`);
 
-  if (isCI) {
-    // Fresh CI profiles do not need Chrome's Google time, AI eligibility, or form autofill services.
-    disabledFeatures.push("NetworkTimeServiceQuerying", "AimEnabled", "AutofillServerCommunication");
+  if (disabledFeatures.length) {
     chromiumArgs.push(`--disable-features=${[...new Set(disabledFeatures)].join(",")}`);
   }
 
@@ -1560,7 +1557,7 @@ async function launchChromium(options = {}) {
       if (chromePid) {
         console.error(`[*] Chromium spawned (PID: ${chromePid})`);
         writePidWithMtime(
-          path.join(outputDir, "chrome.pid"),
+          getChromeSessionPaths(outputDir).chromePidFile,
           chromePid,
           chromeStartTime
         );
@@ -2056,7 +2053,7 @@ async function killChrome(pid, outputDir = null, timeoutMs = 10000) {
   // Note: hook-specific .pid files are cleaned up by run_hook() and Snapshot.cleanup()
   if (outputDir && processTreeExited) {
     try {
-      fs.unlinkSync(path.join(outputDir, "chrome.pid"));
+      fs.unlinkSync(getChromeSessionPaths(outputDir).chromePidFile);
     } catch (e) {}
   }
 
@@ -2529,24 +2526,7 @@ async function loadUnpackedExtensionsIntoBrowser(
   console.error(
     `[⚙️] Loading ${validExtensions.length} unpacked chrome extensions into browser...`
   );
-  const runtimeUser =
-    typeof process.getuid === "function" ? process.getuid() : "user";
-  const lockRoot = path.join(os.tmpdir(), `abx-chrome-${runtimeUser}`);
-  try {
-    fs.mkdirSync(lockRoot, { mode: 0o700 });
-  } catch (error) {
-    if (error?.code !== "EEXIST") throw error;
-  }
-  const lockRootStat = fs.lstatSync(lockRoot);
-  if (
-    !lockRootStat.isDirectory() ||
-    lockRootStat.isSymbolicLink() ||
-    (typeof process.getuid === "function" &&
-      lockRootStat.uid !== process.getuid())
-  ) {
-    throw new Error(`Unsafe Chrome extension lock directory: ${lockRoot}`);
-  }
-  fs.chmodSync(lockRoot, 0o700);
+  const lockRoot = chromeRuntimeRoot();
   // Fork here, rather than only in the launch hook, so on-demand extension
   // loads receive exactly the same isolation as eager browser setup.
   const runtimeExtensionsDir = getBrowserExtensionsDir(browser.wsEndpoint());
@@ -2766,6 +2746,7 @@ function readBrowserMetadata(chromeSessionDir) {
     }
     return {
       ...(Object.hasOwn(parsed, "random_seed") ? { random_seed: parsed.random_seed } : {}),
+      ...(Number.isSafeInteger(parsed.pid) ? { pid: parsed.pid } : {}),
       ready: parsed.ready === true,
       extensions: Array.isArray(parsed.extensions) ? parsed.extensions : [],
       ...(parsed.userAgentOverride ? { userAgentOverride: parsed.userAgentOverride } : {}),
@@ -2775,12 +2756,14 @@ function readBrowserMetadata(chromeSessionDir) {
   }
 }
 
-function writeBrowserMetadata(chromeSessionDir, extensions = [], userAgentOverride = null, randomSeed = undefined) {
+function writeBrowserMetadata(chromeSessionDir, extensions = [], userAgentOverride = null, randomSeed = undefined, pid = null) {
   writeFileAtomic(
     path.join(path.resolve(chromeSessionDir), "browser.json"),
     JSON.stringify(
       {
         ...(randomSeed !== undefined ? { random_seed: randomSeed } : {}),
+        // Historical display only. Process ownership always comes from local scratch.
+        ...(pid ? { pid } : {}),
         ready: true,
         extensions: Array.isArray(extensions) ? extensions : [],
         ...(userAgentOverride ? { userAgentOverride } : {}),
@@ -2843,6 +2826,55 @@ function findChromium() {
 // Snapshot Hook Utilities (for CDP-based plugins like ssl, responses, dns)
 // ============================================================================
 
+// A crawl and its tabs can share a browser but have distinct lifetimes.
+// Key local state by session directory, even before a CDP URL is available.
+const runtimeDirs = new Map();
+function chromeRuntimeDir(sessionDir) {
+  const absolute = path.resolve(sessionDir);
+  // The interactive persona launcher already supplies its private .browser
+  // directory. Its detached browser is shared across separate CLI invocations.
+  if (path.basename(absolute) === ".browser") return absolute;
+  if (runtimeDirs.has(absolute)) return runtimeDirs.get(absolute);
+  // A subprocess cwd resolves symlinks (e.g. /var -> /private/var on macOS)
+  // while SNAP_DIR can still contain the original spelling.
+  let canonical;
+  try {
+    canonical = fs.realpathSync.native(absolute);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    // Missing session directories can still have a symlinked ancestor.
+    let parent = absolute;
+    while (parent !== path.dirname(parent)) {
+      parent = path.dirname(parent);
+      try {
+        canonical = path.join(fs.realpathSync.native(parent), path.relative(parent, absolute));
+        break;
+      } catch (err) {
+        if (err.code !== "ENOENT") throw err;
+      }
+    }
+  }
+  const key = crypto.createHash("sha256").update(canonical).digest("hex");
+  const directory = path.join(chromeRuntimeRoot(), key);
+  runtimeDirs.set(absolute, directory);
+  return directory;
+}
+
+// Remove only the transient files once their owner has finished. A launch
+// or tab lock can still be held here, so never recursively remove the session.
+function cleanupChromeRuntime(sessionDir) {
+  const directory = chromeRuntimeDir(sessionDir);
+  if (directory === path.resolve(sessionDir)) return; // Persistent interactive persona.
+  for (const name of ["chrome.pid", "persona_state.json", "export-tabs", "export-snapshots"]) {
+    fs.rmSync(path.join(directory, name), { recursive: true, force: true });
+  }
+  try {
+    fs.rmdirSync(directory);
+  } catch (error) {
+    if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+  }
+}
+
 const CHROME_SESSION_FILES = Object.freeze({
   cdpUrl: "cdp_url.txt",
   targetId: "target_id.txt",
@@ -2874,7 +2906,7 @@ function getChromeSessionPaths(chromeSessionDir) {
     sessionDir,
     cdpFile: path.join(sessionDir, CHROME_SESSION_FILES.cdpUrl),
     targetIdFile: path.join(sessionDir, CHROME_SESSION_FILES.targetId),
-    chromePidFile: path.join(sessionDir, CHROME_SESSION_FILES.chromePid),
+    chromePidFile: path.join(chromeRuntimeDir(sessionDir), CHROME_SESSION_FILES.chromePid),
     browserFile: path.join(sessionDir, CHROME_SESSION_FILES.browser),
     urlFile: path.join(sessionDir, "url.txt"),
     navigationFile: path.join(sessionDir, "navigation.json"),
@@ -3272,6 +3304,7 @@ async function cleanupStaleChromeSessionArtifacts(
     } catch (error) {}
   }
 
+  cleanupChromeRuntime(chromeSessionDir);
   return { ...inspection, cleanedFiles };
 }
 
@@ -4324,8 +4357,7 @@ function installExportPageShutdown() {
 }
 
 function exportPageLeasePaths(chromeSessionDir) {
-  const root = path.resolve(chromeSessionDir);
-  return { root: path.join(root, "export-tabs") };
+  return { root: path.join(chromeRuntimeDir(chromeSessionDir), "export-tabs") };
 }
 
 function publishBrowserExportOwner(chromeSessionDir, lease) {
@@ -4334,7 +4366,7 @@ function publishBrowserExportOwner(chromeSessionDir, lease) {
     String(config.CHROME_ISOLATION || "crawl").toLowerCase() === "snapshot"
       ? path.resolve(chromeSessionDir)
       : path.join(path.resolve(config.CRAWL_DIR || getCrawlDir()), "chrome");
-  const registry = path.join(ownerDir, "export-snapshots");
+  const registry = path.join(chromeRuntimeDir(ownerDir), "export-snapshots");
   const owner = {
     chromeSessionDir: path.resolve(chromeSessionDir),
     cdpUrl: lease.cdpUrl,
@@ -4357,7 +4389,7 @@ async function sweepBrowserExportPages({
   offset = 0,
 }) {
   const registry = path.join(
-    path.resolve(chromeSessionDir),
+    chromeRuntimeDir(chromeSessionDir),
     "export-snapshots"
   );
   if (!fs.existsSync(registry) || !cdpUrl) return 0;
@@ -5502,7 +5534,8 @@ async function closeBrowserInChromeSession(options = {}) {
 }
 
 function personaImportState(outputDir, cdpUrl, cookieFiles) {
-  const filename = path.join(outputDir, "persona_state.json");
+  const filename = path.join(chromeRuntimeDir(outputDir), "persona_state.json");
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
   const hash = crypto.createHash("sha256").update(cdpUrl);
   for (const file of cookieFiles) {
     hash.update(file);
@@ -5600,7 +5633,12 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
   const nativeUserAgent = version.userAgent.replace("HeadlessChrome/", "Chrome/");
   if (userAgentCache) {
     // Write the measured launch identity, not the per-target persona override.
-    writeFileAtomic(userAgentCache, JSON.stringify({ userAgent: nativeUserAgent }));
+    try {
+      writeFileAtomic(userAgentCache, JSON.stringify({ userAgent: nativeUserAgent }));
+    } catch (error) {
+      // HTTP hooks can use browser.json even if the shared cache is full.
+      console.error(`Could not cache Chrome user agent: ${error.message}`);
+    }
   }
   // Headless Chromium announces itself in its default UA (not in its hints).
   const userAgent = configuredChromeUserAgent(config.CHROME_USER_AGENT || config.USER_AGENT, version.product)
@@ -6021,10 +6059,11 @@ async function ensureChromeSession(options = {}) {
 
   try {
     if (resolvedPid) {
-      fs.writeFileSync(path.join(outputDir, "chrome.pid"), String(resolvedPid));
+      fs.mkdirSync(chromeRuntimeDir(outputDir), { recursive: true });
+      fs.writeFileSync(getChromeSessionPaths(outputDir).chromePidFile, String(resolvedPid));
     } else {
       try {
-        fs.unlinkSync(path.join(outputDir, "chrome.pid"));
+        fs.unlinkSync(getChromeSessionPaths(outputDir).chromePidFile);
       } catch (error) {}
     }
     fs.writeFileSync(path.join(outputDir, "cdp_url.txt"), resolvedCdpUrl);
@@ -6121,13 +6160,13 @@ async function ensureChromeSession(options = {}) {
   // Remote and reused sessions can't establish which binary/args launched them.
   const userAgentCache = launchedNewBrowser && personaConfig && getChromeUserAgentCachePath({
     ...chromeLaunchOptions, CHROME_BINARY: resolvedBinary,
-  }, personaConfig.ABXPKG_LIB_DIR);
+  }, personaConfig.TMP_DIR, true);
   const personaHydration = personaConfig && (!reusingSession || hydrateReusedSession)
     ? await startPersonaHydration(puppeteer, resolvedCdpUrl, personaConfig, { importStorage: !importState.imported, outputDir, downloadsDir, userAgentCache })
     : null;
   importState.save();
   // Snapshot hooks inherit browser.json; navigation re-applies this identity.
-  writeBrowserMetadata(outputDir, installedExtensions, personaHydration?.userAgentOverride, randomSeed);
+  writeBrowserMetadata(outputDir, installedExtensions, personaHydration?.userAgentOverride, randomSeed, resolvedPid);
 
     return {
       stopPersonaHydration: personaHydration?.stop || null,
@@ -6402,6 +6441,9 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
 
 // Export all functions
 module.exports = {
+  chromeRuntimeDir,
+  cleanupChromeRuntime,
+  getChromeSessionPaths,
   captureOriginalResponseBodies,
   captureBrowserDownloads,
   withTimeout,

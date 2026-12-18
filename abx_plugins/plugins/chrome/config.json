@@ -240,7 +240,7 @@
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-default-apps",
-        "--disable-features=HttpsFirstBalancedModeAutoEnable,IdbSqliteBackingStore",
+        "--disable-features=HttpsFirstBalancedModeAutoEnable,IdbSqliteBackingStore,NetworkTimeServiceQuerying,AimEnabled,AutofillServerCommunication",
         "--disable-sync",
         "--disable-infobars",
         "--disable-blink-features=AutomationControlled,FileSystemAccessLocal",

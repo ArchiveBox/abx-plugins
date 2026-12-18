@@ -34,6 +34,8 @@ if (CHROME_ISOLATION === "crawl") {
 
 const {
   acquireSessionLock,
+  chromeRuntimeDir,
+  getChromeSessionPaths,
   ensureChromeSession,
   closeBrowserInChromeSession,
   getChromeSessionOptionsFromConfig,
@@ -96,9 +98,8 @@ async function cleanup() {
       );
       return;
     }
-    const launchStatePublished = ["chrome.pid", "cdp_url.txt"].some(
-      (fileName) => fs.existsSync(path.join(activeChromeDir, fileName))
-    );
+    const { chromePidFile, cdpFile } = getChromeSessionPaths(activeChromeDir);
+    const launchStatePublished = fs.existsSync(chromePidFile) || fs.existsSync(cdpFile);
     if (launchStatePublished) {
       console.error(
         "[*] Cleaning up in-progress local Chrome from persisted state"
@@ -148,7 +149,7 @@ async function main() {
 
   try {
     releaseLock = await acquireSessionLock(
-      path.join(OUTPUT_DIR, ".launch.lock")
+      path.join(chromeRuntimeDir(OUTPUT_DIR), ".launch.lock")
     );
     const keepAlive = CHROME_KEEPALIVE;
     const cdpUrlOverride = CHROME_CDP_URL;

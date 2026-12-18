@@ -21,6 +21,7 @@ from abx_plugins.plugins.base.testing import (
     wait_for_file,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_UTILS,
     kill_chromium_session,
     launch_chromium_session,
@@ -353,7 +354,9 @@ const c = require(process.argv[1]), awp = require(process.argv[2]);
         timeout=30,
     )
     assert live.returncode != 0 and "Stop Chrome" in live.stderr
-    chrome_process = psutil.Process(int((chrome_dir / "chrome.pid").read_text()))
+    chrome_process = psutil.Process(
+        int((chrome_runtime_dir(chrome_dir, env) / "chrome.pid").read_text()),
+    )
     closed = subprocess.run(
         [
             env["NODE_BINARY"],
@@ -1011,7 +1014,12 @@ def _publish_child_snapshot_session(
     env: dict[str, str],
 ) -> None:
     child_chrome_dir.mkdir(parents=True)
-    for file_name in ("browser.json", "cdp_url.txt", "chrome.pid"):
+    chrome_runtime_dir(child_chrome_dir, env).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        chrome_runtime_dir(crawl_chrome_dir, env) / "chrome.pid",
+        chrome_runtime_dir(child_chrome_dir, env) / "chrome.pid",
+    )
+    for file_name in ("browser.json", "cdp_url.txt"):
         shutil.copy2(crawl_chrome_dir / file_name, child_chrome_dir / file_name)
     (child_chrome_dir / "target_id.txt").write_text(f"{child_target_id}\n")
     (child_chrome_dir / "url.txt").write_text("about:blank\n")

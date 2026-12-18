@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_NAVIGATE_HOOK,
     CHROME_TAB_HOOK,
     CHROME_UTILS,
@@ -183,7 +184,9 @@ const {{connectToPage,getTargetIdFromTarget,sendBrowserCommand}} = require({json
             lease_path = None
             lease = None
             while time.monotonic() - observed_at < 15:
-                for candidate in (second_chrome / "export-tabs").glob("*.json"):
+                for candidate in (
+                    chrome_runtime_dir(second_chrome, second_env) / "export-tabs"
+                ).glob("*.json"):
                     current = json.loads(candidate.read_text())
                     if current.get("targetId"):
                         lease_path, lease = candidate, current
