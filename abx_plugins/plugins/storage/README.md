@@ -61,7 +61,7 @@ searches files below the selected folder. Disk sizes retain dfdu's allocation
 and hard-link accounting. The capacity meter describes the filesystem containing
 the collection at scan time. **Rescan** uses a CSRF-protected POST.
 
-Use [Tools → Storage setup](https://github.com/ArchiveBox/ArchiveBox/wiki/Setting-Up-Storage) to configure uploads. Completed inventories are local, so browsing and sorting
+Use [Admin → Machine → Storage setup](https://github.com/ArchiveBox/ArchiveBox/wiki/Setting-Up-Storage) to configure uploads. Completed inventories are local, so browsing and sorting
 do not contact B2. Scanner limits do not limit the mount daemon's own
 directory-cache memory.
 
