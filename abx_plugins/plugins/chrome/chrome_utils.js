@@ -3539,7 +3539,7 @@ async function downloadBrowserResource({ cdpSession, url, outputPath, timeoutMs,
 
 async function copyBrowserDownload(src, dest) {
   // libuv's copyFile sets the download's timestamps on the destination.
-  // On a versioned rclone/S3 mount that metadata update can copy the whole object.
+  // On a versioned S3 mount that metadata update can copy the whole object.
   const { mode } = await fs.promises.stat(src);
   let output = dest;
   let file;

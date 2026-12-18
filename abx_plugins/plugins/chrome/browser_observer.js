@@ -10,7 +10,7 @@ const { startPageScreencast } = require("../chrome_screencast/screencast.js");
 
 // tabs.json is rewritten on every tab title/focus/navigation event and frame
 // mailboxes up to 10x/second per viewed tab. Crawl/persona dirs may be slow
-// remote storage (e.g. rclone FUSE, where each write through a symlinked path
+// remote storage (e.g. FUSE, where each write through a symlinked path
 // costs READLINK/CREATE/RENAME round trips), so this disposable live state
 // lives on local TMP_DIR. It is keyed by the browser's CDP endpoint, which
 // readers already get from the session dir's durable cdp_url.txt.

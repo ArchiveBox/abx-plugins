@@ -1,7 +1,7 @@
 # Google Docs
 
 Exports Google Docs, Sheets, Slides and Drawings through the snapshot's existing
-Chrome tab. No Google API client, API key, OAuth consent flow, rclone, office
+Chrome tab. No Google API client, API key, OAuth consent flow, office
 converter, or additional runtime dependency is needed.
 
 The Chrome persona must already have access to private documents. Use the same
@@ -83,5 +83,3 @@ The live tests require access to Google and do not skip network/export failures.
 
 Google's browser export URLs are a web UI interface and may change. See Google's
 [supported export formats](https://developers.google.com/workspace/drive/api/guides/ref-export-formats).
-The [rclone Drive backend](https://rclone.org/drive/) uses OAuth authorization;
-adding it would not satisfy reuse of an existing browser session.

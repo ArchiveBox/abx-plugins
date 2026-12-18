@@ -142,7 +142,7 @@ def measure_git_phase(phase: str):
 
 
 def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
-    # Readers and rclone must never see a half-written archive at the saved path.
+    # Readers and uploaders must never see a half-written archive at the saved path.
     # Leave the current output intact until the new bytes are all on its filesystem.
     with (
         tempfile.TemporaryDirectory(prefix=".git-", dir=SNAP_DIR) as pending,
@@ -182,7 +182,7 @@ def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
                 share_file(source, staged, OUTPUT_DIR / REPOSITORY_ZIP)
             else:
                 shutil.copyfile(source, staged)
-        # Keep rclone from uploading the temporary README while the ZIP is still copying.
+        # Avoid uploading the temporary README while the ZIP is still copying.
         staged_writers.close()
         with measure_git_phase("publish ZIP and README"):
             if OUTPUT_DIR.is_symlink():
