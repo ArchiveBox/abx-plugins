@@ -65,6 +65,7 @@ def candidates(script, url, timeout, headers):
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return []
+    captured_headers = isinstance(headers, dict)
     headers = (
         {str(key).lower(): value for key, value in headers.items()}
         if isinstance(headers, dict)
@@ -73,9 +74,9 @@ def candidates(script, url, timeout, headers):
     header = headers.get("sourcemap") or headers.get("x-sourcemap")
     if isinstance(header, str) and header.strip():
         return [header.strip()]
-    if parts.scheme in ("http", "https"):
-        # The responses manifest does not retain HTTP headers. Re-fetch the
-        # script to discover a published SourceMap header when possible.
+    if not captured_headers:
+        # Older response indexes have no headers field. Only those need an
+        # HTTP lookup to distinguish an absent header from an unknown one.
         try:
             request = Request(url, headers={"User-Agent": str(CONFIG.USER_AGENT)})
             with urlopen(request, timeout=timeout) as response:
@@ -150,7 +151,7 @@ def main(url):
                 source.read_bytes(),
                 script_url,
                 min(timeout, 5),
-                entry.get("headers", {}),
+                entry.get("headers"),
             ):
                 try:
                     raw, map_url = get_map(

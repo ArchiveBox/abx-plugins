@@ -341,7 +341,8 @@ async function setupListener() {
         request.frame?.() === page.mainFrame();
 
       // Determine file extension
-      const mimeType = response.headers()["content-type"] || "";
+      const headers = response.headers();
+      const mimeType = headers["content-type"] || "";
       const mimeBase = mimeType.split(";")[0].trim().toLowerCase();
       let extension =
         getExtensionFromMimeType(mimeType) || getExtensionFromUrl(url);
@@ -454,6 +455,14 @@ async function setupListener() {
         extension,
       };
 
+      if (resourceType === "script") {
+        // An empty object confirms Chrome saw no map header. Keep only these
+        // two fields so the consumer never has to re-request every script.
+        indexEntry.headers = {
+          sourcemap: headers.sourcemap,
+          "x-sourcemap": headers["x-sourcemap"],
+        };
+      }
       await publishResponse(indexPath, indexEntry, uniquePath, aliasPaths);
     } catch (error) {
       // A body/index write failure is not an empty successful capture. Retain

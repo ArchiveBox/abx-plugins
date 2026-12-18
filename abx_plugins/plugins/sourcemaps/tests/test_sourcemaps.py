@@ -33,7 +33,7 @@ def test_captures_external_and_inline_source_maps(tmp_path, httpserver, slow):
     ).encode()
     data = base64.b64encode(inline).decode()
     httpserver.expect_request("/").respond_with_data(
-        '<!doctype html><title>Source maps</title><script src="/bundle.js"></script><script src="/inline.js"></script><script src="/header.js"></script><script src="/legacy.js"></script>'
+        '<!doctype html><title>Source maps</title><script src="/bundle.js"></script><script src="/inline.js"></script><script src="/header.js"></script><script src="/legacy.js"></script><script src="/plain.js"></script>'
         + ('<script src="/slow.js"></script>' if slow else ""),
         content_type="text/html",
     )
@@ -53,6 +53,10 @@ def test_captures_external_and_inline_source_maps(tmp_path, httpserver, slow):
     httpserver.expect_request("/header.map").respond_with_data(
         external,
         content_type="application/json",
+    )
+    httpserver.expect_request("/plain.js").respond_with_data(
+        'console.log("plain");',
+        content_type="application/javascript",
     )
     httpserver.expect_request("/legacy.js").respond_with_data(
         'console.log("legacy");',
@@ -83,7 +87,13 @@ def test_captures_external_and_inline_source_maps(tmp_path, httpserver, slow):
     url = httpserver.url_for("/")
     script_urls = [
         httpserver.url_for(path)
-        for path in ("/bundle.js", "/inline.js", "/header.js", "/legacy.js")
+        for path in (
+            "/bundle.js",
+            "/inline.js",
+            "/header.js",
+            "/legacy.js",
+            "/plain.js",
+        )
     ]
     if slow:
         script_urls.append(httpserver.url_for("/slow.js"))
@@ -122,6 +132,9 @@ def test_captures_external_and_inline_source_maps(tmp_path, httpserver, slow):
             process.terminate()
             stdout, stderr = process.communicate(timeout=30)
         assert process.returncode == 0, (stdout, stderr)
+        script_requests = [
+            req.path for req, _ in httpserver.log if req.path.endswith(".js")
+        ]
         output = destination / "sourcemaps"
         output.mkdir(exist_ok=True)
         result = subprocess.run(
@@ -153,3 +166,6 @@ def test_captures_external_and_inline_source_maps(tmp_path, httpserver, slow):
     assert maps[httpserver.url_for("/inline.js")] == inline
     assert maps[httpserver.url_for("/header.js")] == external
     assert maps[httpserver.url_for("/legacy.js")] == inline
+    assert [
+        req.path for req, _ in httpserver.log if req.path.endswith(".js")
+    ] == script_requests

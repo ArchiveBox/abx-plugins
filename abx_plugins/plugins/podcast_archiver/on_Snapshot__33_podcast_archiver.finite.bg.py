@@ -15,7 +15,11 @@ from pathlib import Path
 
 import rich_click as click
 
-from abx_plugins.plugins.base.utils import emit_archive_result_record, load_config
+from abx_plugins.plugins.base.utils import (
+    captured_document_path,
+    emit_archive_result_record,
+    load_config,
+)
 
 CONFIG_PATH = Path(__file__).resolve().with_name("config.json")
 MEDIA_SUFFIXES = {
@@ -53,9 +57,16 @@ def main(url: str) -> None:
             url,
             headers={"User-Agent": str(config.USER_AGENT)},
         )
-        with urllib.request.urlopen(
-            request,
-            timeout=config.PODCAST_ARCHIVER_TIMEOUT,
+        # Inspect the same raw bytes Chrome received. Some origins stall a
+        # second client even after the browser has finished loading the page.
+        document = captured_document_path(output_dir.parent, url)
+        with (
+            document.open("rb")
+            if document
+            else urllib.request.urlopen(
+                request,
+                timeout=config.PODCAST_ARCHIVER_TIMEOUT,
+            )
         ) as response:
             parser = ET.XMLPullParser(events=("start", "end"))
             is_feed = False
