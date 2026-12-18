@@ -4903,9 +4903,12 @@ async function connectToPage(options = {}) {
       `Timed out connecting to page browser at ${state.cdpUrl}`,
       (lateBrowser) => lateBrowser.disconnect()
     ).catch((error) => {
-      lastError = error instanceof Error
-        ? error
-        : new Error(error?.message || String(error), { cause: error });
+      // Puppeteer may reject with a WebSocket ErrorEvent. Its underlying
+      // socket error carries the reason even when the event message is empty.
+      const cause = error?.error ?? error;
+      lastError = cause instanceof Error
+        ? cause
+        : new Error(cause?.message || error?.message || (typeof cause === "string" && cause) || "CDP connection failed", { cause: error });
       return null;
     });
 
