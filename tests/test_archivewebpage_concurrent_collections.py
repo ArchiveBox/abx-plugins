@@ -3102,3 +3102,82 @@ source.addEventListener('sourceopen', async () => {{
     # Replay slices bytestart/byteend requests out of this one full response.
     assert clip_rows[0]["status"] == 200, clip_rows
     assert record.rstrip(b"\r\n").endswith(clip), "WACZ lacks the full video file"
+
+
+def test_recording_worker_exits_during_stop(
+    archivewebpage_crawl,
+    chrome_test_url,
+    tmp_path,
+):
+    """A stop waiting on a dead popup port must release the crawl export lock."""
+    env, _, tab_processes = archivewebpage_crawl
+    snapshot, snapshot_env = _start_snapshot_recording(
+        tmp_path,
+        env,
+        tab_processes,
+        snapshot_id="worker-exits-during-stop",
+        url=chrome_test_url,
+    )
+    directory = snapshot / "archivewebpage"
+    script = r"""
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const utils = require(process.argv[1]);
+const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
+(async () => {
+  const { browser, page } = await utils.connectToPage({chromeSessionDir: process.argv[2]});
+  const control = await page.target().createCDPSession();
+  let child;
+  try {
+    // Stop the real worker as it receives stopRecording. Pausing detach
+    // avoids racing a normal acknowledgement on small local captures.
+    await control.send("ServiceWorker.enable");
+    const target = browser.targets().find(t => t.url() === `chrome-extension://${state.extensionId}/bg.js`);
+    const worker = await target.createCDPSession();
+    await worker.send("Debugger.enable");
+    const {result} = await worker.send("Runtime.evaluate", {
+      expression: `self.recorders[${state.chromeTabId}].detach`
+    });
+    await worker.send("Debugger.setBreakpointOnFunctionCall", {objectId: result.objectId});
+    const paused = once(worker, "Debugger.paused");
+    child = spawn(process.argv[3], ["--url=" + process.argv[4]], {stdio: ["ignore", "inherit", "inherit"]});
+    const exit = once(child, "exit");
+    await paused;
+    console.error("stopping test worker");
+    await control.send("ServiceWorker.stopAllWorkers");
+    const [code] = await exit;
+    process.exitCode = code;
+  } finally {
+    child?.kill();
+    await control.detach();
+    await browser.disconnect();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            script,
+            str(CHROME_UTILS),
+            str(snapshot / "chrome"),
+            str(ARCHIVEWEBPAGE_STOP_HOOK),
+            chrome_test_url,
+        ],
+        cwd=directory,
+        capture_output=True,
+        env=snapshot_env | {"ARCHIVEWEBPAGE_TIMEOUT": "10"},
+        text=True,
+        timeout=30,
+    )
+    assert "stopping test worker" in result.stderr, result.stderr
+    assert result.returncode == 1, result.stderr
+    assert "disconnected while waiting for recording stop" in result.stderr, (
+        result.stderr
+    )
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "failed", result.stdout
+    assert "phase=export started" not in result.stderr
+    assert (directory / "recording.json").is_file()
+    assert not (directory / "archivewebpage.wacz").exists()
+    assert not (Path(env["CRAWL_DIR"]) / "archivewebpage/.stop_export.lock").exists()

@@ -102,17 +102,30 @@ async function stopExactRecording(helperPage, state, timeoutMs) {
             resolve(queuedMessages.splice(queuedIndex, 1)[0]);
             return;
           }
-          const onMessage = (message) => {
-            if (!predicate(message)) return;
+          const cleanup = () => {
             clearTimeout(timer);
             port.onMessage.removeListener(onMessage);
+            port.onDisconnect.removeListener(onDisconnect);
+          };
+          const onMessage = (message) => {
+            if (!predicate(message)) return;
+            cleanup();
             resolve(message);
           };
+          // A restarted MV3 worker cannot reply on its predecessor's port.
+          // Release the crawl export lock without treating an interrupted
+          // recording as committed or deleting its collection.
+          const onDisconnect = () => {
+            cleanup();
+            const reason = chrome.runtime.lastError?.message;
+            reject(new Error(`ArchiveWeb.page disconnected while waiting for ${label}${reason ? `: ${reason}` : ""}`));
+          };
           const timer = setTimeout(() => {
-            port.onMessage.removeListener(onMessage);
+            cleanup();
             reject(new Error(`timed out waiting for ${label}`));
           }, timeoutMs);
           port.onMessage.addListener(onMessage);
+          port.onDisconnect.addListener(onDisconnect);
         });
       }
 
