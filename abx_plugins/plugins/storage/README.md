@@ -61,11 +61,7 @@ searches files below the selected folder. Disk sizes retain dfdu's allocation
 and hard-link accounting. The capacity meter describes the filesystem containing
 the collection at scan time. **Rescan** uses a CSRF-protected POST.
 
-For rclone/S3 mounts, `--use-server-modtime` avoids per-object metadata requests
-by using the backend upload time as the file modification time. Use normal
-on-demand directory listing, or a narrowly scoped nonrecursive lookup. Configure
-mount options according to your timestamp requirements; the plugin does not
-change rclone settings. Completed inventories are local, so browsing and sorting
+Use [Tools → Storage setup](https://github.com/ArchiveBox/ArchiveBox/wiki/Setting-Up-Storage) to configure uploads. Completed inventories are local, so browsing and sorting
 do not contact B2. Scanner limits do not limit the mount daemon's own
 directory-cache memory.
 

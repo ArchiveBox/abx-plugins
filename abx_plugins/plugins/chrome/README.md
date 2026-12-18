@@ -100,7 +100,7 @@ Hooks publishing a completed browser file use `chrome_utils.moveBrowserDownload(
 when they own the download or `chrome_utils.copyBrowserDownload(src, dest)` when
 the source must remain available. Moves use a native rename on the same filesystem.
 Copies stream the bytes with a fresh destination mtime, avoiding a second object
-version on rclone/S3 mounts. Provider exports that produce a `downloads.json`
+version on S3 mounts. Provider exports that produce a `downloads.json`
 manifest use `saveDownloads` in `base/downloads.js`, which already streams each file.
 
 The default flags disable automatic activation of HTTPS-First balanced mode.

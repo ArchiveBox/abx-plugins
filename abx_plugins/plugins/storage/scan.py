@@ -235,7 +235,7 @@ def native_scan(
                 "--threads",
                 str(threads),
                 # Collections commonly mount their archive directory separately
-                # (including rclone/B2). Traverse those mounts, but not symlinks.
+                # (including B2). Traverse those mounts, but not symlinks.
                 "--cross-mounts",
                 "--network",
                 # This UI needs sizes, not cleanup rules or extent probing that

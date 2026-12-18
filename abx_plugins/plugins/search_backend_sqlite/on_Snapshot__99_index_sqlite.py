@@ -289,9 +289,9 @@ def sync_source_symlinks(contents: list[tuple[str, str, Path]]) -> list[Path]:
     links: list[Path] = []
     for source_id, _content, source_path in contents:
         link_name = source_id.replace("/", "__")
-        # rclone stores symlinks with a .rclonelink suffix in its local cache.
+        # Some object storage mounts append an 11-byte suffix to symlinks.
         # Reserve that suffix within the filesystem's 255-byte filename limit.
-        if len(os.fsencode(link_name + ".rclonelink")) > 255:
+        if len(os.fsencode(link_name)) + 11 > 255:
             source_hash = hashlib.sha256(os.fsencode(source_id)).hexdigest()
             link_name = f"source-{source_hash}{source_path.suffix}"
         link_path = OUTPUT_DIR / link_name

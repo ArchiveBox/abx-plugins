@@ -50,7 +50,7 @@ def published_browsers(config, *, sources, snapshot_targets=False):
     """Discover live published sessions, grouped by browser WebSocket identity.
 
     The Agent panel polls this every second. Session dirs live on archive
-    storage that may be remote (e.g. rclone FUSE), and probing their
+    storage that may be remote (e.g. FUSE), and probing their
     descriptor files for every persona and running chrome process made each
     poll do dozens of network round trips. Each browser's observer publishes
     its endpoint, session dir, PID and tabs on local TMP_DIR, so discovery

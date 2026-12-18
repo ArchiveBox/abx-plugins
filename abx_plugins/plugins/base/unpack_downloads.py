@@ -28,7 +28,7 @@ def unpack_downloads(output: Path, request: dict) -> dict:
         old_manifest = {}
     with tempfile.TemporaryDirectory(prefix=".unpack-", dir=output) as temporary:
         # A same-basename directory move into this temporary parent can evict
-        # its existing child on rclone FUSE when backing up the old files tree.
+        # its existing child on FUSE when backing up the old files tree.
         staging = Path(temporary) / "incoming"
         staging.mkdir()
 
