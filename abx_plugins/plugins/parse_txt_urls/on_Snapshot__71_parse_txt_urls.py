@@ -35,6 +35,7 @@ from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     emit_snapshot_record,
     build_request,
+    has_failed_source_navigation,
     load_config,
     read_file_url_text,
     write_text_atomic,
@@ -315,7 +316,13 @@ def main(
                 readers = []
             else:
                 readers = [io.StringIO(file_content)]
-        elif not source_paths and url.startswith(("http://", "https://")):
+        elif (
+            not source_paths
+            and url.startswith(("http://", "https://"))
+            # Like the other importers, use saved documents first and avoid
+            # repeating a failed capture's request just to find more links.
+            and not has_failed_source_navigation(url, urls_file.parent.parent)
+        ):
             config = load_config()
             timeout = config.TIMEOUT
             user_agent = config.USER_AGENT
