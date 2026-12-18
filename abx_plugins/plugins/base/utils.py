@@ -1938,7 +1938,7 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
 
     def provider_export(directory: Path) -> Path | None:
         # A literal */downloads.json glob repeats one remote lookup per missing
-        # manifest in every extractor. rclone can reuse a shallow listing across
+        # manifest in every extractor. A mount can reuse a shallow listing across
         # all of them, even when the directory contains no manifest.
         try:
             with os.scandir(directory) as entries:

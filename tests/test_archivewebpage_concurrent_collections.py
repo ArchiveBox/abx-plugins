@@ -438,6 +438,7 @@ const c = require(process.argv[1]), awp = require(process.argv[2]);
 def archivewebpage_crawl(
     request,
     tmp_path,
+    tmp_path_factory,
 ) -> Iterator[tuple[dict[str, str], Path, list[subprocess.Popen[str]]]]:
     """Run the real shared-browser topology used by an ArchiveBox crawl.
 
@@ -455,6 +456,12 @@ def archivewebpage_crawl(
     plugins = ["archivewebpage", "ublock"]
     if env.get("SINGLEFILE_ENABLED") == "true":
         plugins.append("singlefile")
+    # Each worker runs these crawls serially. Reuse the pinned downloads
+    # within a worker, keeping SingleFile out of cases that do not request it.
+    # Profiles, recordings and the patched worker remain private to each crawl.
+    root = tmp_path_factory.getbasetemp() / "-".join(plugins) / "chromewebstore"
+    env["ABXPKG_CHROMEWEBSTORE_ROOT"] = str(root)
+    env["CHROMEWEBSTORE_EXTENSIONS_DIR"] = str(root / "extensions")
     for plugin_name in plugins:
         plugin_dir = CHROME_UTILS.parent.parent / plugin_name
         installed = install_required_binary_from_config(

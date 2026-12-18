@@ -1648,7 +1648,7 @@ def test_chrome_launch_and_tab_creation(chrome_test_url):
 def test_browser_observer_keeps_live_state_in_tmp_dir_not_crawl_dir(httpserver):
     """ArchiveBox's browser observer rewrites tabs.json on every title, focus
     and navigation event, and frame mailboxes up to 10x/second per viewed tab.
-    Archive dirs may be slow remote storage (e.g. rclone FUSE with symlinks
+    Archive dirs may be slow remote storage (e.g. FUSE with symlinks
     stored as files), where every rewrite costs FUSE lookups/creates/renames,
     so this live state must live under local TMP_DIR, not the crawl dir."""
     httpserver.expect_request("/clock").respond_with_data(

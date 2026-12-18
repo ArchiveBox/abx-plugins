@@ -243,7 +243,7 @@ async function downloadExactWacz(
     await completed;
     reportExport("move-started");
     // cwd already pins this hook's output directory. Absolute publication/stat
-    // walks expired rclone ancestors and can list thousands of sibling snapshots
+    // walks expired directory entries and can list thousands of sibling snapshots
     // before rename even returns EXDEV. Keep both move and validation relative;
     // Chrome's download directory and our external output-path contract stay absolute.
     const localDestPath = path.relative(process.cwd(), path.resolve(destPath));

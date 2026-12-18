@@ -177,10 +177,10 @@ async function publishResponse(indexPath, entry, target, paths) {
   if (pendingWrites.length >= 8) await pendingWrites.shift().done;
 }
 
-// FUSE_SUPER_MAGIC on Linux. On rclone's S3 mount an unlisted directory
+// FUSE_SUPER_MAGIC on Linux. On an S3 mount an unlisted directory
 // makes every new filename pay a remote existence check. A single readdir
 // populates the VFS cache. A resumed capture may already have thousands of
-// files, so consume just the first entry and leave the listing in rclone.
+// files, so consume just the first entry and leave the listing in the mount cache.
 const fuse = process.platform === "linux" && fs.statfsSync(OUTPUT_DIR).type === 0x65735546;
 async function cacheDirectory(dir) {
   if (!fuse) return;
@@ -266,7 +266,7 @@ async function writeSpooledResponse(filename, outputPath) {
     },
   });
   // Do not use copyFile: preserving scratch timestamps can rewrite the full
-  // object on an rclone mount. Hash the bytes in the one archive write pass.
+  // object on a remote mount. Hash the bytes in the one archive write pass.
   const file = await fs.promises.open(outputPath, "wx");
   try {
     await pipeline(
