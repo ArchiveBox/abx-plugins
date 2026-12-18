@@ -245,7 +245,13 @@ def prepare_extension() -> str:
 
 
 if pinned:
-    if not destination.exists():
+    # Image builds can ship the validated worker alongside the provider's
+    # extensions. Never publish a runtime copy there. Chrome still makes its
+    # own writable install, and only the current profile's stores are cleared.
+    bundled = extensions_dir.parent / ".archivewebpage" / destination.name
+    if bundled.is_dir():
+        destination = bundled
+    elif not destination.exists():
         prepare_extension()
     with (destination / "bg.js").open("rb") as worker:
         matches = hashlib.file_digest(worker, "sha256").hexdigest() == (

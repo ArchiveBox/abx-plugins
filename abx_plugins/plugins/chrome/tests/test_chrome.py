@@ -625,6 +625,29 @@ process.stdout.write(JSON.stringify(extensions.map(({name, version, unpacked_pat
     assert worker.stat().st_mtime_ns == before.st_mtime_ns
     assert worker.read_text() == prepared_bg
 
+    # Image builds ship the same unmodified preparation output beside
+    # the installed extensions. A new crawl gets a private persona root.
+    bundled = extensions_dir.parent / ".archivewebpage" / prepared_path.name
+    assert bundled.is_relative_to(tmp_path.resolve())
+    bundled.parent.mkdir()
+    prepared_path.rename(bundled)
+    worker = bundled / "bg.js"
+    other = tmp_path / "other"
+    env = env | {"PERSONAS_DIR": str(other / "personas"), "CRAWL_DIR": str(other)}
+    other.mkdir()
+    prepared_file = other / "chrome" / "extensions" / prepared_file.name
+    subprocess.run(
+        [str(ARCHIVEWEBPAGE_PREPARE_HOOK)],
+        cwd=other,
+        env=env,
+        timeout=120,
+        check=True,
+    )
+    assert Path(json.loads(prepared_file.read_text())["unpacked_path"]) == bundled
+    assert not (other / "personas" / ".archivewebpage").exists()
+    assert worker.stat().st_ino == before.st_ino
+    assert worker.stat().st_mtime_ns == before.st_mtime_ns
+
     prepared_file.unlink()
     worker.write_bytes(worker.read_bytes()[:-1])
     damaged = subprocess.run(
