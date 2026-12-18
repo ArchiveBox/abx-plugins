@@ -176,6 +176,13 @@ def find_paper_identifiers(url: str, binary: str, deadline: float) -> list[str]:
         flags=re.IGNORECASE,
     )
     text = re.sub(r"arxiv:\s+", "arXiv:", text, flags=re.IGNORECASE)
+    # Only DOI and arXiv matches are requested below. After rewriting
+    # arxiv.org links, every pattern in papers-dl starts with one of
+    # these prefixes. Keep its permissive DOI separator and leave all
+    # candidate validation to the provider.
+    if not re.search(r"10.\d{4,9}/|arxiv:", text, re.IGNORECASE):
+        return []
+
     parsed = subprocess.run(
         [binary, "parse", "--match", "doi", "--match", "arxiv", "--format", "jsonl"],
         input=text,
@@ -228,11 +235,9 @@ def save_paper(
 
     Returns: (success, downloaded_file_count, error_message)
     """
-    # Get config from env
-    config = load_config()
-    papersdl_args = config.PAPERSDL_ARGS
-    papersdl_args_extra = config.PAPERSDL_ARGS_EXTRA
-    timed_out = (False, 0, f"Timed out after {config.PAPERSDL_TIMEOUT} seconds")
+    papersdl_args = CONFIG.PAPERSDL_ARGS
+    papersdl_args_extra = CONFIG.PAPERSDL_ARGS_EXTRA
+    timed_out = (False, 0, f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
 
     # Output directory is current directory (hook already runs in output dir)
     output_dir = Path(OUTPUT_DIR)
@@ -265,7 +270,7 @@ def save_paper(
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
-            env={**PAPERSDL_ENV, "UNPAYWALL_EMAIL": config.PAPERSDL_UNPAYWALL_EMAIL},
+            env={**PAPERSDL_ENV, "UNPAYWALL_EMAIL": CONFIG.PAPERSDL_UNPAYWALL_EMAIL},
         )
 
         def _read_output() -> None:
@@ -340,30 +345,29 @@ def main(url: str):
 
     try:
         # Check if papers-dl is enabled
-        config = load_config()
 
-        if not config.PAPERSDL_ENABLED:
+        if not CONFIG.PAPERSDL_ENABLED:
             print("Skipping papers-dl (PAPERSDL_ENABLED=False)", file=sys.stderr)
             emit_archive_result_record("skipped", "PAPERSDL_ENABLED=False")
             sys.exit(0)
 
-        binary = config.PAPERSDL_BINARY
+        binary = CONFIG.PAPERSDL_BINARY
 
-        deadline = time.monotonic() + config.PAPERSDL_TIMEOUT
+        deadline = time.monotonic() + CONFIG.PAPERSDL_TIMEOUT
         identifiers = find_paper_identifiers(url, binary, deadline)
         errors = []
         detach_shared_files(OUTPUT_DIR)
         for identifier in identifiers:
             if time.monotonic() >= deadline:
-                errors.append(f"Timed out after {config.PAPERSDL_TIMEOUT} seconds")
+                errors.append(f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
                 break
             # Re-scan citations on every visit. Only the individual paper is reusable.
             cache = DownloadCache(
                 OUTPUT_DIR,
-                config.PAPERSDL_CACHE_TTL,
+                CONFIG.PAPERSDL_CACHE_TTL,
                 identifier,
-                config.PAPERSDL_ARGS,
-                config.PAPERSDL_ARGS_EXTRA,
+                CONFIG.PAPERSDL_ARGS,
+                CONFIG.PAPERSDL_ARGS_EXTRA,
             )
             if reused := cache.restore():
                 downloaded_count += len(reused)

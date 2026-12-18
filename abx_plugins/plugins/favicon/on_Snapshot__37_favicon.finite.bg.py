@@ -12,6 +12,7 @@
 
 import signal
 import sys
+import time
 
 # Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
 # shutdown signal before the hard SIGKILL deadline. This hook is finite work, so
@@ -20,6 +21,9 @@ import sys
 # cleanup from interrupting the result path; SIGKILL still enforces the hard
 # timeout if the hook does not finish.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
+# The caller budgets the whole hook. Imports and config resolution can
+# consume a meaningful part of that budget on cold or busy machines.
+STARTED_AT = time.monotonic()
 
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
     print("favicon extraction started", flush=True)
@@ -27,7 +31,6 @@ if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
 import os
 import re
 import tempfile
-import time
 
 from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
@@ -88,11 +91,13 @@ def open_request(request: Request, timeout: float):
     return build_opener(FaviconHandler).open(request, timeout=min(15, timeout))
 
 
-def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, bytes]:
+def http_get(url: str, headers: dict[str, str], deadline: float) -> tuple[int, bytes]:
     # urllib's socket timeout does not bound total response time after a peer
     # accepts the connection. Fork the already-loaded hook process so the
     # parent can enforce a wall-clock deadline without paying for another
     # Python interpreter and full plugin import on every candidate URL.
+    if time.monotonic() >= deadline:
+        raise HttpDeadlineExceeded("Favicon deadline reached")
     with tempfile.TemporaryFile() as result_file:
         child_pid = os.fork()
         if child_pid == 0:
@@ -104,7 +109,7 @@ def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, by
             returncode = 0
             try:
                 try:
-                    with open_request(request, timeout) as response:
+                    with open_request(request, deadline - time.monotonic()) as response:
                         status = int(response.getcode() or 0)
                         body = response.read()
                 except HTTPError as err:
@@ -118,17 +123,16 @@ def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, by
                 result_file.flush()
                 os._exit(returncode)
 
-        deadline = time.monotonic() + timeout
         child_status = None
         while time.monotonic() < deadline:
             waited_pid, child_status = os.waitpid(child_pid, os.WNOHANG)
             if waited_pid == child_pid:
                 break
-            time.sleep(0.01)
+            time.sleep(max(0, min(0.01, deadline - time.monotonic())))
         else:
             os.kill(child_pid, signal.SIGKILL)
             os.waitpid(child_pid, 0)
-            raise HttpDeadlineExceeded(f"timed out after {timeout} seconds")
+            raise HttpDeadlineExceeded("Favicon deadline reached")
 
         result_file.seek(0)
         payload = result_file.read()
@@ -172,7 +176,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
     # FAVICON_TIMEOUT bounds the whole hook, not each request: with up to
     # five sequential fetches (page, link hrefs, defaults, provider) a
     # per-request budget let one snapshot's favicon run 242s against 120s.
-    hook_deadline = time.monotonic() + timeout
+    hook_deadline = STARTED_AT + timeout
 
     def remaining() -> float:
         return hook_deadline - time.monotonic()
@@ -196,7 +200,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
 
     # Try to extract favicon URL from HTML link tags
     try:
-        status_code, body = http_get(url, headers=headers, timeout=remaining())
+        status_code, body = http_get(url, headers=headers, deadline=hook_deadline)
         if 200 <= status_code < 300 and body:
             html = body.decode("utf-8", errors="replace")
             # Look for <link rel="icon" href="...">
@@ -225,7 +229,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
             status_code, body = http_get(
                 favicon_url,
                 headers=headers,
-                timeout=remaining(),
+                deadline=hook_deadline,
             )
             if 200 <= status_code < 300 and body:
                 return True, save_favicon(body), ""
@@ -241,7 +245,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
             status_code, body = http_get(
                 provider_url,
                 headers=headers,
-                timeout=remaining(),
+                deadline=hook_deadline,
             )
             if 200 <= status_code < 300 and body:
                 return True, save_favicon(body), ""
