@@ -234,13 +234,13 @@ def test_screenshot_pages(tmp_path, screenshot_httpserver):
                 timeout=30,
             )
             assert result.returncode == 0, result.stderr
-            assert (
-                parse_jsonl_output(result.stdout)["output_str"]
-                == "screenshot/screenshot.png"
-            )
+            record = parse_jsonl_output(result.stdout)
+            assert record is not None, result.stdout
+            assert record["status"] == "succeeded"
+            assert record["output_str"] == "screenshot/screenshot.png"
             expected = {"screenshot.png": (800, 600)}
             expected.update(
-                {f"screenshot-{i}.png": (800, h) for i, h in enumerate(heights, 1)}
+                {f"screenshot-{i}.png": (800, h) for i, h in enumerate(heights, 1)},
             )
             assert {
                 file.name: struct.unpack(">II", file.read_bytes()[16:24])
