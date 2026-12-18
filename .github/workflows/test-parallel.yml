@@ -91,6 +91,7 @@ jobs:
         if: steps.gate.outputs.run_tests == 'true' && steps.gate.outputs.platform == 'linux' && (vars.UGNAS_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main') && !inputs.replay_tests
         uses: ArchiveBox/monorepo/.github/actions/select-ci-runner@main
         with:
+          max-jobs: ${{ vars.UGNAS_CI_MAX_JOBS }}
           github-token: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
       - name: Install uv
@@ -106,7 +107,7 @@ jobs:
         env:
           CI_TEST_PLATFORM: ${{ steps.gate.outputs.platform }}
           LOCAL_CI_ONLINE_RUNNERS: ${{ steps.runner.outputs.online-runners || '0' }}
-          UGNAS_CI_MAX_JOBS: ${{ vars.UGNAS_CI_MAX_JOBS }}
+          UGNAS_CI_MAX_JOBS: ${{ steps.runner.outputs.local-jobs || '0' }}
           REPLAY_TESTS: ${{ inputs.replay_tests }}
           TEST_PATH: ${{ inputs.test_path }}
         run: |
