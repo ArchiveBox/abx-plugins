@@ -43,6 +43,10 @@ import json
 import re
 import subprocess
 import threading
+import tempfile
+import hashlib
+import filecmp
+from concurrent.futures import ThreadPoolExecutor
 import time
 from html.parser import HTMLParser
 from pathlib import Path
@@ -207,21 +211,29 @@ def find_paper_identifiers(url: str, binary: str, deadline: float) -> list[str]:
     return list(identifiers.values())
 
 
-def pdf_file_versions(output_dir: Path) -> dict[Path, tuple[int, int]]:
-    """Record PDF writes, including replacements of a previous capture's files.
+publish_lock = threading.Lock()
 
-    Scandir reuses directory-entry metadata and avoids repeatedly resolving
-    every archived path through a potentially remote filesystem.
-    """
-    versions = {}
-    with os.scandir(output_dir) as entries:
-        for entry in entries:
-            if not entry.name.lower().endswith(".pdf") or not entry.is_file():
-                continue
-            info = entry.stat()
-            if info.st_size:
-                versions[Path(entry.path)] = (info.st_mtime_ns, info.st_size)
-    return versions
+
+def publish_papers(directory: Path) -> list[Path]:
+    # Each fetch writes and renames files independently. A before/after scan
+    # of the shared output would mix up cache entries for overlapping papers
+    # and rescan an entire bibliography for every citation.
+    files = []
+    for path in directory.iterdir():
+        target = OUTPUT_DIR / path.name
+        # Different DOIs can have the same title. Keep both, using the
+        # downloader's content-based filename when the title is taken.
+        # Serialize only publication, never provider requests or PDF parsing.
+        with publish_lock:
+            if target.exists() and not filecmp.cmp(path, target, shallow=False):
+                with path.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "md5").hexdigest()
+                target = OUTPUT_DIR / f"{digest}{path.suffix}"
+            path.replace(target)
+        if target.suffix.lower() == ".pdf" and target.stat().st_size:
+            files.append(target)
+    directory.rmdir()
+    return files
 
 
 def save_paper(
@@ -239,9 +251,9 @@ def save_paper(
     papersdl_args_extra = CONFIG.PAPERSDL_ARGS_EXTRA
     timed_out = (False, 0, f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
 
-    # Output directory is current directory (hook already runs in output dir)
-    output_dir = Path(OUTPUT_DIR)
-    files_before = pdf_file_versions(output_dir)
+    if time.monotonic() >= deadline:
+        return timed_out
+    output_dir = Path(tempfile.mkdtemp(dir=OUTPUT_DIR))
 
     # Build command - papers-dl <args> <identifier> -o <output_dir>
     cmd = [binary, *papersdl_args, identifier, "-o", str(output_dir)]
@@ -258,12 +270,8 @@ def save_paper(
         cmd.extend(["--providers", "arxiv"])
 
     try:
-        if time.monotonic() >= deadline:
-            return timed_out
         print(f"Downloading paper: {identifier}", file=sys.stderr)
-        output_lines: list[str] = []
-        if time.monotonic() >= deadline:
-            return timed_out
+        output_tail = ""
         process = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -274,33 +282,30 @@ def save_paper(
         )
 
         def _read_output() -> None:
+            nonlocal output_tail
             if not process.stdout:
                 return
             for line in process.stdout:
-                output_lines.append(line)
+                output_tail = (output_tail + line)[-300:]
                 sys.stderr.write(line)
 
         reader = threading.Thread(target=_read_output, daemon=True)
         reader.start()
 
         try:
-            # Inventory and child startup already spent part of the hook budget.
+            # Every citation shares the original discovery and download deadline.
             process.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
             reader.join(timeout=1)
+            publish_papers(output_dir)
             # Keep any bytes for inspection, but a killed writer may have left
             # only the beginning of a PDF. Never promote that to success.
             return timed_out
 
         reader.join(timeout=1)
-        combined_output = "".join(output_lines)
-        downloaded_files = [
-            path
-            for path, version in pdf_file_versions(output_dir).items()
-            if files_before.get(path) != version
-        ]
+        downloaded_files = publish_papers(output_dir)
 
         if downloaded_files:
             if process.returncode:
@@ -309,28 +314,23 @@ def save_paper(
                     0,
                     f"papers-dl exited with code {process.returncode}; "
                     f"retained {len(downloaded_files)} incomplete or unverified PDF file(s): "
-                    f"{combined_output[-300:]}",
+                    f"{output_tail}",
                 )
             cache.remember(downloaded_files)
             return True, len(downloaded_files), ""
-        else:
-            stderr = combined_output
-            stdout = combined_output
 
-            # A clean empty search is noresults; text in a failed command must
-            # not hide its exit status (e.g. a DNS host "not found" error).
-            if process.returncode == 0:
-                return (
-                    True,
-                    0,
-                    "",
-                )  # papers-dl exited cleanly, just no paper - success
-
-            return False, 0, f"papers-dl error: {stderr[-300:] or stdout[-300:]}"
+        # A provider's "not found" error must not hide its nonzero exit.
+        if process.returncode:
+            return False, 0, f"papers-dl error: {output_tail}"
+        return True, 0, ""
 
     except subprocess.TimeoutExpired:
         return timed_out
     except Exception as e:
+        # A failed exec leaves an empty staging directory. Preserve any
+        # unpublished files if the underlying failure was a filesystem error.
+        if output_dir.exists() and not any(output_dir.iterdir()):
+            output_dir.rmdir()
         return False, 0, f"{type(e).__name__}: {e}"
 
 
@@ -357,6 +357,7 @@ def main(url: str):
         identifiers = find_paper_identifiers(url, binary, deadline)
         errors = []
         detach_shared_files(OUTPUT_DIR)
+        pending = {}
         for identifier in identifiers:
             if time.monotonic() >= deadline:
                 errors.append(f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
@@ -372,10 +373,21 @@ def main(url: str):
             if reused := cache.restore():
                 downloaded_count += len(reused)
                 continue
-            success, count, error = save_paper(identifier, binary, deadline, cache)
-            downloaded_count += count
-            if not success:
-                errors.append(f"{identifier}: {error}")
+            pending[identifier] = cache
+
+        # Large articles can cite dozens of papers. Overlap network waits,
+        # but avoid launching one full papers-dl interpreter per citation at
+        # once alongside Chrome. Restore cache hits before publishing files.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            jobs = {
+                identifier: pool.submit(save_paper, identifier, binary, deadline, cache)
+                for identifier, cache in pending.items()
+            }
+            for identifier, job in jobs.items():
+                success, count, error = job.result()
+                downloaded_count += count
+                if not success:
+                    errors.append(f"{identifier}: {error}")
 
         if not errors:
             # Success - emit ArchiveResult

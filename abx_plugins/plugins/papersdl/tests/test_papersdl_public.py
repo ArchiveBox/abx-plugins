@@ -482,3 +482,62 @@ def test_papersdl_respects_proxy_environment(tmp_path, no_proxy):
 @pytest.mark.parametrize("providers", ["publisher,unpaywall", "scidb,unpaywall"])
 def test_provider_connection_failure_is_not_an_empty_search(tmp_path, providers):
     check_provider_connection_failure(tmp_path, providers)
+
+
+def test_cited_papers_have_independent_downloads_and_cache_entries(tmp_path):
+    binary = require_papersdl_binary()
+    ids = ["1706.03762", "2001.08361"]
+    url = "https://en.wikipedia.org/wiki/Large_language_model"
+    env = {
+        **os.environ,
+        "DATA_DIR": str(tmp_path),
+        "PLUGIN_CACHE_DIR": str(tmp_path / "cache/users/reader/plugins"),
+        "CACHE_CANDIDATES": json.dumps(
+            [{"snapdir": "article", "url": url, "same_schedule": True}],
+        ),
+        "PAPERSDL_BINARY": binary,
+        "PAPERSDL_ARGS": json.dumps(["--verbose", "fetch"]),
+        "PAPERSDL_ARGS_EXTRA": json.dumps(["--providers", "arxiv"]),
+    }
+
+    def capture(name, citations):
+        snapshot = tmp_path / name
+        dom = snapshot / "dom"
+        dom.mkdir(parents=True)
+        (dom / "output.html").write_text(
+            "".join(
+                f'<p><a href="https://arxiv.org/abs/{paper}">arXiv:{paper}</a></p>'
+                for paper in citations
+            ),
+        )
+        result = subprocess.run(
+            [str(PAPERSDL_HOOK), "--url", url],
+            cwd=snapshot,
+            env={**env, "SNAP_DIR": str(snapshot)},
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "succeeded", result.stdout
+        files = list((snapshot / "papersdl").glob("*.pdf"))
+        assert len(files) == len(citations), result.stderr
+        for path in files:
+            assert path.name == f"{hashlib.md5(path.read_bytes()).hexdigest()}.pdf"
+        return files, result.stderr
+
+    files, log = capture("article", ids)
+    # Each downloader must see only its own writes. Concurrent scans of a
+    # shared directory could attribute both papers to the same citation.
+    destinations = [
+        Path(line.split("Saving file to ", 1)[1]).parent
+        for line in log.splitlines()
+        if "Saving file to " in line
+    ]
+    assert len(set(destinations)) == len(ids), log
+    for paper in ids:
+        reused, log = capture(paper, [paper])
+        assert "Downloading paper:" not in log, log
+        assert reused[0].name in {path.name for path in files}
+        assert paper in _read_pdf_first_page(binary, reused[0])[1]
