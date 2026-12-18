@@ -409,7 +409,11 @@ const c = require(process.argv[1]), awp = require(process.argv[2]);
     }
     assert recordings
     subprocess.run(
-        [str(AWP_PREPARE_HOOK)], env=other_env, cwd=other, check=True, timeout=30
+        [str(AWP_PREPARE_HOOK)],
+        env=other_env,
+        cwd=other,
+        check=True,
+        timeout=30,
     )
     for path, digest in recordings.items():
         assert hashlib.sha256(path.read_bytes()).digest() == digest
