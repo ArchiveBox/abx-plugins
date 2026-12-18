@@ -64,7 +64,7 @@ if (!fs.existsSync(OUTPUT_DIR)) {
 }
 process.chdir(OUTPUT_DIR);
 const CHROME_SESSION_DIR = ".";
-const TARGET_LOCK_FILE = path.join(chromeRuntimeDir(OUTPUT_DIR), ".target.lock");
+const targetLockFile = () => path.join(chromeRuntimeDir(OUTPUT_DIR), ".target.lock");
 
 let finalStatus = "failed";
 let finalOutput = "";
@@ -182,7 +182,7 @@ function getPublishedTargetId() {
 
 async function cleanupOwnedSnapshotPageMarkers(expectedTargetId, reason) {
   if (!expectedTargetId) return false;
-  const releaseLock = await acquireSessionLock(TARGET_LOCK_FILE);
+  const releaseLock = await acquireSessionLock(targetLockFile());
   try {
     if (getPublishedTargetId() !== expectedTargetId) {
       return false;
@@ -428,7 +428,7 @@ async function main() {
   let version = "";
 
   try {
-    releaseLock = await acquireSessionLock(TARGET_LOCK_FILE);
+    releaseLock = await acquireSessionLock(targetLockFile());
     const isolation =
       getEnv("CHROME_ISOLATION", "crawl").toLowerCase() === "snapshot"
         ? "snapshot"

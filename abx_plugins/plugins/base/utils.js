@@ -251,9 +251,30 @@ function replaceChromeUserAgentVersion(userAgent, browserVersionOutput) {
   );
 }
 
+const runtimeRoots = new Map();
+function chromeRuntimeRoot(tmpDir = process.env.TMP_DIR) {
+  tmpDir ||= os.tmpdir();
+  if (runtimeRoots.has(tmpDir)) return runtimeRoots.get(tmpDir);
+  const runtimeUser =
+    typeof process.getuid === "function" ? process.getuid() : "user";
+  const lockRoot = path.join(tmpDir, `abx-chrome-${runtimeUser}`);
+  fs.mkdirSync(lockRoot, { mode: 0o700, recursive: true });
+  const lockRootStat = fs.lstatSync(lockRoot);
+  if (
+    !lockRootStat.isDirectory() ||
+    lockRootStat.isSymbolicLink() ||
+    (typeof process.getuid === "function" &&
+      lockRootStat.uid !== process.getuid())
+  ) {
+    throw new Error(`Unsafe Chrome runtime directory: ${lockRoot}`);
+  }
+  fs.chmodSync(lockRoot, 0o700);
+  runtimeRoots.set(tmpDir, lockRoot);
+  return lockRoot;
+}
+
 function getChromeUserAgentCachePath(config, tmpDir = config.TMP_DIR) {
   if (
-    !tmpDir ||
     !path.isAbsolute(config.CHROME_BINARY || "") ||
     String(config.CHROME_CDP_URL || "").trim() ||
     config.CHROME_IS_LOCAL === false ||
@@ -271,7 +292,12 @@ function getChromeUserAgentCachePath(config, tmpDir = config.TMP_DIR) {
   const key = crypto.createHash("sha256").update(JSON.stringify([
     binary, config.CHROME_HEADLESS, config.CHROME_ARGS, config.CHROME_ARGS_EXTRA,
   ])).digest("hex");
-  return path.join(tmpDir, `chrome-user-agent-${key}.json`);
+  try {
+    // HTTP hooks may run before the browser or with a shared system TMPDIR.
+    return path.join(chromeRuntimeRoot(tmpDir), `chrome-user-agent-${key}.json`);
+  } catch {
+    return null;
+  }
 }
 
 function* userAgentMetadataPaths(config) {
@@ -280,7 +306,7 @@ function* userAgentMetadataPaths(config) {
   }
   // Most HTTP hooks don't declare Chrome's schema. Read its configured args
   // only if no snapshot/crawl metadata supplies the identity.
-  if (!config.TMP_DIR || !path.isAbsolute(process.env.CHROME_BINARY || "")) return;
+  if (!path.isAbsolute(process.env.CHROME_BINARY || "")) return;
   const { properties } = JSON.parse(fs.readFileSync(path.join(__dirname, "../chrome/config.json"), "utf8"));
   const chrome = {};
   for (const key of ["CHROME_BINARY", "CHROME_CDP_URL", "CHROME_IS_LOCAL", "CHROME_HEADLESS", "CHROME_ARGS", "CHROME_ARGS_EXTRA"]) {
@@ -858,6 +884,7 @@ function iterStaticfileTextInputs(snapDir = null) {
 module.exports = {
   PROCESS_EXIT_SKIPPED,
   isAutomaticUserAgent,
+  chromeRuntimeRoot,
   getChromeUserAgentCachePath,
   parseChromiumUserAgentVersion,
   replaceChromeUserAgentVersion,

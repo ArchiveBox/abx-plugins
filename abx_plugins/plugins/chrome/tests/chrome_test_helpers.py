@@ -60,6 +60,7 @@ import threading
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any, TextIO
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -171,6 +172,7 @@ class LoggedPopen(subprocess.Popen[str]):
     _stdout_log: Path
     _stderr_log: Path
     _chrome_pid: int | None
+    _chrome_pid_file: Path
 
 
 def _configure_chrome_httpserver(httpserver) -> dict[str, str]:
@@ -1658,7 +1660,7 @@ def setup_test_env(tmpdir: Path) -> dict:
     return env
 
 
-def chrome_runtime_dir(chrome_dir: Path, env=None) -> Path:
+def chrome_runtime_dir(chrome_dir: Path, env: Mapping[str, str] | None = None) -> Path:
     """Mirror chromeRuntimeDir for direct filesystem assertions."""
     tmp = Path((env or os.environ).get("TMP_DIR") or tempfile.gettempdir())
     user = os.getuid() if hasattr(os, "getuid") else "user"
@@ -1740,6 +1742,9 @@ def launch_chromium_session(
         text=True,
         env=launch_env,
     )
+    chrome_launch_process._chrome_pid_file = (
+        chrome_runtime_dir(chrome_dir, launch_env) / "chrome.pid"
+    )
     chrome_launch_process._stdout_handle = stdout_handle
     chrome_launch_process._stderr_handle = stderr_handle
     chrome_launch_process._stdout_log = stdout_log
@@ -1785,7 +1790,10 @@ def kill_chromium_session(
     """
     chrome_pid = getattr(chrome_launch_process, "_chrome_pid", None)
     if chrome_pid is None:
-        chrome_pid_file = chrome_runtime_dir(chrome_dir) / "chrome.pid"
+        chrome_pid_file = (
+            getattr(chrome_launch_process, "_chrome_pid_file", None)
+            or chrome_runtime_dir(chrome_dir) / "chrome.pid"
+        )
         if chrome_pid_file.exists():
             try:
                 chrome_pid = int(chrome_pid_file.read_text().strip())

@@ -176,7 +176,7 @@ def test_native_cache_never_persists_persona_override(
     ) as (_process, _pid, chrome, env):
         metadata = json.loads((chrome / "browser.json").read_text())
         assert metadata["userAgentOverride"]["userAgent"] == "ExplicitPersona/1.0"
-        (cache,) = scratch.glob("chrome-user-agent-*.json")
+        (cache,) = scratch.glob("abx-chrome-*/chrome-user-agent-*.json")
         native = json.loads(cache.read_text())["userAgent"]
         assert "Chrome/" in native and "HeadlessChrome/" not in native
         assert "ExplicitPersona" not in native

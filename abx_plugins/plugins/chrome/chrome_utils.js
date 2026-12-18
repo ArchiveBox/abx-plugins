@@ -32,6 +32,7 @@ const {
   writeFileAtomic,
   loadConfig,
   isAutomaticUserAgent,
+  chromeRuntimeRoot,
   getChromeUserAgentCachePath,
   parseChromiumUserAgentVersion,
   replaceChromeUserAgentVersion,
@@ -2827,27 +2828,6 @@ function findChromium() {
 // Snapshot Hook Utilities (for CDP-based plugins like ssl, responses, dns)
 // ============================================================================
 
-let runtimeRoot;
-function chromeRuntimeRoot() {
-  if (runtimeRoot) return runtimeRoot;
-  const runtimeUser =
-    typeof process.getuid === "function" ? process.getuid() : "user";
-  const lockRoot = path.join(process.env.TMP_DIR || os.tmpdir(), `abx-chrome-${runtimeUser}`);
-  fs.mkdirSync(lockRoot, { mode: 0o700, recursive: true });
-  const lockRootStat = fs.lstatSync(lockRoot);
-  if (
-    !lockRootStat.isDirectory() ||
-    lockRootStat.isSymbolicLink() ||
-    (typeof process.getuid === "function" &&
-      lockRootStat.uid !== process.getuid())
-  ) {
-    throw new Error(`Unsafe Chrome runtime directory: ${lockRoot}`);
-  }
-  fs.chmodSync(lockRoot, 0o700);
-  runtimeRoot = lockRoot;
-  return lockRoot;
-}
-
 // A crawl and its tabs can share a browser but have distinct lifetimes.
 // Key local state by session directory, even before a CDP URL is available.
 const runtimeDirs = new Map();
@@ -2864,7 +2844,17 @@ function chromeRuntimeDir(sessionDir) {
     canonical = fs.realpathSync.native(absolute);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
-    canonical = absolute;
+    // Missing session directories can still have a symlinked ancestor.
+    let parent = absolute;
+    while (parent !== path.dirname(parent)) {
+      parent = path.dirname(parent);
+      try {
+        canonical = path.join(fs.realpathSync.native(parent), path.relative(parent, absolute));
+        break;
+      } catch (err) {
+        if (err.code !== "ENOENT") throw err;
+      }
+    }
   }
   const key = crypto.createHash("sha256").update(canonical).digest("hex");
   const directory = path.join(chromeRuntimeRoot(), key);
@@ -5623,8 +5613,12 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
   const nativeUserAgent = version.userAgent.replace("HeadlessChrome/", "Chrome/");
   if (userAgentCache) {
     // Write the measured launch identity, not the per-target persona override.
-    fs.mkdirSync(path.dirname(userAgentCache), { recursive: true });
-    writeFileAtomic(userAgentCache, JSON.stringify({ userAgent: nativeUserAgent }));
+    try {
+      writeFileAtomic(userAgentCache, JSON.stringify({ userAgent: nativeUserAgent }));
+    } catch (error) {
+      // HTTP hooks can use browser.json even if the shared cache is full.
+      console.error(`Could not cache Chrome user agent: ${error.message}`);
+    }
   }
   // Headless Chromium announces itself in its default UA (not in its hints).
   const userAgent = configuredChromeUserAgent(config.CHROME_USER_AGENT || config.USER_AGENT, version.product)
