@@ -11,27 +11,19 @@
     </style>
 </head>
 <body>
-    <img src="{{ output_path }}" alt="Screenshot of page" class="extractor-fullscreen screenshot-fullscreen">
-    <script>
-        (() => {
-            if (parent === window || window.name !== 'preview') return;
-            const image = document.querySelector('.screenshot-fullscreen');
-            let previousHeight = 0;
-            const reportHeight = () => {
-                // Measure the image, not the viewport: growing the frame must not feed back into its height.
-                const height = Math.ceil(image.getBoundingClientRect().height);
-                if (height <= 0 || height === previousHeight) return;
-                previousHeight = height;
-                parent.postMessage({type: 'archivebox-preview-height', height, fitContent: true}, '*');
-            };
-            const observer = new ResizeObserver(reportHeight);
-            observer.observe(image);
-            image.addEventListener("load", reportHeight);
-            window.addEventListener("resize", reportHeight);
-
-            window.addEventListener('pagehide', () => observer.disconnect(), {once: true});
-            reportHeight();
-        })();
-    </script>
+    {% load core_tags %}
+    {% snapshot_result_file_url snapshot result 'screenshot-1.png' as first_page %}
+    {% if first_page %}
+        {# screenshot.png is the initial viewport. Use numeric order even if the manifest lists page 10 before page 2. #}
+        {% for file in result.output_files %}
+            {% with number=forloop.counter|stringformat:"d" %}
+                {% snapshot_result_file_url snapshot result 'screenshot-'|add:number|add:'.png' as page_url %}
+                {% if page_url %}<img src="{{ page_url }}" alt="Screenshot of page {{ number }}" class="extractor-fullscreen screenshot-fullscreen">{% endif %}
+            {% endwith %}
+        {% endfor %}
+    {% else %}
+        <img src="{{ output_path }}" alt="Screenshot of page" class="extractor-fullscreen screenshot-fullscreen">
+    {% endif %}
+    {% include "includes/preview_height.html" %}
 </body>
 </html>
