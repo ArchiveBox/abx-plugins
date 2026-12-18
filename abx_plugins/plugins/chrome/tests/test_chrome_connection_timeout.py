@@ -12,6 +12,7 @@ import pytest
 
 from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_UTILS,
     PLUGINS_ROOT,
     chrome_session,
@@ -138,11 +139,16 @@ def test_attach_distinguishes_exited_owned_chrome_from_supplied_cdp(
         chrome,
         env,
     ):
-        assert int((chrome / "chrome.pid").read_text()) == pid
+        assert int((chrome_runtime_dir(chrome) / "chrome.pid").read_text()) == pid
         endpoint = (chrome / "cdp_url.txt").read_text().strip()
         # Keep the exact state that a browser killed without cleanup leaves
         # behind, without keeping the Chromium process or its capture alive.
-        for name in ("browser.json", "chrome.pid", "cdp_url.txt", "target_id.txt"):
+        chrome_runtime_dir(markers).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(
+            chrome_runtime_dir(chrome) / "chrome.pid",
+            chrome_runtime_dir(markers) / "chrome.pid",
+        )
+        for name in ("browser.json", "cdp_url.txt", "target_id.txt"):
             shutil.copyfile(chrome / name, markers / name)
 
     for supplied_cdp in ("", endpoint):
@@ -177,5 +183,5 @@ connectToPage({chromeSessionDir: process.argv[2], timeoutMs: 1000})
                 "Chrome process exited while connecting to CDP:",
             ), failure
             assert failure["cause"] and failure["cause"] != "[object Object]", failure
-    assert int((markers / "chrome.pid").read_text()) == pid
+    assert int((chrome_runtime_dir(markers) / "chrome.pid").read_text()) == pid
     assert (markers / "cdp_url.txt").read_text().strip() == endpoint

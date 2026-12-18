@@ -42,6 +42,7 @@ from werkzeug.wrappers import Response
 from websockets.sync.client import connect
 
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_LAUNCH_HOOK,
     CHROME_CRAWL_WAIT_HOOK,
     CHROME_WAIT_HOOK,
@@ -186,7 +187,9 @@ const utils = require({json.dumps(str(CHROME_UTILS))});
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "EXPORT_COMPLETE"
-        assert not list((chrome_dir / "export-tabs").glob("*.json"))
+        assert not list(
+            (chrome_runtime_dir(chrome_dir, env) / "export-tabs").glob("*.json"),
+        )
 
 
 def test_acquire_session_lock_creates_missing_parent_dir(tmp_path):
@@ -309,6 +312,7 @@ def _assert_snapshot_page_state_cleared(snapshot_chrome_dir: Path) -> None:
 
 
 def _assert_snapshot_browser_state_cleared(snapshot_chrome_dir: Path) -> None:
+    assert not (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists()
     for file_name in [
         "cdp_url.txt",
         "chrome.pid",
@@ -1342,7 +1346,9 @@ def _launch_keepalive_local_provider_browser(
     )
 
     cdp_url = (provider_chrome_dir / "cdp_url.txt").read_text().strip()
-    pid = int((provider_chrome_dir / "chrome.pid").read_text().strip())
+    pid = int(
+        (chrome_runtime_dir(provider_chrome_dir) / "chrome.pid").read_text().strip(),
+    )
     assert cdp_url.startswith("ws://"), cdp_url
     assert is_pid_alive(pid), f"provider browser pid should be running: {pid}"
     return provider_dir, provider_chrome_dir, provider_env, cdp_url, pid
@@ -1587,9 +1593,13 @@ def test_chrome_launch_and_tab_creation(chrome_test_url):
         )
 
         assert (chrome_dir / "cdp_url.txt").exists(), "cdp_url.txt should exist"
-        assert (chrome_dir / "chrome.pid").exists(), "chrome.pid should exist"
+        assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
+            "chrome.pid should exist"
+        )
 
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
 
         assert cdp_url.startswith("ws://"), (
             f"CDP URL should be WebSocket URL: {cdp_url}"
@@ -1665,6 +1675,12 @@ def test_browser_observer_keeps_live_state_in_tmp_dir_not_crawl_dir(httpserver):
             crawl_chrome_dir = (
                 Path(tmpdir).resolve() / "crawl" / "observer-crawl" / "chrome"
             )
+            runtime = chrome_runtime_dir(crawl_chrome_dir, _env)
+            assert int((runtime / "chrome.pid").read_text()) == _pid
+            assert (runtime / "persona_state.json").is_file()
+            for directory in (crawl_chrome_dir, snapshot_chrome_dir):
+                assert not (directory / "chrome.pid").exists()
+                assert not (directory / "persona_state.json").exists()
             cdp_url = (crawl_chrome_dir / "cdp_url.txt").read_text().strip()
             target_id = (snapshot_chrome_dir / "target_id.txt").read_text().strip()
             live_dir = (
@@ -1871,7 +1887,7 @@ def test_chrome_can_adopt_existing_cdp_url_without_local_pid(chrome_test_url):
             assert (chrome_dir / "cdp_url.txt").exists(), (
                 "cdp_url.txt should be published"
             )
-            assert not (chrome_dir / "chrome.pid").exists(), (
+            assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
                 "chrome.pid should not be written for CHROME_IS_LOCAL=false"
             )
             assert (chrome_dir / "cdp_url.txt").read_text().strip() == provider_cdp_url
@@ -1911,7 +1927,9 @@ def test_chrome_can_adopt_existing_cdp_url_without_local_pid(chrome_test_url):
             try:
                 assert (snapshot_chrome_dir / "cdp_url.txt").exists()
                 assert (snapshot_chrome_dir / "target_id.txt").exists()
-                assert not (snapshot_chrome_dir / "chrome.pid").exists(), (
+                assert not (
+                    chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid"
+                ).exists(), (
                     "snapshot chrome.pid should not be written for CHROME_IS_LOCAL=false"
                 )
 
@@ -1989,7 +2007,7 @@ def test_crawl_isolation_external_cdp_keepalive_true_reinvocation_reuses_same_br
             assert (
                 adopted_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_cdp_url
-            assert not (adopted_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(adopted_chrome_dir) / "chrome.pid").exists()
             assert is_pid_alive(provider_pid), (
                 "provider browser should still be alive after first adopted launch"
             )
@@ -2009,7 +2027,7 @@ def test_crawl_isolation_external_cdp_keepalive_true_reinvocation_reuses_same_br
             assert (
                 adopted_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_cdp_url
-            assert not (adopted_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(adopted_chrome_dir) / "chrome.pid").exists()
             assert is_pid_alive(provider_pid), (
                 "provider browser should remain alive after re-invoking adopted keepalive launch in the same crawl dir"
             )
@@ -2147,7 +2165,11 @@ def test_snapshot_isolation_launches_and_cleans_up_local_browser(chrome_test_url
             f"navigation should succeed in snapshot isolation mode:\nStdout: {navigate_result.stdout}\nStderr: {navigate_result.stderr}"
         )
 
-        chrome_pid = int((snapshot_chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid")
+            .read_text()
+            .strip(),
+        )
         os.kill(chrome_pid, 0)
         assert (snapshot_chrome_dir / "navigation.json").exists()
 
@@ -2369,7 +2391,9 @@ def test_concurrent_snapshot_isolation_loads_shared_extension_cache(chrome_test_
                 assert Path(extension["path"]).resolve() == runtime_path.resolve()
                 assert "load_error" not in extension_entry, extension_entry
                 session.chrome_pid = int(
-                    (session.chrome_dir / "chrome.pid").read_text().strip(),
+                    (chrome_runtime_dir(session.chrome_dir) / "chrome.pid")
+                    .read_text()
+                    .strip(),
                 )
 
             archivewebpage_processes = []
@@ -2483,7 +2507,9 @@ def test_crawl_isolation_local_keepalive_true_keeps_browser_running_after_hook_e
         assert launch.returncode == 0, (
             f"crawl launch should succeed with keepalive=true:\nStdout: {launch.stdout}\nStderr: {launch.stderr}"
         )
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
         assert is_pid_alive(chrome_pid), (
             "Chrome should still be running after launch hook exits"
         )
@@ -2592,7 +2618,11 @@ def test_snapshot_isolation_local_keepalive_true_keeps_browser_running_after_hoo
         assert launch.returncode == 0, (
             f"snapshot launch should succeed with keepalive=true:\nStdout: {launch.stdout}\nStderr: {launch.stderr}"
         )
-        chrome_pid = int((snapshot_chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid")
+            .read_text()
+            .strip(),
+        )
         assert is_pid_alive(chrome_pid), (
             "Chrome should still be running after snapshot launch exits"
         )
@@ -2746,7 +2776,7 @@ def test_crawl_isolation_external_cdp_keepalive_false_closes_adopted_browser_on_
             assert (
                 adopted_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_cdp_url
-            assert not (adopted_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(adopted_chrome_dir) / "chrome.pid").exists()
             assert is_pid_alive(provider_pid), (
                 "provider browser should be alive before adopted cleanup"
             )
@@ -2838,7 +2868,7 @@ def test_snapshot_isolation_external_cdp_keepalive_true_ignores_is_local_true_an
         assert (
             snapshot_chrome_dir / "cdp_url.txt"
         ).read_text().strip() == provider_cdp_url
-        assert not (snapshot_chrome_dir / "chrome.pid").exists(), (
+        assert not (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists(), (
             "CHROME_CDP_URL should force external behavior even when CHROME_IS_LOCAL=true"
         )
         assert is_pid_alive(provider_pid), (
@@ -2944,7 +2974,7 @@ def test_snapshot_isolation_external_cdp_keepalive_false_closes_adopted_browser_
             assert (
                 snapshot_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_cdp_url
-            assert not (snapshot_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists()
             assert is_pid_alive(provider_pid), (
                 "provider browser should be alive before snapshot cleanup"
             )
@@ -2989,7 +3019,7 @@ def test_snapshot_isolation_external_cdp_keepalive_false_closes_adopted_browser_
             assert isinstance(browser_metadata.get("extensions"), list), (
                 browser_metadata
             )
-            assert not (snapshot_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists()
 
             launch_process.send_signal(signal.SIGTERM)
             launch_process.wait(timeout=20)
@@ -3144,7 +3174,7 @@ def test_crawl_wait_accepts_http_cdp_url_for_external_browser(chrome_test_url):
             assert (
                 adopted_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_http_url
-            assert not (adopted_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(adopted_chrome_dir) / "chrome.pid").exists()
 
             crawl_wait = subprocess.run(
                 [
@@ -3282,7 +3312,7 @@ def test_cookies_imported_on_launch():
         assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
         assert (chrome_dir / "cdp_url.txt").exists(), "cdp_url.txt should exist"
-        int((chrome_dir / "chrome.pid").read_text().strip())
+        int((chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip())
         port = port_from_cdp_url((chrome_dir / "cdp_url.txt").read_text().strip())
 
         cookies = get_cookies_via_cdp(port, env)
@@ -3394,7 +3424,7 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
 
         shared_files = {
             "cdp_url": chrome_dir / "cdp_url.txt",
-            "chrome_pid": chrome_dir / "chrome.pid",
+            "chrome_pid": chrome_runtime_dir(chrome_dir) / "chrome.pid",
         }
         browser_file = chrome_dir / "browser.json"
         snapshot_files = {
@@ -4210,7 +4240,7 @@ def test_cleanup_stale_chrome_session_artifacts_keeps_live_session():
             assert result["stale"] is False
             assert result["cleanedFiles"] == []
             assert (chrome_dir / "cdp_url.txt").exists()
-            assert (chrome_dir / "chrome.pid").exists()
+            assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists()
         finally:
             _cleanup_launch_process(chrome_launch_process, chrome_dir)
 
@@ -4235,7 +4265,9 @@ def test_tab_cleanup_on_sigterm(chrome_test_url, tmp_path):
             chrome_dir,
             "test-cleanup",
         )
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
 
         # Create snapshot and tab - run in background
         snapshot_dir = Path(tmpdir) / "snapshot1"
@@ -4320,7 +4352,9 @@ def test_tab_cleanup_on_sigterm_interrupts_inflight_navigation(httpserver, wait_
             crawl_chrome_dir,
             "test-tab-cleanup-navigation",
         )
-        chrome_pid = int((crawl_chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(crawl_chrome_dir) / "chrome.pid").read_text().strip(),
+        )
         tab_process = launch_snapshot_tab(
             snapshot_chrome_dir=snapshot_chrome_dir,
             tab_env=env,
@@ -4408,7 +4442,7 @@ def test_snapshot_wait_survives_idle_delay_with_shared_dirs(chrome_test_url):
         )
         assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
-        int((chrome_dir / "chrome.pid").read_text().strip())
+        int((chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip())
         tab_process = launch_snapshot_tab(
             snapshot_chrome_dir=chrome_dir,
             tab_env=env,
@@ -4487,7 +4521,9 @@ def test_concurrent_same_dir_reuses_one_browser_and_one_target(chrome_test_url):
             )
 
             cdp_url = (chrome_dir / "cdp_url.txt").read_text().strip()
-            chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+            chrome_pid = int(
+                (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+            )
             os.kill(chrome_pid, 0)
             page_targets_before = {
                 target["id"]
@@ -5326,7 +5362,9 @@ def test_multiple_snapshots_share_chrome(chrome_test_urls):
                 chrome_dir,
                 "test-multi-crawl",
             )
-            chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+            chrome_pid = int(
+                (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+            )
 
             # Create multiple snapshots that share this Chrome
             snapshot_dirs = []
@@ -5358,14 +5396,16 @@ def test_multiple_snapshots_share_chrome(chrome_test_urls):
                 # Verify each snapshot has its own target_id but same Chrome PID
                 assert (snapshot_chrome_dir / "target_id.txt").exists()
                 assert (snapshot_chrome_dir / "cdp_url.txt").exists()
-                assert (snapshot_chrome_dir / "chrome.pid").exists()
+                assert (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists()
 
                 target_id = (snapshot_chrome_dir / "target_id.txt").read_text().strip()
                 snapshot_cdp_url = (
                     (snapshot_chrome_dir / "cdp_url.txt").read_text().strip()
                 )
                 snapshot_pid = int(
-                    (snapshot_chrome_dir / "chrome.pid").read_text().strip(),
+                    (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid")
+                    .read_text()
+                    .strip(),
                 )
 
                 target_ids.append(target_id)
@@ -5428,8 +5468,12 @@ def test_chrome_cleanup_on_crawl_end():
         assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
         # Verify Chrome is running
-        assert (chrome_dir / "chrome.pid").exists(), "Chrome PID file should exist"
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
+            "Chrome PID file should exist"
+        )
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
 
         try:
             os.kill(chrome_pid, 0)
@@ -5446,7 +5490,7 @@ def test_chrome_cleanup_on_crawl_end():
         ]
         assert not is_pid_alive(chrome_pid), "Chrome should be killed after SIGTERM"
 
-        assert not (chrome_dir / "chrome.pid").exists(), (
+        assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
             "chrome.pid should be removed during Chrome cleanup"
         )
         assert not (chrome_dir / "cdp_url.txt").exists(), (
@@ -5532,7 +5576,9 @@ def test_chrome_cleanup_during_launch_uses_persisted_session_state(
             )
             stderr = "".join(stderr_lines)
             assert "[*] Waiting for debug port " in stderr, stderr
-            chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+            chrome_pid = int(
+                (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+            )
             assert is_pid_alive(chrome_pid)
 
             launch_process.send_signal(signal.SIGTERM)
@@ -5643,9 +5689,13 @@ def test_zombie_prevention_hook_killed():
         )
         assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
-        assert (chrome_dir / "chrome.pid").exists(), "Chrome PID file should exist"
+        assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
+            "Chrome PID file should exist"
+        )
 
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
         hook_pid = (
             chrome_launch_process.pid
         )  # Use the Popen process PID instead of hook.pid file
@@ -5679,7 +5729,7 @@ def test_zombie_prevention_hook_killed():
         # than depending on the host init process having reaped them already.
         assert not is_pid_alive(chrome_pid)
         assert all(not is_pid_alive(child.pid) for child in chrome_children)
-        assert not (chrome_dir / "chrome.pid").exists()
+        assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists()
 
 
 @pytest.mark.parametrize("columns", ["80", "240"])
@@ -5714,8 +5764,12 @@ def test_kill_zombie_chrome_respects_live_crawl_hook_without_heartbeat(columns):
             )
             assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
-            assert (chrome_dir / "chrome.pid").exists(), "Chrome PID file should exist"
-            chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+            assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
+                "Chrome PID file should exist"
+            )
+            chrome_pid = int(
+                (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+            )
             os.kill(chrome_pid, 0)
 
             returncode, stdout, stderr = _call_chrome_utils(

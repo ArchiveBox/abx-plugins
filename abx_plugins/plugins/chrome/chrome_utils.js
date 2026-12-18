@@ -732,6 +732,7 @@ function cleanupChromeProfileLockFiles(userDataDir, options = {}) {
  * @param {number} startTimeSeconds - Process start time in seconds
  */
 function writePidWithMtime(filePath, pid, startTimeSeconds) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, String(pid));
   const startTimeMs = startTimeSeconds * 1000;
   fs.utimesSync(filePath, new Date(startTimeMs), new Date(startTimeMs));
@@ -878,7 +879,7 @@ function waitForDebugPort(port, timeout = 30000) {
 
 /**
  * Kill zombie Chrome processes from stale crawls.
- * Recursively scans SNAP_DIR for any .../chrome/chrome.pid files whose owning
+ * Looks up local PID files for Chrome sessions under SNAP_DIR whose owning
  * crawl no longer has a live Chrome hook.
  * @param {string} [snapDir] - Snapshot directory (defaults to SNAP_DIR env or cwd)
  * @param {Object} [options={}] - Cleanup options
@@ -961,7 +962,7 @@ async function killZombieChrome(snapDir = null, options = {}) {
 
         if (entry.name === "chrome") {
           const crawlDir = dir;
-          const chromePidFile = path.join(fullPath, "chrome.pid");
+          const chromePidFile = getChromeSessionPaths(fullPath).chromePidFile;
           try {
             if (fs.existsSync(chromePidFile)) {
               found.chromePids.push({
@@ -1560,7 +1561,7 @@ async function launchChromium(options = {}) {
       if (chromePid) {
         console.error(`[*] Chromium spawned (PID: ${chromePid})`);
         writePidWithMtime(
-          path.join(outputDir, "chrome.pid"),
+          getChromeSessionPaths(outputDir).chromePidFile,
           chromePid,
           chromeStartTime
         );
@@ -2056,7 +2057,7 @@ async function killChrome(pid, outputDir = null, timeoutMs = 10000) {
   // Note: hook-specific .pid files are cleaned up by run_hook() and Snapshot.cleanup()
   if (outputDir && processTreeExited) {
     try {
-      fs.unlinkSync(path.join(outputDir, "chrome.pid"));
+      fs.unlinkSync(getChromeSessionPaths(outputDir).chromePidFile);
     } catch (e) {}
   }
 
@@ -2529,24 +2530,7 @@ async function loadUnpackedExtensionsIntoBrowser(
   console.error(
     `[⚙️] Loading ${validExtensions.length} unpacked chrome extensions into browser...`
   );
-  const runtimeUser =
-    typeof process.getuid === "function" ? process.getuid() : "user";
-  const lockRoot = path.join(os.tmpdir(), `abx-chrome-${runtimeUser}`);
-  try {
-    fs.mkdirSync(lockRoot, { mode: 0o700 });
-  } catch (error) {
-    if (error?.code !== "EEXIST") throw error;
-  }
-  const lockRootStat = fs.lstatSync(lockRoot);
-  if (
-    !lockRootStat.isDirectory() ||
-    lockRootStat.isSymbolicLink() ||
-    (typeof process.getuid === "function" &&
-      lockRootStat.uid !== process.getuid())
-  ) {
-    throw new Error(`Unsafe Chrome extension lock directory: ${lockRoot}`);
-  }
-  fs.chmodSync(lockRoot, 0o700);
+  const lockRoot = chromeRuntimeRoot();
   // Fork here, rather than only in the launch hook, so on-demand extension
   // loads receive exactly the same isolation as eager browser setup.
   const runtimeExtensionsDir = getBrowserExtensionsDir(browser.wsEndpoint());
@@ -2843,6 +2827,51 @@ function findChromium() {
 // Snapshot Hook Utilities (for CDP-based plugins like ssl, responses, dns)
 // ============================================================================
 
+let runtimeRoot;
+function chromeRuntimeRoot() {
+  if (runtimeRoot) return runtimeRoot;
+  const runtimeUser =
+    typeof process.getuid === "function" ? process.getuid() : "user";
+  const lockRoot = path.join(process.env.TMP_DIR || os.tmpdir(), `abx-chrome-${runtimeUser}`);
+  fs.mkdirSync(lockRoot, { mode: 0o700, recursive: true });
+  const lockRootStat = fs.lstatSync(lockRoot);
+  if (
+    !lockRootStat.isDirectory() ||
+    lockRootStat.isSymbolicLink() ||
+    (typeof process.getuid === "function" &&
+      lockRootStat.uid !== process.getuid())
+  ) {
+    throw new Error(`Unsafe Chrome runtime directory: ${lockRoot}`);
+  }
+  fs.chmodSync(lockRoot, 0o700);
+  runtimeRoot = lockRoot;
+  return lockRoot;
+}
+
+// A crawl and its tabs can share a browser but have distinct lifetimes.
+// Key local state by session directory, even before a CDP URL is available.
+const runtimeDirs = new Map();
+function chromeRuntimeDir(sessionDir) {
+  const absolute = path.resolve(sessionDir);
+  // The interactive persona launcher already supplies its private .browser
+  // directory. Its detached browser is shared across separate CLI invocations.
+  if (path.basename(absolute) === ".browser") return absolute;
+  if (runtimeDirs.has(absolute)) return runtimeDirs.get(absolute);
+  // A subprocess cwd resolves symlinks (e.g. /var -> /private/var on macOS)
+  // while SNAP_DIR can still contain the original spelling.
+  let canonical;
+  try {
+    canonical = fs.realpathSync.native(absolute);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    canonical = absolute;
+  }
+  const key = crypto.createHash("sha256").update(canonical).digest("hex");
+  const directory = path.join(chromeRuntimeRoot(), key);
+  runtimeDirs.set(absolute, directory);
+  return directory;
+}
+
 const CHROME_SESSION_FILES = Object.freeze({
   cdpUrl: "cdp_url.txt",
   targetId: "target_id.txt",
@@ -2874,7 +2903,7 @@ function getChromeSessionPaths(chromeSessionDir) {
     sessionDir,
     cdpFile: path.join(sessionDir, CHROME_SESSION_FILES.cdpUrl),
     targetIdFile: path.join(sessionDir, CHROME_SESSION_FILES.targetId),
-    chromePidFile: path.join(sessionDir, CHROME_SESSION_FILES.chromePid),
+    chromePidFile: path.join(chromeRuntimeDir(sessionDir), CHROME_SESSION_FILES.chromePid),
     browserFile: path.join(sessionDir, CHROME_SESSION_FILES.browser),
     urlFile: path.join(sessionDir, "url.txt"),
     navigationFile: path.join(sessionDir, "navigation.json"),
@@ -4324,8 +4353,7 @@ function installExportPageShutdown() {
 }
 
 function exportPageLeasePaths(chromeSessionDir) {
-  const root = path.resolve(chromeSessionDir);
-  return { root: path.join(root, "export-tabs") };
+  return { root: path.join(chromeRuntimeDir(chromeSessionDir), "export-tabs") };
 }
 
 function publishBrowserExportOwner(chromeSessionDir, lease) {
@@ -4334,7 +4362,7 @@ function publishBrowserExportOwner(chromeSessionDir, lease) {
     String(config.CHROME_ISOLATION || "crawl").toLowerCase() === "snapshot"
       ? path.resolve(chromeSessionDir)
       : path.join(path.resolve(config.CRAWL_DIR || getCrawlDir()), "chrome");
-  const registry = path.join(ownerDir, "export-snapshots");
+  const registry = path.join(chromeRuntimeDir(ownerDir), "export-snapshots");
   const owner = {
     chromeSessionDir: path.resolve(chromeSessionDir),
     cdpUrl: lease.cdpUrl,
@@ -4357,7 +4385,7 @@ async function sweepBrowserExportPages({
   offset = 0,
 }) {
   const registry = path.join(
-    path.resolve(chromeSessionDir),
+    chromeRuntimeDir(chromeSessionDir),
     "export-snapshots"
   );
   if (!fs.existsSync(registry) || !cdpUrl) return 0;
@@ -5496,7 +5524,8 @@ async function closeBrowserInChromeSession(options = {}) {
 }
 
 function personaImportState(outputDir, cdpUrl, cookieFiles) {
-  const filename = path.join(outputDir, "persona_state.json");
+  const filename = path.join(chromeRuntimeDir(outputDir), "persona_state.json");
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
   const hash = crypto.createHash("sha256").update(cdpUrl);
   for (const file of cookieFiles) {
     hash.update(file);
@@ -6016,10 +6045,11 @@ async function ensureChromeSession(options = {}) {
 
   try {
     if (resolvedPid) {
-      fs.writeFileSync(path.join(outputDir, "chrome.pid"), String(resolvedPid));
+      fs.mkdirSync(chromeRuntimeDir(outputDir), { recursive: true });
+      fs.writeFileSync(getChromeSessionPaths(outputDir).chromePidFile, String(resolvedPid));
     } else {
       try {
-        fs.unlinkSync(path.join(outputDir, "chrome.pid"));
+        fs.unlinkSync(getChromeSessionPaths(outputDir).chromePidFile);
       } catch (error) {}
     }
     fs.writeFileSync(path.join(outputDir, "cdp_url.txt"), resolvedCdpUrl);
@@ -6397,6 +6427,8 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
 
 // Export all functions
 module.exports = {
+  chromeRuntimeDir,
+  getChromeSessionPaths,
   captureOriginalResponseBodies,
   captureBrowserDownloads,
   withTimeout,

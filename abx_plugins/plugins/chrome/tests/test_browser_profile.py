@@ -133,6 +133,7 @@ def test_recovery_requires_matching_local_crawl_runtime(
     import psutil
 
     from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+        chrome_runtime_dir,
         get_test_env,
         is_pid_alive,
         kill_chrome,
@@ -178,7 +179,7 @@ def test_recovery_requires_matching_local_crawl_runtime(
             chrome_dir=chrome_dir,
             crawl_id=crawl_id,
         )
-        pid = int((chrome_dir / "chrome.pid").read_text())
+        pid = int((chrome_runtime_dir(chrome_dir, env) / "chrome.pid").read_text())
 
         def cleanup():
             if launcher.poll() is None:

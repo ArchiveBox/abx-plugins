@@ -19,6 +19,7 @@ from abx_plugins.plugins.base.testing import (
     parse_jsonl_output,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_UTILS,
     _call_chrome_utils,
     chrome_session,
@@ -712,11 +713,11 @@ def test_chrome_session_prelaunch_and_postlaunch_order(
     def before(env, chrome_dir):
         assert env["CHROME_HEADLESS"] == "true"
         assert Path(env["CRAWL_DIR"]) == chrome_dir.parent
-        assert not (chrome_dir / "chrome.pid").exists()
+        assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists()
         observed.append("before")
 
     def after(env, chrome_dir):
-        assert (chrome_dir / "chrome.pid").is_file()
+        assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").is_file()
         assert (chrome_dir / "browser.json").is_file()
         assert observed == ["before"]
         observed.append("after")

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_UTILS,
     get_extensions_dir,
     kill_chrome,
@@ -211,7 +212,10 @@ async function registrations(browser) {
             timeout=90,
         )
     finally:
-        for pid_file in tmp_path.glob("browser-*/chrome.pid"):
+        for session in tmp_path.glob("browser-*"):
+            pid_file = chrome_runtime_dir(session) / "chrome.pid"
+            if not pid_file.exists():
+                continue
             kill_chrome(int(pid_file.read_text().strip()))
     assert result.returncode == 0, result.stderr
     assert (

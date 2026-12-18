@@ -89,11 +89,11 @@ const utils = require(process.argv[1]);
   try {
     await assertImported('initial');
     await browser.setCookie({domain: 'unrelated.example', name: 'unrelated', value: 'keep', path: '/'});
-    const initialHash = fs.readFileSync(process.argv[5] + '/persona_state.json', 'utf8');
+    const initialHash = fs.readFileSync(utils.chromeRuntimeDir(process.argv[5]) + '/persona_state.json', 'utf8');
     fs.writeFileSync(config.COOKIES_FILE, fs.readFileSync(config.COOKIES_FILE, 'utf8').replace('initial', 'updated'));
     await reimport(config);
     await assertImported('updated');
-    assert.notEqual(fs.readFileSync(process.argv[5] + '/persona_state.json', 'utf8'), initialHash);
+    assert.notEqual(fs.readFileSync(utils.chromeRuntimeDir(process.argv[5]) + '/persona_state.json', 'utf8'), initialHash);
     assert.equal((await browser.cookies()).find(c => c.name === 'unrelated').value, 'keep');
     // Omission preserves browser state; a file-specific clear must not clear
     // the other artifact or unrelated browser cookies.

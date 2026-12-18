@@ -13,7 +13,6 @@
  * Usage: on_CrawlSetup__90_chrome_launch.daemon.bg.js
  * Output: Writes to current directory (executor creates chrome/ dir):
  *   - cdp_url.txt: WebSocket/HTTP URL for CDP connection
- *   - chrome.pid: Chromium process ID (for cleanup)
  *   - browser.json: Browser setup metadata and loaded extensions
  *
  * Environment variables:
@@ -35,6 +34,8 @@ const { ensureNodeModuleResolution, loadConfig } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 const {
   acquireSessionLock,
+  chromeRuntimeDir,
+  getChromeSessionPaths,
   ensureChromeSession,
   closeBrowserInChromeSession,
   getChromeSessionOptionsFromConfig,
@@ -115,9 +116,8 @@ async function cleanup() {
       );
       return;
     }
-    const launchStatePublished = ["chrome.pid", "cdp_url.txt"].some(
-      (fileName) => fs.existsSync(path.join(OUTPUT_DIR, fileName))
-    );
+    const { chromePidFile, cdpFile } = getChromeSessionPaths(OUTPUT_DIR);
+    const launchStatePublished = fs.existsSync(chromePidFile) || fs.existsSync(cdpFile);
     if (launchStatePublished) {
       console.error(
         "[*] Cleaning up in-progress local Chrome from persisted state"
@@ -187,7 +187,7 @@ async function main() {
   try {
     console.error("waiting for other chrome instances to finish launching...");
     releaseLock = await acquireSessionLock(
-      path.join(OUTPUT_DIR, ".launch.lock")
+      path.join(chromeRuntimeDir(OUTPUT_DIR), ".launch.lock")
     );
     const isolation = CHROME_ISOLATION;
     const keepAlive = CHROME_KEEPALIVE;

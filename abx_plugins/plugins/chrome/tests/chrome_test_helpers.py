@@ -47,6 +47,7 @@ Usage:
 
 import json
 import logging
+import hashlib
 import os
 import signal
 import fcntl
@@ -1657,6 +1658,14 @@ def setup_test_env(tmpdir: Path) -> dict:
     return env
 
 
+def chrome_runtime_dir(chrome_dir: Path, env=None) -> Path:
+    """Mirror chromeRuntimeDir for direct filesystem assertions."""
+    tmp = Path((env or os.environ).get("TMP_DIR") or tempfile.gettempdir())
+    user = os.getuid() if hasattr(os, "getuid") else "user"
+    key = hashlib.sha256(str(chrome_dir.resolve()).encode()).hexdigest()
+    return tmp / f"abx-chrome-{user}" / key
+
+
 def launch_chromium_session(
     env: dict,
     chrome_dir: Path,
@@ -1776,7 +1785,7 @@ def kill_chromium_session(
     """
     chrome_pid = getattr(chrome_launch_process, "_chrome_pid", None)
     if chrome_pid is None:
-        chrome_pid_file = chrome_dir / "chrome.pid"
+        chrome_pid_file = chrome_runtime_dir(chrome_dir) / "chrome.pid"
         if chrome_pid_file.exists():
             try:
                 chrome_pid = int(chrome_pid_file.read_text().strip())
@@ -1874,7 +1883,9 @@ def launch_snapshot_tab(
             require_connectable=True,
         )
         if require_pid:
-            assert (snapshot_chrome_dir / "chrome.pid").is_file()
+            assert (
+                chrome_runtime_dir(snapshot_chrome_dir, tab_env) / "chrome.pid"
+            ).is_file()
         assert tab_process.poll() is None
         return tab_process
     except (AssertionError, subprocess.TimeoutExpired) as exc:
@@ -2038,7 +2049,9 @@ def chrome_session(
             crawl_id=crawl_id,
             timeout=startup_timeout,
         )
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir, env) / "chrome.pid").read_text().strip(),
+        )
 
         if crawl_setup is not None:
             crawl_setup(env, chrome_dir)
