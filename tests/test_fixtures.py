@@ -149,6 +149,24 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
             for line in (REPO_ROOT / path).read_text().splitlines()[:5]
         )
         assert item["local"] == (local_available and not hosted_required)
+    if local_available:
+        capped = subprocess.run(
+            result.args,
+            cwd=tmp_path,
+            env={**env, "UGNAS_CI_MAX_JOBS": "16"},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jobs = json.loads(
+            dict(line.split("=", 1) for line in capped.stdout.splitlines())[
+                "test-matrix"
+            ],
+        )
+        assert [job["paths"] for job in jobs] == [job["paths"] for job in matrix]
+        assert [job["path"] for job in jobs if job["local"]] == [
+            job["path"] for job in matrix if job["local"]
+        ][-16:]
     provider_matrix = json.loads(outputs["provider-matrix"])
     pinned_providers = {
         path

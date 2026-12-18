@@ -258,6 +258,13 @@ if __name__ == "__main__":
                 path in hosted for path in item["paths"]
             )
 
+    # The matrix is longest first. Leave the long browser jobs on hosted
+    # runners and queue the shortest eligible batches within the pool budget.
+    if limit := os.environ.get("UGNAS_CI_MAX_JOBS"):
+        local_jobs = [job for job in test_matrix if job["local"]]
+        for job in local_jobs[: max(0, len(local_jobs) - int(limit))]:
+            job["local"] = False
+
     for item in test_matrix:
         item["shared_chrome_runtime"] = item["os"] == "ubuntu-26.04" and any(
             uses_shared_chrome_runtime(Path(path)) for path in item["paths"]
