@@ -251,9 +251,9 @@ function replaceChromeUserAgentVersion(userAgent, browserVersionOutput) {
   );
 }
 
-function getChromeUserAgentCachePath(config, libDir = config.ABXPKG_LIB_DIR) {
+function getChromeUserAgentCachePath(config, tmpDir = config.TMP_DIR) {
   if (
-    !libDir ||
+    !tmpDir ||
     !path.isAbsolute(config.CHROME_BINARY || "") ||
     String(config.CHROME_CDP_URL || "").trim() ||
     config.CHROME_IS_LOCAL === false ||
@@ -271,7 +271,7 @@ function getChromeUserAgentCachePath(config, libDir = config.ABXPKG_LIB_DIR) {
   const key = crypto.createHash("sha256").update(JSON.stringify([
     binary, config.CHROME_HEADLESS, config.CHROME_ARGS, config.CHROME_ARGS_EXTRA,
   ])).digest("hex");
-  return path.join(libDir, `chrome-user-agent-${key}.json`);
+  return path.join(tmpDir, `chrome-user-agent-${key}.json`);
 }
 
 function* userAgentMetadataPaths(config) {
@@ -280,7 +280,7 @@ function* userAgentMetadataPaths(config) {
   }
   // Most HTTP hooks don't declare Chrome's schema. Read its configured args
   // only if no snapshot/crawl metadata supplies the identity.
-  if (!config.ABXPKG_LIB_DIR || !path.isAbsolute(process.env.CHROME_BINARY || "")) return;
+  if (!config.TMP_DIR || !path.isAbsolute(process.env.CHROME_BINARY || "")) return;
   const { properties } = JSON.parse(fs.readFileSync(path.join(__dirname, "../chrome/config.json"), "utf8"));
   const chrome = {};
   for (const key of ["CHROME_BINARY", "CHROME_CDP_URL", "CHROME_IS_LOCAL", "CHROME_HEADLESS", "CHROME_ARGS", "CHROME_ARGS_EXTRA"]) {
@@ -288,7 +288,7 @@ function* userAgentMetadataPaths(config) {
     const name = [key, ...(prop["x-aliases"] || [])].find(name => Object.hasOwn(process.env, name));
     chrome[key] = parseConfigValue(process.env[name], prop);
   }
-  const cache = getChromeUserAgentCachePath(chrome, config.ABXPKG_LIB_DIR);
+  const cache = getChromeUserAgentCachePath(chrome, config.TMP_DIR);
   if (cache) yield cache;
 }
 

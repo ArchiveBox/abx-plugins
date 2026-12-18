@@ -5594,6 +5594,7 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
   const nativeUserAgent = version.userAgent.replace("HeadlessChrome/", "Chrome/");
   if (userAgentCache) {
     // Write the measured launch identity, not the per-target persona override.
+    fs.mkdirSync(path.dirname(userAgentCache), { recursive: true });
     writeFileAtomic(userAgentCache, JSON.stringify({ userAgent: nativeUserAgent }));
   }
   // Headless Chromium announces itself in its default UA (not in its hints).
@@ -6115,7 +6116,7 @@ async function ensureChromeSession(options = {}) {
   // Remote and reused sessions can't establish which binary/args launched them.
   const userAgentCache = launchedNewBrowser && personaConfig && getChromeUserAgentCachePath({
     ...chromeLaunchOptions, CHROME_BINARY: resolvedBinary,
-  }, personaConfig.ABXPKG_LIB_DIR);
+  }, personaConfig.TMP_DIR);
   const personaHydration = personaConfig && (!reusingSession || hydrateReusedSession)
     ? await startPersonaHydration(puppeteer, resolvedCdpUrl, personaConfig, { importStorage: !importState.imported, outputDir, downloadsDir, userAgentCache })
     : null;

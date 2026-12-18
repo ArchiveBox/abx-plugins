@@ -1197,7 +1197,7 @@ def _user_agent_metadata_paths(
         or config.get("CHROME_BINARY")
     )
     if (
-        not config.get("ABXPKG_LIB_DIR")
+        not config.get("TMP_DIR")
         or not candidate
         or not Path(str(candidate)).is_absolute()
     ):
@@ -1241,10 +1241,7 @@ def _user_agent_metadata_paths(
     key = hashlib.sha256(
         json.dumps(identity, ensure_ascii=False, separators=(",", ":")).encode(),
     ).hexdigest()
-    yield (
-        Path(str(config["ABXPKG_LIB_DIR"])).expanduser()
-        / f"chrome-user-agent-{key}.json"
-    )
+    yield (Path(str(config["TMP_DIR"])).expanduser() / f"chrome-user-agent-{key}.json")
 
 
 def resolve_user_agent(
