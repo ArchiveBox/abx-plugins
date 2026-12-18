@@ -13,6 +13,8 @@ import re
 import signal
 import sys
 from pathlib import Path
+from queue import SimpleQueue
+from threading import Thread
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote_to_bytes, urljoin, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
@@ -29,6 +31,8 @@ CONFIG = load_config()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT = SNAP_DIR / "sourcemaps"
 MAX_BYTES = 32 * 1024 * 1024
+# Each in-flight response can occupy MAX_BYTES until the main thread saves it.
+MAX_IN_FLIGHT = 4
 REFERENCE = re.compile(
     rb"(?:/\/[#@]\s*sourceMappingURL\s*=\s*([^\s]+)|/\*[#@]\s*sourceMappingURL\s*=\s*([^\s*]+)\s*\*/)",
 )
@@ -47,12 +51,8 @@ def get_map(reference, script_url, timeout):
     if urlsplit(url).scheme not in ("http", "https"):
         return None, url
     request = Request(url, headers={"User-Agent": str(CONFIG.USER_AGENT)})
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            raw = response.read(MAX_BYTES + 1)
-    except (HTTPError, URLError, TimeoutError) as error:
-        print(f"Source map unavailable: {url}: {error}", file=sys.stderr)
-        return None, url
+    with urlopen(request, timeout=timeout) as response:
+        raw = response.read(MAX_BYTES + 1)
     return raw, url
 
 
@@ -98,6 +98,92 @@ def candidates(script, url, timeout, headers):
     ]
 
 
+def scripts(index, response_dir, timeout):
+    seen = set()
+    for order, line in enumerate(index.read_text().splitlines()):
+        entry = json.loads(line)
+        script_url = entry.get("url", "")
+        if entry.get("resourceType") != "script" or script_url in seen:
+            continue
+        seen.add(script_url)
+        script_parts = urlsplit(script_url)
+        if script_parts.scheme not in ("http", "https") or not script_parts.hostname:
+            continue
+        source = (response_dir / entry.get("path", "")).resolve()
+        if not source.is_relative_to(response_dir.resolve()) or not source.is_file():
+            continue
+        if source.stat().st_size > MAX_BYTES:
+            continue
+        references = candidates(
+            source.read_bytes(),
+            script_url,
+            timeout,
+            entry.get("headers"),
+        )
+        if references:
+            yield order, script_url, references
+
+
+def fetch_maps(index, response_dir, timeout):
+    completed = SimpleQueue()
+
+    def fetch(order, script_url, references):
+        try:
+            result = get_map(references[0], script_url, timeout)
+        except Exception as error:
+            result = error
+        completed.put((order, script_url, references, result))
+
+    pending = 0
+    scripts_iter = scripts(index, response_dir, timeout)
+    while True:
+        while pending < MAX_IN_FLIGHT:
+            script = next(scripts_iter, None)
+            if script is None:
+                break
+            # A blocked DNS lookup must not delay exit after the hook deadline.
+            # Workers never touch output files or stderr, so exit is safe.
+            Thread(target=fetch, args=script, daemon=True).start()
+            pending += 1
+        if not pending:
+            return
+        order, script_url, references, result = completed.get()
+        pending -= 1
+        try:
+            if isinstance(result, Exception):
+                raise result
+            raw, map_url = result
+            if raw and len(raw) <= MAX_BYTES:
+                parsed = json.loads(raw)
+                if (
+                    isinstance(parsed, dict)
+                    and parsed.get("version") == 3
+                    and ("mappings" in parsed or "sections" in parsed)
+                ):
+                    yield (
+                        order,
+                        script_url,
+                        raw,
+                        map_url,
+                        len(parsed.get("sources", [])),
+                    )
+                    continue
+        except (HTTPError, URLError, TimeoutError) as error:
+            url = urljoin(script_url, references[0])
+            print(f"Source map unavailable: {url}: {error}", file=sys.stderr)
+        except (ValueError, UnicodeError, OSError) as error:
+            print(f"Invalid source map for {script_url}: {error}", file=sys.stderr)
+        # Guessed filenames for one script are alternatives. Only try the
+        # next name if the preceding request did not produce a valid map.
+        if len(references) > 1:
+            Thread(
+                target=fetch,
+                args=(order, script_url, references[1:]),
+                daemon=True,
+            ).start()
+            pending += 1
+
+
 class CaptureDeadlineExceeded(BaseException):
     pass
 
@@ -125,74 +211,30 @@ def main(url):
         index = response_dir / "index.jsonl"
         if not index.is_file():
             raise FileNotFoundError("responses/index.jsonl is missing")
-        records = []
-        seen = set()
-        for line in index.read_text().splitlines():
-            entry = json.loads(line)
-            script_url = entry.get("url", "")
-            if entry.get("resourceType") != "script" or script_url in seen:
-                continue
-            seen.add(script_url)
-            script_parts = urlsplit(script_url)
-            if (
-                script_parts.scheme not in ("http", "https")
-                or not script_parts.hostname
-            ):
-                continue
-            source = (response_dir / entry.get("path", "")).resolve()
-            if (
-                not source.is_relative_to(response_dir.resolve())
-                or not source.is_file()
-            ):
-                continue
-            if source.stat().st_size > MAX_BYTES:
-                continue
-            for reference in candidates(
-                source.read_bytes(),
-                script_url,
-                min(timeout, 5),
-                entry.get("headers"),
-            ):
-                try:
-                    raw, map_url = get_map(
-                        reference,
-                        script_url,
-                        min(timeout, 5),
-                    )
-                    if not raw or len(raw) > MAX_BYTES:
-                        continue
-                    parsed = json.loads(raw)
-                    if (
-                        not isinstance(parsed, dict)
-                        or parsed.get("version") != 3
-                        or not ("mappings" in parsed or "sections" in parsed)
-                    ):
-                        continue
-                except (ValueError, UnicodeError, OSError) as error:
-                    print(
-                        f"Invalid source map for {script_url}: {error}",
-                        file=sys.stderr,
-                    )
-                    continue
-                digest = hashlib.sha256(raw).hexdigest()
-                filename = f"{digest}.map"
-                target = OUTPUT / filename
-                temp = target.with_suffix(".tmp")
-                temp.write_bytes(raw)
-                os.replace(temp, target)
-                records.append(
-                    {
-                        "script_url": script_url,
-                        "map_url": map_url,
-                        "path": filename,
-                        "sources": len(parsed.get("sources", [])),
-                    },
-                )
-                break
+        records = {}
+        for order, script_url, raw, map_url, source_count in fetch_maps(
+            index,
+            response_dir,
+            min(timeout, 5),
+        ):
+            # Keep a single writer: different scripts can share a map and temp path.
+            filename = f"{hashlib.sha256(raw).hexdigest()}.map"
+            target = OUTPUT / filename
+            temp = target.with_suffix(".tmp")
+            temp.write_bytes(raw)
+            os.replace(temp, target)
+            records[order] = {
+                "script_url": script_url,
+                "map_url": map_url,
+                "path": filename,
+                "sources": source_count,
+            }
         if not records:
             emit_archive_result_record("noresults", "No source maps found")
             return
-        write_text_atomic(OUTPUT / "index.json", json.dumps(records, indent=2) + "\n")
+        # Completion order depends on network latency. Keep the response index order.
+        ordered = [records[key] for key in sorted(records)]
+        write_text_atomic(OUTPUT / "index.json", json.dumps(ordered, indent=2) + "\n")
         emit_archive_result_record("succeeded", "sourcemaps/index.json")
     except CaptureDeadlineExceeded:
         print("Source map capture exceeded its total time budget", file=sys.stderr)
