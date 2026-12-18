@@ -117,11 +117,22 @@ def prefetch_hybrid_models(binary: str) -> None:
             str(Path(binary).resolve().with_name("python")),
             "-c",
             """
+import os
 from docling.datamodel.pipeline_options import LayoutObjectDetectionOptions
 from docling.models.stages.table_structure.table_structure_model import (
     TableStructureModel,
 )
 from docling.models.utils.hf_model_download import download_hf_model
+
+if os.environ.get("ARCHIVEBOX_PROXY_CA_CERT"):
+    from huggingface_hub import get_session
+
+    # The CI proxy keys on all headers. Drop the Hub's per-request UUID
+    # after its offline check so other runners can reuse these public files.
+    def omit_trace_id(request):
+        request.headers.pop("X-Amzn-Trace-Id", None)
+
+    get_session().event_hooks["request"].append(omit_trace_id)
 
 layout = LayoutObjectDetectionOptions().model_spec
 download_hf_model(repo_id=layout.repo_id, revision=layout.revision, progress=True)
