@@ -18,6 +18,8 @@ const { isDeepStrictEqual } = require("node:util");
 const BASE_CONFIG_PATH = path.join(__dirname, "config.json");
 const PROCESS_EXIT_SKIPPED = 10;
 const configCache = new Map();
+const contextKeys = ["ACTIVE_PERSONA", "PERSONAS_DIR", "DATA_DIR", "CRAWL_DIR", "SNAP_DIR"];
+let configContext;
 
 function writeFdFully(fd, text) {
   const buffer = Buffer.from(text, "utf8");
@@ -323,6 +325,13 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
   const pluginConfigPath = resolveConfigPath(configPath);
   const pluginMtime = fs.statSync(pluginConfigPath).mtimeMs;
   const baseMtime = fs.statSync(BASE_CONFIG_PATH).mtimeMs;
+  // Long-lived callers can switch profiles without changing either schema.
+  // Drop all resolved values together so helper and plugin lookups cannot
+  // disagree about the current persona, even after switching back.
+  if (!configContext || contextKeys.some(key => process.env[key] !== configContext[key])) {
+    configCache.clear();
+    configContext = Object.fromEntries(contextKeys.map(key => [key, process.env[key]]));
+  }
   const cacheKey = pluginConfigPath;
   const cached = configCache.get(cacheKey);
   if (

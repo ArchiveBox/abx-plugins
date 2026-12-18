@@ -773,7 +773,12 @@ const extension = JSON.parse(process.argv[2]);
 const root = process.argv[3];
 const runs = [];
 (async () => {
-  for (let index = 0; index < 3; index++) {
+  const persona = process.env.ACTIVE_PERSONA;
+  for (let index = 0; index < 5; index++) {
+    // Restart, clone the same persona, switch to an independent persona,
+    // then switch back. Only the installed extension code is shared.
+    const separate = index === 3;
+    process.env.ACTIVE_PERSONA = separate ? 'Other' : persona;
     if (index === 2) {
       const clonedPersonas = path.join(root, 'cloned-personas');
       await fs.promises.cp(process.env.PERSONAS_DIR, clonedPersonas, {recursive: true});
@@ -787,14 +792,21 @@ const runs = [];
       const loaded = [{...extension}];
       await utils.loadUnpackedExtensionsIntoBrowser(browser, loaded, 30000);
       const current = loaded[0];
+      const profile = path.join(process.env.PERSONAS_DIR, process.env.ACTIVE_PERSONA, 'chrome_profile');
+      assert.equal(utils.resolveChromeLaunchOptions().CHROME_USER_DATA_DIR, profile);
+      assert(current.unpacked_path.startsWith(profile + path.sep));
       const manifest = utils.loadExtensionManifest(current.unpacked_path);
       runs.push({id: current.id, path: current.unpacked_path, endpoint: launch.cdpUrl});
+      const original = JSON.parse(fs.readFileSync(path.join(extension.unpacked_path, 'manifest.json')));
       if (index) {
         assert.notEqual(runs[0].endpoint, launch.cdpUrl);
         assert.notEqual(runs[0].path, current.unpacked_path);
-        assert.equal(current.id, runs[0].id, 'Restart changed the installed extension storage origin');
+        if (separate && !original.key) {
+          assert.notEqual(current.id, runs[0].id, 'Independent persona reused a generated key');
+        } else {
+          assert.equal(current.id, runs[0].id, 'Restart changed the installed extension storage origin');
+        }
       }
-      const original = JSON.parse(fs.readFileSync(path.join(extension.unpacked_path, 'manifest.json')));
       if (original.key) {
         assert.equal(fs.readFileSync(path.join(current.unpacked_path, 'manifest.json'), 'utf8'), fs.readFileSync(path.join(extension.unpacked_path, 'manifest.json'), 'utf8'));
       } else {
@@ -828,7 +840,11 @@ const runs = [];
           });
         } finally { db.close(); }
       }, index === 0);
-      assert.deepEqual(value, [0, 17, 128, 255]);
+      assert.deepEqual(value, separate ? [] : [0, 17, 128, 255]);
+      const url = 'https://www.freebsd.org/';
+      if (!index) await browser.setCookie({name:'persona', value:persona, url, expires:Date.now()/1000+3600});
+      const cookie = (await browser.cookies()).find(item => item.name === 'persona');
+      assert.equal(cookie?.value, separate ? undefined : persona);
     } finally {
       try { assert(await utils.closeBrowserInChromeSession({outputDir, cdpUrl: launch.cdpUrl, pid: launch.pid, processIsLocal: true})); }
       finally { await browser.disconnect(); }

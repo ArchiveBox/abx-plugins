@@ -395,6 +395,25 @@ const c = require(process.argv[1]), awp = require(process.argv[2]);
     kept.append(cookies)
     assert len(kept) > 1
     before = {p: hashlib.sha256(p.read_bytes()).digest() for p in kept}
+    # Preparing another persona must leave this recording intact, even
+    # when both use the same version of the extension and personas root.
+    other = tmp_path / "other-crawl"
+    other.mkdir()
+    other_env = env | {"ACTIVE_PERSONA": "Other", "CRAWL_DIR": str(other)}
+    other_env.pop("CHROME_USER_DATA_DIR", None)
+    recordings = {
+        p: hashlib.sha256(p.read_bytes()).digest()
+        for root in owned
+        for p in root.rglob("*")
+        if p.is_file()
+    }
+    assert recordings
+    subprocess.run(
+        [str(AWP_PREPARE_HOOK)], env=other_env, cwd=other, check=True, timeout=30
+    )
+    for path, digest in recordings.items():
+        assert hashlib.sha256(path.read_bytes()).digest() == digest
+
     prepared = subprocess.run(
         [str(AWP_PREPARE_HOOK)],
         env=env,
