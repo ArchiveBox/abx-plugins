@@ -1534,6 +1534,7 @@ def test_chrome_launch_configures_downloads_via_cdp_not_profile_prefs():
             tmpdir,
             CHROME_HEADLESS="true",
             CHROME_DOWNLOADS_DIR=str(downloads_dir),
+            CHROME_ARGS_EXTRA='["--disable-features=Translate,MediaRouter"]',
         )
         user_data_dir = Path(env["PERSONAS_DIR"]) / "Default" / "chrome_profile"
 
@@ -1544,6 +1545,9 @@ def test_chrome_launch_configures_downloads_via_cdp_not_profile_prefs():
         )
         try:
             command = (chrome_dir / "cmd.sh").read_text()
+            assert command.count("--disable-features=") == 1, command
+            assert "HttpsFirstBalancedModeAutoEnable" in command, command
+            assert "Translate,MediaRouter" in command, command
             assert "--enable-features=ThrottleMainFrameTo60Hz" in command, command
             assert "--disable-frame-rate-limit" not in command, command
             chrome_launch_process._stderr_handle.flush()

@@ -1464,7 +1464,8 @@ async function launchChromium(options = {}) {
   // default cap on connections to a single proxy server, so a host never sees
   // more than Chrome already sends one proxy. Only the HappyEyeballsV3 stream
   // pool exposes that limit. A user setting for HappyEyeballsV3 takes precedence.
-  // Chrome honors only the last --enable-features switch, so merge them all.
+  // Chrome honors only the last occurrence of each switch. Otherwise extra
+  // flags can drop the configured HTTP fallback after an HTTPS upgrade fails.
   const featureList = (flag) =>
     chromiumArgs
       .filter((arg) => arg.startsWith(`${flag}=`))
@@ -1482,10 +1483,7 @@ async function launchChromium(options = {}) {
   }
   for (let index = chromiumArgs.length - 1; index >= 0; index -= 1) {
     const arg = chromiumArgs[index];
-    if (
-      arg.startsWith("--enable-features=") ||
-      (isCI && arg.startsWith("--disable-features="))
-    ) {
+    if (arg.startsWith("--enable-features=") || arg.startsWith("--disable-features=")) {
       chromiumArgs.splice(index, 1);
     }
   }
@@ -1494,6 +1492,8 @@ async function launchChromium(options = {}) {
   if (isCI) {
     // Fresh CI profiles do not need Chrome's Google time, AI eligibility, or form autofill services.
     disabledFeatures.push("NetworkTimeServiceQuerying", "AimEnabled", "AutofillServerCommunication");
+  }
+  if (disabledFeatures.length) {
     chromiumArgs.push(`--disable-features=${[...new Set(disabledFeatures)].join(",")}`);
   }
 
