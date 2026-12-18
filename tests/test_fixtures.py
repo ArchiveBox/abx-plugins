@@ -613,15 +613,6 @@ def ensure_chromium_and_puppeteer_installed_impl(tmp_path_factory) -> str:
             f"Chromium not found after abxpkg install: {chromium_binary}",
         )
 
-    # A cold runner can block in folio_wait_bit_common for tens of seconds
-    # paging in Chrome's executable. Read it sequentially once per session
-    # before timing the actual browser launches, with bounded userspace RAM.
-    if os.environ.get("RUNNER_OS") == "Linux":
-        with Path(chromium_binary).open("rb", buffering=0) as executable:
-            buffer = bytearray(1024 * 1024)
-            while executable.readinto(buffer):
-                pass
-
     os.environ["CHROME_BINARY"] = chromium_binary
     for key in (
         "NODE_BINARY",

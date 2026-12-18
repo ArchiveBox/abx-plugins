@@ -498,6 +498,30 @@ def ensure_chromium_and_puppeteer_installed_impl(tmp_path_factory) -> str:
     if not chrome_binary:
         raise RuntimeError("Chrome not found after install")
 
+    if os.environ.get("RUNNER_OS") == "Linux":
+        # The provider may return a shell launcher. Reading it leaves the
+        # browser itself cold (folio_wait_bit_common on hosted runners).
+        # Verify the installed browser can render once before timing hook
+        # startup, with a disposable profile never used by any test.
+        profile = tmp_path_factory.mktemp("chrome_install")
+        probe = subprocess.run(
+            [
+                chrome_binary,
+                "--headless",
+                "--no-sandbox",
+                "--disable-background-networking",
+                f"--user-data-dir={profile}",
+                "--dump-dom",
+                "about:blank",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
+        assert "<html" in probe.stdout, probe.stderr
+
     os.environ["CHROME_BINARY"] = chrome_binary
     for key in (
         "NODE_BINARY",

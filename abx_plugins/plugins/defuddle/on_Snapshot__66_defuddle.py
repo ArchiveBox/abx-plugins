@@ -26,7 +26,9 @@ from abx_plugins.plugins.base.utils import (
 )
 
 PLUGIN_DIR = Path(__file__).resolve().parent.name
-CONFIG = load_config()
+# The shebang provisions Defuddle. Parsing saved HTML needs neither the
+# browser binaries inherited from DOM nor the persona's HTTP identity.
+CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -65,7 +67,7 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
     if is_non_html_document():
         return "noresults", "Browser document is not HTML"
 
-    config = load_config()
+    config = CONFIG
     timeout = config.DEFUDDLE_TIMEOUT
     defuddle_args = config.DEFUDDLE_ARGS
     defuddle_args_extra = config.DEFUDDLE_ARGS_EXTRA
@@ -181,14 +183,14 @@ def main():
         parser.add_argument("--url", required=True, help="URL to extract article from")
         args, _unknown = parser.parse_known_args()
 
-        config = load_config()
+        config = CONFIG
 
         if not config.DEFUDDLE_ENABLED:
             print("Skipping defuddle (DEFUDDLE_ENABLED=False)", file=sys.stderr)
             emit_archive_result_record("skipped", "DEFUDDLE_ENABLED=False")
             sys.exit(0)
 
-        binary = config.DEFUDDLE_BINARY
+        binary = shutil.which(config.DEFUDDLE_BINARY) or config.DEFUDDLE_BINARY
         print("Defuddle extraction started", flush=True)
         status, output = extract_defuddle(args.url, binary)
         if status == "failed":
