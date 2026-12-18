@@ -2595,12 +2595,17 @@ async function loadUnpackedExtensionsIntoBrowser(
           // Hardlinks/symlinks would let writes reach the cache or another browser.
           // Exclude generated/signed-store metadata from the source without ever
           // deleting it there. Chrome will build its own indexes in this copy.
-          await fs.promises.cp(sourcePath, stagingPath, {
-            recursive: true,
-            dereference: true,
-            mode: fs.constants.COPYFILE_FICLONE,
-            filter: (source) => source !== path.join(sourcePath, "_metadata"),
-          });
+          // Filter only the root, so Node can copy each subtree natively.
+          // An async filter walks thousands of files through JS and can
+          // consume the whole Chrome startup budget on emulated CPUs.
+          for (const name of fs.readdirSync(sourcePath)) {
+            if (name === "_metadata") continue;
+            fs.cpSync(path.join(sourcePath, name), path.join(stagingPath, name), {
+              recursive: true,
+              dereference: true,
+              mode: fs.constants.COPYFILE_FICLONE,
+            });
+          }
           // A read-only cache must still produce a writable private install.
           await fs.promises.chmod(stagingPath, 0o700);
           const manifestPath = path.join(stagingPath, "manifest.json");
