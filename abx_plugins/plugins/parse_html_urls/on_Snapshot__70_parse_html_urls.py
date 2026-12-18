@@ -124,11 +124,17 @@ class HrefParser(HTMLParser):
         text = self.raw_tail + chunk
         scan_limit = len(text) if final else max(0, len(text) - URL_SCAN_OVERLAP)
         carry_start = scan_limit
-        if "://" not in text:
-            self.raw_tail = "" if final else text[scan_limit:]
-            return
-        for match in URL_REGEX.finditer(text):
-            start = match.start(1)
+        # SingleFile embeds megabytes of image data between URLs. Let the
+        # literal search skip those bytes instead of running a case-insensitive
+        # lookahead at every character. Check each separator independently:
+        # a query string can itself contain another absolute URL.
+        for separator in re.finditer("://", text):
+            colon = separator.start()
+            for start in range(max(0, colon - len("webcals")), colon - len("http") + 1):
+                if match := URL_REGEX.match(text, start):
+                    break
+            else:
+                continue
             end = match.end(1)
             if not final and start >= scan_limit:
                 break
