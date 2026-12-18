@@ -13,7 +13,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from abx_plugins.plugins.base.utils import load_config, write_text_atomic
+from abx_plugins.plugins.base.utils import write_text_atomic
 
 
 EXTENSION_NAME = "archivewebpage"
@@ -27,14 +27,15 @@ manifest_path = Path(metadata["unpacked_path"]) / "manifest.json"
 if not manifest_path.is_file():
     raise RuntimeError(f"Chrome extension manifest was not prepared: {manifest_path}")
 
-config = load_config()
+# The host already supplies the resolved crawl paths. This hook uses no
+# plugin settings, so avoid rebuilding Chrome's config model to read them.
+personas = Path(os.environ["PERSONAS_DIR"])
+crawl = Path(os.environ["CRAWL_DIR"])
 source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
 if version != "0.17.0":
     raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.0")
-destination = (
-    Path(config.PERSONAS_DIR) / ".archivewebpage" / f"{version}-service-workers9"
-)
+destination = personas / ".archivewebpage" / f"{version}-service-workers9"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
 # rebuilding the multi-megabyte script. Keep the full patch checks for
@@ -264,8 +265,8 @@ if not matches:
 profile = (
     Path(
         os.environ.get("CHROME_USER_DATA_DIR")
-        or Path(config.PERSONAS_DIR)
-        / (config.ACTIVE_PERSONA or "Default")
+        or personas
+        / (os.environ.get("ACTIVE_PERSONA") or "Default")
         / "chrome_profile",
     )
     .expanduser()
@@ -319,9 +320,7 @@ if extension_ids and profile.is_dir():
                     store.unlink()
                 elif store.is_dir():
                     shutil.rmtree(store)
-prepared_path = (
-    Path(config.CRAWL_DIR) / "chrome" / "extensions" / "archivewebpage.extension.json"
-)
+prepared_path = crawl / "chrome" / "extensions" / "archivewebpage.extension.json"
 prepared_path.parent.mkdir(parents=True, exist_ok=True)
 write_text_atomic(
     prepared_path,
