@@ -2626,12 +2626,15 @@ async function loadUnpackedExtensionsIntoBrowser(
             writeFileAtomic(manifestPath, JSON.stringify(manifest));
           }
           // Writable subdirectories also let shutdown remove the private tree.
-          for (const entry of await fs.promises.readdir(stagingPath, {
+          // Finish the private tree before loading extension workers. Yielding
+          // once per directory here lets the first busy worker starve setup
+          // of larger extensions on a single CPU.
+          for (const entry of fs.readdirSync(stagingPath, {
             recursive: true,
             withFileTypes: true,
           })) {
             if (entry.isDirectory()) {
-              await fs.promises.chmod(path.join(entry.parentPath, entry.name), 0o700);
+              fs.chmodSync(path.join(entry.parentPath, entry.name), 0o700);
             }
           }
           // Publish only a complete copy. Reinvocation must neither accept a
