@@ -165,11 +165,17 @@ def test_native_cache_never_persists_persona_override(
         content_type="text/html",
     )
     httpserver.expect_request("/favicon.ico").respond_with_data(b"", status=204)
+    # Chrome and Node are resolved by the normal plugin install fixture.
+    # A capture must never need to write to the installed library directory.
+    lib = tmp_path / "lib"
+    lib.mkdir(mode=0o555)
     scratch = tmp_path / "runtime"
     with chrome_session(
         tmp_path,
         test_url=httpserver.url_for("/"),
         env_overrides={
+            "ABXPKG_LIB_DIR": str(lib),
+            "ABXPKG_ENV_ROOT": str(scratch / "env"),
             "TMP_DIR": str(scratch),
             "CHROME_USER_AGENT": "ExplicitPersona/1.0",
         },
@@ -199,7 +205,8 @@ def test_native_cache_never_persists_persona_override(
     env["CRAWL_DIR"] = str(tmp_path / "next-crawl")
     assert_loaders(env, tmp_path, [native] * 2)
     assert resolve_user_agent({"TMP_DIR": str(scratch)}) == ""
-    assert not (Path(env["ABXPKG_LIB_DIR"]) / cache.name).exists()
+    assert Path(env["ABXPKG_LIB_DIR"]) == lib
+    assert not any(lib.iterdir())
     assert_loaders(
         {**env, "HOME": str(tmp_path), "TMP_DIR": "~/runtime"},
         tmp_path,
