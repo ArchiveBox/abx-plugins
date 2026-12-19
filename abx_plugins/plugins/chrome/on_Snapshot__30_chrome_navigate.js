@@ -226,6 +226,7 @@ async function navigate(url) {
   let page = null;
   let network = null;
   let observedResponse = null;
+  let challenge = null;
   let attempts = 0;
   let retryAfterMs = null;
   const navStartTime = Date.now();
@@ -309,7 +310,6 @@ async function navigate(url) {
     let reloadLoaderId = null;
     let status = null;
     let error = null;
-    let challenge = null;
     while (attempts < MAX_NAVIGATION_ATTEMPTS) {
       const remainingBudget = hookBudget - (Date.now() - navStartTime);
       if (remainingBudget <= 0) {
@@ -426,6 +426,12 @@ async function navigate(url) {
             (!requestId || (documentResponse && documentResponse.loaderId === currentTree.frame.loaderId))) {
           return { ...state, status: documentResponse?.status || null };
         }
+        // waitForChallenge already waited for this loader and readyState.
+        // Keep a settled HTTP error page for capture, but don't spend the
+        // rest of the hook polling a replacement that never finished.
+        if (challenge === "unsolved") {
+          throw new Error("Current document did not settle during challenge");
+        }
         await sleep(50);
       }
     }, remainingBudget, "Current document did not settle within navigation budget");
@@ -456,6 +462,7 @@ async function navigate(url) {
     return {
       success: false,
       error,
+      challenge,
       isDownload: e.isDownload,
       pageUrl,
       status: observedResponse?.status || null,

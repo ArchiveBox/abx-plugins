@@ -144,3 +144,46 @@ def test_challenge_replaced_by_http_error(tmp_path, httpserver, clearance, statu
         assert navigation["attempts"] == 1
         assert navigation["finalUrl"] == url
         assert 2000 <= navigation["elapsed"] < 10000, navigation
+
+
+@pytest.mark.usefixtures("ensure_chrome_test_prereqs")
+def test_unsolved_challenge_does_not_wait_again_for_unsettled_document(
+    tmp_path,
+    httpserver,
+):
+    """A replacement can return HTTP 200 without ever finishing the document."""
+    httpserver.expect_request("/article").respond_with_data(
+        CHALLENGE_PAGE % 'location.replace("/pending");',
+        status=403,
+        headers={"cf-mitigated": "challenge"},
+        content_type="text/html",
+    )
+    # Leaving the new document stream open keeps Chrome's readyState at loading.
+    httpserver.expect_request("/favicon.ico").respond_with_data(status=204)
+    httpserver.expect_request("/pending").respond_with_data(
+        '<script>setTimeout(() => { document.open(); document.write("Waiting"); }, 0);</script>',
+        content_type="text/html",
+    )
+    url = httpserver.url_for("/article")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (
+        _,
+        _,
+        chrome_dir,
+        env,
+    ):
+        result, record, navigation = navigate(
+            url,
+            chrome_dir,
+            {**env, "CHROME_TIMEOUT": "20"},
+        )
+        assert result.returncode == 1, result.stdout
+        assert record["status"] == "failed"
+        assert navigation["challenge"] == "unsolved"
+        assert navigation["attempts"] == 1
+        assert navigation["status"] == 200
+        assert (
+            navigation["error"]
+            == "Error: Current document did not settle during challenge"
+        )
+        assert navigation["pageUrl"] == httpserver.url_for("/pending")
+        assert 10000 <= navigation["elapsed"] < 16000, navigation
