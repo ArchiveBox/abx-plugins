@@ -7,12 +7,17 @@ from pathlib import Path
 
 import pytest
 
-from abx_plugins.plugins.base.testing import parse_jsonl_output
+from abx_plugins.plugins.base.testing import (
+    parse_jsonl_output,
+    start_process_and_wait_for_file,
+)
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_PLUGIN_DIR,
     chrome_session,
     get_test_env,
 )
+
+from abx_plugins.plugins.responses.tests.test_responses import RESPONSES_HOOK
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 PLUGIN_DIR = Path(__file__).parent.parent
@@ -94,14 +99,18 @@ def test_mobile_assets_load_without_reloading_and_desktop_state_is_restored(
         + polling,
         content_type="text/html",
     )
+    images = {}
     for name, color in (
         ("desktop", "blue"),
         ("mobile", "green"),
         ("small-mobile", "purple"),
         ("mobile-background", "red"),
     ):
+        images[name] = (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="{color}"/></svg>'
+        )
         httpserver.expect_request(f"/{name}.svg").respond_with_data(
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="{color}"/></svg>',
+            images[name],
             content_type="image/svg+xml",
         )
     url = httpserver.url_for("/").replace("localhost", "127.0.0.1", 1)
@@ -119,14 +128,34 @@ def test_mobile_assets_load_without_reloading_and_desktop_state_is_restored(
         }
         before = inspect_page(env, chrome_dir, prepare=True)
         assert not any("/mobile" in resource for resource in before["resources"])
-        result = subprocess.run(
-            [str(HOOK), f"--url={url}"],
+        # Only the recorder should hold response bodies. Verify its separate
+        # CDP session sees the original assets while the viewport hook runs.
+        output = chrome_dir.parent / "responses"
+        output.mkdir()
+        index = output / "index.jsonl"
+        recorder = start_process_and_wait_for_file(
+            [str(RESPONSES_HOOK), f"--url={url}"],
+            index,
+            cwd=output,
             env=env,
-            cwd=tmp_path,
-            capture_output=True,
-            text=True,
-            timeout=30,
         )
+        try:
+            result = subprocess.run(
+                [str(HOOK), f"--url={url}"],
+                env=env,
+                cwd=tmp_path,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        finally:
+            recorder.terminate()
+            stdout, stderr = recorder.communicate(timeout=30)
+        assert recorder.returncode == 0, (stdout, stderr)
+        records = [json.loads(line) for line in index.read_text().splitlines()]
+        for name in ("small-mobile" if width == 320 else "mobile", "mobile-background"):
+            response = next(r for r in records if r["url"] == f"{url}{name}.svg")
+            assert (output / response["path"]).read_bytes() == images[name].encode()
         assert result.returncode == 0, result.stderr
         record = parse_jsonl_output(result.stdout)
         assert record is not None, result.stdout

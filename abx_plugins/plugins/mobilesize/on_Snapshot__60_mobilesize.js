@@ -80,6 +80,9 @@ async function main() {
   console.error(`[mobilesize] connecting to tab (${Date.now() - startedAt}ms)`);
   const {browser, page, cdpSession} = await step(async () => {
     const connection = await connectToPage({
+      // Network idle needs request events, but retaining every response
+      // duplicates the recorder's copy in the page renderer.
+      captureResponseBodies: false,
       chromeSessionDir, timeoutMs: remaining(),
     });
     if (Date.now() >= workDeadline) {

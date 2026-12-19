@@ -233,6 +233,9 @@ async function takeScreenshot(url) {
 
   const puppeteer = resolvePuppeteerModule();
   const { browser, page } = await connectToPage({
+    // Rendering and image readiness use the DOM. The recorder already
+    // collects the resources requested by viewport changes.
+    networkEnabled: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs,
     puppeteer,

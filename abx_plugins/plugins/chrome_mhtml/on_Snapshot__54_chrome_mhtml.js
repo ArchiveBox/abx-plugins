@@ -75,6 +75,9 @@ async function captureMhtml(timeoutMs) {
   try {
     console.error(`[chrome_mhtml] phase=attach started elapsed_ms=${Date.now() - startedAt}`);
     const connection = await connectToPage({
+      // Network idle needs request events, but retaining every response
+      // duplicates the recorder's copy in the page renderer.
+      captureResponseBodies: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs,
       waitForNavigationComplete: true,
