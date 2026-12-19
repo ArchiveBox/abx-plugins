@@ -94,7 +94,7 @@
         "--span-hosts",
         "--no-parent",
         "--page-requisites",
-        "--restrict-file-names=windows",
+        "--restrict-file-names=windows,ascii",
         "--tries=2",
         "--connect-timeout=15",
         "-e",

@@ -132,7 +132,15 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
     # HTTP/0.9 and waits for EOF even after the whole file has arrived.
     if has_response_trailers(url):
         cmd.append("--no-http-keep-alive")
-    cmd.extend(wget_args)
+    # Crawls pin their WGET_ARGS. Wget truncates long names by byte, so
+    # a previously pinned Windows setting can split UTF-8 in both the log
+    # and the file itself. Let wget escape bytes before it rewrites links.
+    cmd.extend(
+        "--restrict-file-names=windows,ascii"
+        if arg == "--restrict-file-names=windows"
+        else arg
+        for arg in wget_args
+    )
 
     if user_agent:
         cmd.append(f"--user-agent={user_agent}")
