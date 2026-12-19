@@ -1453,9 +1453,14 @@ def captured_document_path(base: Path, url: str | None = None) -> Path | None:
                             and path.is_file()
                             and path.stat().st_size > 0
                         ):
+                            # Responses records completed requests in order.
+                            # Use the original top-level document even when a
+                            # viewport change later reloads the same URL.
+                            if entry.get("isMainNavigationResponse") is True:
+                                return path
                             document_paths.add(path)
-            # The index does not identify frames. Multiple same-URL documents
-            # can include an iframe, so retain HTTP fallback when ambiguous.
+            # Older indexes do not identify frames. Multiple same-URL
+            # documents can include an iframe, so retain HTTP if ambiguous.
             if len(document_paths) == 1:
                 return document_paths.pop()
     except (OSError, ValueError, TypeError, KeyError):

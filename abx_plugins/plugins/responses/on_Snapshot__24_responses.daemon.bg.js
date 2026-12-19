@@ -424,6 +424,9 @@ async function setupListener() {
         urlSha256,
         status,
         resourceType,
+        // Parsers run before this daemon emits mainOutputPath. Preserve the
+        // frame identity even when a reload or iframe shares the page URL.
+        ...(isMainNavigationResponse ? { isMainNavigationResponse } : {}),
         mimeType: mimeBase,
         responseSha256: sha256,
         path: "./" + path.relative(OUTPUT_DIR, uniquePath),
