@@ -506,18 +506,32 @@ def ensure_chromium_and_puppeteer_installed_impl(tmp_path_factory) -> str:
         # browser itself cold (folio_wait_bit_common on hosted runners).
         # Verify the installed browser can render once before timing hook
         # startup, with a disposable profile never used by any test.
-        # about:blank is also the initial tab. Give --dump-dom a distinct
-        # navigation and require the renderer to execute the document script.
+        # --dump-dom can hang without returning any output. Exercise the
+        # installed Puppeteer/Chrome pair and close Chrome on the same CDP
+        # connection that confirms the renderer executed the document script.
         profile = tmp_path_factory.mktemp("chrome_install")
         probe = subprocess.run(
             [
+                env["NODE_BINARY"],
+                "-e",
+                """
+const puppeteer = require("puppeteer");
+(async () => {
+  const browser = await puppeteer.launch({
+    executablePath: process.argv[1], userDataDir: process.argv[2],
+    headless: true, args: ["--no-sandbox", "--disable-background-networking"],
+  });
+  try {
+    const page = await browser.newPage();
+    await page.goto("data:text/html,<body><script>document.body.textContent=document.contentType</script>");
+    console.log(await page.content());
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""",
                 chrome_binary,
-                "--headless",
-                "--no-sandbox",
-                "--disable-background-networking",
-                f"--user-data-dir={profile}",
-                "--dump-dom",
-                "data:text/html,<body><script>document.body.textContent=document.contentType</script>",
+                str(profile),
             ],
             env=env,
             capture_output=True,
