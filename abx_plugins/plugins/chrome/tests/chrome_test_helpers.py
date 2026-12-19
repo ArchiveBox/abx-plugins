@@ -519,6 +519,9 @@ const puppeteer = require("puppeteer");
 (async () => {
   const browser = await puppeteer.launch({
     executablePath: process.argv[1], userDataDir: process.argv[2],
+    // Only this process needs CDP. Use the inherited pipe so startup
+    // doesn't depend on reading a WebSocket endpoint from Chrome's logs.
+    pipe: true,
     headless: true, args: ["--no-sandbox", "--disable-background-networking"],
   });
   try {
