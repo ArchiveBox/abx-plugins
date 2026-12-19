@@ -156,11 +156,20 @@ async function captureOriginalResponseBodies(page, {
     stream.cacheStorageCacheName = event.response.cacheStorageCacheName;
     stream.serviceWorkerResponseSource = event.response.serviceWorkerResponseSource;
     const responseHeaders = headerIdentity(event.response.headers);
+    const headers = new Map(responseHeaders);
+    // Chrome can deliver fetch().blob() straight to the blob store without
+    // sending any Network.dataReceived events. Only an unencoded response
+    // has a Content-Length that measures the bytes we archive.
+    if (event.response.status === 200 && stream.method === "GET" &&
+        (stream.resourceType === "Fetch" || stream.resourceType === "XHR") &&
+        !headers.has("content-encoding") && !headers.has("transfer-encoding")) {
+      stream.contentLength = Number(headers.get("content-length"));
+    }
     const requestHeaders = new Map(headerIdentity(stream.requestHeaders));
     // CDP omits transport-added Accept-Encoding, including on the original
     // request. These bodies are decoded; the selected Content-Encoding still
     // must match as part of the complete response-header identity below.
-    const vary = (new Map(responseHeaders).get("vary") || "").toLowerCase().split(",").map((name) => name.trim()).filter((name) => name && name !== "accept-encoding");
+    const vary = (headers.get("vary") || "").toLowerCase().split(",").map((name) => name.trim()).filter((name) => name && name !== "accept-encoding");
     if (vary.includes("*")) return;
     const observableVary = vary.every((name) => requestHeaders.has(name));
     // MHTML serialization's EmulateLoadStartedForInspector creates a URL-only
@@ -258,6 +267,11 @@ async function captureOriginalResponseBodies(page, {
       stream.ready.catch((error) => { stream.error = error; stream.finish(); });
       stream.saved = Promise.all([stream.ready, stream.done]).then(async () => {
         if (stream.error) throw stream.error;
+        // Use the existing raw body reader and its length check when Chrome
+        // reported no chunks for a known nonempty response.
+        if (!stream.receivedBytes && Number.isSafeInteger(stream.contentLength) && stream.contentLength > 0) {
+          stream.receivedBytes = stream.contentLength;
+        }
         if (fs.statSync(filename).size === stream.receivedBytes) return;
         // Chrome drops raw bytes for resources reused from its memory cache. Reuse
         // only this page's identical earlier response, never refetch it.

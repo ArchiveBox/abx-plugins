@@ -25,13 +25,14 @@ pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
 
 @pytest.mark.parametrize(
-    "content_type,count,megabytes",
+    "content_type,count,megabytes,reader",
     [
-        ("text/plain", 1, 1),
-        ("application/octet-stream", 1, 1),
-        ("text/plain; charset=windows-1252", 1, 1),
-        ("text/plain", 8, 4),
-        ("image/gif", 8, 4),
+        ("text/plain", 1, 1, "arrayBuffer"),
+        ("application/octet-stream", 1, 1, "arrayBuffer"),
+        ("text/plain; charset=windows-1252", 1, 1, "arrayBuffer"),
+        ("text/plain", 8, 4, "arrayBuffer"),
+        ("image/gif", 8, 4, "arrayBuffer"),
+        ("image/gif", 4, 4, "blob"),
     ],
 )
 def test_response_bytes_survive_mime_decoding(
@@ -40,6 +41,7 @@ def test_response_bytes_survive_mime_decoding(
     content_type,
     count,
     megabytes,
+    reader,
 ):
     # Every possible octet, including bytes that cannot round-trip through UTF-8
     # or Windows-1252. An opaque download need not have a filename extension.
@@ -58,8 +60,8 @@ def test_response_bytes_survive_mime_decoding(
         )
     httpserver.expect_request("/").respond_with_data(
         "<!doctype html><title>Response bytes</title><script>"
-        f"Promise.all({json.dumps(paths)}.map(p=>fetch(p).then(r=>r.arrayBuffer())))"
-        ".then(bs=>document.body.dataset.bytes=bs.reduce((n,b)=>n+b.byteLength,0))"
+        f"Promise.all({json.dumps(paths)}.map(p=>fetch(p).then(r=>r.{reader}())))"
+        ".then(bs=>document.body.dataset.bytes=bs.reduce((n,b)=>n+(b.size??b.byteLength),0))"
         "</script><body>Original bytes</body>",
         content_type="text/html",
     )
