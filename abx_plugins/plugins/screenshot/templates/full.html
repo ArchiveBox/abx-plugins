@@ -22,7 +22,9 @@
             {% endwith %}
         {% endfor %}
     {% else %}
-        <img src="{{ output_path }}" alt="Screenshot of page" class="extractor-fullscreen screenshot-fullscreen">
+        {% snapshot_result_file_url snapshot result 'screenshot.png' as viewport %}
+        {% snapshot_result_file_url snapshot result 'screenshot.jpg' as jpeg %}
+        <img src="{{ viewport|default:jpeg|default:output_path }}" alt="Screenshot of page" class="extractor-fullscreen screenshot-fullscreen">
     {% endif %}
     {% include "includes/preview_height.html" %}
 </body>

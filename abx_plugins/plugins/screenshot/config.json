@@ -15,7 +15,8 @@
   ],
   "required_binaries": [],
   "output_mimetypes": [
-    "image/png"
+    "image/png",
+    "image/jpeg"
   ],
   "properties": {
     "SCREENSHOT_ENABLED": {
@@ -67,6 +68,7 @@
   "archive_result_aliases": ["chrome_extension_screenshot", "chrome_extension_viewport"],
   "snapshot_thumbnail_cards": [
     {"archive_result_name": "screenshot", "order": 0},
-    {"archive_result_name": "chrome_extension_screenshot", "order": 1}
+    {"archive_result_name": "chrome_extension_screenshot", "order": 1},
+    {"archive_result_name": "chrome_extension_viewport", "order": 2}
   ]
 }

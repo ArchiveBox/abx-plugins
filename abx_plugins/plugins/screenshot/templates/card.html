@@ -1,13 +1,14 @@
 {% load core_tags %}
 <!-- Screenshot and extension screenshot fallback order belongs to this plugin. -->
 <div class="screenshot-card" style="position:relative;width:100%;height:100%;overflow:hidden;background:#333;">
-{% if result.plugin == 'chrome_extension_screenshot' or 'screenshot-1.png' in result.output_files %}
-    {% snapshot_result_file_url snapshot result 'screenshot-1.png' as first_page %}
-    {% snapshot_result_file_url snapshot result 'screenshot.png' as viewport %}
-    {% if first_page %}<img src="{{ first_page }}" alt="Screenshot of page" class="extractor-thumbnail screenshot-thumbnail" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center;background:#333;" loading="lazy" decoding="async" fetchpriority="low" onerror="this.style.display='none';this.nextElementSibling.style.display='block';">{% endif %}
-    {% if viewport %}<img src="{{ viewport }}" alt="Screenshot of page" class="extractor-thumbnail screenshot-thumbnail" style="display:{% if first_page %}none{% else %}block{% endif %};width:100%;height:100%;object-fit:cover;object-position:top center;background:#333;" loading="lazy" decoding="async" fetchpriority="low" onerror="this.style.display='none';this.nextElementSibling.style.display='block';">{% endif %}
-{% else %}
-    <img src="{{ output_path }}" alt="Screenshot of page" class="extractor-thumbnail screenshot-thumbnail" style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center;background:#333;" loading="lazy" decoding="async" fetchpriority="low" onerror="this.style.display='none';this.nextElementSibling.style.display='block';">
-{% endif %}
+{% snapshot_result_file_url snapshot result 'screenshot-1.png' as first_page %}
+{% snapshot_result_file_url snapshot result 'screenshot.png' as viewport %}
+{% snapshot_result_file_url snapshot result 'screenshot.jpg' as jpeg %}
+<img src="{{ first_page|default:viewport|default:jpeg|default:output_path }}" alt="Screenshot of page" class="extractor-thumbnail screenshot-thumbnail"
+     {% if first_page and viewport %}data-viewport="{{ viewport }}"{% endif %}
+     {% if jpeg and first_page or jpeg and viewport %}data-jpeg="{{ jpeg }}"{% endif %}
+     style="display:block;width:100%;height:100%;object-fit:cover;object-position:top center;background:#333;"
+     loading="lazy" decoding="async" fetchpriority="low"
+     onerror="if(this.dataset.viewport){this.src=this.dataset.viewport;delete this.dataset.viewport}else if(this.dataset.jpeg){this.src=this.dataset.jpeg;delete this.dataset.jpeg}else{this.style.display='none';this.nextElementSibling.style.display='block'}">
 <div style="display:none;text-align:center;padding:20px;color:#999;">📷 Screenshot</div>
 </div>
