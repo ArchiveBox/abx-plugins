@@ -66,7 +66,11 @@ async function runStartHandshake(
 ) {
   const { autorun, archiveCookies, collectionTitle, timeoutMs } = options;
   console.error("[archivewebpage] start phase=opening popup");
-  const helperPage = await openAwpHelperTab(browser, extensionId, timeoutMs);
+  // The recording handshake uses its own port. The popup UI can be
+  // waiting for a different tab's recorder in a shared crawl browser.
+  const helperPage = await openAwpHelperTab(browser, extensionId, timeoutMs, {
+    requirePopupPort: false,
+  });
   try {
     // Puppeteer cannot serialize a Node closure into evaluate(). Expose the
     // shared selector as a page binding so production and the real-browser
@@ -267,8 +271,14 @@ async function runStartHandshake(
   } finally {
     try {
       console.error("[archivewebpage] start phase=closing popup");
-      await helperPage.close({ runBeforeUnload: false });
-    } catch (error) {}
+      await chromeUtils.withTimeout(
+        () => helperPage.close({ runBeforeUnload: false }),
+        1000,
+        "AWP popup close timed out"
+      );
+    } catch (error) {
+      console.error("[archivewebpage] popup cleanup:", error.message);
+    }
   }
 }
 
@@ -288,7 +298,11 @@ async function main() {
   }
 
   const budgetMs = getEnvInt("ARCHIVEWEBPAGE_HOOK_BUDGET_MS", 2000);
-  const overallTimeoutMs = Math.max(
+  // Attaching a recorder is a local exchange before navigation. A long
+  // page/download timeout must never turn a silent, still-connected port
+  // into a ten-minute foreground wait. Allow three startup budgets for
+  // collection creation, recorder handoff and confirmation.
+  const overallTimeoutMs = Math.min(
     budgetMs * 3,
     getEnvInt("CHROME_TIMEOUT", getEnvInt("TIMEOUT", 60)) * 1000
   );
@@ -358,7 +372,10 @@ async function main() {
         )} - ${url} [${
           args.snapshot_id || path.basename(path.dirname(outputDir))
         }/${crypto.randomUUID()}]`,
-        timeoutMs: overallTimeoutMs,
+        // connectToPage also sets Puppeteer's protocolTimeout. Leave a
+        // third of it for CDP to return the popup's stage diagnostics;
+        // that outer deadline still applies if the renderer is suspended.
+        timeoutMs: Math.ceil((overallTimeoutMs * 2) / 3),
       }
     );
     console.error("[archivewebpage] start phase=refocusing snapshot tab");

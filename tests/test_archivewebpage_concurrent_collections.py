@@ -3139,9 +3139,14 @@ source.addEventListener('sourceopen', async () => {{
     assert record.rstrip(b"\r\n").endswith(clip), "WACZ lacks the full video file"
 
 
-@pytest.mark.parametrize("starting", [False, True], ids=["stop", "start"])
+@pytest.mark.parametrize(
+    ("starting", "stall"),
+    [(False, False), (True, False), (True, True)],
+    ids=["stop", "start", "stalled-start"],
+)
 def test_recording_worker_exits_during_detach(
     starting,
+    stall,
     archivewebpage_crawl,
     chrome_test_url,
     tmp_path,
@@ -3182,6 +3187,18 @@ const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
     child = spawn(process.argv[3], ["--url=" + process.argv[4]], {stdio: ["ignore", "inherit", "inherit"]});
     const exit = once(child, "exit");
     await paused;
+    // A live but unresponsive worker keeps its port connected. Keep the
+    // debugger paused until the hook's own handshake deadline expires.
+    if (process.argv[5] === "stall") {
+      console.error("paused test worker");
+      const guard = setTimeout(() => child.kill(), 10000);
+      const [code] = await exit;
+      clearTimeout(guard);
+      await worker.send("Debugger.resume");
+      if (code === null) throw new Error("Start still blocked after ten seconds");
+      process.exitCode = code;
+      return;
+    }
     console.error("stopping test worker");
     await control.send("ServiceWorker.stopAllWorkers");
     const [code] = await exit;
@@ -3202,20 +3219,31 @@ const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
             str(snapshot / "chrome"),
             str(ARCHIVEWEBPAGE_START_HOOK if starting else ARCHIVEWEBPAGE_STOP_HOOK),
             chrome_test_url,
+            "stall" if stall else "stop",
         ],
         cwd=directory,
         capture_output=True,
-        env=snapshot_env | {"ARCHIVEWEBPAGE_TIMEOUT": "10", "CHROME_TIMEOUT": "10"},
+        env=snapshot_env
+        | {
+            "ARCHIVEWEBPAGE_TIMEOUT": "600" if stall else "10",
+            "CHROME_TIMEOUT": "600" if stall else "10",
+            "ARCHIVEWEBPAGE_HOOK_BUDGET_MS": "2000",
+        },
         text=True,
         timeout=30,
     )
-    assert "stopping test worker" in result.stderr, result.stderr
+    if stall:
+        assert "paused test worker" in result.stderr, result.stderr
+        assert "inherited recorder stop" in result.stderr, result.stderr
+        assert "Start still blocked" not in result.stderr, result.stderr
+    else:
+        assert "stopping test worker" in result.stderr, result.stderr
     assert result.returncode == 1, result.stderr
-    if starting:
+    if starting and not stall:
         assert (
             "disconnected while waiting for inherited recorder stop" in result.stderr
         ), result.stderr
-    else:
+    elif not starting:
         assert "disconnected while waiting for recording stop" in result.stderr, (
             result.stderr
         )
