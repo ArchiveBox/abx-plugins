@@ -1075,7 +1075,10 @@ def test_scrolls_html_without_body(httpserver, tmp_path, empty_document, scroll_
         expected_height = "0" if empty_document else "3,600"
         assert records[0]["output_str"] == f"scrolled {expected_height}px"
         assert "Finished 2 scrolls" in result.stderr, result.stderr
-        if not empty_document:
+        if empty_document:
+            assert "already at top" in result.stderr
+        else:
+            assert "scrolling back to top" in result.stderr
             saved = save_dom(chrome_dir, env, url)
             assert "Root content remains available" in saved
             assert "<p>Expanded root content</p>" in saved

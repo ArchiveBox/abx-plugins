@@ -412,12 +412,12 @@ async function scrollDown(page, options = {}) {
 
   // Instant scrolling also works in background tabs where animation frames pause.
   // An already aligned viewport dispatches no scroll event to settle.
-  const movedToTop = await page.evaluate(() => {
+  const scrollToTop = () => page.evaluate(() => {
     if (!scrollX && !scrollY) return false;
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     return true;
   });
-  if (movedToTop) await sleep(500);
+  if (await scrollToTop()) await sleep(500);
 
   // A lazy loader may still be fetching the next batch at the bottom.
   const pending = new Set();
@@ -559,12 +559,14 @@ async function scrollDown(page, options = {}) {
     if (!expansion.total) break;
   }
 
-  // Scroll back to top
-  console.error(`Finished ${scrollCount} scrolls, scrolling back to top...`);
-  await page.evaluate(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  });
-  await sleep(scrollDelay);
+  // Chrome clamps every step to zero on a page that fits the viewport.
+  // Only a real return scroll can trigger lazy loading at the top.
+  if (await scrollToTop()) {
+    console.error(`Finished ${scrollCount} scrolls, scrolling back to top...`);
+    await sleep(scrollDelay);
+  } else {
+    console.error(`Finished ${scrollCount} scrolls, already at top`);
+  }
 
   const totalElapsed = Date.now() - startTime;
 
