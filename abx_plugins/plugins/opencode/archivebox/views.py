@@ -97,6 +97,8 @@ def _dispatch(request, path=None, browser_action=None, *, host, prepare_proxy=Fa
 
             return browser_view(request, settings, browser_action, host=host)
         if path is None:
+            if request.GET.get("providers"):
+                return redirect(runtime._session_route(settings))
             session_id = request.GET.get("session", "")
             if session_id and not re.fullmatch(r"ses_[A-Za-z0-9]+", session_id):
                 return HttpResponse("Invalid session ID.", status=400)

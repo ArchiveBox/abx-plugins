@@ -1,0 +1,7 @@
+{% url 'admin:machine_machine_change' current_machine.pk as machine_url %}
+{% if machine_url %}
+<p class="{% if request.archivebox_config.OPENCODE_MODEL or source.persona.config.OPENCODE_MODEL %}help{% else %}notice{% endif %}">
+  OpenCode learns and repairs this importer.
+  <a data-opencode-providers href="{{ machine_url }}#plugin-panel-shared_settings-opencode_providers">Set up LLM Provider API Keys</a>
+</p>
+{% endif %}

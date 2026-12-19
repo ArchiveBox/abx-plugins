@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "LLM Provider API Keys",
-  "description": "Configure language models for capture plugins and browser importers.",
+  "description": "Save a provider key and default model in System Settings to use them in OpenCode Agent, browser importers and capture plugins.",
   "type": "object",
   "hidden": true,
   "x-auto-run": false,

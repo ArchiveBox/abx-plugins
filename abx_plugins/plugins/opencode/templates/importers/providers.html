@@ -1,0 +1,131 @@
+{% url 'admin:machine_machine_change' current_machine.pk as machine_url %}
+{% url 'opencode-agent' as agent_url %}
+{% if machine_url and agent_url and request.user.is_superuser %}
+{% if not definition or definition.plugin == "importers_browser" %}
+<style>
+#providers {width:min(1200px,96vw);max-width:none;max-height:94dvh;padding:0;border:0;border-radius:16px;background:var(--body-bg,white);color:var(--body-fg,#182534);box-shadow:0 20px 80px #0004}
+#providers::backdrop {background:#101828a8}
+#providers header {position:sticky;top:0;z-index:1;background:inherit;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid #8895a544}
+#providers h2,#providers h3 {font-weight:650;color:inherit;margin:0;font-size:19px}
+#providers h3 {font-size:16px}
+#providers .panes {display:grid;grid-template-columns: 38% 62%;height:min(710px,80dvh)}
+#providers form {padding:22px;overflow:auto}
+#providers label {display:block;margin:14px 0 4px;font-size:14px;font-weight:500}
+#providers input:not([type=checkbox]) {box-sizing:border-box;width:100%;padding:9px 10px;font-size:14px;margin:0;border:1px solid #8895a580;border-radius:7px}
+#providers button {background:var(--button-bg,#92204d);color:white;border:0;padding:10px 18px;border-radius:7px;cursor:pointer;font-weight:600}
+#providers button:disabled {opacity:.55}
+#providers header button {color:inherit;background:transparent;font-size:24px;padding:0 6px}
+#providers p {font:14px/1.5 var(--font-family-primary,system-ui);margin:8px 0 16px}
+#providers aside {display:grid;place-items:center;text-align:center;background:var(--darkened-bg,#f5f7fa);border-left:1px solid #8895a544}
+#providers iframe[hidden]{display:none} #providers iframe {width:100%;height:100%;border:0;display:block}
+@media(max-width:840px){#providers .panes {display:block;height:auto} #providers aside {height:70dvh} #providers form {padding:16px}}
+</style>
+<dialog id="providers" aria-labelledby="providers-title">
+  <header><h2 id="providers-title">LLM Provider API Keys</h2><button type="button" aria-label="Close">×</button></header>
+  <div class="panes">
+    <form>
+      <h3>ArchiveBox · System Settings</h3>
+      <p>Add an OpenAI or Anthropic key, or enter an OpenAI-compatible URL. Set the default model as <code>provider/model</code>.</p>
+      <div data-fields></div>
+      <p role="status"></p>
+      <button disabled>Save settings</button>
+    </form>
+    <aside></aside>
+  </div>
+</dialog>
+<script>
+(() => {
+    const dialog = document.getElementById('providers'), form = dialog.querySelector('form');
+    const fields = form.querySelector('[data-fields]'), status = form.querySelector('[role=status]');
+    const pane = dialog.querySelector('aside'), save = form.querySelector('button');
+    const machine = '{{ machine_url|escapejs }}', agent = '{{ agent_url|escapejs }}';
+    let original, enabled, refresh = false;
+    function openCode() {
+        document.querySelector('.custom-importer button')?.toggleAttribute('data-opencode-providers', !enabled.checked);
+        if (!enabled.checked) { pane.textContent = 'Enable OpenCode Agent and save to connect a provider here.'; return; }
+        const frame = document.createElement('iframe');
+        pane.textContent = 'Loading OpenCode…';
+        const loading = pane.firstChild;
+        frame.title = 'OpenCode providers';
+        frame.src = agent + '?providers=1';
+        frame.onload = () => {
+            loading.remove(); frame.hidden = false;
+            const doc = frame.contentDocument;
+            if (!doc) return;
+            // OpenCode mounts the settings dialog asynchronously after the settings shortcut.
+            const style = doc.createElement('style');
+            style.textContent = `
+              .settings-v2 [role=tablist]{display:none!important}
+              [data-variant=settings] [data-slot=dialog-container],.settings-v2-dialog{width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;border-radius:0!important}
+              .settings-v2-provider-row{flex-wrap:wrap;gap:8px}.settings-v2-provider-lead{flex:1 1 150px!important;min-width:130px!important}
+            `;
+            doc.head.append(style);
+            let opened = false;
+            const observer = new MutationObserver(selectProviders);
+            function selectProviders() {
+                const tab = doc.querySelector('[role=tab][data-key=providers]');
+                if (tab) { observer.disconnect(); tab.click(); }
+                else if (!opened && doc.querySelector('[data-action=prompt-model]')) {
+                    opened = true;
+                    const mac = navigator.platform.includes('Mac');
+                    doc.dispatchEvent(new KeyboardEvent('keydown', {key:',',code:'Comma',metaKey:mac,ctrlKey:!mac,bubbles:true}));
+                }
+            }
+            observer.observe(doc.body, {childList:true,subtree:true});
+            selectProviders();
+        };
+        frame.hidden = true; pane.append(frame);
+    }
+    dialog.querySelector('header button').onclick = () => dialog.close();
+    dialog.onclose = () => {
+        pane.replaceChildren(); fields.replaceChildren(); original = enabled = null;
+        if (refresh && location.pathname.replace(/\/$/, '') === agent.replace(/\/$/, '')) location.reload();
+    };
+    function render(doc) {
+        // Reuse the masked Machine controls, validation and normal admin save path.
+        // Leave raw config out so only edited settings are merged into the current row.
+        original = doc.querySelector('#machine_form');
+        const keys = original.querySelectorAll('[data-plugin-name="opencode_providers"] input[data-config-key]');
+        enabled = original.querySelector('#id_plugin_config__opencode__OPENCODE_ENABLED');
+        if (!enabled || !keys.length) throw Error('Provider settings unavailable.');
+        original.querySelector('#plugin-settings').remove();
+        fields.replaceChildren();
+        for (const input of keys) fields.append(input.closest('.plugin-config-field').querySelector('label'), input);
+        fields.append(document.createElement('label'));
+        fields.lastChild.append(enabled,' Enable OpenCode Agent');
+        save.disabled = false;
+        openCode();
+    }
+    const parse = async response => new DOMParser().parseFromString(await response.text(),'text/html');
+    document.addEventListener('click', async event => {
+        if (!event.target.closest('[data-opencode-providers]')) return;
+        event.preventDefault();
+        dialog.showModal(); save.disabled = true; status.textContent = 'Loading settings…';
+        try {
+            const doc = await parse(await fetch(machine));
+            if (dialog.open) { render(doc); status.textContent = ''; }
+        } catch { status.textContent = 'Could not load System Settings.'; }
+    });
+    form.onsubmit = async event => {
+        event.preventDefault();
+        save.disabled = true; status.textContent = 'Saving…';
+        const body = new FormData(original);
+        body.delete('config'); body.set('settings_editor','1'); body.set('_continue','1');
+        for (const input of fields.querySelectorAll('input')) {
+            if (input === enabled ? input.checked === input.defaultChecked : input.value === input.defaultValue) continue;
+            body.append('settings_changed',input.dataset.configKey);
+            body.set(input.name,input === enabled ? String(input.checked) : input.value);
+        }
+        try {
+            const response = await fetch(machine,{method:'POST',body});
+            const doc = await parse(response);
+            if (!dialog.open) return;
+            if (!response.ok || !response.redirected || !doc.querySelector('#machine_form'))
+                throw Error(doc.querySelector('.errorlist')?.textContent || 'Could not save settings.');
+            render(doc); refresh = true; status.textContent = 'Settings saved.';
+        } catch (error) { status.textContent = error.message; save.disabled = false; }
+    };
+})();
+</script>
+{% endif %}
+{% endif %}

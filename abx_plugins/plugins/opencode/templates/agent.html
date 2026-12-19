@@ -6,7 +6,7 @@
 {% block breadcrumbs %}
     <div class="breadcrumbs">
         <a href="{% url 'admin:index' %}">{% trans 'Home' %}</a>
-        &rsaquo; Agent
+        &rsaquo; Agent · <a href="#providers" data-opencode-providers>LLM Provider API Keys</a>
     </div>
 {% endblock %}
 
@@ -249,7 +249,8 @@
                             </svg>
                         </div>
                         <p>This agent can work directly with your ArchiveBox collection. It can inspect the crawl database, create and monitor crawls, run maintenance operations, answer research questions, query archived data, and help with complex collection workflows.</p>
-                        <p><strong>Set up your preferred model provider first</strong> using the model selector in the chat box. Free models are also available.</p>
+                        {% url 'admin:machine_machine_change' current_machine.pk as machine_url %}
+                        <p>{% if machine_url %}Open <a data-opencode-providers href="{{ machine_url }}#plugin-panel-shared_settings-opencode_providers">LLM Provider API Keys</a> to set up a provider or choose a model in the chat box.{% else %}Choose a model in the chat box.{% endif %} Free models are also available.</p>
                         <p>Your prompts and archive content accessed by the agent may be sent to the selected model provider. Only use providers you trust with that data, including when choosing free models from third parties.</p>
                         <p>Example prompts:</p>
                         <ul>
@@ -293,3 +294,4 @@
         {% endif %}
     </div>
 {% endblock %}
+{% block footer %}{{ block.super }}{% plugin_ui "opencode" "importers/providers" %}{% endblock %}

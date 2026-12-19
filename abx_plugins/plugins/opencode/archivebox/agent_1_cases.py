@@ -17,6 +17,8 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 def test_opencode_disabled_via_cli_stays_disabled(admin_client, initialized_archive):
+    from archivebox.importers.catalog import get_importers
+
     _set_archivebox_config(initialized_archive, "OPENCODE_ENABLED=False")
 
     assert get_config().model_dump()["OPENCODE_ENABLED"] is False
@@ -30,6 +32,16 @@ def test_opencode_disabled_via_cli_stays_disabled(admin_client, initialized_arch
         assert b"https://plugins.archivebox.io#opencode" in page.content
         assert b"abx_plugins/plugins/opencode/README.md" in page.content
         assert b"opencode-agent-frame" not in page.content
+        assert b'<dialog id="providers"' in page.content
+    feeds = get_importers()
+    assert ("importers_browser", "google_sheet_rows") in feeds
+    for plugin, feed in feeds:
+        url = f"/admin/importers/new/{plugin}/{feed}/"
+        page = admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST)
+        assert page.status_code == 200
+        browser = plugin == "importers_browser"
+        assert (b"data-opencode-providers href=" in page.content) == browser
+        assert (b'<dialog id="providers"' in page.content) == browser
     for url in ("/admin/agent/opencode/global/health", "/admin/agent/browser/list"):
         assert admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST).status_code == 404
     for path in ("/add/", "/admin/core/snapshot/"):

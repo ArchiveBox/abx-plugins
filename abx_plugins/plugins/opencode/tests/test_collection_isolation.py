@@ -306,6 +306,37 @@ def live_opencode(tmp_path, opencode_env):
         runtime._stop_owned_process()
 
 
+def test_agent_reloads_machine_providers(live_opencode):
+    from abx_plugins.plugins.opencode import runtime
+
+    def read(path):
+        status, _, body = runtime.proxy(live_opencode, "GET", path, (), {}, b"")
+        assert status == 200
+        payload = body if isinstance(body, bytes) else b"".join(body)
+        assert b"machine-provider-marker" not in payload
+        return json.loads(payload)
+
+    original = runtime._PROCESS
+    config = live_opencode["config"]
+    config.update(
+        OPENAI_API_KEY="machine-provider-marker-openai",
+        ANTHROPIC_API_KEY="machine-provider-marker-anthropic",
+        OPENCODE_MODEL="openai-compatible/Qwen3-8B",
+        OPENAI_COMPATIBLE_BASE_URL="http://localhost:8080/v1",
+        OPENAI_COMPATIBLE_API_KEY="machine-provider-marker-local",
+    )
+    providers = read("provider")
+    assert {"openai", "anthropic", "openai-compatible"} <= set(providers["connected"])
+    assert original is not None and original.poll() is not None
+    updated = runtime._PROCESS
+    assert read("config")["model"] == config["OPENCODE_MODEL"]
+    assert "openai" in {p["id"] for p in read("config/providers")["providers"]}
+    assert runtime._PROCESS is updated
+    config.update(OPENCODE_MODEL="openai/gpt-5.4", OPENAI_COMPATIBLE_BASE_URL="")
+    assert read("config")["model"] == "openai/gpt-5.4"
+    assert "openai-compatible" not in read("provider")["connected"]
+
+
 def test_opencode_oauth_callback_waits_for_user_and_preserves_cancellation(
     live_opencode,
 ):

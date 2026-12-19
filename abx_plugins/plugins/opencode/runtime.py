@@ -34,6 +34,8 @@ from abx_plugins.plugins.base.agents import agent_skills
 
 _PROCESS: subprocess.Popen | None = None
 _PROCESS_READY: subprocess.Popen | None = None
+_PROCESS_PROVIDERS: bytes | None = None
+_PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_COMPATIBLE_API_KEY")
 _PROCESS_LOCK = threading.Lock()
 _SESSION_LOCK = threading.Lock()
 _ASSETS: dict[tuple[str, str, bytes], tuple[bytes, str]] = {}
@@ -488,8 +490,20 @@ def _owned_process_running() -> bool:
     return process is not None and process.poll() is None
 
 
-def _owned_process_ready() -> bool:
+def _provider_digest(settings: dict) -> bytes:
+    # OpenCode reads these at startup. Compare only provider inputs so unrelated
+    # Machine edits leave the Agent and its terminals running.
+    config = settings["config"]
+    keys = (*_PROVIDER_KEYS, "OPENCODE_MODEL", "OPENAI_COMPATIBLE_BASE_URL")
+    return hashlib.sha256(
+        json.dumps([config.get(key) or "" for key in keys]).encode()
+    ).digest()
+
+
+def _owned_process_ready(settings: dict | None = None) -> bool:
     process = _PROCESS_READY
+    if settings and _PROCESS_PROVIDERS != _provider_digest(settings):
+        return False
     return process is not None and process is _PROCESS and process.poll() is None
 
 
@@ -599,7 +613,7 @@ def _unsecured_error(settings: dict) -> str:
 
 
 def configure_task_model(content, config, model):
-    """Apply capture or importer settings without changing the Agent server."""
+    """Apply the selected model to this OpenCode process only."""
     provider, separator, model_id = model.partition("/")
     if not separator or not provider or not model_id:
         raise ValueError("Model must use provider/model format.")
@@ -675,12 +689,16 @@ def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str,
     return env
 
 
-def _await_owned_startup() -> bool:
+def _await_owned_startup(settings: dict) -> bool:
     # Only a process we launched may have an in-progress startup to join.
     if not _owned_process_running():
         return False
     with _PROCESS_LOCK:
-        return _owned_process_ready()
+        # Stop only our own stale server before probing the port. A successful
+        # health check alone cannot tell whether a saved key has changed.
+        if _owned_process_ready() and not _owned_process_ready(settings):
+            _stop_owned_process()
+        return _owned_process_ready(settings)
 
 
 async def _inflight_server_state(settings: dict, auth: tuple[str, str]) -> _ServerState:
@@ -705,16 +723,18 @@ async def _inflight_server_state(settings: dict, auth: tuple[str, str]) -> _Serv
 
 
 def _ensure_opencode(settings: dict) -> tuple[bool, str]:
-    if _owned_process_ready() or _await_owned_startup():
+    if _owned_process_ready(settings) or _await_owned_startup(settings):
         return True, ""
     process = _PROCESS
     return _finish_opencode_check(settings, process, _server_state(settings))
 
 
 async def _ensure_opencode_async(settings: dict) -> tuple[bool, str]:
-    if _owned_process_ready():
+    if _owned_process_ready(settings):
         return True, ""
-    if _owned_process_running() and await asyncio.to_thread(_await_owned_startup):
+    if _owned_process_running() and await asyncio.to_thread(
+        _await_owned_startup, settings
+    ):
         return True, ""
     process = _PROCESS
     auth = await asyncio.to_thread(_server_auth, settings)
@@ -729,7 +749,7 @@ def _finish_opencode_check(
     process: subprocess.Popen | None,
     state: _ServerState,
 ) -> tuple[bool, str]:
-    global _PROCESS, _PROCESS_READY
+    global _PROCESS, _PROCESS_READY, _PROCESS_PROVIDERS
     if state == "ready":
         if process is not None and process is _PROCESS and process.poll() is None:
             _PROCESS_READY = process
@@ -739,7 +759,7 @@ def _finish_opencode_check(
     if state == "unavailable":
         # A local starter may have claimed the port during this probe. Join
         # only that owned startup; an external listener still fails closed.
-        if _PROCESS is not process and _await_owned_startup():
+        if _PROCESS is not process and _await_owned_startup(settings):
             return True, ""
         return (
             False,
@@ -748,7 +768,7 @@ def _finish_opencode_check(
 
     workdir = settings["workdir"].resolve()
     with _PROCESS_LOCK:
-        if _owned_process_ready():
+        if _owned_process_ready(settings):
             return True, ""
         if _owned_process_running():
             _stop_owned_process(_PROCESS)
@@ -762,6 +782,16 @@ def _finish_opencode_check(
             return False, str(err)
 
         env = process_environment(settings, binary_env)
+        # Use Machine settings for the shared Agent. A Persona's credentials
+        # belong to its individual jobs and must never enter the auth store.
+        config = settings["config"]
+        for key in _PROVIDER_KEYS:
+            if config.get(key):
+                env[key] = config[key]
+        if model := config.get("OPENCODE_MODEL"):
+            content = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+            configure_task_model(content, config, model)
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(content)
         # Server-only: `opencode run` CLI tasks share process_environment but
         # start their own in-process server and must not inherit this login.
         env["OPENCODE_SERVER_USERNAME"], env["OPENCODE_SERVER_PASSWORD"] = _server_auth(
@@ -809,6 +839,7 @@ def _finish_opencode_check(
                 stdout=subprocess.DEVNULL,
                 start_new_session=True,
             )
+            _PROCESS_PROVIDERS = _provider_digest(settings)
             _PROCESS_READY = None
             started_process = _PROCESS
         except FileNotFoundError:
@@ -971,7 +1002,7 @@ async def _event_chunks(settings, path, method, params, headers):
 
     # Stream failures happen after the host returns response headers.
     try:
-        if not _owned_process_ready():
+        if not _owned_process_ready(settings):
             ok, error = await asyncio.to_thread(_ensure_opencode, settings)
             if not ok:
                 raise RuntimeError(error)
@@ -1113,9 +1144,11 @@ def _proxy_route(
     return ("session" if method == "GET" and path == entry else "upstream"), entry
 
 
-def _proxy_needs_readiness(route, path):
+def _proxy_needs_readiness(settings, route, path):
     return route != "event" and (
-        route == "session" or path == "global/health" or not _owned_process_ready()
+        route == "session"
+        or path == "global/health"
+        or not _owned_process_ready(settings)
     )
 
 
@@ -1188,11 +1221,18 @@ def _body_plan(upstream, settings, method, path):
     encoding = upstream.headers.get("Content-Encoding", "identity").lower()
     length = upstream.headers.get("Content-Length", "")
     small = length.isdigit() and int(length) <= _PROXY_CHUNK
-    # Do not rewrite parts of an existing encoded/partial representation.
-    rewrite = (
-        upstream.status_code != 206
-        and content_type.split(";", 1)[0].lower() in _TEXT_CONTENT_TYPES
-    )
+    mime = content_type.split(";", 1)[0].lower()
+    # OpenCode resolves environment credentials into these JSON responses.
+    # The picker needs provider IDs and models, never the server-side keys.
+    providers = mime == "application/json" and path.strip("/") in {
+        "provider",
+        "config",
+        "config/providers",
+        "global/config",
+    }
+    if providers and upstream.status_code == 206:
+        raise RuntimeError("OpenCode returned a partial provider configuration")
+    rewrite = providers or (upstream.status_code != 206 and mime in _TEXT_CONTENT_TYPES)
     cacheable = (
         method == "GET"
         and path.startswith("assets/")
@@ -1237,7 +1277,18 @@ def _buffered_proxy_result(
     if cached is not None:
         content = cached[0]
     else:
-        if rewrite:
+        if rewrite and content_type.split(";", 1)[0].lower() == "application/json":
+            data = json.loads(content)
+            if isinstance(data, dict):
+                for provider in (
+                    *data.get("all", []),
+                    *data.get("providers", []),
+                    *data.get("provider", {}).values(),
+                ):
+                    provider.pop("key", None)
+                    provider.get("options", {}).pop("apiKey", None)
+                content = json.dumps(data, separators=(",", ":")).encode()
+        elif rewrite:
             content = _rewrite_text(content, settings["origin"])
         if key is not None:
             cached = content, f'"{hashlib.sha256(content).hexdigest()}"'
@@ -1269,7 +1320,7 @@ def proxy(
     import httpx
 
     route, entry = _proxy_route(settings, method, path)
-    if _proxy_needs_readiness(route, path):
+    if _proxy_needs_readiness(settings, route, path):
         ok, error = _ensure_opencode(settings)
         if not ok:
             raise RuntimeError(error)
@@ -1334,7 +1385,7 @@ async def proxy_async(settings, method, path, params, headers, body, *, own):
     import httpx
 
     route, entry = _proxy_route(settings, method, path)
-    if _proxy_needs_readiness(route, path):
+    if _proxy_needs_readiness(settings, route, path):
         ok, error = await _ensure_opencode_async(settings)
         if not ok:
             raise RuntimeError(error)

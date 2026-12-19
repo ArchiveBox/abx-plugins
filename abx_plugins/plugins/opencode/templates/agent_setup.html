@@ -1,4 +1,6 @@
 {% block title %}{% if not embedded %}OpenCode Agent{% endif %}{% endblock %}
+{% load core_tags %}
+{% block footer %}{{ block.super }}{% if disabled %}{% plugin_ui "opencode" "importers/providers" %}{% endif %}{% endblock %}
 {% block content %}
 {% if embedded %}
 <!doctype html>
@@ -39,7 +41,7 @@
     <h1 id="opencode-setup-title">{% if disabled %}OpenCode is disabled{% elif missing %}Install Opencode to use the ArchiveBox Agent{% else %}OpenCode is unavailable{% endif %}</h1>
     {% url 'admin:machine_machine_change' current_machine.pk as settings_url %}
     {% if disabled %}
-        <p>Turn on <strong>OpenCode Agent</strong> in <a target="_top" href="{{ settings_url }}#id_plugin_config__opencode__OPENCODE_ENABLED">System Settings</a> and save your changes.</p>
+        <p><a data-opencode-providers href="{{ settings_url }}#id_plugin_config__opencode__OPENCODE_ENABLED">Set up OpenCode Agent and LLM Provider API Keys</a> in System Settings.</p>
         <code>OPENCODE_ENABLED=True</code>
     {% else %}
         {% if missing %}
