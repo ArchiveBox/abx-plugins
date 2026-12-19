@@ -6,7 +6,6 @@ from typing import Iterable
 from urllib.parse import urlsplit
 
 import aiohttp
-import pdf2doi
 from bs4 import BeautifulSoup
 from loguru import logger
 from parse.parse import parse_ids_from_text
@@ -230,6 +229,10 @@ def rename(out_dir, path, name=None, identifier=None) -> str:
     possible. Adds the PDF extension. Returns the new path if renaming was
     successful, or the original path if not.
     """
+
+    # Each citation runs in its own process. Failed searches have no PDF
+    # to name and should never load the metadata extraction libraries.
+    import pdf2doi
 
     logger.info("Finding paper title")
     pdf2doi.config.set("verbose", False)

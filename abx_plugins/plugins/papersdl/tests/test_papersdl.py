@@ -234,6 +234,42 @@ def get_papersdl_binary_path():
     return _papersdl_binary_path or None
 
 
+@pytest.mark.parametrize("command", ["parse", "fetch"])
+def test_citations_without_downloads_do_not_load_pdf_libraries(command):
+    """Parsing and provider misses run before there are PDF bytes to inspect."""
+    doi = "10.21105/joss.01112"
+    args = (
+        ["parse", "--match", "doi", "--format", "jsonl"]
+        if command == "parse"
+        else ["fetch", doi, "--providers", "arxiv"]
+    )
+    result = subprocess.run(
+        [require_papersdl_binary(), *args],
+        env={
+            **os.environ,
+            "PYTHONPATH": str(PLUGIN_DIR / "papers-dl-patches"),
+            "PYTHONPROFILEIMPORTTIME": "1",
+        },
+        input=doi,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    imports = {
+        line.rsplit("|", 1)[-1].strip()
+        for line in result.stderr.splitlines()
+        if line.startswith("import time:")
+    }
+    assert "papers_dl" in imports
+    assert imports.isdisjoint({"pdf2doi", "fitz", "pymupdf"})
+    if command == "parse":
+        assert json.loads(result.stdout) == {"id": doi, "type": "doi"}
+        assert "fetch.fetch" not in imports
+    else:
+        assert result.stdout.strip() == "No papers found"
+
+
 def test_hook_script_exists():
     """Verify on_Snapshot hook exists."""
     assert PAPERSDL_HOOK.exists(), f"Hook not found: {PAPERSDL_HOOK}"

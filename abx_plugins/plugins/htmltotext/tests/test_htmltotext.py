@@ -68,6 +68,30 @@ def test_extracts_text_from_html():
         assert "Example Domain" in content, "Should contain text from HTML"
 
 
+def test_large_singlefile_keeps_words_and_final_entity(tmp_path):
+    # Non-BMP text next to repeated inline styles used to widen the entire
+    # capture in memory. A read boundary inside a word must not insert a space.
+    source = tmp_path / "singlefile" / "singlefile.html"
+    source.parent.mkdir()
+    word = "café🏔" * 2000
+    prefix = "<style>body{color:blue}</style>" * 33000
+    prefix += " " * (1024**2 - len(prefix) - 10)
+    source.write_text(prefix + "<p>" + word + "</p><p>Research &amp")
+    result = subprocess.run(
+        [str(HTMLTOTEXT_HOOK), "--url", TEST_URL],
+        cwd=tmp_path,
+        env={**os.environ, "SNAP_DIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded"
+    output = tmp_path / "htmltotext" / "htmltotext.txt"
+    assert output.read_text() == word + " Research &"
+
+
 def test_fails_gracefully_without_html():
     with tempfile.TemporaryDirectory() as tmpdir:
         snap_dir = Path(tmpdir) / "snap"
