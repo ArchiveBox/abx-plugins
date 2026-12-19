@@ -133,12 +133,22 @@ def save_gallery(
     # Provider rate-limit waits can bypass --retries (Imgur sleeps 600s).
     # Use gallery-dl's native action policy to retain a failed exit immediately;
     # explicit configured arguments below may override this default policy.
+    actions = {"info:^Waiting .+ [(]rate limit[)]$": "exit 1"}
+    # DeviantArt loops inside its API client on 429, outside the HTTP retry
+    # policy. Honor our --retries=0 there too, unless the caller changes it.
+    retry_args = [
+        arg
+        for arg in (*gallerydl_args, *gallerydl_args_extra)
+        if arg.startswith(("-R", "--retries")) or "retries=" in arg
+    ]
+    if retry_args and retry_args[-1] == "--retries=0":
+        actions["warning:^API responded with 429 .* Using [0-9]+s delay[.]$"] = "exit 1"
     cmd = [
         binary,
         # Share Chrome identity while leaving native user arguments in control.
         *(["--user-agent", config.USER_AGENT] if config.USER_AGENT else []),
         "--option",
-        'actions={"info:^Waiting .+ [(]rate limit[)]$":"exit 1"}',
+        "actions=" + json.dumps(actions),
         *gallerydl_args,
         "-D",
         str(output_dir),
