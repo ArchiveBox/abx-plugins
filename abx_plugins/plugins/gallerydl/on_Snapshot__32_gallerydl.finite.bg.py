@@ -23,10 +23,12 @@ import sys
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
+import json
 import os
 import subprocess
 import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
@@ -91,6 +93,40 @@ def save_gallery(
 
     # Output directory is current directory (hook already runs in output dir)
     output_dir = Path(OUTPUT_DIR)
+
+    # gallery-dl interprets a wiki root as "download every file on this
+    # wiki". Ask its installed site registry only for root URLs. Chrome
+    # often already followed the redirect to the actual main article.
+    source = urlsplit(url)
+    if source.path in ("", "/") and not source.query and not source.fragment:
+        info = subprocess.run(
+            [binary, "--extractor-info", url],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        if '"wiki" / "wikimedia"' in info.stdout:
+            try:
+                navigation = json.loads(
+                    (SNAP_DIR / "chrome/navigation.json").read_text(),
+                )
+            except (OSError, ValueError):
+                navigation = {}
+            final_url = (
+                navigation.get("finalUrl") if isinstance(navigation, dict) else None
+            )
+            article = urlsplit(final_url) if isinstance(final_url, str) else None
+            if not (
+                article
+                and navigation.get("url") == url
+                and article.scheme in ("http", "https")
+                and article.netloc == source.netloc
+                and article.path.startswith("/wiki/")
+                and len(article.path) > len("/wiki/")
+            ):
+                print("Skipping site-wide wiki download", file=sys.stderr)
+                return True, "No gallery found", ""
+            url = article.geturl()
 
     # Build command
     # Use -D for exact directory (flat structure) instead of -d (nested structure)

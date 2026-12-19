@@ -78,6 +78,53 @@ def test_verify_deps_with_abxpkg():
     )
 
 
+@pytest.mark.parametrize(
+    ("url", "subcategory"),
+    [
+        ("https://www.wikipedia.org/", None),
+        ("https://en.wikipedia.org", None),
+        ("https://en.wikipedia.org/", "article"),
+        ("https://en.wikipedia.org/wiki/ArchiveBox", "article"),
+    ],
+)
+def test_wikimedia_gallery_scope(tmp_path, url, subcategory):
+    if url == "https://en.wikipedia.org/":
+        # Chrome navigation fields from a real Wikipedia homepage capture.
+        (tmp_path / "chrome").mkdir()
+        (tmp_path / "chrome/navigation.json").write_text(
+            json.dumps(
+                {
+                    "url": url,
+                    "finalUrl": "https://en.wikipedia.org/wiki/Main_Page",
+                    "status": 200,
+                },
+            ),
+        )
+    # Ask the real extractor for its selection without requesting any files,
+    # even if the hook regresses and invokes the entire wiki extractor.
+    result = subprocess.run(
+        [str(GALLERYDL_HOOK), "--url", url],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "GALLERYDL_BINARY": require_gallerydl_binary(),
+            "GALLERYDL_ARGS_EXTRA": json.dumps(["--extractor-info"]),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert '"wiki" / "wikimedia"' not in result.stderr
+    if subcategory:
+        assert f'"{subcategory}" / "wikimedia"' in result.stderr
+    else:
+        assert "site-wide" in result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "noresults", record
+
+
 def test_handles_non_gallery_url():
     """Test that gallery-dl extractor handles non-gallery URLs gracefully via hook."""
     binary_path = require_gallerydl_binary()
