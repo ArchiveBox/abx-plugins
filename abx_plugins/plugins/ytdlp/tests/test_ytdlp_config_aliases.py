@@ -110,3 +110,13 @@ def test_fragment_downloads_use_overridable_native_concurrency() -> None:
     assert "--concurrent-fragments=4" in _resolve({})["YTDLP_ARGS"]
     custom = ["--concurrent-fragments=1", "--no-playlist"]
     assert _resolve({"YTDLP_ARGS": json.dumps(custom)})["YTDLP_ARGS"] == custom
+
+
+def test_video_link_in_playlist_defaults_to_the_requested_video() -> None:
+    # A watch URL can include the referring playlist. Starting at item one
+    # can exhaust the entire capture before reaching the bookmarked video.
+    args = _resolve({})["YTDLP_ARGS"]
+    assert "--no-playlist" in args
+    assert "--yes-playlist" not in args
+    explicit = _resolve({"YTDLP_ARGS_EXTRA": '["--yes-playlist"]'})
+    assert explicit["YTDLP_ARGS_EXTRA"] == ["--yes-playlist"]

@@ -143,7 +143,7 @@
         "--write-sub",
         "--write-auto-subs",
         "--convert-subs=srt",
-        "--yes-playlist",
+        "--no-playlist",
         "--continue",
         "--no-abort-on-error",
         "--ignore-errors",
