@@ -1,8 +1,15 @@
+{% load static %}
 {% url 'admin:machine_machine_change' current_machine.pk as machine_url %}
 {% url 'opencode-agent' as agent_url %}
 {% if machine_url and agent_url and request.user.is_superuser %}
 {% if not definition or definition.plugin == "importers_browser" %}
+<link rel="stylesheet" href="{% static 'plugins/config.css' %}">
 <style>
+#providers #plugin-settings {width:auto;min-height:0;border:0;background:transparent;box-shadow:none;overflow:visible;container-type:normal}
+#providers #plugin-settings label {display:flex;align-items:center;justify-content:center;gap:14px;margin:0;padding:10px;font-size:16px;font-weight:600;cursor:pointer}
+#providers .ai-label {display:flex;flex-direction:column;gap:3px;text-align:left}
+#providers .ai-label small {color:var(--body-quiet-color,#737983);font-size:12px;font-weight:400}
+#providers form #plugin-settings label {width:100%;justify-content:space-between;margin:0 0 18px;padding:0 0 16px;border-bottom:1px solid #8895a544}
 #providers {width:min(1200px,96vw);max-width:none;max-height:94dvh;padding:0;border:0;border-radius:16px;background:var(--body-bg,white);color:var(--body-fg,#182534);box-shadow:0 20px 80px #0004}
 #providers::backdrop {background:#101828a8}
 #providers header {position:sticky;top:0;z-index:1;background:inherit;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid #8895a544}
@@ -17,8 +24,8 @@
 #providers header button {color:inherit;background:transparent;font-size:24px;padding:0 6px}
 #providers p {font:14px/1.5 var(--font-family-primary,system-ui);margin:8px 0 16px}
 #providers #providers-intro {grid-column:1/-1;padding:14px 22px;margin:0;border-bottom:1px solid #8895a544;background:var(--darkened-bg,#f5f7fa)}
-#providers aside {display:grid;place-items:center;text-align:center;background:var(--darkened-bg,#f5f7fa);border-left:1px solid #8895a544}
-#providers iframe[hidden]{display:none} #providers iframe {width:100%;height:100%;border:0;display:block}
+#providers aside {position:relative;display:grid;place-items:center;text-align:center;background:var(--darkened-bg,#f5f7fa);border-left:1px solid #8895a544}
+#providers iframe {position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
 #providers .advanced {display:none}
 @media(max-width:840px),(max-height:500px){
   html:has(#providers[open]) {overflow:hidden}
@@ -48,6 +55,7 @@
       <button disabled>Save settings</button>
     </form>
     <aside></aside>
+    <template id="opencode-label"><label><span class="ai-label">Enable AI Features<small>(Powered by OpenCode)</small></span></label></template>
   </div>
   <button type="button" class="advanced" aria-expanded="false" aria-controls="providers-form">Advanced Setup</button>
 </dialog>
@@ -67,43 +75,68 @@
     advanced.onclick = () => showSettings(advanced.getAttribute('aria-expanded') === 'false');
     function openCode() {
         document.querySelector('.custom-importer button')?.toggleAttribute('data-opencode-providers', !enabled.checked);
-        if (!enabled.checked) { pane.textContent = 'Select “Enable OpenCode Agent” and save your settings to connect a provider.'; return; }
+        if (!enabled.checked) {
+            // Move the actual Machine switch into the empty pane. It stays
+            // associated with this form even when Advanced Setup is hidden.
+            pane.replaceChildren(enabled.closest('#plugin-settings'));
+            return;
+        }
+        // The Agent entry point resolves a collection session. Settings are also
+        // available on the proxy root, without creating or opening a session.
         const frame = document.createElement('iframe');
-        pane.textContent = 'Loading OpenCode…';
-        const loading = pane.firstChild;
+        const loading = document.createElement('span');
+        loading.textContent = 'Loading providers…';
         frame.title = 'OpenCode providers';
-        frame.src = agent + '?providers=1';
+        frame.style.visibility = 'hidden';
+        frame.src = "{% url 'opencode-proxy' path='' %}";
         frame.onload = () => {
-            loading.remove(); frame.hidden = false;
             const doc = frame.contentDocument;
-            if (!doc) return;
-            // OpenCode mounts the settings dialog asynchronously after the settings shortcut.
+            if (!doc?.getElementById('root')) {
+                loading.textContent = 'Could not load OpenCode providers.';
+                return;
+            }
+            // Settings and sign-in dialogs mount outside the app root. Keep the
+            // landing page hidden even when a provider dialog closes with Escape.
             const style = doc.createElement('style');
             style.textContent = `
-              .settings-v2 [role=tablist]{display:none!important}
+              #root,.settings-v2 [role=tablist]{display:none!important}
               [data-variant=settings] [data-slot=dialog-container],.settings-v2-dialog{width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;border-radius:0!important}
               .settings-v2-provider-row{flex-wrap:wrap;gap:8px}.settings-v2-provider-lead{flex:1 1 150px!important;min-width:130px!important}
             `;
             doc.head.append(style);
-            let opened = false;
-            const observer = new MutationObserver(selectProviders);
+            let opening = false, ready = false;
+            const reopen = document.createElement('button');
+            reopen.type = 'button';
+            reopen.textContent = 'Open providers';
+            reopen.onclick = openCode;
             function selectProviders() {
                 const tab = doc.querySelector('[role=tab][data-key=providers]');
-                if (tab) { observer.disconnect(); tab.click(); }
-                else if (!opened && doc.querySelector('[data-action=prompt-model]')) {
-                    opened = true;
+                if (tab) {
+                    if (tab.getAttribute('aria-selected') !== 'true') tab.click();
+                    if (tab.getAttribute('aria-selected') !== 'true') return;
+                    ready = true;
+                    loading.remove();
+                    frame.style.visibility = 'visible';
+                } else if (!opening && doc.querySelector('[data-action=home-add-project]')) {
+                    opening = true;
                     const mac = navigator.platform.includes('Mac');
                     doc.dispatchEvent(new KeyboardEvent('keydown', {key:',',code:'Comma',metaKey:mac,ctrlKey:!mac,bubbles:true}));
+                } else if (ready) {
+                    // Connect replaces Settings with its own dialog.
+                    const connecting = doc.querySelector('[role=dialog]');
+                    frame.style.visibility = connecting ? 'visible' : 'hidden';
+                    if (connecting) reopen.remove();
+                    else if (!reopen.isConnected) pane.append(reopen);
                 }
             }
-            observer.observe(doc.body, {childList:true,subtree:true});
+            new MutationObserver(selectProviders).observe(doc.body, {childList:true,subtree:true});
             selectProviders();
         };
-        frame.hidden = true; pane.append(frame);
+        pane.replaceChildren(loading, frame);
     }
     dialog.querySelector('header button').onclick = () => dialog.close();
     dialog.onclose = () => {
-        pane.replaceChildren(); fields.replaceChildren(); original = enabled = null;
+        pane.replaceChildren(); fields.replaceChildren(); form.querySelector('#plugin-settings')?.remove(); original = enabled = null;
         if (refresh && location.pathname.replace(/\/$/, '') === agent.replace(/\/$/, '')) location.reload();
     };
     function render(doc) {
@@ -116,8 +149,16 @@
         original.querySelector('#plugin-settings').remove();
         fields.replaceChildren();
         for (const input of keys) fields.append(input.closest('.plugin-config-field').querySelector('label'), input);
-        fields.append(document.createElement('label'));
-        fields.lastChild.append(enabled,' Enable OpenCode Agent');
+        form.querySelector('#plugin-settings')?.remove();
+        const settings = document.createElement('div');
+        settings.id = 'plugin-settings';
+        const label = dialog.querySelector('#opencode-label').content.firstElementChild.cloneNode(true);
+        enabled.setAttribute('form', form.id);
+        enabled.setAttribute('aria-label', 'Enable AI Features');
+        label.append(enabled);
+        settings.append(label);
+        form.prepend(settings);
+        enabled.addEventListener('change', () => form.requestSubmit());
         save.disabled = false;
         openCode();
     }
@@ -127,7 +168,7 @@
         event.preventDefault();
         showSettings(false);
         dialog.showModal(); save.disabled = true; status.textContent = 'Loading settings…';
-        form.scrollTop = 0; pane.textContent = 'Loading OpenCode…';
+        form.scrollTop = 0; pane.textContent = 'Loading providers…';
         try {
             const doc = await parse(await fetch(machine));
             if (dialog.open) { render(doc); status.textContent = ''; }
@@ -138,7 +179,9 @@
         save.disabled = true; status.textContent = 'Saving…';
         const body = new FormData(original);
         body.delete('config'); body.set('settings_editor','1'); body.set('_continue','1');
-        for (const input of fields.querySelectorAll('input')) {
+        const toggled = enabled.checked !== enabled.defaultChecked;
+        enabled.disabled = true;
+        for (const input of [...fields.querySelectorAll('input:not([type=checkbox])'), enabled]) {
             if (input === enabled ? input.checked === input.defaultChecked : input.value === input.defaultValue) continue;
             body.append('settings_changed',input.dataset.configKey);
             body.set(input.name,input === enabled ? String(input.checked) : input.value);
@@ -146,11 +189,18 @@
         try {
             const response = await fetch(machine,{method:'POST',body});
             const doc = await parse(response);
-            if (!dialog.open) return;
             if (!response.ok || !response.redirected || !doc.querySelector('#machine_form'))
                 throw Error(doc.querySelector('.errorlist')?.textContent || 'Could not save settings.');
+            if (toggled) { location.reload(); return; }
+            if (!dialog.open) return;
             render(doc); refresh = true; status.textContent = 'Settings saved.';
-        } catch (error) { status.textContent = error.message; save.disabled = false; }
+        } catch (error) {
+            if (!dialog.open) return;
+            enabled.checked = enabled.defaultChecked;
+            enabled.disabled = save.disabled = false;
+            status.textContent = error.message;
+            if (toggled) showSettings(true);
+        }
     };
 })();
 </script>
