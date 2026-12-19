@@ -2528,6 +2528,11 @@ function getBrowserExtensionsDir(cdpUrl) {
   );
 }
 
+function extensionIdFromKey(key) {
+  return crypto.createHash("sha256").update(key).digest("hex").slice(0, 32)
+    .replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
+}
+
 async function loadUnpackedExtensionsIntoBrowser(
   browser,
   extensions,
@@ -2619,6 +2624,23 @@ async function loadUnpackedExtensionsIntoBrowser(
             // Corrupt identity must fail, never silently generate a new origin.
             crypto.createPublicKey({ key: Buffer.from(manifest.key, "base64"), type: "spki", format: "der" });
             writeFileAtomic(manifestPath, JSON.stringify(manifest));
+          }
+          // Chrome can run the persona's cached stock worker even when the
+          // prepared script on disk has changed. Unregister just this origin
+          // before its first load in this browser, preserving IndexedDB and
+          // leaving subsequent loads in the same crawl alone.
+          if (extension.prepared && manifest.background?.service_worker) {
+            const id = extensionIdFromKey(Buffer.from(manifest.key, "base64"));
+            const [page] = await browser.pages();
+            const session = await page.createCDPSession();
+            try {
+              await session.send("Storage.clearDataForOrigin", {
+                origin: `chrome-extension://${id}`,
+                storageTypes: "service_workers",
+              });
+            } finally {
+              await session.detach();
+            }
           }
           // Writable subdirectories also let shutdown remove the private tree.
           // Finish the private tree before loading extension workers. Yielding
@@ -5152,6 +5174,7 @@ function loadInstalledExtensionsFromCache(extensionsDir = getExtensionsDir()) {
     if (manifest.version !== extension.version) {
       throw new Error(`Prepared Chrome extension version mismatch: ${extension.name}`);
     }
+    extension.prepared = true;
     extension.unpacked_path = prepared.unpacked_path;
   }
   return { installedExtensions };
@@ -5913,8 +5936,7 @@ function readInstalledProfileExtensionIds(userDataDir, chromeArgs = []) {
       if (!filename.endsWith(".pub")) continue;
       const key = Buffer.from(fs.readFileSync(path.join(keysDir, filename), "utf8").trim(), "base64");
       crypto.createPublicKey({key, type: "spki", format: "der"});
-      ids.add(crypto.createHash("sha256").update(key).digest("hex").slice(0, 32)
-        .replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16))));
+      ids.add(extensionIdFromKey(key));
     }
   } catch (error) {
     if (error.code !== "ENOENT") return null;

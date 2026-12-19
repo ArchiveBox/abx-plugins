@@ -475,6 +475,22 @@ def archivewebpage_crawl(
         assert installed.loaded_abspath is not None
 
     crawl_chrome_dir = Path(env["CRAWL_DIR"]) / "chrome"
+    original_id = None
+    if env.pop("SEED_UNPATCHED_AWP", None):
+        # Reuse a real persona that Chrome has already populated with the
+        # stock worker. Checking the prepared files alone misses ScriptCache.
+        first = tmp_path / "original" / "chrome"
+        launch, _ = launch_chromium_session(env.copy(), first, "original")
+        try:
+            original = json.loads((first / "browser.json").read_text())
+            original_id = next(
+                item["id"]
+                for item in original["extensions"]
+                if item["name"] == "archivewebpage"
+            )
+            assert original_id
+        finally:
+            kill_chromium_session(launch, first)
     prepare = subprocess.run(
         [str(AWP_PREPARE_HOOK)],
         cwd=crawl_chrome_dir.parent,
@@ -499,6 +515,12 @@ def archivewebpage_crawl(
     )
     tab_processes: list[subprocess.Popen[str]] = []
     try:
+        if original_id:
+            current = json.loads((crawl_chrome_dir / "browser.json").read_text())
+            assert any(
+                item["id"] == original_id and item["name"] == "archivewebpage"
+                for item in current["extensions"]
+            )
         yield env, crawl_chrome_dir, tab_processes
     finally:
         for tab_process in tab_processes:
@@ -1102,6 +1124,11 @@ const chromeSessionDir = process.argv[3];
 
 
 @pytest.mark.parametrize("close_newer", [False, True])
+@pytest.mark.parametrize(
+    "archivewebpage_crawl",
+    [{}, {"SEED_UNPATCHED_AWP": "true"}],
+    indirect=True,
+)
 def test_closing_popup_keeps_other_recorder_status_port(
     archivewebpage_crawl,
     chrome_test_url,
