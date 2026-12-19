@@ -22,7 +22,10 @@ from abx_plugins.plugins.singlefile.tests.test_singlefile import (
 
 
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")
-@pytest.mark.parametrize("termination", ["helper-deadline", "outer-kill"])
+@pytest.mark.parametrize(
+    "termination",
+    ["helper-deadline", "outer-kill", "renderer-crash"],
+)
 def test_singlefile_outer_timeout_keeps_browser_diagnostics(
     tmp_path,
     httpserver,
@@ -87,7 +90,12 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
             subprocess.Popen(
                 [str(SNAPSHOT_HOOK), f"--url={url}"],
                 cwd=output,
-                env={**env, "SINGLEFILE_TIMEOUT": "10"},
+                env={
+                    **env,
+                    "SINGLEFILE_TIMEOUT": "30"
+                    if termination == "renderer-crash"
+                    else "10",
+                },
                 stdout=subprocess.PIPE,
                 stderr=stderr_log,
                 text=True,
@@ -95,6 +103,53 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
             ) as hook,
         ):
             deadline = time.monotonic() + 8
+            if termination == "renderer-crash":
+                # Crash only the source renderer after the real extension has
+                # accepted the task. Its separate download observer stays alive.
+                log = tmp_path / "hook.stderr.log"
+                while (
+                    "phase=profile-released" not in log.read_text()
+                    and hook.poll() is None
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.05)
+                assert "phase=profile-released" in log.read_text(), log.read_text()
+                crash = f"""
+const cu = require({json.dumps(str(CHROME_UTILS))});
+(async () => {{
+  const {{browser, page}} = await cu.connectToPage({{chromeSessionDir: {json.dumps(str(chrome))}}});
+  try {{
+    const session = await page.createCDPSession();
+    const crashed = new Promise(resolve => page.once("error", err => resolve(err.message)));
+    session.send("Page.crash").catch(() => {{}});
+    console.log(await crashed);
+  }} finally {{ await browser.disconnect(); }}
+}})().catch(err => {{ console.error(err); process.exit(1); }});
+"""
+                result = subprocess.run(
+                    [env["NODE_BINARY"], "-e", crash],
+                    cwd=output,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                assert result.returncode == 0 and "crash" in result.stdout.lower(), (
+                    result.stdout + result.stderr
+                )
+                try:
+                    stdout, _ = hook.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(hook.pid, signal.SIGKILL)
+                    hook.communicate()
+                    pytest.fail(
+                        "SingleFile kept waiting for a download after the source renderer crashed",
+                    )
+                assert hook.returncode == 1, stdout + log.read_text()
+                assert "crash" in log.read_text().lower(), log.read_text()
+                assert not lock.exists()
+                assert not (output / "singlefile.html").exists()
+                return
             acquired = "[singlefile] phase=singlefile-lock elapsed_ms="
             # Exclusive creation makes the lock visible before its PID JSON is
             # written. The helper publishes this phase only after acquisition

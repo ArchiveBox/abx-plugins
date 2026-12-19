@@ -170,6 +170,15 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     })();
     return profileRelease;
   };
+  // The download observer is a separate extension page. Losing the source
+  // renderer leaves its evaluation alive, but no HTML can arrive from that tab.
+  let rejectCapture;
+  const onCrash = error => rejectCapture(error);
+  const onClose = () => rejectCapture(new Error("SingleFile source tab closed"));
+  const stopWatching = () => {
+    page.off("error", onCrash);
+    page.off("close", onClose);
+  };
   let captureStarted = false;
   let captureError = null;
   try {
@@ -217,6 +226,8 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     const installed = (await page.browser().extensions()).get(extension.id);
     if (!installed) throw new Error("SingleFile is no longer installed in this browser");
     await helperPage.exposeFunction("archiveboxReleaseProfile", releaseProfile);
+    // Once Chrome owns the download a source tab can close normally.
+    await helperPage.exposeFunction("archiveboxContentReady", stopWatching);
     await helperPage.exposeFunction("archiveboxDownloadMatchesContent", async (filename, digest) => {
       const hash = createHash("sha256");
       for await (const chunk of fs.createReadStream(filename)) hash.update(chunk);
@@ -236,8 +247,13 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     if (downloadTimeoutMs <= 0) throw new Error("SingleFile download deadline exceeded");
     // The capture budget belongs to this process: renderer timers can stop
     // advancing while Chrome is busy, but cancellation must precede our caller.
-    downloadedPath = await chromeUtils.withTimeout(
-      () => helperPage.evaluate(async ({ exactTab, extensionId }) => {
+    const sourceLost = new Promise((_, reject) => {
+      rejectCapture = reject;
+      page.once("error", onCrash);
+      page.once("close", onClose);
+      if (page.isClosed()) onClose();
+    });
+    const waitForDownload = () => helperPage.evaluate(async ({ exactTab, extensionId }) => {
         return await new Promise((resolve, reject) => {
           let downloadUrl = null;
           let contentDigest = null;
@@ -308,9 +324,11 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
             (async () => {
               if (message.blobURL) {
                 downloadUrl = message.blobURL;
+                await window.archiveboxContentReady();
               } else if (typeof message.content === "string" && !message.compressContent) {
                 contentParts.push(message.content);
                 if (message.truncated && !message.finished) return;
+                await window.archiveboxContentReady();
                 const content = new TextEncoder().encode(contentParts.join(""));
                 contentParts = [];
                 contentSize = content.byteLength;
@@ -342,12 +360,15 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
           }).catch(fail);
         });
       },
-      { exactTab: tab, extensionId: extension.id }),
+      { exactTab: tab, extensionId: extension.id });
+    downloadedPath = await chromeUtils.withTimeout(
+      () => Promise.race([sourceLost, waitForDownload()]),
       downloadTimeoutMs,
       `SingleFile download for tab ${tab.id} did not complete within ${downloadTimeoutMs}ms`
     );
     console.error(`[singlefile] phase=download completed elapsed_ms=${Date.now() - saveStartedAt}`);
   } catch (error) {
+    stopWatching();
     captureError = error;
     if (captureStarted) {
       // Either the capture deadline or a CDP failure can end our wait.
@@ -369,6 +390,7 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     throw error;
   } finally {
     try {
+      stopWatching();
       await releaseProfile();
     } catch (error) {
       // Browser interruption can detach the helper during capture and cleanup.

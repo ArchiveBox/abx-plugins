@@ -122,16 +122,29 @@ async function main() {
           // Private document URLs can retain their page ID on the login wall.
           // Waiting for page content there spends the entire capture deadline.
           // Email-only matching misses later verification and password steps.
-          const login = document.querySelector(".notion-login");
-          return login?.getClientRects().length ? "login" : false;
+          if (document.querySelector(".notion-login")?.getClientRects().length)
+            return "login";
+          // An external redirect retains the original page ID. Notion renders
+          // a notice and an outbound link here instead of document blocks.
+          if (!document.querySelector(".notion-page-content")) {
+            const notice = [...document.querySelectorAll("p")].find(
+              (p) => p.innerText.trim() === "Continue to external site" && p.getClientRects().length,
+            );
+            const link = notice?.nextElementSibling?.querySelector("a[href]");
+            if (link?.getClientRects().length && link.origin !== location.origin)
+              return "redirect";
+          }
+          return false;
         },
         // Text-node updates do not trigger Puppeteer's mutation poller, and
         // hidden capture tabs can suspend its default animation-frame poller.
         { timeout: remaining(), polling: 100 },
       );
-      const needsLogin = (await ready.jsonValue()) === "login";
+      const state = await ready.jsonValue();
       await ready.dispose();
-      if (needsLogin) throw new Error("Notion page requires login");
+      if (state === "login") throw new Error("Notion page requires login");
+      if (state === "redirect")
+        return emitArchiveResultRecord("noresults", "Notion redirects to an external site");
       const waitForPageData = async () => {
         lastActivity = Date.now();
         while (pending.size || Date.now() - lastActivity < 500) {
