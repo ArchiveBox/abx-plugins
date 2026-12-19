@@ -235,6 +235,9 @@ async function navigate(url) {
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs: hookBudget,
       requireTargetId: true,
+      // navigateMainDocument tracks the main loader on our own CDP session.
+      // Only the other wait modes use Puppeteer's navigation and network events.
+      networkEnabled: waitUntil !== "domcontentloaded",
       puppeteer,
     });
     browser = conn.browser;

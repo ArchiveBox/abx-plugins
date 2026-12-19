@@ -200,10 +200,12 @@ async function cleanupOwnedSnapshotPageMarkers(expectedTargetId, reason) {
       }));
     }
     cleanupSnapshotPageMarkers(reason);
-    // With crawl isolation the browser owner uses a different directory.
+    // A tab and its browser owner may use different symlink spellings of
+    // the same directory. Compare the actual runtime paths so closing the
+    // tab cannot delete the live browser's PID and persona state.
     // Snapshot isolation still needs its PID until the browser shuts down.
     if (getEnv("CHROME_ISOLATION", "crawl").toLowerCase() === "crawl" &&
-        path.resolve(OUTPUT_DIR) !== path.resolve(CRAWL_DIR, PLUGIN_DIR)) {
+        chromeRuntimeDir(OUTPUT_DIR) !== chromeRuntimeDir(path.join(CRAWL_DIR, PLUGIN_DIR))) {
       cleanupChromeRuntime(OUTPUT_DIR);
     }
     return true;

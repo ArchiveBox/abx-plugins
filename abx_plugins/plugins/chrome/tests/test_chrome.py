@@ -4017,7 +4017,11 @@ http.server.test(HandlerClass=functools.partial(RevalidatedFiles, directory=sys.
             result = subprocess.run(
                 [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
                 cwd=chrome_dir,
-                env=env | {"CHROME_PAGELOAD_TIMEOUT": "5"},
+                env=env
+                | {
+                    "CHROME_PAGELOAD_TIMEOUT": "5",
+                    "NODE_DEBUG": "puppeteer:protocol:SEND*",
+                },
                 capture_output=True,
                 text=True,
                 timeout=15,
@@ -4029,6 +4033,9 @@ http.server.test(HandlerClass=functools.partial(RevalidatedFiles, directory=sys.
                 assert navigation["waitUntil"] == "load"
                 return
             assert result.returncode == 0, result.stdout + result.stderr
+            # The main-document waiter needs one CDP network stream. A second
+            # Puppeteer subscription duplicates every subresource on busy pages.
+            assert result.stderr.count("Network.enable") == 1, result.stderr
             page = _probe_current_snapshot_page(chrome_dir, env)
             assert page["title"] == "Main document ready"
             assert "The main document is available." in page["bodyText"]
