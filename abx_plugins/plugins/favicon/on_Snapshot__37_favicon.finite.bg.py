@@ -45,6 +45,7 @@ from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     build_request,
     captured_document_path,
+    has_binary_source_navigation,
     has_failed_source_navigation,
     get_config,
     iri_to_uri,
@@ -267,7 +268,9 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
         document = captured_document_path(SNAP_DIR, url)
         if document:
             status_code, body = 200, document.read_bytes()
-        elif unreachable:
+        elif unreachable or has_binary_source_navigation(url, SNAP_DIR):
+            # A binary has no HTML icon links. Keep the independent origin
+            # icons and provider below without downloading the document again.
             status_code, body = 0, b""
         else:
             status_code, body = http_get(url, headers=headers, deadline=hook_deadline)
