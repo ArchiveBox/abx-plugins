@@ -117,6 +117,7 @@
       "description": "Extra arguments to append to wget command"
     }
   },
+  "app_module": "abx_plugins.plugins.wget.app",
   "category": "main",
   "display_order": 50,
   "snapshot_output_group": "html",

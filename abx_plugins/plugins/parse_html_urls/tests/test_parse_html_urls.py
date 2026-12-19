@@ -706,3 +706,31 @@ class TestParseHtmlUrls:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def test_stream_saved_html_without_publishing_a_partial_manifest(tmp_path):
+    source = tmp_path / "wget/archivebox.io/index.html"
+    source.parent.mkdir(parents=True)
+    source.write_text('<a href="index.html@local.html">Local</a>')
+    source.with_suffix(".html.orig").write_text('<a href="/news?pg=2">Next</a>')
+    command = json.loads((PLUGIN_DIR / "config.json").read_text())["commands"][
+        "parse_urls"
+    ]
+    run = subprocess.run(
+        [
+            str(PLUGIN_DIR / command[0]),
+            *command[1:],
+            "--url=https://archivebox.io",
+            f"--source={source}",
+        ],
+        cwd=tmp_path,
+        env={**os.environ, "SNAP_DIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    records = [json.loads(line) for line in run.stdout.splitlines()]
+    assert [(row["type"], row["url"]) for row in records] == [
+        ("Snapshot", "https://archivebox.io/news?pg=2"),
+    ]
+    assert not (tmp_path / "parse_html_urls/urls.jsonl").exists()

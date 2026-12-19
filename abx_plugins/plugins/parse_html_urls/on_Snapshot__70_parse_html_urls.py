@@ -28,6 +28,7 @@ from abx_plugins.plugins.base.url_cleaning import (
     fix_url_from_markdown,
     sanitize_extracted_url,
 )
+from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     emit_snapshot_record,
@@ -411,15 +412,46 @@ def resolve_root_url(url: str) -> str:
     context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
 )
 @click.option("--url", required=True, help="HTML URL to parse")
+@click.option("--source", type=click.Path(path_type=Path))
 @click.option("--depth", type=int, default=0, help="Current depth level")
 def main(
     url: str,
+    source: Path | None = None,
     depth: int = 0,
 ):
     """Parse HTML and extract href URLs."""
-    urls_found = set()
-    source_paths = tuple(iter_html_source_paths())
     root_url = resolve_root_url(url)
+
+    class Links(set[str]):
+        # Publish each discovery immediately. Only the final pass writes the
+        # complete, sorted manifest including the later browser outputs.
+        def add(self, link: str) -> None:
+            if link not in self:
+                super().add(link)
+                emit_snapshot_record(
+                    {"url": link, "plugin": PLUGIN_NAME, "depth": depth + 1},
+                )
+
+    urls_found = Links()
+    if source:
+        # Prefer the document before wget converted links for offline use.
+        relative = source.relative_to(SNAP_DIR)
+        if relative.parts[0] == "wget":
+            for original in (
+                Path(str(relative) + ".orig"),
+                relative.with_suffix(".orig"),
+            ):
+                if (SNAP_DIR / original).is_file():
+                    relative = original
+                    break
+        with (
+            resolve_contained_file(SNAP_DIR, relative) as (page, _),
+            page.open(encoding="utf-8", errors="replace") as reader,
+        ):
+            extract_urls_from_reader(reader, root_url=root_url, urls_found=urls_found)
+        return
+
+    source_paths = tuple(iter_html_source_paths())
     print(f"parsing {len(source_paths) if source_paths else 1} files for urls...")
     try:
         if source_paths:
@@ -484,7 +516,7 @@ def main(
         emit_result("failed", f"Failed to fetch {url}: {e}")
         sys.exit(1)
 
-    # Emit Snapshot records to stdout (JSONL) and urls.jsonl for crawl system
+    # Keep the saved byte order stable regardless of discovery order.
     records = []
     for found_url in sorted(urls_found):
         record = {
@@ -495,7 +527,6 @@ def main(
         }
 
         records.append(record)
-        emit_snapshot_record(record)
 
     # Emit ArchiveResult record to mark completion
     status, output_str = persist_records(records)

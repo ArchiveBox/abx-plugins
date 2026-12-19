@@ -61,3 +61,6 @@ def get_services(host, config):
             "prepare": partial(prepare_browser_worker, persona, host),
         },
     )
+
+
+MAX_CONCURRENT_SNAPSHOTS = 2

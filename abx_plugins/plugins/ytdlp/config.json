@@ -172,6 +172,7 @@
       "description": "Extra arguments to append to yt-dlp command. Media output templates remain configurable; info JSON sidecars use sanitized title-based filenames and raw JSON attachments are disabled to keep cookies out of archives."
     }
   },
+  "app_module": "abx_plugins.plugins.ytdlp.app",
   "category": "media",
   "display_order": 40,
   "snapshot_output_group": "embedded_media",

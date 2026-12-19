@@ -26,6 +26,7 @@
     }
   },
   "x-accepts-internal-input": true,
+  "commands": {"parse_urls": ["on_Snapshot__70_parse_html_urls.py"]},
   "category": "postprocessing",
   "display_order": 20,
   "snapshot_output_group": "metadata"

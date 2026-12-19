@@ -2,6 +2,7 @@
 
 import json
 import os
+from urllib.parse import urljoin
 from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path
@@ -19,8 +20,57 @@ class _Text(HTMLParser):
         self.parts.append(data)
 
 
+class Page(HTMLParser):
+    title = cover = tag = ""
+
+    def handle_starttag(self, tag, attrs):
+        self.tag = tag
+        fields = dict(attrs)
+        key = (fields.get("property") or fields.get("name") or "").lower()
+        if tag == "meta" and key in {
+            "og:image",
+            "og:image:url",
+            "og:image:secure_url",
+            "twitter:image",
+            "twitter:image:src",
+        }:
+            self.cover = self.cover or fields.get("content") or ""
+        if tag == "script" and fields.get("type") == "application/ld+json":
+            self.tag = "jsonld"
+
+    def handle_endtag(self, tag):
+        self.tag = ""
+
+    def handle_data(self, data):
+        if self.tag == "title" and not self.title:
+            self.title = " ".join(data.split())
+        elif self.tag == "jsonld" and not self.cover:
+            # The first image may be a URL, a list, or a schema.org ImageObject.
+            def read_image(item):
+                value = (
+                    item.get("image")
+                    or item.get("thumbnailUrl")
+                    or item.get("primaryImageOfPage")
+                )
+                if not value and item.get("@type") == "ImageObject" and not self.cover:
+                    value = item
+                if isinstance(value, list) and value:
+                    value = value[0]
+                if isinstance(value, dict):
+                    value = value.get("url") or value.get("contentUrl")
+                if isinstance(value, str):
+                    self.cover = value
+                return item
+
+            try:
+                json.loads(data, object_hook=read_image)
+            except (ValueError, RecursionError):
+                # Invalid structured data does not invalidate later meta tags.
+                return
+
+
 def template_context(slot, context):
-    if slot != "snapshot_head":
+    if slot not in {"snapshot_head", "snapshot_thumbnail"}:
         return {}
     root = Path(context["output_dir"])
     files = context["output_files"]
@@ -49,6 +99,15 @@ def template_context(slot, context):
             return data[:limit].decode("utf-8", errors="replace")
         except (OSError, ValueError):
             return ""
+
+    if slot == "snapshot_thumbnail":
+        page = Page()
+        page.feed(read(context["output_str"]))
+        try:
+            image = urljoin(context["url"], page.cover) if page.cover else ""
+        except ValueError:
+            image = ""
+        return {"social": {"title": page.title[:140], "image": image}}
 
     def metadata(path):
         try:
@@ -124,3 +183,61 @@ def template_context(slot, context):
         if image:
             break
     return {"social": {"title": title, "description": description, "image_path": image}}
+
+
+def snapshot_thumbnail(context):
+    """Read a producer's saved document. Only the advertised cover can use the network."""
+    from urllib.parse import urlsplit
+    from urllib.request import getproxies_environment
+    from ipaddress import ip_address
+    import socket
+    import urllib3.util
+
+    social = template_context("snapshot_thumbnail", context)["social"]
+    url = social["image"]
+    title = social["title"]
+    if not url or getproxies_environment().keys() & {"http", "https", "all"}:
+        return title, b""
+    # Metadata is untrusted. Pin every redirect hop to the address checked
+    # below, verify its certificate against the original host, send no cookies.
+    try:
+        for _ in range(4):
+            target = urlsplit(url)
+            host = target.hostname
+            if (
+                not host
+                or target.scheme != "https"
+                or target.username is not None
+                or target.port not in (None, 443)
+            ):
+                break
+            address = socket.gethostbyname(host)
+            if not ip_address(address).is_global or ip_address(address).is_multicast:
+                break
+            with urllib3.HTTPSConnectionPool(
+                address,
+                server_hostname=host,
+                timeout=2,
+            ) as pool:
+                uri = urllib3.util.parse_url(url).request_uri
+                with pool.urlopen(
+                    "GET",
+                    uri,
+                    headers={"Host": host},
+                    retries=False,
+                    redirect=False,
+                    preload_content=False,
+                ) as response:
+                    if location := response.get_redirect_location():
+                        url = urljoin(url, str(location))
+                        continue
+                    if response.status == 200 and response.headers.get(
+                        "Content-Type",
+                        "",
+                    ).startswith("image/"):
+                        return title, response.read(2_000_000, decode_content=False)
+                    break
+    except (OSError, ValueError, urllib3.exceptions.HTTPError):
+        # An unavailable cover still leaves a usable page title.
+        return title, b""
+    return title, b""
