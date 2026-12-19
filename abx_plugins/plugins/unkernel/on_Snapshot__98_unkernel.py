@@ -9,11 +9,18 @@ import sys
 from pathlib import Path
 
 from abx_plugins.plugins.unkernel.run import main, request
+from abx_plugins.plugins.base.utils import load_config
+
+if not load_config(
+    Path(__file__).with_name("config.json"), hydrate_binaries=False
+).UNKERNEL_ENABLED:
+    sys.exit(0)
 
 snapshot = str(Path(os.environ["SNAP_DIR"]).resolve())
 # Embedded crawls can use a shared Chrome profile without creating each
 # snapshot's default persona directory. Prepare it before the read-only mount.
 (Path(os.environ["PERSONAS_DIR"]) / "Default").mkdir(parents=True, exist_ok=True)
+code = 1
 try:
     with request(
         "start",
@@ -23,6 +30,13 @@ try:
     print(f"Unkernel snapshot {vm['id']} ready", flush=True)
     code = main()
 finally:
-    with request("stop", {"snapshot": snapshot}):
-        pass
+    # Preserve the original failure if the daemon has already gone away.
+    failed = code != 0
+    try:
+        with request("stop", {"snapshot": snapshot}, timeout=5):
+            pass
+    except Exception as error:
+        if not failed:
+            raise
+        print(f"Unkernel cleanup failed: {error}", file=sys.stderr)
 sys.exit(code)

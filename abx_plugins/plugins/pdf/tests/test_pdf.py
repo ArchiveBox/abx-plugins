@@ -118,7 +118,9 @@ def test_extracts_pdf_from_example_com(chrome_test_url):
         pdf_data = pdf_file.read_bytes()
         assert pdf_data[:4] == b"%PDF", "Should be valid PDF file"
         assert not (pdf_dir / "preview.png").exists()
-        renderer = PLUGIN_DIR.parent / "pdftoppm/on_Snapshot__70_pdftoppm.py"
+        renderer = next(
+            (PLUGIN_DIR.parent / "pdftoppm").glob("on_Snapshot__*_pdftoppm.py")
+        )
         # PDF capture can finish with no native converter. Its independent
         # consumer runs after Chrome has disconnected and owns the PNG output.
         rendered = subprocess.run(

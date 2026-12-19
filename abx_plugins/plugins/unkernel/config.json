@@ -9,7 +9,7 @@
   "required_binaries": [
     {
       "name": "unkernel",
-      "binproviders": "env,pnpm",
+      "binproviders": "pnpm",
       "min_version": null,
       "overrides": {
         "pnpm": {

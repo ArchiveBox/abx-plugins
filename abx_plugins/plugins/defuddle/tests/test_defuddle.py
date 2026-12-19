@@ -141,6 +141,12 @@ def test_extracts_article_with_real_binary(httpserver):
         )
         metadata = json.loads((output_dir / "article.json").read_text(encoding="utf-8"))
         assert metadata.get("title") == "Defuddle Test Article", metadata
+        assert "contentMarkdown" not in metadata
+        assert (
+            (output_dir / "content.md")
+            .read_text()
+            .startswith("# Defuddle Test Article\n")
+        )
 
 
 def test_prefers_dom_output_over_singlefile_when_both_exist(

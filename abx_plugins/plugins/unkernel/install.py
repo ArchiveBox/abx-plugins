@@ -1,6 +1,8 @@
 """Preinstall the existing manifests' native dependencies in the guest image."""
 
 import json
+import os
+import re
 from pathlib import Path
 
 import abx_plugins
@@ -11,6 +13,15 @@ root = Path(abx_plugins.__file__).resolve().parent / "plugins"
 names = json.loads((root / "unkernel/config.json").read_text())["properties"][
     "UNKERNEL_PLUGINS"
 ]["default"]
+# Include custom guest plugins when building the image with the same
+# selection as the host. Always retain the shipped defaults.
+extra = os.environ.get("UNKERNEL_PLUGINS", "").strip()
+if extra:
+    for name in json.loads(extra) if extra.startswith("[") else extra.split(","):
+        name = name.strip()
+        if not re.fullmatch(r"[a-z0-9_]+", name):
+            raise ValueError(f"Invalid UNKERNEL_PLUGINS entry: {name!r}")
+        names.append(name)
 # Only these inherited dependencies are native. dom/chrome stay in the host
 # browser; recursively installing every required_plugin would bake Chrome too.
 for name in dict.fromkeys([*names, "claudecode", "opencode"]):

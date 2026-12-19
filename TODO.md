@@ -536,8 +536,8 @@ Move to `on_AfterSnapshot__...` if they should run after all snapshot outputs ex
 - `abx_plugins/plugins/opendataloader/on_Snapshot__67_opendataloader.py`
 - `abx_plugins/plugins/liteparse/on_Snapshot__68_liteparse.py`
 - `abx_plugins/plugins/parse_html_urls/on_Snapshot__70_parse_html_urls.py`
-- `abx_plugins/plugins/search_backend_sqlite/on_Snapshot__90_index_sqlite.py`
-- `abx_plugins/plugins/search_backend_sonic/on_Snapshot__91_index_sonic.py`
+- `abx_plugins/plugins/search_backend_sqlite/on_Snapshot__99_index_sqlite.py`
+- `abx_plugins/plugins/search_backend_sonic/on_Snapshot__99_index_sonic.py`
 - `abx_plugins/plugins/claudecodecleanup/on_Snapshot__92_claudecodecleanup.py`
 - `abx_plugins/plugins/hashes/on_Snapshot__93_hashes.py`
 

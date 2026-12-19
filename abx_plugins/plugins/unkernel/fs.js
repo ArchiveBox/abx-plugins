@@ -91,6 +91,15 @@ function serveFs(nodeFs, roots) {
       throw Object.assign(new Error("Read-only mount"), { code: "EROFS" });
     if (method !== "statfs")
       await check(roots[volume], args[0], method === "readdir");
+    // Parent checks alone cannot protect operations that follow the leaf.
+    // Allow absent create targets, and leave readlink/unlink on links intact.
+    if (["open", "create", "setattr", "link"].includes(method)) {
+      const leaf = await fs.lstat(path.join(roots[volume], args[0])).catch((error) => {
+        if (method !== "create" || error.code !== "ENOENT") throw error;
+      });
+      if (leaf?.isSymbolicLink())
+        throw Object.assign(new Error("Mount target is a symlink"), { code: "EACCES" });
+    }
     if (["rename", "link"].includes(method))
       await check(roots[volume], args[1]);
     const result = await volumes[volume][method](...args);

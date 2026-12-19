@@ -166,6 +166,8 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
             title = " ".join(str(parsed.get("title") or "").split())
             markdown = (f"# {title}\n\n" if title else "") + parsed["contentMarkdown"]
             write_text_atomic(output_dir / MARKDOWN_FILE, markdown)
+        else:
+            (output_dir / MARKDOWN_FILE).unlink(missing_ok=True)
         write_text_atomic(output_dir / METADATA_FILE, json.dumps(metadata, indent=2))
 
         return "succeeded", f"{PLUGIN_DIR}/{HTML_FILE}"

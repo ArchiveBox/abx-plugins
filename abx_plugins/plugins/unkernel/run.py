@@ -14,13 +14,15 @@ import urllib.error
 import urllib.request
 import uuid
 
+from abx_plugins.plugins.base.utils import load_config
+
 
 def endpoint():
     state = Path(os.environ["CRAWL_DIR"]) / ".abx-dl/unkernel/session.json"
     return json.loads(state.read_text())["endpoint"]
 
 
-def request(route, data):
+def request(route, data, *, timeout=None):
     try:
         return urllib.request.urlopen(
             urllib.request.Request(
@@ -28,6 +30,7 @@ def request(route, data):
                 data=json.dumps(data).encode(),
                 headers={"Content-Type": "application/json"},
             ),
+            timeout=timeout,
         )
     except urllib.error.HTTPError as error:
         # Preserve the VM's actual startup failure in the normal hook log.
@@ -43,6 +46,9 @@ def main():
     snapshot = Path(os.environ["SNAP_DIR"]).resolve()
     personas = str(Path(os.environ["PERSONAS_DIR"]).resolve())
     guest = "/mnt/snapshot"
+    config = load_config(
+        Path(__file__).with_name("config.json"), hydrate_binaries=False
+    )
     env = dict(os.environ)
     for key, value in json.loads(env.pop("UNKERNEL_CONFIG", "{}")).items():
         if key != "UNKERNEL_PLUGINS":
@@ -56,6 +62,8 @@ def main():
     for key in list(env):
         if key.endswith("_BINARY") or key in {
             "NODE_PATH",
+            "NODE_MODULE_DIR",
+            "NODE_MODULES_DIR",
             "PYTHONHOME",
             "PYTHONPATH",
             "VIRTUAL_ENV",
@@ -64,7 +72,7 @@ def main():
             "NO_COLOR",
         }:
             env.pop(key)
-        else:
+        elif key != "EXTRA_CONTEXT":
             env[key] = (
                 env[key].replace(personas, "/mnt/persona").replace(str(snapshot), guest)
             )
@@ -87,16 +95,16 @@ def main():
         UV_TOOL_BIN_DIR="/opt/abx/bin",
         UV_PYTHON_INSTALL_DIR="/opt/abx/python",
         UNKERNEL_GUEST="1",
-        EXTRA_CONTEXT=json.dumps(
-            {"snapshot_id": args.snapshot_id, "depth": args.depth},
-        ),
+        UNKERNEL_PLUGINS=json.dumps(config.UNKERNEL_PLUGINS),
         TERM="xterm-256color",
         COLORTERM="truecolor",
     )
     job = str(uuid.uuid4())
 
     def forward(signum, _frame):
-        with request("kill", {"id": job, "signal": signal.Signals(signum).name}):
+        with request(
+            "kill", {"id": job, "signal": signal.Signals(signum).name}, timeout=5
+        ):
             pass
 
     for signum in (signal.SIGINT, signal.SIGTERM):
@@ -106,7 +114,9 @@ def main():
         "snapshot": str(snapshot),
         "file": "/opt/abx/bin/abx-dl",
         "args": [
-            "--plugins=" + ",".join(json.loads(env["UNKERNEL_PLUGINS"])),
+            "--plugins=" + ",".join(config.UNKERNEL_PLUGINS),
+            "--snapshot-id=" + args.snapshot_id,
+            "--depth=" + str(args.depth),
             "--dir=" + guest,
             "--timeout=" + env.get("TIMEOUT", "120"),
             args.url,
@@ -141,11 +151,13 @@ def main():
                     ),
                     flush=True,
                 )
-                return (
-                    result["exitCode"]
-                    if result["exitCode"] is not None
-                    else 128 + result.get("signal", 1)
-                )
+                if result["exitCode"] is not None:
+                    return result["exitCode"]
+                # The SDK reports either a signal number or a POSIX name.
+                signum = result.get("signal")
+                if isinstance(signum, str):
+                    signum = signal.Signals.__members__.get(signum)
+                return 128 + (signum or 1)
     raise RuntimeError("Unkernel disconnected without a hook exit status")
 
 

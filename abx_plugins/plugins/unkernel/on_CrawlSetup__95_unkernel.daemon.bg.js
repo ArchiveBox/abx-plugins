@@ -2,9 +2,11 @@
 // /// script
 // ///
 "use strict";
+const { ensureNodeModuleResolution, loadConfig } = require("../base/utils.js");
+const config = loadConfig();
+if (!config.UNKERNEL_ENABLED) process.exit(0);
 const shutdown =
   require("../base/daemon_lifecycle.js").captureShutdownSignals();
-const { ensureNodeModuleResolution, loadConfig } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 const { connectToBrowserEndpoint } = require("../chrome/chrome_utils.js");
 const fs = require("node:fs");
@@ -15,7 +17,6 @@ const { randomUUID } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { WebSocketServer, WebSocket } = require("ws");
 const { serveFs } = require("./fs.js");
-const config = loadConfig();
 
 async function main() {
   if (!config.UNKERNEL_IMAGE)
@@ -24,7 +25,7 @@ async function main() {
     pathToFileURL(require.resolve("unkernel")).href
   );
   const sdk = path.dirname(require.resolve("unkernel"));
-  const crawl = path.resolve(config.CRAWL_DIR);
+  const crawl = await fsp.realpath(config.CRAWL_DIR);
   const prefix = `/${randomUUID()}/`;
   const sessions = new Map();
   const jobs = new Map();
@@ -61,7 +62,7 @@ async function main() {
       ready,
       resolve,
       reject,
-      fs: serveFs(nodeFs, { snapshot: root, persona: path.resolve(persona) }),
+      fs: serveFs(nodeFs, { snapshot: root, persona: await fsp.realpath(persona) }),
     };
     sessions.set(root, session);
     sessions.set(id, session);
@@ -69,20 +70,29 @@ async function main() {
       () => reject(new Error("Unkernel startup timed out")),
       config.UNKERNEL_TIMEOUT * 1000,
     );
-    ready.finally(() => clearTimeout(timer)).catch(() => {});
-    await page.evaluate((id) => window.startVM(id), id);
-    return ready;
+    try {
+      await Promise.all([page.evaluate((id) => window.startVM(id), id), ready]);
+      return session;
+    } catch (error) {
+      await stop(root).catch((failure) => console.error(failure));
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }
   async function stop(directory) {
     const session = sessions.get(directory);
     if (!session) return;
-    await page.evaluate((id) => window.stopVM(id), session.id);
+    sessions.delete(session.root);
+    sessions.delete(session.id);
+    session.reject(new Error("Unkernel stopped"));
     session.control?.close();
     session.network?.close();
     session.backend?.close();
-    await session.fs.close();
-    sessions.delete(session.root);
-    sessions.delete(session.id);
+    await Promise.all([
+      session.fs.close(),
+      page.evaluate((id) => window.stopVM(id), session.id),
+    ]);
   }
   async function serveFile(req, res, filename) {
     const size = (await fsp.stat(filename)).size;
@@ -156,10 +166,19 @@ async function main() {
       if (route === "run") {
         const data = await body(req);
         const session = await start(data.snapshot);
+        if (session.control?.readyState !== WebSocket.OPEN)
+          throw new Error("Unkernel worker disconnected");
         jobs.set(data.id, { session, res });
+        // Bound the whole command even when a stalled guest still sends output.
+        const timer = setTimeout(() => {
+          if (!jobs.delete(data.id)) return;
+          res.end(JSON.stringify({ error: "Unkernel command timed out", exitCode: 124 }) + "\n");
+          stop(session.root).catch((error) => console.error(error));
+        }, config.UNKERNEL_TIMEOUT * 1000);
         res.writeHead(200, { "Content-Type": "application/x-ndjson" });
         // A killed transport cannot leave its guest CLI writing artifacts.
         res.on("close", () => {
+          clearTimeout(timer);
           if (jobs.delete(data.id))
             session.control.send(
               JSON.stringify({ id: data.id, signal: "SIGKILL" }),
@@ -262,7 +281,12 @@ async function main() {
             jobs.delete(data.id);
             job.res.end();
           }
-        } else if (data.error) session.reject(new Error(data.error));
+        } else if (data.error) {
+          // A VM-wide exit has no job ID. Closing control completes every
+          // active response via the same path as a disconnected worker.
+          session.reject(new Error(data.error));
+          connection.close();
+        }
       });
       connection.on("close", () => {
         session.reject(new Error("Unkernel worker disconnected"));

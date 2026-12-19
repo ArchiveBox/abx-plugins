@@ -1892,21 +1892,25 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
         "*_wget/**/*.htm",
     ]
     search_patterns = [
-        *(dom_patterns if prefer_dom else singlefile_patterns),
-        *(singlefile_patterns if prefer_dom else dom_patterns),
+        *singlefile_patterns,
+        *([] if prefer_dom else dom_patterns),
         *wget_patterns,
     ]
 
     for base in (Path.cwd(), Path.cwd().parent):
+        if prefer_dom:
+            for pattern in dom_patterns:
+                for match in base.glob(pattern):
+                    if match.is_file() and match.stat().st_size:
+                        return str(match)
         # Provider exports include virtualized content that the current DOM may
         # omit (for example Notion tables), so prefer their published HTML.
         for manifest in sorted(base.glob("*/downloads.json")):
-            for match in sorted((manifest.parent / "files").rglob("*")):
-                if (
-                    match.suffix.lower() in {".html", ".htm"}
-                    and match.is_file()
-                    and match.stat().st_size
-                ):
+            candidates = (manifest.parent / "files").rglob("*")
+            for match in sorted(
+                path for path in candidates if path.suffix.lower() in {".html", ".htm"}
+            ):
+                if match.is_file() and match.stat().st_size:
                     return str(match)
         for pattern in search_patterns:
             for match in base.glob(pattern):

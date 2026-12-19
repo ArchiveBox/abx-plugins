@@ -100,12 +100,18 @@ async function opened(connection) {
     );
   });
 }
+let vm, terminal, disconnected = false;
+// Socket loss can race the image read or kernel construction.
+function disconnect() {
+  disconnected = true;
+  vm?.stop();
+}
 const control = socket("control");
+control.onclose = disconnect;
 await opened(control);
 const send = (message) => control.send(JSON.stringify(message));
 const children = new Map();
 const signals = new Map();
-let vm, terminal;
 self.onmessage = ({ data }) => {
   if (data.input) terminal?.write(data.input);
   if (data.cols) terminal?.resize(data.cols, data.rows);
@@ -113,6 +119,7 @@ self.onmessage = ({ data }) => {
 try {
   const config = await (await fetch(endpoint("config.json"))).json();
   const ethernet = socket("ethernet");
+  ethernet.onclose = disconnect;
   await opened(ethernet);
   let kernel;
   ethernet.onmessage = ({ data }) => kernel?.receiveFrame(new Uint8Array(data));
@@ -131,6 +138,7 @@ try {
   // Same HttpBase/BaseDisk boot as archivebox.io/live. The read-only image is
   // opened once per crawl; only immutable blocks and compiled code are shared.
   const image = await imageRead({ init: true });
+  if (disconnected) throw new Error("Unkernel disconnected");
   vm = await createKernel({
     kernel: image.kernel,
     memoryMiB: config.memoryMiB,
@@ -149,12 +157,9 @@ try {
       send({ progress: event.stage });
     },
   });
+  if (disconnected) throw new Error("Unkernel disconnected");
   const ready = await vm.exec("/bin/true", [], { timeout: config.timeout });
   if (ready.exitCode !== 0) throw new Error(ready.stderr);
-  // A socket loss must end the VM too: keeping guest writers after the
-  // supervising process died would break the runner's completion contract.
-  control.onclose = () => vm.stop();
-  ethernet.onclose = () => vm.stop();
   control.onmessage = async ({ data }) => {
     const request = JSON.parse(data);
     if (request.signal) {
@@ -209,6 +214,6 @@ try {
   );
   send({ ready: true });
 } catch (error) {
-  send({ error: String(error) });
+  if (control.readyState === WebSocket.OPEN) send({ error: String(error) });
   await vm?.stop();
 }

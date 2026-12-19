@@ -27,13 +27,15 @@ window.startVM = (id) => {
   worker.onerror = (event) => {
     document.querySelector("#status").textContent = event.message;
   };
-  workers.set(id, { worker, resize, terminal });
+  workers.set(id, { worker, resize, terminal, container });
   document.querySelector("#status").textContent = `Unkernel · ${workers.size} ${workers.size === 1 ? "snapshot" : "snapshots"}`;
 };
 window.stopVM = (id) => {
   const session = workers.get(id);
   session?.worker.terminate();
   session?.resize.disconnect();
+  session?.terminal.dispose();
+  session?.container.remove();
   workers.delete(id);
   document.querySelector("#status").textContent = `Unkernel · ${workers.size} ${workers.size === 1 ? "snapshot" : "snapshots"}`;
 };

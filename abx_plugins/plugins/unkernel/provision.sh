@@ -2,11 +2,14 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl wget git ffmpeg tesseract-ocr imagemagick libjxl-tools poppler-utils default-jre-headless unzip xz-utils
+apt-get install -y --no-install-recommends ca-certificates curl jq file wget git ffmpeg tesseract-ocr imagemagick libjxl-tools poppler-utils default-jre-headless unzip xz-utils
 export PATH="/opt/abx/bin:$PATH"
 export UV_INSTALL_DIR=/opt/abx/bin UV_NO_MODIFY_PATH=1 UV_TOOL_DIR=/opt/abx/tools UV_TOOL_BIN_DIR=/opt/abx/bin UV_PYTHON_INSTALL_DIR=/opt/abx/python ABXPKG_LIB_DIR=/opt/abx/lib
 mkdir -p /opt/abx/bin
-curl -fsSL https://astral.sh/uv/install.sh | sh
+curl -fsSL https://github.com/astral-sh/uv/releases/download/0.11.29/uv-aarch64-unknown-linux-gnu.tar.gz -o /tmp/uv.tar.gz
+printf '%s  %s\n' 94500fb064ae3c971a873cba64d94694c50677e0a4dbf78735c80509e7429919 /tmp/uv.tar.gz | sha256sum -c
+tar -xzf /tmp/uv.tar.gz -C /opt/abx/bin --strip-components=1 uv-aarch64-unknown-linux-gnu/uv
+rm /tmp/uv.tar.gz
 curl -fsSL https://github.com/pnpm/pnpm/releases/download/v10.19.0/pnpm-linux-arm64 -o /opt/abx/bin/pnpm
 printf '%s  %s\n' e5f28a9894b8ca58d063cfa8e5fbb34ee732729a6f1b267c487185df9868f32c /opt/abx/bin/pnpm | sha256sum -c
 chmod 755 /opt/abx/bin/pnpm

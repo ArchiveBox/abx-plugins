@@ -9,6 +9,7 @@ COPY --from=erofs /debian /
 COPY wheels/ /tmp/wheels/
 COPY install.py /tmp/install.py
 COPY provision.sh /tmp/provision.sh
+ARG UNKERNEL_PLUGINS
 RUN ["/bin/bash", "/tmp/provision.sh"]
 
 FROM erofs AS image

@@ -37,7 +37,12 @@ def main():
             source_dir = producer / "files"
         else:
             continue
-        for source in sorted(source_dir.rglob("*.[pP][dD][fF]")):
+        # Direct downloads can have extensionless or numeric URL tails.
+        for source in sorted(
+            path
+            for path in source_dir.rglob("*")
+            if path.suffix.lower() in {"", ".pdf"} or path.suffix[1:].isdigit()
+        ):
             if not source.is_file():
                 continue
             with source.open("rb") as stream:
