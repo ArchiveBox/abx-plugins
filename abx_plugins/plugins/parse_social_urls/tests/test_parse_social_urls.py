@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the socialmedialinks extractor."""
+"""Unit tests for the parse_social_urls extractor."""
 
 import json
 import os
@@ -9,7 +9,7 @@ from pathlib import Path
 from pytest_httpserver import HTTPServer
 
 PLUGIN_DIR = Path(__file__).parent.parent
-SCRIPT_PATH = next(PLUGIN_DIR.glob("on_Snapshot__*_socialmedialinks.*"), None)
+SCRIPT_PATH = next(PLUGIN_DIR.glob("on_Snapshot__*_parse_social_urls.*"), None)
 
 
 def run_hook(tmp_path, url, extra_env=None):
@@ -57,7 +57,7 @@ class TestSocialMediaLinks:
             next(row for row in records if row["type"] == "ArchiveResult")["status"]
             == "succeeded"
         )
-        saved = tmp_path / "socialmedialinks/urls.jsonl"
+        saved = tmp_path / "parse_social_urls/urls.jsonl"
         assert {
             json.loads(line)["url"] for line in saved.read_text().splitlines()
         } == urls
@@ -78,6 +78,26 @@ class TestSocialMediaLinks:
         assert "https://x.com/user/status/1" in urls
         assert "https://example.com/@user" not in urls
 
+    def test_relative_link_uses_redirect_after_invalid_metadata(self, tmp_path):
+        for name, value in (
+            ("headers/headers.json", []),
+            ("chrome/navigation.json", None),
+        ):
+            path = tmp_path / name
+            path.parent.mkdir()
+            path.write_text(json.dumps(value))
+        redirects = tmp_path / "redirects/redirects.jsonl"
+        redirects.parent.mkdir()
+        redirects.write_text('null\n{"to_url":"https://x.com/home"}\n')
+        source = tmp_path / "singlefile/singlefile.html"
+        source.parent.mkdir()
+        source.write_text('<a href="/ArchiveBox">ArchiveBox</a>')
+        result = run_hook(tmp_path, "https://archivebox.io/")
+        assert result.returncode == 0, result.stderr
+        assert "https://x.com/ArchiveBox" in {
+            row["url"] for row in parse_records(result) if row["type"] == "Snapshot"
+        }
+
     def test_malformed_links_do_not_discard_valid_ones(self, tmp_path):
         source = tmp_path / "singlefile/singlefile.html"
         source.parent.mkdir()
@@ -97,7 +117,7 @@ class TestSocialMediaLinks:
         source = tmp_path / "singlefile/singlefile.html"
         source.parent.mkdir()
         source.write_text('<a href="https://example.com/plain">plain</a>')
-        saved = tmp_path / "socialmedialinks/urls.jsonl"
+        saved = tmp_path / "parse_social_urls/urls.jsonl"
         saved.parent.mkdir()
         saved.write_text('{"type":"Snapshot","url":"https://twitter.com/stale"}\n')
         result = run_hook(tmp_path, "https://example.com/")
@@ -116,7 +136,7 @@ class TestSocialMediaLinks:
         result = run_hook(
             tmp_path,
             "https://example.com/",
-            {"SOCIALMEDIALINKS_ENABLED": "false"},
+            {"PARSE_SOCIAL_URLS_ENABLED": "false"},
         )
         assert result.returncode == 0, result.stdout + result.stderr
         records = parse_records(result)

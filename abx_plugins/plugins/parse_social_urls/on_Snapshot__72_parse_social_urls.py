@@ -10,11 +10,11 @@ saved HTML/text content and extracts links whose host is a known social or
 community site, and emits the same Snapshot records and ArchiveResult stdout
 contract as the other URL parsers.
 
-Usage: ./on_Snapshot__72_socialmedialinks.py --url=<url>
-Output: Appends discovered URLs to SNAP_DIR/socialmedialinks/urls.jsonl
+Usage: ./on_Snapshot__72_parse_social_urls.py --url=<url>
+Output: Appends discovered URLs to SNAP_DIR/parse_social_urls/urls.jsonl
 
 Examples:
-    ./on_Snapshot__72_socialmedialinks.py --url=https://example.com/page.html
+    ./on_Snapshot__72_parse_social_urls.py --url=https://example.com/page.html
 """
 
 import sys
@@ -46,7 +46,7 @@ from abx_plugins.plugins.base.utils import (
 
 import rich_click as click
 
-PLUGIN_NAME = "socialmedialinks"
+PLUGIN_NAME = "parse_social_urls"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
@@ -370,14 +370,15 @@ def extract_urls_from_reader(
     urls_found: set[str],
     base_href: str | None = None,
 ) -> None:
-    base_url = resolve_base_url(base_href, root_url) if base_href else root_url
+    # Reuse the first bounded read for the document base. A live response
+    # can be arbitrarily large and cannot be rewound after inspecting its head.
+    chunk = reader.read(READ_CHUNK_SIZE)
+    base_url = resolve_base_url(base_href or find_base_href(chunk[:65536]), root_url)
     parser = HrefParser(root_url=root_url, base_url=base_url, urls_found=urls_found)
-    while True:
-        chunk = reader.read(READ_CHUNK_SIZE)
-        if not chunk:
-            break
+    while chunk:
         parser.feed(chunk)
         parser.scan_raw_chunk(chunk)
+        chunk = reader.read(READ_CHUNK_SIZE)
     parser.close()
     parser.scan_raw_chunk("", final=True)
 
@@ -501,12 +502,12 @@ def main(
     depth: int = 0,
 ):
     """Parse HTML and extract social media links."""
-    if not CONFIG.SOCIALMEDIALINKS_ENABLED:
+    if not CONFIG.PARSE_SOCIAL_URLS_ENABLED:
         print(
-            "Skipping socialmedialinks (SOCIALMEDIALINKS_ENABLED=False)",
+            "Skipping parse_social_urls (PARSE_SOCIAL_URLS_ENABLED=False)",
             file=sys.stderr,
         )
-        emit_archive_result_record("skipped", "SOCIALMEDIALINKS_ENABLED=False")
+        emit_archive_result_record("skipped", "PARSE_SOCIAL_URLS_ENABLED=False")
         sys.exit(0)
 
     urls_found = set()
@@ -549,23 +550,18 @@ def main(
             import urllib.request
 
             req = build_request(url, headers={"User-Agent": user_agent})
-            response = urllib.request.urlopen(req, timeout=timeout)
-            final_url = response.geturl()
-            if isinstance(final_url, str) and final_url.lower().startswith(
-                HTTP_PREFIXES,
-            ):
-                root_url = final_url
-            # Read the page once so a <base href> in the head can resolve
-            # relative links; the live URL path is a fallback for a single page.
-            body = response.read().decode("utf-8", errors="replace")
-            base_href = find_base_href(body[:65536])
-            with io.StringIO(body) as reader:
-                extract_urls_from_reader(
-                    reader,
-                    root_url=root_url,
-                    base_href=base_href,
-                    urls_found=urls_found,
-                )
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                final_url = response.geturl()
+                if isinstance(final_url, str) and final_url.lower().startswith(
+                    HTTP_PREFIXES
+                ):
+                    root_url = final_url
+                with io.TextIOWrapper(
+                    response, encoding="utf-8", errors="replace"
+                ) as reader:
+                    extract_urls_from_reader(
+                        reader, root_url=root_url, urls_found=urls_found
+                    )
         else:
             pass
     except Exception as e:

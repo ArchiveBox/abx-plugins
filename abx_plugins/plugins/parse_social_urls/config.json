@@ -11,11 +11,11 @@
     "application/x-ndjson"
   ],
   "properties": {
-    "SOCIALMEDIALINKS_ENABLED": {
+    "PARSE_SOCIAL_URLS_ENABLED": {
       "type": "boolean",
       "default": true,
       "x-aliases": [
-        "USE_SOCIALMEDIALINKS"
+        "USE_PARSE_SOCIAL_URLS"
       ],
       "description": "Enable social media link parsing"
     }
