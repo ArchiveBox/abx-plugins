@@ -173,9 +173,18 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
   // The download observer is a separate extension page. Losing the source
   // renderer leaves its evaluation alive, but no HTML can arrive from that tab.
   let rejectCapture;
+  let sourceSession;
+  // A reload destroys SingleFile's content script even when the URL, tab
+  // and renderer all survive. CDP separates document commits from history
+  // changes. Neither a hash change nor a subframe replaces our source.
+  const onNavigation = ({ frame }) => {
+    if (captureStarted && !frame.parentId)
+      rejectCapture(new Error("SingleFile source document replaced"));
+  };
   const onCrash = error => rejectCapture(error);
   const onClose = () => rejectCapture(new Error("SingleFile source tab closed"));
   const stopWatching = () => {
+    sourceSession?.off("Page.frameNavigated", onNavigation);
     page.off("error", onCrash);
     page.off("close", onClose);
   };
@@ -243,12 +252,15 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       captureStarted = true;
       await page.triggerExtensionAction(installed);
     });
+    sourceSession = await page.createCDPSession();
+    await sourceSession.send("Page.enable");
     const downloadTimeoutMs = deadline - Date.now();
     if (downloadTimeoutMs <= 0) throw new Error("SingleFile download deadline exceeded");
     // The capture budget belongs to this process: renderer timers can stop
     // advancing while Chrome is busy, but cancellation must precede our caller.
     const sourceLost = new Promise((_, reject) => {
       rejectCapture = reject;
+      sourceSession.on("Page.frameNavigated", onNavigation);
       page.once("error", onCrash);
       page.once("close", onClose);
       if (page.isClosed()) onClose();
@@ -403,6 +415,7 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       console.error(`SingleFile profile restoration failed: ${error.stack || error.message}`);
     } finally {
       releaseSinglefileLock?.();
+      await sourceSession?.detach().catch(() => {});
       await helperPage?.close({ runBeforeUnload: false }).catch(() => {});
     }
   }

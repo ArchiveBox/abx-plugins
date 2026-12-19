@@ -29,7 +29,7 @@ from abx_plugins.plugins.singlefile.tests.test_singlefile import (
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 @pytest.mark.parametrize(
     "termination",
-    ["helper-deadline", "outer-kill", "renderer-crash"],
+    ["helper-deadline", "outer-kill", "renderer-crash", "document-reload"],
 )
 def test_singlefile_outer_timeout_keeps_browser_diagnostics(
     tmp_path,
@@ -98,7 +98,7 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
                 env={
                     **env,
                     "SINGLEFILE_TIMEOUT": "30"
-                    if termination == "renderer-crash"
+                    if termination in {"renderer-crash", "document-reload"}
                     else "10",
                 },
                 stdout=subprocess.PIPE,
@@ -108,8 +108,8 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
             ) as hook,
         ):
             deadline = time.monotonic() + 8
-            if termination == "renderer-crash":
-                # Crash only the source renderer after the real extension has
+            if termination in {"renderer-crash", "document-reload"}:
+                # Replace or crash the source document after the extension has
                 # accepted the task. Its separate download observer stays alive.
                 log = tmp_path / "hook.stderr.log"
                 while (
@@ -133,26 +133,33 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
                     open_timeout=5,
                     close_timeout=1,
                 ) as client:
-                    client.send(json.dumps({"id": 1, "method": "Page.crash"}))
-                    deadline = time.monotonic() + 5
-                    while (
-                        "target_crash status=crashed " not in tab_log.read_text()
-                        and time.monotonic() < deadline
-                    ):
-                        time.sleep(0.05)
-                    assert "target_crash status=crashed " in tab_log.read_text(), (
-                        tab_log.read_text()
-                    )
+                    if termination == "document-reload":
+                        client.send(json.dumps({"id": 1, "method": "Page.reload"}))
+                        assert "result" in json.loads(client.recv(timeout=5))
+                    else:
+                        client.send(json.dumps({"id": 1, "method": "Page.crash"}))
+                        deadline = time.monotonic() + 5
+                        while (
+                            "target_crash status=crashed " not in tab_log.read_text()
+                            and time.monotonic() < deadline
+                        ):
+                            time.sleep(0.05)
+                        assert "target_crash status=crashed " in tab_log.read_text(), (
+                            tab_log.read_text()
+                        )
                 try:
                     stdout, _ = hook.communicate(timeout=5)
                 except subprocess.TimeoutExpired:
                     os.killpg(hook.pid, signal.SIGKILL)
                     hook.communicate()
                     pytest.fail(
-                        "SingleFile kept waiting for a download after the source renderer crashed",
+                        "SingleFile kept waiting for a download after losing the source document",
                     )
                 assert hook.returncode == 1, stdout + log.read_text()
-                assert "crash" in log.read_text().lower(), log.read_text()
+                expected = (
+                    "crash" if termination == "renderer-crash" else "document replaced"
+                )
+                assert expected in log.read_text().lower(), log.read_text()
                 assert not lock.exists()
                 assert not (output / "singlefile.html").exists()
                 return
