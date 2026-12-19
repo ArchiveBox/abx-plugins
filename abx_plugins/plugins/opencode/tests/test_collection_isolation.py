@@ -312,6 +312,7 @@ def test_agent_reloads_machine_providers(live_opencode):
     def read(path):
         status, _, body = runtime.proxy(live_opencode, "GET", path, (), {}, b"")
         assert status == 200
+        assert isinstance(body, (bytes, runtime.ProxyBody))
         payload = body if isinstance(body, bytes) else b"".join(body)
         assert b"machine-provider-marker" not in payload
         return json.loads(payload)

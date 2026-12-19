@@ -496,7 +496,7 @@ def _provider_digest(settings: dict) -> bytes:
     config = settings["config"]
     keys = (*_PROVIDER_KEYS, "OPENCODE_MODEL", "OPENAI_COMPATIBLE_BASE_URL")
     return hashlib.sha256(
-        json.dumps([config.get(key) or "" for key in keys]).encode()
+        json.dumps([config.get(key) or "" for key in keys]).encode(),
     ).digest()
 
 
@@ -733,7 +733,8 @@ async def _ensure_opencode_async(settings: dict) -> tuple[bool, str]:
     if _owned_process_ready(settings):
         return True, ""
     if _owned_process_running() and await asyncio.to_thread(
-        _await_owned_startup, settings
+        _await_owned_startup,
+        settings,
     ):
         return True, ""
     process = _PROCESS
