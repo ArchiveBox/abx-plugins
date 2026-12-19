@@ -306,6 +306,10 @@ async function setupListener() {
   originalResponses = await captureOriginalResponseBodies(page, { resourceTypes: typesToSave });
   writeFileAtomic(indexPath, "");
 
+  // One capture can request every srcset width for the same animated GIF.
+  // Keep the URL records and both aliases, but store identical raster bytes
+  // once. Documents, scripts and stylesheets need their own URL for replay.
+  const images = new Map();
   async function captureResponse(response) {
     try {
       const request = response.request();
@@ -359,14 +363,34 @@ async function setupListener() {
         url,
         extension,
       });
-      const uniquePath = path.join(allDir, uniqueFilename);
-
-      // Keep CDP interception responsive while the archive filesystem waits.
+      const image = method === "GET" && status === 200 &&
+        ["image", "fetch", "xhr"].includes(resourceType) &&
+        /^image\/(?:gif|png|jpeg|webp|avif|jxl)$/.test(mimeBase);
+      const key = image && `${mimeBase}:${extension}:${bodySize}`;
+      const previous = images.get(key);
+      // A first size still hashes during the write. Only a possible match
+      // warrants reading scratch before opening a new file in the archive.
       let sha256;
-      if (spool) {
-        sha256 = await writeSpooledResponse(spool.filename, uniquePath);
-      } else {
-        await fs.promises.writeFile(uniquePath, bodyBuffer);
+      if (!spool) {
+        sha256 = crypto.createHash("sha256").update(bodyBuffer).digest("hex");
+      } else if (previous) {
+        const digest = crypto.createHash("sha256");
+        for await (const chunk of fs.createReadStream(spool.filename)) digest.update(chunk);
+        sha256 = digest.digest("hex");
+      }
+
+      let uniquePath = previous?.get(sha256);
+      if (!uniquePath) {
+        uniquePath = path.join(allDir, uniqueFilename);
+        if (spool) {
+          sha256 = await writeSpooledResponse(spool.filename, uniquePath);
+        } else {
+          await fs.promises.writeFile(uniquePath, bodyBuffer);
+        }
+        if (image) {
+          if (!previous) images.set(key, new Map());
+          images.get(key).set(sha256, uniquePath);
+        }
       }
 
       const relativeOutputPath = path.posix.join(
@@ -406,7 +430,6 @@ async function setupListener() {
         mainOutputPath = relativeOutputPath;
       }
 
-      sha256 ??= crypto.createHash("sha256").update(bodyBuffer).digest("hex");
       const urlSha256 = crypto.createHash("sha256").update(url).digest("hex");
 
       // Write to index

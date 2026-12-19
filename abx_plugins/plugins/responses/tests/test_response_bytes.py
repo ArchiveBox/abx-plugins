@@ -5,6 +5,7 @@ import json
 import subprocess
 import threading
 import time
+from urllib.parse import urlsplit
 
 import psutil
 
@@ -30,6 +31,7 @@ pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
         ("application/octet-stream", 1, 1),
         ("text/plain; charset=windows-1252", 1, 1),
         ("text/plain", 8, 4),
+        ("image/gif", 8, 4),
     ],
 )
 def test_response_bytes_survive_mime_decoding(
@@ -43,9 +45,14 @@ def test_response_bytes_survive_mime_decoding(
     # or Windows-1252. An opaque download need not have a filename extension.
     body = bytes(range(256)) * (4096 * megabytes)
     paths = [f"/payload/{i}" for i in range(count)]
-    for path in paths:
+    # Responsive image URLs can return identical bytes. Include a different
+    # image of exactly the same size to catch length-only reuse.
+    bodies = [body] * count
+    if content_type == "image/gif":
+        bodies[-1] = body[::-1]
+    for path, payload_body in zip(paths, bodies, strict=True):
         httpserver.expect_request(path).respond_with_data(
-            body,
+            payload_body,
             content_type=content_type,
             headers={"Cache-Control": "max-age=3600"},
         )
@@ -117,10 +124,31 @@ def test_response_bytes_survive_mime_decoding(
             assert max(rss) < 256 * 1024**2
         assert process.returncode == 0, (stdout, stderr)
         records = [json.loads(line) for line in index.read_text().splitlines()]
-        for payload_url in payload_urls:
+        paths_by_body = {}
+        for payload_url, payload_body in zip(payload_urls, bodies, strict=True):
             payload = next(r for r in records if r["url"] == payload_url)
-            assert (output / payload["path"]).read_bytes() == body
-            assert payload["responseSha256"] == hashlib.sha256(body).hexdigest()
+            saved = output / payload["path"]
+            assert saved.read_bytes() == payload_body
+            assert payload["responseSha256"] == hashlib.sha256(payload_body).hexdigest()
+            if content_type == "image/gif":
+                assert (
+                    payload["urlSha256"]
+                    == hashlib.sha256(payload_url.encode()).hexdigest()
+                )
+                assert (
+                    paths_by_body.setdefault(payload["responseSha256"], saved) == saved
+                )
+                parsed = urlsplit(payload_url)
+                alias = parsed.netloc.split(":")[0] + parsed.path
+                assert (output / alias).resolve(strict=True) == saved.resolve(
+                    strict=True,
+                )
+                assert (output / "fetch" / alias).resolve(strict=True) == saved.resolve(
+                    strict=True,
+                )
+        if content_type == "image/gif":
+            assert len(paths_by_body) == 2
+            assert set((output / "all").glob("*.gif")) == set(paths_by_body.values())
 
 
 def test_open_stream_does_not_block_completed_responses_or_shutdown(tmp_path):
