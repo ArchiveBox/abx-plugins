@@ -61,6 +61,7 @@ async function extractSeo(url) {
   try {
     // Connect to existing Chrome session and get target page
     const connection = await connectToPage({
+      networkEnabled: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs: timeout,
       waitForNavigationComplete: true,

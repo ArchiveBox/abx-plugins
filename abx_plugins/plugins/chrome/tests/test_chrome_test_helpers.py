@@ -58,6 +58,45 @@ def _is_supported_browser_path(path: Path) -> bool:
     return returncode == 0 and stdout.strip().lower() == "true"
 
 
+def test_post_load_delay_is_shared_by_hooks(
+    tmp_path,
+    chrome_test_url,
+    ensure_chrome_test_prereqs,
+):
+    with chrome_session(tmp_path, test_url=chrome_test_url, timeout=30) as (
+        _,
+        _,
+        chrome,
+        env,
+    ):
+        script = """
+const {waitForNavigationComplete} = require(process.argv[1]);
+const assert = require("node:assert/strict");
+(async () => {
+  const dir = process.argv[2];
+  const marker = await waitForNavigationComplete(dir);
+  const loaded = Date.parse(marker.timestamp);
+  const delay = Date.now() - loaded + 100;
+  await waitForNavigationComplete(dir, 30000, delay);
+  assert.ok(Date.now() - loaded >= delay - 2, "first hook returned before settling");
+  // Once settled, the next hook can consume the same marker without a timer.
+  const second = await Promise.race([
+    waitForNavigationComplete(dir, 30000, delay - 50),
+    new Promise(resolve => setImmediate(() => resolve(null))),
+  ]);
+  assert.deepEqual(second, marker, "second hook repeated the post-load delay");
+})().catch(err => { console.error(err); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), str(chrome)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+
+
 def test_get_machine_type():
     """Test get_machine_type() returns valid format."""
     machine_type = get_machine_type()

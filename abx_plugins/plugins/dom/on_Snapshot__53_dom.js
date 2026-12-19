@@ -58,6 +58,7 @@ async function dumpDom(url, timeoutMs) {
 
   try {
     const connection = await connectToPage({
+      networkEnabled: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs,
       waitForNavigationComplete: true,

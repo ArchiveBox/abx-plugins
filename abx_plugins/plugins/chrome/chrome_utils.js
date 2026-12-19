@@ -6350,7 +6350,14 @@ async function waitForNavigationComplete(
       }
 
       if (postLoadDelayMs > 0) {
-        await new Promise((resolve) => setTimeout(resolve, postLoadDelayMs));
+        // Navigation publishes one completion time for every hook on this tab.
+        // Count time spent in earlier hooks toward the same settling period.
+        // Older markers without a usable timestamp still get the full delay.
+        const loaded = typeof navigationState?.timestamp === "string" ? Date.parse(navigationState.timestamp) : NaN;
+        const elapsed = Number.isFinite(loaded) ? Math.max(0, Date.now() - loaded) : 0;
+        if (elapsed < postLoadDelayMs) {
+          await new Promise((resolve) => setTimeout(resolve, postLoadDelayMs - elapsed));
+        }
       }
 
       return navigationState;
