@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Citation Graph",
+  "description": "Find OpenAlex and ORCID profiles for authors of research papers.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required_plugins": [],
+  "required_binaries": [],
+  "output_mimetypes": [
+    "application/json",
+    "application/x-ndjson"
+  ],
+  "default_output_path": "works.json",
+  "category": "postprocessing",
+  "display_order": 22,
+  "snapshot_output_group": "metadata",
+  "properties": {
+    "CITATIONGRAPH_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Find author profiles for research papers"
+    },
+    "CITATIONGRAPH_INCLUDE_REFERENCES": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include authors of cited papers"
+    },
+    "CITATIONGRAPH_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 8,
+      "description": "Time limit for author discovery in seconds"
+    },
+    "CITATIONGRAPH_OPENALEX_API_KEY": {
+      "type": "string",
+      "default": "",
+      "x-aliases": [
+        "OPENALEX_API_KEY"
+      ],
+      "format": "password",
+      "x-sensitive": true,
+      "description": "OpenAlex API key"
+    }
+  },
+  "output_str_type": "text"
+}

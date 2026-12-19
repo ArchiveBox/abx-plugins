@@ -1,0 +1,127 @@
+{% load core_tags %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Citation Graph</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8fb;color:#192c40;font:14px/1.45 system-ui,sans-serif}
+header,nav,.author,.profiles,h1,nav a,.paper-links,.pdf{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{background:white;border-bottom:1px solid #d9e3ed;justify-content:space-between;padding:14px 22px}
+nav{gap:6px}nav a{gap:6px;border:1px solid #cddae6;border-radius:6px;padding:6px 9px;color:inherit}
+nav a:hover{background:#f1f6fc;text-decoration:none}
+@media(max-width:600px){nav .label{display:none}nav a{justify-content:center;min-height:40px;min-width:40px}}
+h1{font-size:17px;margin:0}h1 svg{display:block;color:#185b9c}
+a{color:#155c98;text-decoration:none;overflow-wrap:anywhere}a:hover{text-decoration:underline}
+main{max-width:1150px;margin:20px auto;padding:0 20px}
+input,button{font:inherit;color:inherit;background:white;border:1px solid #cddae6;border-radius:7px;padding:10px 12px;width:100%}
+input{margin:0 0 16px}button{text-align:left;cursor:pointer;overflow-wrap:anywhere}
+button:hover{border-color:#729dc4}button[aria-current=true]{background:#e6f1fc;border-color:#598cb9;color:#104b81}
+#graph{display:grid;gap:20px;align-items:start}
+#graph:has(aside:not(:empty)){grid-template-columns:minmax(210px,31%) minmax(0,1fr)}
+aside{display:grid;gap:8px;max-height:72vh;overflow:auto;padding:2px}
+aside:empty{display:none}
+article{min-width:0}section{padding:18px 20px;border:1px solid #d5e1eb;background:white;border-radius:10px}
+.pdf{gap:4px;padding:3px 8px 3px 5px;border:1px solid #cddae6;border-radius:6px;font-size:13px;font-weight:600}
+.pdf svg{display:block}.pdf:hover{background:#eaf3ff;text-decoration:none}
+h2{font:600 21px/1.35 Georgia,serif;margin:0 0 10px;overflow-wrap:anywhere}
+ul{list-style:none;padding:0 0 0 22px;margin:0}
+li{position:relative;padding:10px 0 0 24px}
+li:before{content:"";position:absolute;left:0;top:0;height:calc(50% + 5px);width:24px;border-left:2px solid #b7cbdf;border-bottom:2px solid #b7cbdf;border-bottom-left-radius:7px}
+li:not(:last-child):after{content:"";position:absolute;left:0;top:0;height:100%;border-left:2px solid #b7cbdf}
+.author{min-height:46px;padding:10px 14px;background:white;border:1px solid #d5e1eb;border-radius:8px;justify-content:space-between;font-weight:600;overflow-wrap:anywhere}
+.profiles{gap:6px;font-size:12px}
+.profiles a{background:#eaf3ff;padding:4px 9px;border-radius:5px}
+.profiles .orcid{color:#366221;background:#ebf6df}
+@media(max-width:650px){header{padding:12px}main{padding:0 12px;margin:12px auto}#graph:has(aside:not(:empty)){grid-template-columns:1fr;gap:10px}aside{max-height:22vh}ul{padding-left:10px}li{padding-left:16px}li:before{width:16px}h2{font-size:18px}}
+</style>
+</head>
+<body>
+<header><h1>{{ plugin_icon }} Citation Graph</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
+<template id="paper-links">
+  <div class="paper-links">
+    {# The snapshot viewer resolves the saved PDF by plugin name, even when its filename comes from the publisher. #}
+    <a class="pdf" href="{{ snapshot_details_url }}#papersdl" target="_top" title="Open archived PDF" aria-label="Open archived PDF">{% plugin_icon "papersdl" %} PDF</a>
+  </div>
+</template>
+<main>
+<input id="search" type="search" placeholder="Find a paper, DOI, author or ORCID" aria-label="Search papers and authors">
+<div id="graph"><aside aria-label="Papers"></aside><article></article></div>
+</main>
+<script>
+const folder = new URL('./', new URL('{{ output_path|escapejs }}', location.href));
+const output = new URL('works.json', folder);
+document.getElementById('files').href = folder.href + '?files=1';
+document.getElementById('download').href = output.href;
+document.getElementById('raw').href = output.href + '?preview=1&raw=1';
+
+const search = document.getElementById('search');
+const papers = document.querySelector('aside');
+const detail = document.querySelector('article');
+function node(tag, text, cls) {
+  const item = document.createElement(tag);
+  if (text) item.textContent = text;
+  if (cls) item.className = cls;
+  return item;
+}
+function link(href, text, cls) {
+  const a = node('a', text, cls);
+  if (/^https:\/\/(doi\.org|openalex\.org|orcid\.org)\//.test(href)) {
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+  }
+  return a;
+}
+function show(work, authors) {
+  const paper = node('section');
+  paper.append(node('h2', work.title || work.id));
+  const links = document.getElementById('paper-links').content.firstElementChild.cloneNode(true);
+  links.prepend(link(work.doi || work.id, work.doi || work.id));
+  paper.append(links);
+  const list = node('ul');
+  for (const entry of authors) {
+    const row = node('li');
+    const author = entry.author;
+    const name = node('div', author.display_name || entry.raw_author_name, 'author');
+    const profiles = node('div', '', 'profiles');
+    const id = /^https:\/\/openalex\.org\/(A\d+)$/.exec(author.id);
+    if (id) profiles.append(link('https://openalex.org/authors/' + id[1], 'OpenAlex'));
+    if (entry.raw_orcid) profiles.append(link(entry.raw_orcid, 'ORCID', 'orcid'));
+    name.append(profiles);
+    row.append(name);
+    list.append(row);
+  }
+  detail.replaceChildren(paper, list);
+}
+fetch(output).then(response => {
+  if (!response.ok) throw new Error(response.status);
+  return response.json();
+}).then(works => {
+  function render() {
+    const q = search.value.toLowerCase().trim();
+    papers.replaceChildren();
+    detail.textContent = 'No matching papers or authors';
+    let first = true;
+    for (const work of works) {
+      const matches = [work.title, work.doi, work.id].join(' ').toLowerCase().includes(q);
+      const authors = matches ? work.authorships : work.authorships.filter(entry =>
+        [entry.author.display_name, entry.raw_author_name, entry.raw_orcid, entry.author.id].join(' ').toLowerCase().includes(q));
+      if (!matches && !authors.length) continue;
+      const button = node('button', work.title || work.doi || work.id);
+      button.onclick = () => {
+        papers.querySelector('[aria-current]')?.removeAttribute('aria-current');
+        button.setAttribute('aria-current', 'true');
+        show(work, authors);
+      };
+      if (works.length > 1) papers.append(button);
+      if (first) { button.click(); first = false; }
+    }
+  }
+  search.addEventListener('input', render);
+  render();
+}).catch(() => { detail.textContent = 'Unable to read works.json'; });
+</script>
+</body>
+</html>

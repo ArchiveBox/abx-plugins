@@ -1,0 +1,258 @@
+#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+# /// script
+# requires-python = ">=3.12"
+# ///
+"""Save OpenAlex works and emit their authors' profile URLs as Snapshots."""
+
+import json
+import re
+import sys
+import time
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlencode, urlsplit
+
+import click
+
+from abx_plugins.plugins.base.filesystem import resolve_contained_file
+from abx_plugins.plugins.base.utils import (
+    build_request,
+    emit_archive_result_record,
+    emit_snapshot_record,
+    load_config,
+    resolve_user_agent,
+    write_text_atomic,
+)
+from abx_plugins.plugins.papersdl import (
+    extract_arxiv_id_from_url,
+    extract_doi_from_url,
+    normalize_identifier,
+)
+
+# Metadata checks need no binary discovery or Chrome persona file reads.
+CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
+SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
+OUTPUT_DIR = SNAP_DIR / "citationgraph"
+WORKS_FILE = OUTPUT_DIR / "works.json"
+URLS_FILE = OUTPUT_DIR / "urls.jsonl"
+DOI = re.compile(r"10\.\d{4,9}/[-._;()/:a-z0-9]+", re.I | re.ASCII)
+MAX_WORKS = 100
+
+
+def paper_doi(value: str) -> str:
+    try:
+        doi = extract_doi_from_url(value)
+        arxiv = None
+        if (
+            not doi
+            and (urlsplit(value).hostname or "").removeprefix("www.") == "arxiv.org"
+        ):
+            arxiv = extract_arxiv_id_from_url(value)
+    except ValueError:
+        return ""
+    if not doi and not arxiv:
+        return ""
+    identifier = normalize_identifier(doi or f"arxiv:{arxiv}")
+    if identifier.lower().startswith("arxiv:"):
+        # OpenAlex indexes arXiv works by the DOI shared by all versions.
+        identifier = "10.48550/arxiv." + re.sub(r"v\d+$", "", identifier[6:])
+    # Commas and pipes are OpenAlex filter operators even when URL-encoded.
+    if len(identifier) <= 256 and DOI.fullmatch(identifier):
+        return identifier
+    return ""
+
+
+class PaperMetadata(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.doi = ""
+        self.links: dict[str, None] = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in {"meta", "a"}:
+            return
+        fields = dict(attrs)
+        if tag == "meta":
+            name = (fields.get("name") or fields.get("property") or "").lower()
+            if name in {
+                "citation_doi",
+                "dc.identifier",
+                "dc.identifier.doi",
+                "prism.doi",
+            }:
+                self.doi = self.doi or paper_doi(fields.get("content") or "")
+        elif CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES and len(self.links) < MAX_WORKS:
+            if doi := paper_doi(fields.get("href") or ""):
+                self.links[doi] = None
+
+    def handle_data(self, data):
+        # Match each text node separately so adjacent SVG titles and footnote
+        # numbers cannot become part of a DOI. Script and style are raw data.
+        if not CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES or self.cdata_elem:
+            return
+        for match in DOI.finditer(data):
+            if len(self.links) >= MAX_WORKS:
+                break
+            if doi := paper_doi(match[0]):
+                self.links[doi] = None
+
+
+def remaining(deadline: float) -> float:
+    seconds = deadline - time.monotonic()
+    if seconds <= 0:
+        raise TimeoutError("Citation discovery timed out")
+    return seconds
+
+
+def discover(url: str) -> tuple[list[str], bool]:
+    if doi := paper_doi(url):
+        return [doi], True
+
+    # This runs for every snapshot. Probe known files directly so a miss on a
+    # remote mount never walks the capture tree or downloads the page again.
+    sources = [(SNAP_DIR, "dom/output.html"), (SNAP_DIR, "singlefile/singlefile.html")]
+    if url.startswith("file://"):
+        parsed = urlsplit(url)
+        if parsed.netloc in ("", "localhost"):
+            path = Path(unquote(parsed.path))
+            sources.append((path.parent, path.name))
+
+    # SingleFile can embed megabytes of media. The paper's own DOI belongs
+    # in the HTML head. Only bibliography searches need body text.
+    limit = 4 * 1024 * 1024 if CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES else 256 * 1024
+    for root, relative in sources:
+        try:
+            with resolve_contained_file(root, relative) as (source, _info):
+                with source.open("rb") as stream:
+                    html = stream.read(limit)
+        except (OSError, ValueError):
+            continue
+        if not html:
+            continue
+        if not CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES:
+            html = html.partition(b"</head>")[0]
+            if b"10." not in html or not re.search(
+                rb"citation_doi|dc\.identifier|prism\.doi",
+                html,
+                re.I,
+            ):
+                continue
+        page = PaperMetadata()
+        page.feed(html.decode("utf-8", errors="replace"))
+        page.close()
+        if page.doi:
+            return [page.doi], True
+        # A bibliography identifies cited works, never the author of this page.
+        if page.links:
+            return list(page.links), False
+    return [], False
+
+
+def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
+    from urllib.request import urlopen
+
+    # One OR filter per set of works avoids serial lookups per citation or
+    # author. Only a captured paper's immediate references are expanded.
+    params = urlencode(
+        {
+            "filter": field + ":" + "|".join(ids),
+            "select": "id,doi,title,authorships,referenced_works",
+            "per_page": MAX_WORKS,
+        },
+    )
+    req = build_request(
+        "https://api.openalex.org/works?" + params,
+        headers={"User-Agent": resolve_user_agent(CONFIG.model_dump())},
+    )
+    if CONFIG.CITATIONGRAPH_OPENALEX_API_KEY:
+        req.add_unredirected_header(
+            "Authorization",
+            "Bearer " + CONFIG.CITATIONGRAPH_OPENALEX_API_KEY,
+        )
+    with urlopen(req, timeout=remaining(deadline)) as response:
+        works = json.load(response)["results"]
+    if not isinstance(works, list):
+        raise ValueError("Invalid OpenAlex results")
+    return works
+
+
+def profiles(works: list[dict], depth: int) -> list[dict]:
+    records = {}
+    for work in works:
+        for authorship in work["authorships"]:
+            author = authorship["author"]
+            # OpenAlex can infer an ORCID from other works. Only emit an
+            # ORCID supplied for this authorship, never a name-based guess.
+            urls = []
+            if match := re.fullmatch(
+                r"https://openalex.org/(A\d+)",
+                author.get("id") or "",
+            ):
+                urls.append("https://openalex.org/authors/" + match[1])
+            orcid = authorship.get("raw_orcid") or ""
+            if re.fullmatch(r"https://orcid.org/(?:\d{4}-){3}\d{3}[\dX]", orcid):
+                urls.append(orcid)
+            for profile in urls:
+                # Keep all edges in works.json, but queue a shared author
+                # only once even when they wrote several cited papers.
+                records.setdefault(
+                    profile,
+                    {
+                        "type": "Snapshot",
+                        "plugin": "citationgraph",
+                        "url": profile,
+                        "title": author.get("display_name")
+                        or authorship.get("raw_author_name")
+                        or "",
+                        "source_url": work.get("doi") or work["id"],
+                        "depth": depth + 1,
+                    },
+                )
+    return list(records.values())
+
+
+@click.command(
+    context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
+)
+@click.option("--url", required=True)
+@click.option("--depth", type=int, default=0)
+def main(url: str, depth: int):
+    if not CONFIG.CITATIONGRAPH_ENABLED:
+        emit_archive_result_record("skipped", "CITATIONGRAPH_ENABLED=False")
+        return
+    deadline = time.monotonic() + min(CONFIG.TIMEOUT, CONFIG.CITATIONGRAPH_TIMEOUT)
+    try:
+        dois, primary = discover(url)
+        works = lookup("doi", dois, deadline) if dois else []
+        if primary and works and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES:
+            ids = [
+                ref.rsplit("/", 1)[-1]
+                for ref in works[0]["referenced_works"]
+                if re.fullmatch(r"https://openalex.org/W\d+", ref)
+                and ref != works[0]["id"]
+            ]
+            if ids:
+                works.extend(lookup("openalex", ids[:MAX_WORKS], deadline))
+        records = profiles(works, depth)
+        if not works:
+            if OUTPUT_DIR.is_dir():
+                WORKS_FILE.unlink(missing_ok=True)
+                URLS_FILE.unlink(missing_ok=True)
+            emit_archive_result_record("noresults", "No matching papers")
+            return
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+        write_text_atomic(WORKS_FILE, json.dumps(works, ensure_ascii=False) + "\n")
+        write_text_atomic(URLS_FILE, "".join(json.dumps(row) + "\n" for row in records))
+        for record in records:
+            emit_snapshot_record(record)
+        emit_archive_result_record(
+            "succeeded",
+            f"{len(works)} paper{'s' if len(works) != 1 else ''}, {len(records)} author profile{'s' if len(records) != 1 else ''}",
+        )
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        emit_archive_result_record("failed", f"{type(error).__name__}: {error}")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
