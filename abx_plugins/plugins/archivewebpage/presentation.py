@@ -154,6 +154,12 @@ def serve_replay_asset(rel_path: str, config) -> ReplayAssetResponse | None:
     if target == "sw.js":
         index_path = _PLUGIN_DIR / "replay_index.js"
         body = _replay_worker_body(body) + b"\n" + index_path.read_bytes()
+        # The worker synthesizes document responses outside the HTTP server.
+        # Apply the host's replay policy there too, before activating it.
+        if getattr(config, "SHOULD_NEUTER_RISKY_REPLAY", False):
+            policy = _PLUGIN_DIR / "replay_nojs.js"
+            body += b"\n" + policy.read_bytes()
+            modified = max(modified, policy.stat().st_mtime)
         # The installed extension can stay unchanged when our served worker
         # changes. Its HTTP validator must include the transformation sources.
         modified = max(
@@ -171,10 +177,11 @@ def serve_replay_asset(rel_path: str, config) -> ReplayAssetResponse | None:
         "Last-Modified": formatdate(modified, usegmt=True),
     }
     if file_path.name == "sw.js":
-        # Allow the SW to claim the whole snapshot host scope rather than
-        # only ``/replay/``; replayweb.page intercepts arbitrary in-archive
-        # URLs once the worker activates.
-        headers["Service-Worker-Allowed"] = "/"
+        # Only isolated full replay owns the entire snapshot host. Keep
+        # the shared origin's worker inside the installed viewer directory.
+        headers["Service-Worker-Allowed"] = (
+            "./" if getattr(config, "SHOULD_NEUTER_RISKY_REPLAY", False) else "/"
+        )
         headers["Cache-Control"] = "public, no-cache"
     return body, content_type, headers
 
