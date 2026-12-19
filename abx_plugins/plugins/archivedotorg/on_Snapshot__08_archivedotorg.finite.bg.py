@@ -73,7 +73,12 @@ def should_skip_archivedotorg_url(url: str) -> str:
 
 
 def build_archivedotorg_submit_url(endpoint_template: str, url: str) -> str:
-    escaped_url = quote(url, safe=URL_PATH_SAFE_CHARS)
+    # In a query parameter the entire nested URL is a single value, including
+    # its own separators, fragment, and any already encoded octets.
+    query = urlparse(endpoint_template).query
+    escaped_url = quote(
+        url, safe="" if "{url}" in query or "{}" in query else URL_PATH_SAFE_CHARS
+    )
     if "{url}" in endpoint_template:
         return endpoint_template.format(url=escaped_url)
     if "{}" in endpoint_template:

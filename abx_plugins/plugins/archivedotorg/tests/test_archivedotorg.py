@@ -79,6 +79,32 @@ def test_submits_to_configured_archivedotorg_endpoint(httpserver):
         assert len(httpserver.log) == 1
 
 
+@pytest.mark.parametrize("placeholder", ["{url}", "{}"])
+def test_query_endpoint_preserves_nested_url(httpserver, tmp_path, placeholder):
+    url = "https://news.ycombinator.com/item?id=1&ref=a%2Bb+c#comments"
+    httpserver.expect_request("/save", query_string={"url": url}).respond_with_data(
+        "saved",
+        headers={"Content-Location": "/web/20260610123456/" + url},
+    )
+    result = subprocess.run(
+        [str(ARCHIVEDOTORG_HOOK), "--url", url],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "ARCHIVEDOTORG_ENDPOINT": httpserver.url_for("/save")
+            + "?url="
+            + placeholder,
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert parse_jsonl_output(result.stdout)["status"] == "succeeded"
+    assert len(httpserver.log) == 1
+
+
 def test_config_save_archivedotorg_false_skips():
     with tempfile.TemporaryDirectory() as tmpdir:
         env = os.environ.copy()
