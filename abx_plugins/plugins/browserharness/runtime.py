@@ -223,8 +223,3 @@ def importer_environment(state, run_dir, request_file):
         BH_TAB_MARKER="0",
         BU_NAME="importers-" + hashlib.sha256(str(run_dir).encode()).hexdigest()[:16],
     )
-
-
-def agent_environment(endpoint, binaries):
-    """Connection settings for the registered browser-harness agent tool."""
-    return browser_environment(endpoint)

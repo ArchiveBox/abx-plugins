@@ -75,3 +75,13 @@ def test_article_reader_rejects_short_fallback_input(size):
         with pytest.raises(OSError) as error:
             _article_html_buffer(source_file, size, stack)
         assert error.value.errno == errno.EIO
+
+
+def test_article_keeps_whole_page_text_as_last_resort():
+    from abx_plugins.plugins.article.models import select_files
+
+    dump = {"path": "htmltotext/htmltotext.txt", "name": "htmltotext.txt", "size": 8000}
+    text = {"path": "defuddle/content.txt", "name": "content.txt", "size": 2000}
+    html = {"path": "defuddle/content.html", "name": "content.html", "size": 2500}
+    assert select_files([dump, text, html]) == [html, text, dump]
+    assert select_files([dump]) == [dump]

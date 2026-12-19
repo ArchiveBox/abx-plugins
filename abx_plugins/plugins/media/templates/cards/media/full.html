@@ -194,7 +194,7 @@ const formatSize = (value) => {
             player = el(audio ? 'audio' : 'video');player.controls = true;player.preload = 'metadata';player.src = raw(entry.file.url);
             const start = Number(params.get('t'));
             if (Number.isFinite(start) && start > 0) {
-                player.addEventListener('loadedmetadata', () => { player.currentTime = start; }, {once:true});
+                player.addEventListener('loadedmetadata', event => { if (event.currentTarget === player) player.currentTime = start; }, {once:true});
                 params.delete('t');
             }
             if (!audio) {player.playsInline = true;if (image) player.poster = raw(image.url);}
@@ -206,24 +206,30 @@ const formatSize = (value) => {
             });
             player.addEventListener('error', () => {
                 if (current !== version) return;
-                if (partial(entry.file)) {
-                    $('notice').textContent = player.currentTime > 0
-                        ? 'Partial download ended at ' + time(player.currentTime)
-                        : 'This partial MP4 could not be played.';
-                } else {
-                    // A range capture can be a suffix without a playable header.
-                    // Keep the bytes downloadable even when decoding fails.
-                    entry.failed = true;
-                    updateCount();
-                    const message = el('p','Your browser could not play this file.','empty');
-                    message.style.color = 'white';
-                    const download = el('a','↓ Download media','action');
-                    download.href = raw(entry.file.url);
-                    download.download = '';
-                    $('stage').replaceChildren(message, download);
+                if (partial(entry.file) && player.currentTime > 0) {
+                    $('notice').textContent = 'Partial download ended at ' + time(player.currentTime);
+                    return;
                 }
+                // Range captures and interrupted downloads can both lack
+                // a playable header. Keep the bytes and retire seek controls.
+                entry.failed = true;
+                updateCount();
+                player = null;
+                for (const button of document.querySelectorAll('#chapters button, #description button, #transcript button')) {
+                    button.disabled = true;
+                }
+                const message = el('p','Your browser could not play this file.','empty');
+                message.setAttribute('role', 'alert');
+                message.style.color = 'white';
+                const download = el('a','↓ Download media','action');
+                download.href = raw(entry.file.url);
+                download.download = '';
+                $('stage').replaceChildren(message, download);
             });
-            player.addEventListener('timeupdate', () => {for (const cue of cues) cue.button.classList.toggle('active',player.currentTime >= cue.start && player.currentTime < cue.end);});
+            player.addEventListener('timeupdate', event => {
+                if (event.currentTarget !== player) return;
+                for (const cue of cues) cue.button.classList.toggle('active',player.currentTime >= cue.start && player.currentTime < cue.end);
+            });
             player.addEventListener('ended',async()=>{if($('autoplay').checked && index+1<entries.length){await select(entries[index+1],index+1);if(player)player.play().catch(()=>{});}});
             $('stage').append(player);
         } else $('notice').textContent = 'Metadata was saved, but no media file is available.';

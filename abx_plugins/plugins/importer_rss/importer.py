@@ -1,3 +1,7 @@
+#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:binaries python3
+# /// script
+# requires-python = ">=3.12"
+# ///
 """RSS/Atom discovery command; JSON request on stdin, importer JSONL on stdout."""
 
 import re
@@ -111,3 +115,9 @@ def import_feed(request, content, source_url):
         records,
         message=f"Readable feed: {feed.feed.get('title', 'Untitled')}; {len(records)} article links.",
     )
+
+
+if __name__ == "__main__":
+    from abx_plugins.plugins.base.importers import run
+
+    run(main)

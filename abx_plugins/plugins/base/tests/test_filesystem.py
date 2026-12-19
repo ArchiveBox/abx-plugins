@@ -72,3 +72,20 @@ def test_contained_read_rejects_nonrelative_paths(tmp_path, relative):
     with pytest.raises(ValueError):
         with resolve_contained_file(tmp_path, Path(relative)):
             pytest.fail("Nonrelative output was accepted")
+
+
+def test_unique_files_preserves_unverified_paths_and_first_digest(tmp_path):
+    import hashlib
+    from abx_plugins.plugins.base.hash_inventory import unique_files
+
+    original = tmp_path / "index.html"
+    original.write_bytes(Path(__file__).read_bytes())
+    digest = hashlib.sha256(original.read_bytes()).hexdigest()
+    files = [
+        {"path": "index.html", "sha256": digest},
+        {"path": "copy.html", "hash": digest.upper()},
+        {"path": "untagged.html"},
+        {"path": "unverified.html", "hash": "unknown"},
+        {"path": "other.html", "hash": "unknown"},
+    ]
+    assert unique_files(files) == [files[0], *files[2:]]

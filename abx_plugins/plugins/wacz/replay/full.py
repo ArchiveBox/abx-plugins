@@ -302,6 +302,9 @@ def render_full_response(
     last_modified: str = "",
     etag: str = "",
     cache_control: str = "",
+    # Saved-file metadata may describe compressed WARC bytes. The generated
+    # HTML response has its own encoding and must never inherit that header.
+    content_encoding: str = "",
 ) -> tuple[str, str, dict[str, str]] | None:
     if not is_replay_target(filename):
         return None
