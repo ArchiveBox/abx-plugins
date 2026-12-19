@@ -131,6 +131,7 @@
       "default": [
         "--socket-timeout=5",
         "--retries=0",
+        "--concurrent-fragments=4",
         "--fragment-retries=0",
         "--extractor-retries=0",
         "--file-access-retries=0",
