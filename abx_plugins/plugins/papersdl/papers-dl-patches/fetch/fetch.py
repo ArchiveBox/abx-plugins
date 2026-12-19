@@ -64,7 +64,7 @@ def match_available_providers(
     return matching_providers
 
 
-async def get_urls(session, identifier, providers):
+async def get_urls(session, identifier, providers, *, downloaded=None):
     urls = []
     if providers == "all":
         providers = all_providers
@@ -84,7 +84,7 @@ async def get_urls(session, identifier, providers):
         if mp == "medrxiv":
             urls.extend(await medrxiv.get_urls(session, identifier))
         if mp == "publisher":
-            urls.extend(await publisher.get_urls(session, identifier))
+            urls.extend(await publisher.get_urls(session, identifier, downloaded=downloaded))
         if mp == "pmc":
             urls.extend(await pmc.get_urls(session, identifier))
         if mp == "zenodo":
@@ -178,7 +178,13 @@ async def fetch(session, identifier, providers) -> tuple | None:
     seen = set()
     for provider in selected:
         try:
-            urls = await get_urls(session, identifier, provider)
+            downloaded = {}
+            urls = await get_urls(session, identifier, provider, downloaded=downloaded)
+            # Only reuse bytes from this discovery request. The normal save
+            # and declared DOI checks still run for every returned PDF.
+            for url in urls:
+                if url in downloaded:
+                    return downloaded[url], url
         except (aiohttp.ClientError, asyncio.TimeoutError) as error:
             logger.error("{} discovery failed: {}: {}", provider, type(error).__name__, error)
             errors.append(error)

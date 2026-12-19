@@ -24,7 +24,7 @@ def _is_acl_origin(parts) -> bool:
     return parts.scheme == "https" and parts.netloc.lower() in ACL_ANTHOLOGY_HOSTS
 
 
-async def get_urls(session, identifier, headers=None):
+async def get_urls(session, identifier, headers=None, *, downloaded=None):
     identifier = identifier.strip()
     if urlsplit(identifier).scheme in ("http", "https"):
         url = identifier
@@ -57,6 +57,10 @@ async def get_urls(session, identifier, headers=None):
                     return []
             content = await response.read()
             if content.startswith(b"%PDF-"):
+                # A DOI can resolve directly to the PDF. Reuse this exact response
+                # because a second GET may expire or return a different document.
+                if downloaded is not None:
+                    downloaded[page_url] = content
                 return [page_url]
         page = BeautifulSoup(content, "html.parser")
         base = page.find("base", href=True)

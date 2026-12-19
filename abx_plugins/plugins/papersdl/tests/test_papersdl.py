@@ -441,21 +441,33 @@ def test_config_save_papersdl_false_skips():
 
 
 @pytest.mark.parametrize("requested_suffix", ["", "e"])
-def test_download_checks_pdf_declared_doi(tmp_path, httpserver, requested_suffix):
+@pytest.mark.parametrize("direct_pdf", [False, True])
+def test_download_checks_pdf_declared_doi(
+    tmp_path,
+    httpserver,
+    requested_suffix,
+    direct_pdf,
+):
     """A correction cites the original DOI but is a different document."""
     original_doi = "10.5555/abx-papersdl-original"
     declared_doi = original_doi + "e"
     pdf_bytes = (Path(__file__).parent / "fixtures/correction.pdf").read_bytes()
     assert pdf_bytes.startswith(b"%PDF-")
     requested_doi = original_doi + requested_suffix
-    httpserver.expect_request("/" + requested_doi).respond_with_data(
-        '<html><head><meta name="citation_pdf_url" content="/paper.pdf"></head></html>',
-        content_type="text/html",
-    )
-    httpserver.expect_request("/paper.pdf").respond_with_data(
-        pdf_bytes,
-        content_type="application/pdf",
-    )
+    if direct_pdf:
+        httpserver.expect_request("/" + requested_doi).respond_with_data(
+            pdf_bytes,
+            content_type="application/octet-stream",
+        )
+    else:
+        httpserver.expect_request("/" + requested_doi).respond_with_data(
+            '<html><head><meta name="citation_pdf_url" content="/paper.pdf"></head></html>',
+            content_type="text/html",
+        )
+        httpserver.expect_request("/paper.pdf").respond_with_data(
+            pdf_bytes,
+            content_type="application/pdf",
+        )
     result = subprocess.run(
         [
             require_papersdl_binary(),
@@ -474,6 +486,9 @@ def test_download_checks_pdf_declared_doi(tmp_path, httpserver, requested_suffix
     pdfs = list(tmp_path.glob("*.pdf"))
     assert len(pdfs) == 1, result.stdout + result.stderr
     assert pdfs[0].read_bytes() == pdf_bytes
+    assert [req.path for req, _ in httpserver.log] == (
+        ["/" + requested_doi] if direct_pdf else ["/" + requested_doi, "/paper.pdf"]
+    )
     if requested_suffix:
         assert result.returncode == 0, result.stdout + result.stderr
         assert "Successfully downloaded paper" in result.stdout
