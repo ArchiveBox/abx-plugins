@@ -94,7 +94,7 @@ def test_extracts_pdf_from_example_com(chrome_test_url):
                 capture_output=True,
                 text=True,
                 timeout=120,
-                env=env,
+                env=env | {"PDF_ENABLED": "True"},
             )
 
         result_json = parse_jsonl_output(result.stdout)
@@ -158,7 +158,7 @@ def test_prints_long_pre_in_subframe_without_changing_text(tmp_path, httpserver)
         result = subprocess.run(
             [str(PDF_HOOK), f"--url={url}"],
             cwd=pdf_dir,
-            env=env | {"PDF_TIMEOUT": "15"},
+            env=env | {"PDF_ENABLED": "True", "PDF_TIMEOUT": "15"},
             capture_output=True,
             text=True,
             timeout=30,
@@ -211,7 +211,7 @@ def test_pdf_render_honors_configured_timeout(tmp_path, httpserver, chrome_test_
         snapshot_chrome_dir,
         env,
     ):
-        env = env | {"PDF_TIMEOUT": "45"}
+        env = env | {"PDF_ENABLED": "True", "PDF_TIMEOUT": "45"}
         pdf_dir = snapshot_chrome_dir.parent / "pdf"
         pdf_dir.mkdir(exist_ok=True)
         command = [str(PDF_HOOK), f"--url={chrome_test_url}"]
@@ -285,15 +285,19 @@ def test_pdf_render_honors_configured_timeout(tmp_path, httpserver, chrome_test_
             release_font.set()
 
 
-def test_config_save_pdf_false_skips():
-    """Test that PDF_ENABLED=False exits with skipped JSONL."""
+@pytest.mark.parametrize("enabled", [None, "False"])
+def test_config_save_pdf_false_skips(enabled):
+    """Printing requires an explicit opt-in, even when Chrome is available."""
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir = Path(tmpdir)
         snap_dir = tmpdir / "snap"
         snap_dir.mkdir(parents=True, exist_ok=True)
         env = get_test_env() | {"SNAP_DIR": str(snap_dir)}
-        env["PDF_ENABLED"] = "False"
+        for key in ("PDF_ENABLED", "SAVE_PDF", "USE_PDF"):
+            env.pop(key, None)
+        if enabled is not None:
+            env["PDF_ENABLED"] = enabled
 
         result = subprocess.run(
             [str(PDF_HOOK), f"--url={TEST_URL}", "--snapshot-id=test999"],
@@ -316,6 +320,7 @@ def test_config_save_pdf_false_skips():
         assert result_json, "Should emit JSONL when disabled"
         assert result_json["type"] == "ArchiveResult"
         assert result_json["status"] == "skipped"
+        assert not (snap_dir / "pdf/output.pdf").exists()
 
 
 def test_reports_missing_chrome():
@@ -333,7 +338,7 @@ def test_reports_missing_chrome():
             cwd=pdf_dir,
             capture_output=True,
             text=True,
-            env=env,
+            env=env | {"PDF_ENABLED": "True"},
             timeout=30,
         )
 
@@ -369,7 +374,7 @@ def test_runs_with_shared_chrome_session(chrome_test_url):
                 cwd=pdf_dir,
                 capture_output=True,
                 text=True,
-                env=env,
+                env=env | {"PDF_ENABLED": "True"},
                 timeout=30,
             )
 

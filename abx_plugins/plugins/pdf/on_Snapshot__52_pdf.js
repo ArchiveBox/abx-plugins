@@ -10,14 +10,13 @@
  * Output: Writes pdf/output.pdf
  *
  * Environment variables:
- *     PDF_ENABLED: Enable PDF generation (default: true)
+ *     PDF_ENABLED: Enable PDF generation (default: false)
  */
 
 const fs = require("fs");
 const path = require("path");
 const {
   ensureNodeModuleResolution,
-  getEnvBool,
   getEnvInt,
   loadConfig,
   parseArgs,
@@ -36,7 +35,7 @@ function tempPathFor(filePath) {
 }
 
 // Check if PDF is enabled BEFORE requiring puppeteer
-if (!getEnvBool("PDF_ENABLED", true)) {
+if (!hookConfig.PDF_ENABLED) {
   console.error("Skipping PDF (PDF_ENABLED=False)");
   emitArchiveResultRecord("skipped", "PDF_ENABLED=False");
   process.exit(0);

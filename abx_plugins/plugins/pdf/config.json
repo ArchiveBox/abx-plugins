@@ -20,7 +20,7 @@
   "properties": {
     "PDF_ENABLED": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "x-aliases": [
         "SAVE_PDF",
         "USE_PDF"
