@@ -97,9 +97,25 @@ os.chdir(OUTPUT_DIR)
 class PaperReferences(HTMLParser):
     """Collect article text and citation links without script/style contents."""
 
-    # Keep inline tags contiguous (e.g. a DOI containing <em>), but do not
-    # join adjacent blocks into a fabricated citation.
-    BLOCK_TAGS = {"p", "div", "li", "td", "dt", "dd", "h1", "h2", "h3"}
+    # Keep formatting inside a DOI (e.g. <em>) contiguous, but separate
+    # links from adjacent labels. NIST appends an SVG title "(link is
+    # external)" to every DOI, fabricating a second DOI ending in "(link".
+    BLOCK_TAGS = {
+        "p",
+        "div",
+        "li",
+        "td",
+        "dt",
+        "dd",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "a",
+        "svg",
+    }
 
     def __init__(self):
         super().__init__()

@@ -112,7 +112,15 @@ def check_provider_connection_failure(tmp_path, providers):
         timeout=120,
     )
     pdfs = list(tmp_path.glob("*.pdf"))
-    assert "Cannot connect to host 127.0.0.1" in result.stderr
+    if providers.startswith("scidb"):
+        # Retired names must not trigger either the old provider or the
+        # directory lookup used to resolve unknown mirror names.
+        assert "scidb is disabled" in result.stderr
+        assert "Cannot connect to host 127.0.0.1" not in result.stderr
+        assert "matching scihub urls" not in result.stderr
+        assert "annas-archive" not in result.stderr
+    else:
+        assert "Cannot connect to host 127.0.0.1" in result.stderr
     if providers in {"publisher", "scidb"}:
         assert result.returncode != 0, result.stdout + result.stderr
         assert "No papers found" not in result.stdout
@@ -578,6 +586,8 @@ def test_definition_list_keeps_citation_text_separate(tmp_path):
         ],
         cwd=tmp_path,
         input=(
+            '<a href="https://doi.org/10.6028/jres.126.014">10.6028/jres.126.014</a>'
+            "<svg><title>(link is external)</title></svg>"
             "<dl><dt>DOI:</dt><dd><a>10.18653/v1/<em>D19-5409</em></a></dd>"
             "<dt>Bibkey:</dt><dd><button>gliwa-etal-2019-samsum</button></dd></dl>"
         ),
@@ -597,6 +607,10 @@ def test_definition_list_keeps_citation_text_separate(tmp_path):
         check=True,
     )
     assert result.stdout.split() == [
+        "10.6028/jres.126.014",
+        "(link",
+        "is",
+        "external)",
         "DOI:",
         "10.18653/v1/D19-5409",
         "Bibkey:",

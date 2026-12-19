@@ -7,10 +7,10 @@ from urllib.parse import quote, urljoin, urlsplit
 import aiohttp
 from bs4 import BeautifulSoup
 from loguru import logger
+from providers import TIMEOUT
 
 from parse.parse import find_pdf_url
 
-TIMEOUT = aiohttp.ClientTimeout(total=30)
 ACL_ANTHOLOGY_HOSTS = {"aclanthology.org", "www.aclanthology.org"}
 # The uv-managed papers-dl process has its own modules. Keep this grammar
 # aligned with is_acl_anthology_paper in the ArchiveBox plugin.

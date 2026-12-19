@@ -6,6 +6,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import aiohttp
 from loguru import logger
+from providers import TIMEOUT
 
 from parse.parse import parse_ids_from_text
 
@@ -42,7 +43,7 @@ async def get_urls(session, identifier, server="biorxiv"):
             async with session.get(
                 f"https://api.biorxiv.org/pubs/{server}/{quote(doi, safe='/')}",
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=TIMEOUT,
             ) as response:
                 response.raise_for_status()
                 data = await response.json()
@@ -60,7 +61,7 @@ async def get_urls(session, identifier, server="biorxiv"):
         async with session.get(
             f"https://api.biorxiv.org/details/{server}/{quote(doi, safe='/')}",
             headers=headers,
-            timeout=aiohttp.ClientTimeout(total=30),
+            timeout=TIMEOUT,
         ) as response:
             response.raise_for_status()
             data = await response.json()

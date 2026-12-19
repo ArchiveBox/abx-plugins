@@ -6,6 +6,7 @@ from urllib.parse import unquote, urlsplit
 
 import aiohttp
 from loguru import logger
+from providers import TIMEOUT
 
 from parse.parse import parse_ids_from_text
 
@@ -32,7 +33,7 @@ async def get_urls(session, identifier):
             endpoint,
             params=params,
             headers={"Accept": "application/json"},
-            timeout=aiohttp.ClientTimeout(total=30),
+            timeout=TIMEOUT,
         ) as response:
             response.raise_for_status()
             records = await response.json()

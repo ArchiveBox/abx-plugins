@@ -6,6 +6,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import aiohttp
 from loguru import logger
+from providers import TIMEOUT
 
 from parse.parse import parse_ids_from_text
 
@@ -23,7 +24,7 @@ async def get_urls(session, identifier):
         async with session.get(
             "https://api.unpaywall.org/v2/" + quote(doi, safe="/"),
             params={"email": email},
-            timeout=aiohttp.ClientTimeout(total=30),
+            timeout=TIMEOUT,
         ) as response:
             if response.status == 404:
                 return []
