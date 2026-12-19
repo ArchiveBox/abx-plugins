@@ -1664,7 +1664,10 @@ async function launchChromium(options = {}) {
             const processDir = `/proc/${chromePid}`;
             const threads = fs.readdirSync(`${processDir}/task`).map((tid) => {
               const fields = {};
-              for (const name of ["comm", "wchan", "syscall", "stat"]) {
+              const names = ["comm", "wchan", "syscall", "stat"];
+              // Some kernels omit schedstat. Keep the other evidence even then.
+              if (Number(tid) === chromePid) names.push("schedstat");
+              for (const name of names) {
                 try {
                   fields[name] = fs.readFileSync(`${processDir}/task/${tid}/${name}`, "utf8").trim();
                 } catch (error) {
@@ -1679,6 +1682,20 @@ async function launchChromium(options = {}) {
               status: fs.readFileSync(`${processDir}/status`, "utf8"),
               threads,
             }));
+            // The runner keeps only the last 4096 bytes on startup failure.
+            // A dump of idle pool threads can otherwise hide the browser's
+            // main thread, including whether it was blocked on disk or CPU.
+            const main = threads.find(({ tid }) => Number(tid) === chromePid);
+            if (main?.stat?.includes(")")) {
+              // Linux stat fields start at 3 after the parenthesized comm,
+              // which itself may contain spaces or closing parentheses.
+              const fields = main.stat.slice(main.stat.lastIndexOf(")") + 2).split(" ");
+              const [cpuNs, waitNs] = main.schedstat?.split(" ").map(Number) || [];
+              console.error("Chrome startup main thread: " + JSON.stringify({
+                pid: chromePid, state: fields[0], wchan: main.wchan,
+                majorFaults: Number(fields[9]), cpuNs, waitNs,
+              }));
+            }
           } catch (error) {
             console.error(`Could not read Chrome startup process state: ${error.message}`);
           }
