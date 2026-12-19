@@ -5,6 +5,30 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_pinterest": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "pinterest.com",
+        "pinterest.ca",
+        "pinterest.fr",
+        "pinterest.de",
+        "pinterest.es",
+        "pinterest.it",
+        "pinterest.ch",
+        "pinterest.jp",
+        "pinterest.pt",
+        "pinterest.se",
+        "pinterest.at",
+        "pinterest.co.uk",
+        "pinterest.com.au",
+        "pinterest.com.mx",
+        "pinterest.com.br"
+      ],
+      "noresults": "No matching pinterest URL"
+    }
+  },
   "required_plugins": [
     "seo"
   ],

@@ -5,6 +5,19 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_imdb": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "imdb.com",
+        "rottentomatoes.com",
+        "thetvdb.com",
+        "episodecalendar.com"
+      ],
+      "noresults": "No matching imdb URL"
+    }
+  },
   "required_plugins": [
     "seo"
   ],

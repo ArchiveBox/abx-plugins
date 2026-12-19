@@ -104,6 +104,12 @@ def test_provider_noresults(provider, unrelated_page):
     else:
         assert result.returncode == 0, result.stderr
         assert record["status"] == "noresults", result.stdout
+    if provider not in {"calendar", "nextcloud"}:
+        # Hook-free results must preserve the same message as direct execution.
+        config = json.loads((PLUGINS / provider / "config.json").read_text())
+        pattern = config["input_url_patterns"][hooks[0].stem]
+        assert pattern["navigation_file"] == "chrome/navigation.json"
+        assert pattern["noresults"] == record["output_str"]
     assert result.stderr.strip() == record["output_str"]
     assert "\n" not in record["output_str"] and len(record["output_str"]) <= 70
     assert not output.exists(), f"{provider}: irrelevant page created output"

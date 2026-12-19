@@ -4,6 +4,14 @@
   "description": "Save public Keynote, Pages and Numbers documents as PDF.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_iwork": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "icloud.com",
+      "noresults": "Not a public iWork document"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

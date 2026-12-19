@@ -5,6 +5,18 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_telegram": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "t.me",
+        "telegram.me",
+        "telegram.dog"
+      ],
+      "noresults": "No matching telegram URL"
+    }
+  },
   "required_plugins": [
     "seo"
   ],

@@ -4,6 +4,14 @@
   "description": "Save Proton Docs as Markdown, HTML and Word documents.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_protondocs": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "docs.proton.me",
+      "noresults": "Not a Proton document"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

@@ -4,6 +4,18 @@
   "description": "Save rendered public Notion pages as HTML.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_notion": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "notion.so",
+        "notion.site",
+        "notion.com"
+      ],
+      "noresults": "Not a Notion document page"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

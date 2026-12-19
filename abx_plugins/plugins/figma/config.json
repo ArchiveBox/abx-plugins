@@ -4,6 +4,14 @@
   "description": "Save Figma Design as native FIG and PDF using an authorized Chrome session.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_figma": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "figma.com",
+      "noresults": "Not a Figma document"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],
