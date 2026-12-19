@@ -2137,7 +2137,27 @@ async function waitForExtensionTargetType(
   return await tryGetExtensionContext(target, targetType);
 }
 
+// A frozen helper cannot run a timer in its own renderer. Bound local
+// extension setup and teardown from Node, independently of file transfers.
+async function closeExtensionPage(page) {
+  await withTimeout(
+    () => page.close({ runBeforeUnload: false }),
+    1000,
+    "Extension helper close timed out"
+  );
+}
+
 async function openExtensionPage(browser, url, timeoutMs = 10000) {
+  const timeout = Math.min(timeoutMs, 10000);
+  return await withTimeout(
+    () => attachExtensionPage(browser, url, timeout),
+    timeout,
+    "Extension helper did not become ready",
+    closeExtensionPage
+  );
+}
+
+async function attachExtensionPage(browser, url, timeoutMs) {
   // Create the extension URL directly: newPage() first emits about:blank, which
   // active recorders can claim and reload after our subsequent goto(). That
   // destroys in-flight extension calls and can pollute the recorded archive.
@@ -2200,27 +2220,20 @@ async function waitForExtensionTargetHandle(
         `${CHROME_EXTENSION_URL_PREFIX}${extensionId}${wakePath}`,
         Math.min(Math.max(timeout, 1000), 10000)
       );
-      await wakePage.evaluate(() => {
-        return new Promise((resolve) => {
-          const runtime = globalThis.chrome?.runtime;
-          if (!runtime?.sendMessage) {
-            resolve(null);
-            return;
-          }
-          try {
-            runtime.sendMessage({ method: "ping" }, (response) =>
-              resolve(response || null)
-            );
-          } catch (error) {
-            resolve(null);
-          }
-        });
-      });
+      // The service-worker target below is the readiness signal. A worker
+      // may receive ping without ever replying to that message.
+      await withTimeout(
+        () => wakePage.evaluate(() => {
+          void chrome.runtime.sendMessage({ method: "ping" }).catch(() => {});
+        }),
+        Math.min(timeout, 10000),
+        "Extension wake timed out"
+      );
       return wakePage;
     } catch (error) {
       if (wakePage) {
         try {
-          await wakePage.close();
+          await closeExtensionPage(wakePage);
         } catch (closeError) {}
       }
       throw error;
@@ -2245,7 +2258,7 @@ async function waitForExtensionTargetHandle(
     controller.abort();
     const wakePage = await wakePagePromise.catch(() => null);
     if (wakePage) {
-      await wakePage.close().catch(() => {});
+      await closeExtensionPage(wakePage).catch(() => {});
     }
   }
 }
@@ -6546,6 +6559,7 @@ module.exports = {
   removeOrphanExtensionServiceWorkers,
   waitForExtensionTargetHandle,
   openExtensionPage,
+  closeExtensionPage,
   // New puppeteer best-practices helpers
   resolvePuppeteerModule,
   connectToBrowserEndpoint,

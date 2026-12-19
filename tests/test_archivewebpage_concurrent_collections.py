@@ -3141,8 +3141,8 @@ source.addEventListener('sourceopen', async () => {{
 
 @pytest.mark.parametrize(
     ("starting", "stall"),
-    [(False, False), (True, False), (True, True)],
-    ids=["stop", "start", "stalled-start"],
+    [(False, False), (True, False), (True, True), (False, True)],
+    ids=["stop", "start", "stalled-start", "stalled-stop"],
 )
 def test_recording_worker_exits_during_detach(
     starting,
@@ -3195,7 +3195,7 @@ const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
       const [code] = await exit;
       clearTimeout(guard);
       await worker.send("Debugger.resume");
-      if (code === null) throw new Error("Start still blocked after ten seconds");
+      if (code === null) throw new Error("Hook still blocked after ten seconds");
       process.exitCode = code;
       return;
     }
@@ -3234,8 +3234,13 @@ const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
     )
     if stall:
         assert "paused test worker" in result.stderr, result.stderr
-        assert "inherited recorder stop" in result.stderr, result.stderr
-        assert "Start still blocked" not in result.stderr, result.stderr
+        expected = (
+            "AWP popup-port handshake (inherited recorder stop"
+            if starting
+            else "timed out waiting for recording stop"
+        )
+        assert expected in result.stderr, result.stderr
+        assert "Hook still blocked" not in result.stderr, result.stderr
     else:
         assert "stopping test worker" in result.stderr, result.stderr
     assert result.returncode == 1, result.stderr
@@ -3243,7 +3248,7 @@ const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
         assert (
             "disconnected while waiting for inherited recorder stop" in result.stderr
         ), result.stderr
-    elif not starting:
+    elif not starting and not stall:
         assert "disconnected while waiting for recording stop" in result.stderr, (
             result.stderr
         )

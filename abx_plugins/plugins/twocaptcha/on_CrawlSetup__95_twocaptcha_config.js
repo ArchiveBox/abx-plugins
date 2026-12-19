@@ -172,6 +172,8 @@ async function configure2Captcha() {
     waitForChromeSessionState,
     findExtensionMetadataByName,
     connectToBrowserEndpoint,
+    closeExtensionPage,
+    withTimeout,
     resolvePuppeteerModule,
   } = require("../chrome/chrome_utils.js");
   const puppeteer = resolvePuppeteerModule();
@@ -277,7 +279,10 @@ async function configure2Captcha() {
           timeout: 10000,
         });
 
-        const result = await configPage.evaluate((cfg, loginTimeoutMs) => {
+        // Login contacts 2Captcha. Preserve its own timeout, but guard it
+        // from Node too in case the options renderer stops running timers.
+        const loginMs = twoCaptchaLoginTimeoutMs();
+        const result = await withTimeout(() => configPage.evaluate((cfg, loginTimeoutMs) => {
           return new Promise((resolve) => {
             const popup = chrome.runtime.connect({ name: "popup" });
             const timeout = setTimeout(() => {
@@ -287,6 +292,10 @@ async function configure2Captcha() {
                 error: `2captcha login did not respond within ${loginTimeoutMs}ms`,
               });
             }, loginTimeoutMs);
+            popup.onDisconnect.addListener(() => {
+              clearTimeout(timeout);
+              resolve({ success: false, error: "2captcha login port disconnected" });
+            });
             popup.onMessage.addListener(async (message) => {
               if (message.action !== "login") return;
               clearTimeout(timeout);
@@ -295,13 +304,19 @@ async function configure2Captcha() {
                 resolve({ success: false, error: message.error });
                 return;
               }
-              await Config.set(cfg);
+              try {
+                await Config.set(cfg);
+              } catch {
+                popup.disconnect();
+                resolve({ success: false, error: "2captcha configuration failed" });
+                return;
+              }
               popup.disconnect();
               resolve({ success: true, method: "popup_login" });
             });
             popup.postMessage({ action: "login", apiKey: cfg.apiKey });
           });
-        }, config, twoCaptchaLoginTimeoutMs());
+        }, config, loginMs), loginMs + 1000, "2captcha login timed out");
 
         if (result.success) {
           console.log(`Configured via ${result.method}`);
@@ -310,7 +325,7 @@ async function configure2Captcha() {
           // connection is closed. Check the actual stored key as well, since
           // Config.getAll() may supply defaults. Never send the key or the
           // unfiltered configuration back over CDP.
-          const observed = await configPage.evaluate(async (expectedKey) => {
+          const observed = await withTimeout(() => configPage.evaluate(async (expectedKey) => {
             const stored = await new Promise((resolve) => {
               if (typeof chrome === "undefined" || !chrome.storage) return resolve(null);
               chrome.storage.local.get("config", (data) => resolve(data?.config || null));
@@ -340,7 +355,7 @@ async function configure2Captcha() {
               enabledForRecaptchaV2: settings.enabledForRecaptchaV2 === true,
               recaptchaV2Type: settings.recaptchaV2Type === "token" ? "token" : null,
             };
-          }, config.apiKey);
+          }, config.apiKey), 10000, "2captcha settings verification timed out");
 
           if (!observed) {
             return {
@@ -378,7 +393,7 @@ async function configure2Captcha() {
         return { success: false, error: result.error || "Config failed" };
       } finally {
         try {
-          await configPage.close();
+          await closeExtensionPage(configPage);
         } catch (e) {}
         for (const page of await browser.pages()) {
           const url = page.url() || "";
@@ -386,7 +401,7 @@ async function configure2Captcha() {
             continue;
           }
           try {
-            await page.close();
+            await closeExtensionPage(page);
           } catch (e) {}
         }
       }

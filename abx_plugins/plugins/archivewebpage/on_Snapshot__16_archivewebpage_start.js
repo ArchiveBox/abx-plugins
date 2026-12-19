@@ -271,11 +271,7 @@ async function runStartHandshake(
   } finally {
     try {
       console.error("[archivewebpage] start phase=closing popup");
-      await chromeUtils.withTimeout(
-        () => helperPage.close({ runBeforeUnload: false }),
-        1000,
-        "AWP popup close timed out"
-      );
+      await chromeUtils.closeExtensionPage(helperPage);
     } catch (error) {
       console.error("[archivewebpage] popup cleanup:", error.message);
     }

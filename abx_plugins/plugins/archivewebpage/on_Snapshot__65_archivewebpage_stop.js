@@ -290,6 +290,9 @@ async function main() {
     budgetMs * 3,
     getEnvInt("ARCHIVEWEBPAGE_TIMEOUT", getEnvInt("TIMEOUT", 60)) * 1000
   );
+  // A dead recorder must not hold the shared export lock for the whole
+  // WACZ download timeout. Match start's local popup and CDP budgets.
+  const handshakeMs = budgetMs * 3;
   console.log("stopping archiveweb.page recording...");
 
   let browser = null;
@@ -337,14 +340,20 @@ async function main() {
     const helperPage = await openAwpHelperTab(
       browser,
       state.extensionId,
-      timeoutMs
+      handshakeMs,
+      // stopExactRecording opens its own port for the recorded tab.
+      { requirePopupPort: false }
     );
     endPhase("helper");
     let outputSize;
     let finalStatus;
     try {
       beginPhase("stop");
-      finalStatus = await stopExactRecording(helperPage, state, timeoutMs);
+      finalStatus = await chromeUtils.withTimeout(
+        () => stopExactRecording(helperPage, state, budgetMs * 2),
+        handshakeMs,
+        "ArchiveWeb.page stop handshake timed out"
+      );
       endPhase("stop");
       if (finalStatus?.alreadyStopped) {
         console.error(
@@ -377,7 +386,7 @@ async function main() {
       // deadline that could prevent an already-saved capture reporting success.
       beginPhase("cleanup");
       try {
-        await helperPage.evaluate(
+        await chromeUtils.withTimeout(() => helperPage.evaluate(
           async ({ collId, timeoutMs }) => {
             const response = await fetch(`/w/api/c/${encodeURIComponent(collId)}`, {
               method: "DELETE",
@@ -388,7 +397,7 @@ async function main() {
             }
           },
           { collId: state.collId, timeoutMs: budgetMs }
-        );
+        ), budgetMs, "Recording cleanup timed out");
       } catch (error) {
         console.error(
           `[archivewebpage] WARN: exported recording cleanup failed: ${error.message || error}`
@@ -396,7 +405,7 @@ async function main() {
       }
       endPhase("cleanup");
     } finally {
-      await helperPage.close({ runBeforeUnload: false }).catch(() => {});
+      await chromeUtils.closeExtensionPage(helperPage).catch(() => {});
     }
     const destPath = path.join(outputDir, OUTPUT_FILENAME);
     const numUrls = finalStatus?.numUrls;

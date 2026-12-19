@@ -159,7 +159,12 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     throw new Error("SingleFile extension not found or not loaded");
   }
 
-  const { targetId, tab } = await getExactChromeTab(extension, page);
+  // Tab lookup and profile messages are local worker calls. A suspended
+  // worker must not tie up the shared profile for the download timeout.
+  const handshakeMs = Math.min(options.timeoutMs || 10000, 10000);
+  const { targetId, tab } = await chromeUtils.withTimeout(
+    () => getExactChromeTab(extension, page), handshakeMs, "SingleFile tab lookup timed out"
+  );
   const currentUrl = await page.url();
   if (tab.url !== currentUrl) {
     throw new Error(
@@ -193,12 +198,17 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
   let downloadedPath;
   let originalProfileOptions;
   let profileRelease;
+  const updateProfile = options => chromeUtils.withTimeout(
+    () => helperPage.evaluate(options => chrome.runtime.sendMessage({
+      method: "config.updateProfile", ...options,
+    }), options),
+    handshakeMs,
+    "SingleFile profile update timed out"
+  );
   const releaseProfile = () => {
     if (!profileRelease) profileRelease = (async () => {
       if (originalProfileOptions) {
-        await helperPage.evaluate(options => chrome.runtime.sendMessage({
-          method: "config.updateProfile", ...options,
-        }), originalProfileOptions);
+        await updateProfile(originalProfileOptions);
       }
       releaseSinglefileLock?.();
       releaseSinglefileLock = null;
@@ -250,25 +260,32 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     // Use its normal configuration API, restoring the persona's preferences
     // after this capture while still holding the SingleFile profile lock.
     console.error(`[singlefile] phase=helper-profile started elapsed_ms=${Date.now() - saveStartedAt}`);
-    originalProfileOptions = await helperPage.evaluate(async (tabId, groupStylesheets) => {
-      const [result] = await chrome.scripting.executeScript({
-        target: { tabId },
-        func: async () => chrome.runtime.sendMessage({ method: "bootstrap.init" }),
-      });
-      const { options } = result.result;
-      const profile = {};
-      const captureProfile = {};
-      if (groupStylesheets) {
-        profile.groupDuplicateStylesheets = options.groupDuplicateStylesheets;
-        captureProfile.groupDuplicateStylesheets = true;
-      }
-      for (const key of ["removeHiddenElements", "removeUnusedStyles", "removeAlternativeMedias", "removeAlternativeImages", "removeUnusedFonts"]) {
-        profile[key] = options[key];
-        captureProfile[key] = false;
-      }
-      await chrome.runtime.sendMessage({ method: "config.updateProfile", profileName: options.profileName, profile: captureProfile });
-      return { profileName: options.profileName, profile };
-    }, tab.id, groupStylesheets);
+    const { profileName, profile, captureProfile } = await chromeUtils.withTimeout(
+      () => helperPage.evaluate(async (tabId, groupStylesheets) => {
+        const [result] = await chrome.scripting.executeScript({
+          target: { tabId },
+          func: async () => chrome.runtime.sendMessage({ method: "bootstrap.init" }),
+        });
+        const { options } = result.result;
+        const profile = {};
+        const captureProfile = {};
+        if (groupStylesheets) {
+          profile.groupDuplicateStylesheets = options.groupDuplicateStylesheets;
+          captureProfile.groupDuplicateStylesheets = true;
+        }
+        for (const key of ["removeHiddenElements", "removeUnusedStyles", "removeAlternativeMedias", "removeAlternativeImages", "removeUnusedFonts"]) {
+          profile[key] = options[key];
+          captureProfile[key] = false;
+        }
+        return { profileName: options.profileName, profile, captureProfile };
+      }, tab.id, groupStylesheets),
+      handshakeMs,
+      "SingleFile profile lookup timed out"
+    );
+    // Save the original values before sending the mutation. A lost reply
+    // does not mean the worker failed to apply the temporary preferences.
+    originalProfileOptions = { profileName, profile };
+    await updateProfile({ profileName, profile: captureProfile });
     // Use Chrome's actual toolbar action. Importing SingleFile's source modules
     // bypasses its bundled entrypoint and breaks bare imports in current releases.
     // Register download listeners first; a small page can finish immediately.
@@ -465,7 +482,7 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     } finally {
       releaseSinglefileLock?.();
       await sourceSession?.detach().catch(() => {});
-      await helperPage?.close({ runBeforeUnload: false }).catch(() => {});
+      if (helperPage) await chromeUtils.closeExtensionPage(helperPage).catch(() => {});
     }
   }
   // The exact GUID download is complete and exclusively ours. Restore browser
@@ -529,7 +546,7 @@ async function main() {
     const extensionTarget = await chromeUtils.waitForExtensionTargetHandle(
       browser,
       extension.id,
-      getSinglefileDownloadWaitTimeoutMs(),
+      Math.min(10000, getSinglefileDownloadWaitTimeoutMs()),
       preferredTargetUrl,
       { wakePath: SERVICE_WORKER_WAKE_PATH }
     );
