@@ -4,9 +4,12 @@
 """Real Chrome navigation respects temporary server refusal and its cooldown."""
 
 import json
+import select
+import socket
 import subprocess
 import threading
 import time
+import urllib.request
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
@@ -17,6 +20,7 @@ from abx_plugins.plugins.base.utils import is_non_html_document
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_NAVIGATE_HOOK,
     chrome_session,
+    port_from_cdp_url,
 )
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
@@ -596,3 +600,37 @@ def test_incidental_download_does_not_abort_recovered_html(
         assert navigation["content_type"] == "text/html"
         assert navigation["attempts"] == len(requests) == 2
         assert not is_non_html_document(str(chrome_dir / "navigation.json"))
+
+
+def test_failed_navigation_does_not_restart_during_capture(tmp_path):
+    # Chrome normally retries an error document after one second, while
+    # other hooks are reading the result of the finished navigation.
+    with socket.socket() as reserved:
+        reserved.bind(("127.0.0.1", 0))
+        address = reserved.getsockname()
+    url = f"http://127.0.0.1:{address[1]}/article"
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (
+        _,
+        _,
+        chrome_dir,
+        env,
+    ):
+        # Chromium only schedules its automatic error-page reload in a visible tab.
+        port = port_from_cdp_url((chrome_dir / "cdp_url.txt").read_text().strip())
+        target = (chrome_dir / "target_id.txt").read_text().strip()
+        with urllib.request.urlopen(
+            f"http://127.0.0.1:{port}/json/activate/{target}",
+            timeout=10,
+        ) as response:
+            assert response.status == 200
+        result, record, navigation = run_navigation(url, chrome_dir, env)
+        assert result.returncode == 1, result.stderr
+        assert record["status"] == "failed"
+        assert "ERR_CONNECTION_REFUSED" in navigation["error"]
+        assert navigation["attempts"] == 1
+        with socket.socket() as origin:
+            origin.bind(address)
+            origin.listen()
+            assert not select.select([origin], [], [], 3)[0], (
+                "Chrome reconnected after reporting the final navigation failure"
+            )

@@ -1418,6 +1418,11 @@ async function launchChromium(options = {}) {
     `--remote-debugging-port=${debugPort}`,
     "--remote-debugging-address=127.0.0.1",
 
+    // The navigation hook owns retries. Chrome otherwise reloads a failed
+    // document in a visible tab after the hook has already reported failure,
+    // blocking later hooks that attach to the same tab until it times out again.
+    "--disable-auto-reload",
+
     // Sandbox settings
     ...(CHROME_SANDBOX ? [] : ["--no-sandbox", "--disable-setuid-sandbox"]),
 
