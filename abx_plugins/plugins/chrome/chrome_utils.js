@@ -3463,6 +3463,17 @@ function requirePuppeteerModule(puppeteer, callerName) {
  */
 function resolvePuppeteerModule() {
   const Module = require("module");
+  // Every recorder attaches from a fresh Node process before navigation.
+  // Reuse V8's compiled Puppeteer modules across hooks in the private Chrome
+  // runtime directory. Node checks source changes and separates its versions.
+  if (
+    Module.enableCompileCache &&
+    !process.env.NODE_DISABLE_COMPILE_CACHE &&
+    !process.env.NODE_COMPILE_CACHE &&
+    !Module.getCompileCacheDir?.()
+  ) {
+    Module.enableCompileCache(path.join(chromeRuntimeRoot(), "node-compile-cache"));
+  }
   const providerNodePaths = (process.env.NODE_PATH || getNodeModulesDir())
     .split(path.delimiter)
     .filter(Boolean)
