@@ -92,9 +92,10 @@ def import_feed(request, content, source_url):
                 continue
         tags = list(
             dict.fromkeys(
-                unescape(category.get("term", "")).strip()
+                tag
                 for category in entry.get("tags", [])
-                if isinstance(category.get("term"), str) and category["term"].strip()
+                if isinstance(category.get("term"), str)
+                and (tag := unescape(category["term"]).strip())
             ),
         )
         records.append(

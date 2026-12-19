@@ -16,14 +16,19 @@ def recipe_page(url):
         html = response.read().decode()
     # Use the actual publisher's schema for expectations and references. The
     # recipe plugin must also work independently of the SEO plugin release.
-    blocks = [
-        json.loads(text)
-        for text in re.findall(
-            r'<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>',
-            html,
-            re.S,
-        )
-    ]
+    blocks = []
+    for text in re.findall(
+        r"""<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
+        html,
+        re.S | re.I,
+    ):
+        try:
+            value = json.loads(text)
+        except json.JSONDecodeError:
+            continue
+        # Match SEO's top-level array expansion so graph indexes stay aligned.
+        items = value if isinstance(value, list) else [value]
+        blocks.extend(item for item in items if isinstance(item, dict))
     return html, blocks
 
 

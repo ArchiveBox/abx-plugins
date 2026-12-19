@@ -22,7 +22,7 @@ def test_saved_email(tmp_path):
     result = subprocess.run(
         [str(hook), "--url=" + url + "#message"],
         cwd=tmp_path,
-        env={**os.environ, "SNAP_DIR": str(tmp_path)},
+        env={**os.environ, "SNAP_DIR": str(tmp_path), "EMAIL_ENABLED": "true"},
         text=True,
         capture_output=True,
         timeout=60,

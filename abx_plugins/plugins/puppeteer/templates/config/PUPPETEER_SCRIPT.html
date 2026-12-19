@@ -20,7 +20,7 @@ __SCRIPT__
   return {status: &#x27;skipped&#x27;, reason: &#x27;Domain not selected: &#x27; + host};
 }
 ">+ Route by domain</button>
-<button type="button" data-config-insert="await page.waitForSelector('main');">+ Wait for content</button>
+<button type="button" data-config-insert="await page.waitForSelector('main', {timeout: 5000}).catch(error =&gt; { if (error.name !== 'TimeoutError') throw error; });">+ Wait for content</button>
 <button type="button" data-config-insert="await page.evaluate(() =&gt; {&#10;  document.querySelectorAll('details').forEach(el =&gt; el.open = true);&#10;});">+ Expand details</button>
 {% endblock %}
-{% block help %}Run before capture. Available: browser, page, config.{% endblock %}
+{% block help %}Run before capture with browser, page, config, and outputDir.{% endblock %}

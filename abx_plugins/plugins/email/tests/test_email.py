@@ -48,7 +48,7 @@ def test_email_document(tmp_path, oversize):
     result = subprocess.run(
         [str(hook), "--url=" + source.as_uri() + "#message"],
         cwd=tmp_path,
-        env={**os.environ, "SNAP_DIR": str(tmp_path)},
+        env={**os.environ, "SNAP_DIR": str(tmp_path), "EMAIL_ENABLED": "true"},
         text=True,
         capture_output=True,
         timeout=60,

@@ -5669,6 +5669,8 @@ def test_cleanup_recognizes_exited_unreaped_process():
         assert "Sending SIGTERM" not in result.stderr
         assert "SIGKILL" not in result.stderr
     finally:
+        if child.stdin and not child.stdin.closed:
+            child.stdin.close()
         assert child.wait(timeout=5) == 0
 
 

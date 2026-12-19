@@ -1844,19 +1844,19 @@ function findChromeProcessesByPort(port, timeoutMs = 5000) {
 
 function listProcessTable(timeoutMs = 5000) {
   try {
-    const output = execFileSync("ps", ["-axo", "pid=,ppid=,command="], {
+    const output = execFileSync("ps", ["-axo", "pid=,ppid=,pgid=,stat="], {
       encoding: "utf8",
       timeout: Math.max(1, Math.min(5000, timeoutMs)),
     });
 
     const processes = [];
     for (const line of output.split("\n")) {
-      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
+      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)$/);
       if (!match) continue;
       const pid = parseInt(match[1], 10);
       const ppid = parseInt(match[2], 10);
       if (Number.isNaN(pid) || Number.isNaN(ppid) || pid <= 0) continue;
-      processes.push({ pid, ppid, command: match[3] });
+      processes.push({ pid, ppid, pgid: Number(match[3]), state: match[4][0] });
     }
     return processes;
   } catch (e) {
@@ -1864,7 +1864,7 @@ function listProcessTable(timeoutMs = 5000) {
   }
 }
 
-function findDescendantPids(rootPids, timeoutMs = 5000) {
+function findDescendantPids(rootPids, processes) {
   const roots = new Set(
     (Array.isArray(rootPids) ? rootPids : [rootPids])
       .map((rootPid) => parseInt(rootPid, 10))
@@ -1872,7 +1872,6 @@ function findDescendantPids(rootPids, timeoutMs = 5000) {
   );
   if (roots.size === 0) return [];
 
-  const processes = listProcessTable(timeoutMs);
   const childrenByParent = new Map();
   for (const proc of processes) {
     if (!childrenByParent.has(proc.ppid)) childrenByParent.set(proc.ppid, []);
@@ -1914,11 +1913,25 @@ function collectChromeProcessTreePids(pid, debugPort = null, timeoutMs = 5000, t
     addPid(relatedPid);
   }
 
-  for (const descendantPid of findDescendantPids([...pids], timeoutMs)) {
+  // Detached Chrome helpers can be reparented before the exited leader
+  // is reaped. Its process group still identifies those helpers. Never
+  // infer a group from a missing leader or an unrelated session.
+  const processes = listProcessTable(timeoutMs);
+  const states = new Map(processes.map(proc => [proc.pid, proc]));
+  const leader = states.get(Number(pid));
+  if (leader && leader.pgid === leader.pid) {
+    for (const proc of processes) if (proc.pgid === leader.pid) addPid(proc.pid);
+  }
+  for (const descendantPid of findDescendantPids([...pids], processes)) {
     addPid(descendantPid);
   }
 
-  return [...pids];
+  // One ps sample covers the entire poll, including zombie detection on
+  // macOS. A failed or incomplete sample still needs a direct liveness check.
+  return [...pids].filter(candidate => {
+    const proc = states.get(candidate);
+    return proc ? proc.state !== "Z" && proc.state !== "X" : isProcessAlive(candidate);
+  });
 }
 
 async function waitForChromeProcessTreeExit(
@@ -1935,7 +1948,7 @@ async function waitForChromeProcessTreeExit(
       debugPort,
       deadline - Date.now(),
       trackedPids
-    ).filter(isProcessAlive);
+    );
     if (relatedPids.length === 0) {
       return true;
     }
@@ -1943,9 +1956,7 @@ async function waitForChromeProcessTreeExit(
   }
 
   return (
-    collectChromeProcessTreePids(pid, debugPort, 1, trackedPids).filter(
-      isProcessAlive
-    ).length === 0
+    collectChromeProcessTreePids(pid, debugPort, 1, trackedPids).length === 0
   );
 }
 
@@ -1996,6 +2007,10 @@ async function killChrome(pid, outputDir = null, timeoutMs = 10000) {
   if (hasLiveParent) {
     console.error(`[*] Sending SIGTERM to Chrome process group ${pid}...`);
     signalChromeProcessGroup(pid, "SIGTERM");
+  } else {
+    // The parent may already be a zombie. Signal only live members found
+    // in the owned process tree, leaving an empty group alone.
+    for (const member of initialRelatedPids) signalChromeProcessGroup(member, "SIGTERM");
   }
 
   let processTreeExited = await waitForChromeProcessTreeExit(
