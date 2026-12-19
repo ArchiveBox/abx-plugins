@@ -8,7 +8,7 @@
 #providers header {position:sticky;top:0;z-index:1;background:inherit;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid #8895a544}
 #providers h2,#providers h3 {font-weight:650;color:inherit;margin:0;font-size:19px}
 #providers h3 {font-size:16px}
-#providers .panes {display:grid;grid-template-columns: 38% 62%;height:min(710px,calc(94dvh - 150px))}
+#providers .panes {display:grid;grid-template-columns:38% 62%;grid-template-rows:auto minmax(0,1fr);height:min(780px,calc(94dvh - 64px))}
 #providers form {padding:22px;overflow:auto}
 #providers label {display:block;margin:10px 0 4px;font-size:14px;font-weight:500}
 #providers input:not([type=checkbox]) {box-sizing:border-box;width:100%;padding:9px 10px;font-size:14px;margin:0;border:1px solid #8895a580;border-radius:7px}
@@ -16,24 +16,40 @@
 #providers button:disabled {opacity:.55}
 #providers header button {color:inherit;background:transparent;font-size:24px;padding:0 6px}
 #providers p {font:14px/1.5 var(--font-family-primary,system-ui);margin:8px 0 16px}
-#providers > p {padding:14px 22px;margin:0;border-bottom:1px solid #8895a544;background:var(--darkened-bg,#f5f7fa)}
+#providers #providers-intro {grid-column:1/-1;padding:14px 22px;margin:0;border-bottom:1px solid #8895a544;background:var(--darkened-bg,#f5f7fa)}
 #providers aside {display:grid;place-items:center;text-align:center;background:var(--darkened-bg,#f5f7fa);border-left:1px solid #8895a544}
 #providers iframe[hidden]{display:none} #providers iframe {width:100%;height:100%;border:0;display:block}
-@media(max-width:840px){#providers .panes {display:block;height:auto} #providers aside {height:70dvh} #providers form {padding:16px}}
+#providers .advanced {display:none}
+@media(max-width:840px),(max-height:500px){
+  html:has(#providers[open]) {overflow:hidden}
+  #providers header {padding:4px 8px 4px 16px}
+  #providers button {min-width:44px;min-height:44px}
+  #providers .advanced {display:block;margin:8px auto;width:calc(100% - 32px);font-size:15px;background:var(--darkened-bg,#f5f7fa);color:inherit;border:1px solid #8895a566}
+  #providers .panes {grid-template-columns:100%;height:calc(94dvh - 114px)}
+  #providers #providers-intro,#providers form {padding:12px 16px;overflow-wrap:anywhere}
+  #providers input:not([type=checkbox]),#providers form button {width:100%;font-size:16px;min-height:44px}
+  #providers aside {border:0;min-height:0}
+  #providers:has(.advanced[aria-expanded=false]) .panes:has(form input[type=checkbox]):not(:has(iframe)) {height:auto;grid-template-rows:auto auto}
+  #providers aside:not(:has(iframe)) {padding:24px 16px;background:inherit}
+  #providers:has([aria-expanded=false].advanced) form,#providers:has([aria-expanded=true].advanced) aside {display:none}
+}
+@media(max-height:500px){#providers #providers-intro {display:none} #providers .panes {grid-template-rows:100%}}
 </style>
 <dialog id="providers" aria-labelledby="providers-title" aria-describedby="providers-intro">
   <header><h2 id="providers-title">LLM Provider API Keys</h2><button type="button" aria-label="Close">×</button></header>
-  <p id="providers-intro">A language model powers the Agent and helps browser importers learn and repair their scripts. Save an API key in ArchiveBox or connect a provider in OpenCode. Set <strong>Default model</strong> to <code>provider/model</code> to choose the model for imports.</p>
   <div class="panes">
-    <form>
+    <p id="providers-intro">Connect a provider in OpenCode so the Agent can answer questions and browser importers can learn and repair scripts.</p>
+    <form id="providers-form">
       <h3>ArchiveBox · System Settings</h3>
-      <p>For self-hosted models (LocalAI, LiteLLM, LM Studio), enter the API URL and any required key. Set <strong>Default model</strong> to <code>openai-compatible/&lt;model ID&gt;</code>.</p>
+      <p>Save an API key here or use a provider connected in OpenCode. Set <strong>Default model</strong> to <code>provider/model</code> for imports.</p>
+      <p>For self-hosted models (LocalAI, LiteLLM, LM Studio), enter the API URL and any required key. Use <code>openai-compatible/&lt;model ID&gt;</code> as the model.</p>
       <div data-fields></div>
       <p role="status"></p>
       <button disabled>Save settings</button>
     </form>
     <aside></aside>
   </div>
+  <button type="button" class="advanced" aria-expanded="false" aria-controls="providers-form">Advanced Setup</button>
 </dialog>
 <script>
 (() => {
@@ -42,9 +58,16 @@
     const pane = dialog.querySelector('aside'), save = form.querySelector('button');
     const machine = '{{ machine_url|escapejs }}', agent = '{{ agent_url|escapejs }}';
     let original, enabled, refresh = false;
+    // Keep both panes mounted on phones so switching preserves unsaved fields and OpenCode sign-in.
+    const advanced = dialog.querySelector('.advanced');
+    function showSettings(open) {
+        advanced.setAttribute('aria-expanded',open);
+        advanced.textContent = open ? 'Back to OpenCode' : 'Advanced Setup';
+    }
+    advanced.onclick = () => showSettings(advanced.getAttribute('aria-expanded') === 'false');
     function openCode() {
         document.querySelector('.custom-importer button')?.toggleAttribute('data-opencode-providers', !enabled.checked);
-        if (!enabled.checked) { pane.textContent = 'Enable OpenCode Agent and save to connect a provider here.'; return; }
+        if (!enabled.checked) { pane.textContent = 'Select “Enable OpenCode Agent” and save your settings to connect a provider.'; return; }
         const frame = document.createElement('iframe');
         pane.textContent = 'Loading OpenCode…';
         const loading = pane.firstChild;
@@ -102,11 +125,13 @@
     document.addEventListener('click', async event => {
         if (!event.target.closest('[data-opencode-providers]')) return;
         event.preventDefault();
+        showSettings(false);
         dialog.showModal(); save.disabled = true; status.textContent = 'Loading settings…';
+        form.scrollTop = 0; pane.textContent = 'Loading OpenCode…';
         try {
             const doc = await parse(await fetch(machine));
             if (dialog.open) { render(doc); status.textContent = ''; }
-        } catch { status.textContent = 'Could not load System Settings.'; }
+        } catch { pane.textContent = status.textContent = 'Could not load System Settings.'; }
     });
     form.onsubmit = async event => {
         event.preventDefault();
