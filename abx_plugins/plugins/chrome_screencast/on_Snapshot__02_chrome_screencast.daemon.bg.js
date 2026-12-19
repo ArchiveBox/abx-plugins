@@ -153,6 +153,8 @@ async function startScreencast() {
   browser = await connectToBrowserEndpoint(puppeteer, chromeSession.cdpUrl, {
     // Keep the real Chrome viewport created by the chrome plugin.
     defaultViewport: null,
+    // Page.startScreencast delivers the frames independently of Network.
+    networkEnabled: false,
   });
   const targetId = chromeSession.targetId;
   const target = browser.targets().find(

@@ -249,6 +249,9 @@ async function startTargetMonitor() {
   const expectedTargetId = targetId;
   const connection = await connectToPage({
     chromeSessionDir: OUTPUT_DIR,
+    // Frame lifecycle and crash events come from Page and Target. Avoid a
+    // second copy of every request for the entire lifetime of this tab.
+    networkEnabled: false,
     timeoutMs: 5000,
     missingTargetGraceMs: 0,
     requireTargetId: true,
@@ -473,6 +476,7 @@ async function main() {
       try {
         const existingConnection = await connectToPage({
           chromeSessionDir: OUTPUT_DIR,
+          networkEnabled: false,
           // This is only a fast liveness probe for the currently
           // published target. If it is already dead, this same hook
           // invocation is responsible for replacing it, so do not
