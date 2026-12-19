@@ -8,24 +8,26 @@
 #providers header {position:sticky;top:0;z-index:1;background:inherit;display:flex;align-items:center;justify-content:space-between;padding:14px 22px;border-bottom:1px solid #8895a544}
 #providers h2,#providers h3 {font-weight:650;color:inherit;margin:0;font-size:19px}
 #providers h3 {font-size:16px}
-#providers .panes {display:grid;grid-template-columns: 38% 62%;height:min(710px,80dvh)}
+#providers .panes {display:grid;grid-template-columns: 38% 62%;height:min(710px,calc(94dvh - 150px))}
 #providers form {padding:22px;overflow:auto}
-#providers label {display:block;margin:14px 0 4px;font-size:14px;font-weight:500}
+#providers label {display:block;margin:10px 0 4px;font-size:14px;font-weight:500}
 #providers input:not([type=checkbox]) {box-sizing:border-box;width:100%;padding:9px 10px;font-size:14px;margin:0;border:1px solid #8895a580;border-radius:7px}
 #providers button {background:var(--button-bg,#92204d);color:white;border:0;padding:10px 18px;border-radius:7px;cursor:pointer;font-weight:600}
 #providers button:disabled {opacity:.55}
 #providers header button {color:inherit;background:transparent;font-size:24px;padding:0 6px}
 #providers p {font:14px/1.5 var(--font-family-primary,system-ui);margin:8px 0 16px}
+#providers > p {padding:14px 22px;margin:0;border-bottom:1px solid #8895a544;background:var(--darkened-bg,#f5f7fa)}
 #providers aside {display:grid;place-items:center;text-align:center;background:var(--darkened-bg,#f5f7fa);border-left:1px solid #8895a544}
 #providers iframe[hidden]{display:none} #providers iframe {width:100%;height:100%;border:0;display:block}
 @media(max-width:840px){#providers .panes {display:block;height:auto} #providers aside {height:70dvh} #providers form {padding:16px}}
 </style>
-<dialog id="providers" aria-labelledby="providers-title">
+<dialog id="providers" aria-labelledby="providers-title" aria-describedby="providers-intro">
   <header><h2 id="providers-title">LLM Provider API Keys</h2><button type="button" aria-label="Close">×</button></header>
+  <p id="providers-intro">A language model powers the Agent and helps browser importers learn and repair their scripts. Save an API key in ArchiveBox or connect a provider in OpenCode. Set <strong>Default model</strong> to <code>provider/model</code> to choose the model for imports.</p>
   <div class="panes">
     <form>
       <h3>ArchiveBox · System Settings</h3>
-      <p>Add an OpenAI or Anthropic key, or enter an OpenAI-compatible URL. Set the default model as <code>provider/model</code>.</p>
+      <p>For self-hosted models (LocalAI, LiteLLM, LM Studio), enter the API URL and any required key. Set <strong>Default model</strong> to <code>openai-compatible/&lt;model ID&gt;</code>.</p>
       <div data-fields></div>
       <p role="status"></p>
       <button disabled>Save settings</button>
