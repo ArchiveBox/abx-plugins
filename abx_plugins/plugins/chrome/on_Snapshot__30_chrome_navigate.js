@@ -301,7 +301,9 @@ async function navigate(url) {
     network.on("Network.responseReceivedExtraInfo", (event) => {
       rememberResponse(event.requestId, event.statusCode, event.headers);
     });
-    await network.send("Network.enable");
+    // This session consumes metadata only. Opt out of Chrome's per-session
+    // response body cache while responses records the bytes independently.
+    await network.send("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
 
     let navigationUrl = url;
     let reloadLoaderId = null;

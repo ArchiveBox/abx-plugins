@@ -4036,6 +4036,10 @@ http.server.test(HandlerClass=functools.partial(RevalidatedFiles, directory=sys.
             # The main-document waiter needs one CDP network stream. A second
             # Puppeteer subscription duplicates every subresource on busy pages.
             assert result.stderr.count("Network.enable") == 1, result.stderr
+            # Navigation consumes headers and status only. Chrome should not
+            # retain a private copy of the bodies owned by responses.
+            assert '"maxTotalBufferSize":0' in result.stderr, result.stderr
+            assert '"maxResourceBufferSize":0' in result.stderr, result.stderr
             page = _probe_current_snapshot_page(chrome_dir, env)
             assert page["title"] == "Main document ready"
             assert "The main document is available." in page["bodyText"]
