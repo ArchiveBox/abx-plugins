@@ -93,7 +93,7 @@ function serveFs(nodeFs, roots) {
       await check(roots[volume], args[0], method === "readdir");
     // Parent checks alone cannot protect operations that follow the leaf.
     // Allow absent create targets, and leave readlink/unlink on links intact.
-    if (["open", "create", "setattr", "link"].includes(method)) {
+    if (["open", "create", "setattr"].includes(method)) {
       const leaf = await fs.lstat(path.join(roots[volume], args[0])).catch((error) => {
         if (method !== "create" || error.code !== "ENOENT") throw error;
       });

@@ -33,7 +33,9 @@ finally:
     # Preserve the original failure if the daemon has already gone away.
     failed = code != 0
     try:
-        with request("stop", {"snapshot": snapshot}, timeout=5):
+        # The hook deadline bounds cleanup. The daemon must finish flushing
+        # filesystem writes before a successful snapshot can return.
+        with request("stop", {"snapshot": snapshot}):
             pass
     except Exception as error:
         if not failed:
