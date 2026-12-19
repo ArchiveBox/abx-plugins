@@ -13,7 +13,12 @@ from pathlib import Path
 import pytest
 import psutil
 
-from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
+from websockets.sync.client import connect
+
+from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_session,
+    fetch_devtools_targets,
+)
 from abx_plugins.plugins.singlefile.tests.test_singlefile import (
     CHROME_UTILS,
     SINGLEFILE_HELPER,
@@ -114,36 +119,30 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
                 ):
                     time.sleep(0.05)
                 assert "phase=profile-released" in log.read_text(), log.read_text()
-                crash = f"""
-const cu = require({json.dumps(str(CHROME_UTILS))});
-(async () => {{
-  const {{browser, page, targetId}} = await cu.connectToPage({{chromeSessionDir: {json.dumps(str(chrome))}}});
-  try {{
-    const session = await page.createCDPSession();
-    // The tab hook closes a crashed target immediately. Its page session can
-    // detach before Puppeteer emits "error", so observe the exact target from
-    // the browser connection, independently of SingleFile's page listener.
-    const crashed = new Promise(resolve => {{
-      cu.getBrowserConnection(browser).on("Target.targetCrashed", event => {{
-        if (event.targetId === targetId) resolve(event.status);
-      }});
-    }});
-    session.send("Page.crash").catch(() => {{}});
-    console.log(await crashed);
-  }} finally {{ await browser.disconnect(); }}
-}})().catch(err => {{ console.error(err); process.exit(1); }});
-"""
-                result = subprocess.run(
-                    [env["NODE_BINARY"], "-e", crash],
-                    cwd=output,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
+                # Page.crash never replies. The tab hook already monitors this
+                # exact target before navigation and closes it on crash, so a
+                # second Puppeteer observer can detach before seeing the error.
+                target_id = (chrome / "target_id.txt").read_text().strip()
+                cdp_url = (chrome / "cdp_url.txt").read_text().strip()
+                target = next(
+                    t for t in fetch_devtools_targets(cdp_url) if t["id"] == target_id
                 )
-                assert result.returncode == 0 and result.stdout.strip() == "crashed", (
-                    result.stdout + result.stderr
-                )
+                tab_log = chrome / "chrome_tab.stderr.log"
+                with connect(
+                    target["webSocketDebuggerUrl"],
+                    open_timeout=5,
+                    close_timeout=1,
+                ) as client:
+                    client.send(json.dumps({"id": 1, "method": "Page.crash"}))
+                    deadline = time.monotonic() + 5
+                    while (
+                        "target_crash status=crashed " not in tab_log.read_text()
+                        and time.monotonic() < deadline
+                    ):
+                        time.sleep(0.05)
+                    assert "target_crash status=crashed " in tab_log.read_text(), (
+                        tab_log.read_text()
+                    )
                 try:
                     stdout, _ = hook.communicate(timeout=5)
                 except subprocess.TimeoutExpired:
