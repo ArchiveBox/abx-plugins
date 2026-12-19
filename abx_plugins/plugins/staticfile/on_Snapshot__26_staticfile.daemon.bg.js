@@ -23,6 +23,7 @@ const path = require("path");
 const {
   getExtensionFromMimeType,
   getExtensionFromUrl,
+  getResponseAliasPath,
 } = require("../responses/filename_utils.js");
 
 // Import generic helpers from base/utils.js
@@ -241,21 +242,11 @@ function removePrenavMarker() {
 
 function getResponsesOutputInfo(url, mimeType) {
   try {
-    const urlObj = new URL(url);
-    const hostname = urlObj.hostname;
-    const pathname = urlObj.pathname || "/";
     const extension =
       getExtensionFromMimeType(mimeType) || getExtensionFromUrl(url);
-    const filename =
-      path.basename(pathname) || `index${extension ? `.${extension}` : ""}`;
-    const dirPathRaw = path.dirname(pathname);
-    const dirPath = dirPathRaw === "." ? "" : dirPathRaw.replace(/^\/+/, "");
-    const relativePath = path.posix.join(
-      "responses",
-      hostname,
-      dirPath.split(path.sep).join("/"),
-      filename
-    );
+    const alias = getResponseAliasPath(url, extension);
+    if (!alias) return null;
+    const relativePath = path.posix.join("responses", alias);
     return {
       relativePath,
       absolutePath: path.join(SNAP_DIR, ...relativePath.split("/")),

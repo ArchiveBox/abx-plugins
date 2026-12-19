@@ -64,6 +64,10 @@ def staticfile_test_urls(httpserver):
         JSON_FIXTURE_BYTES,
         content_type="application/json",
     )
+    httpserver.expect_request("/document/").respond_with_data(
+        JSON_FIXTURE_BYTES,
+        content_type="application/json",
+    )
     httpserver.expect_request("/extensionless").respond_with_data(
         JSON_FIXTURE_BYTES,
         content_type="application/json",
@@ -81,6 +85,7 @@ def staticfile_test_urls(httpserver):
     return {
         "html_url": httpserver.url_for("/html"),
         "json_url": httpserver.url_for("/test.json"),
+        "directory_url": httpserver.url_for("/document/"),
         "extensionless_url": httpserver.url_for("/extensionless"),
         "redirect_json_url": httpserver.url_for("/redirect-json"),
         "redirect_html_url": httpserver.url_for("/redirect-html"),
@@ -90,7 +95,7 @@ def staticfile_test_urls(httpserver):
 def expected_responses_output(url: str) -> str:
     parsed_url = urlparse(url)
     pathname = parsed_url.path or "/"
-    filename = posixpath.basename(pathname) or "index"
+    filename = posixpath.basename(pathname) or "index.json"
     dir_path_raw = posixpath.dirname(pathname)
     dir_path = "" if dir_path_raw == "." else dir_path_raw.lstrip("/")
     return posixpath.join("responses", parsed_url.hostname or "", dir_path, filename)
@@ -542,7 +547,10 @@ const chrome = require(process.argv[1]);
             staticfile_dir.iterdir(),
         )
 
-    @pytest.mark.parametrize("url_key", ["json_url", "extensionless_url"])
+    @pytest.mark.parametrize(
+        "url_key",
+        ["json_url", "extensionless_url", "directory_url"],
+    )
     def test_staticfile_downloads_static_file_pages(
         self,
         staticfile_test_urls,

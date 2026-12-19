@@ -1,3 +1,4 @@
+const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 
 function getExtensionFromMimeType(mimeType) {
@@ -72,7 +73,27 @@ function buildUniqueFilename({ timestamp, method, url, extension }) {
   )}`;
 }
 
+// Both hooks need exactly the same alias. A trailing slash makes the last
+// component a directory, even for a PDF or JSON main document.
+function getResponseAliasPath(url, extension) {
+  const { protocol, hostname, pathname } = new URL(url);
+  const alias = hostname + pathname;
+  // Opaque and oversized URLs have only the canonical body and index entry.
+  // Staticfile must never wait for an alias that responses cannot create.
+  if (
+    !["http:", "https:"].includes(protocol) ||
+    Buffer.byteLength(alias, "utf8") > 600 ||
+    alias.split("/").some(part => Buffer.byteLength(part, "utf8") > 200)
+  ) return null;
+  return path.posix.join(
+    hostname,
+    pathname,
+    pathname.endsWith("/") ? "index" + (extension ? "." + extension : "") : ""
+  );
+}
+
 module.exports = {
+  getResponseAliasPath,
   appendExtensionIfMissing,
   buildUniqueFilename,
   getExtensionFromMimeType,

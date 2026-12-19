@@ -23,6 +23,7 @@ const {
   buildUniqueFilename,
   getExtensionFromMimeType,
   getExtensionFromUrl,
+  getResponseAliasPath,
 } = require("./filename_utils.js");
 
 // Import generic helpers from base/utils.js
@@ -388,38 +389,12 @@ async function setupListener() {
 
       const aliasPaths = [];
       try {
-        const urlObj = new URL(url);
-        // Opaque data/blob URLs have no site path. Long HTTP paths also exceed
-        // local component limits or B2's 1024-byte object-key limit. Their
-        // complete bodies and original URLs remain in all/ and index.jsonl.
-        const aliasPath = urlObj.hostname + urlObj.pathname;
-        const canMirrorUrl =
-          ["http:", "https:"].includes(urlObj.protocol) &&
-          Buffer.byteLength(aliasPath, "utf8") <= 600 &&
-          aliasPath
-            .split("/")
-            .every((part) => Buffer.byteLength(part, "utf8") <= 200);
-        if (canMirrorUrl) {
-          const hostname = urlObj.hostname;
-          const pathname = urlObj.pathname || "/";
-          const filename = pathname.endsWith("/")
-            ? "index" + (extension ? "." + extension : "")
-            : path.basename(pathname);
-          const dirPathRaw = pathname.endsWith("/") ? pathname : path.dirname(pathname);
-          const dirPath =
-            dirPathRaw === "." ? "" : dirPathRaw.replace(/^\/+/, "");
-
-          const symlinkDir = path.join(
-            OUTPUT_DIR,
-            resourceType,
-            hostname,
-            dirPath
+        const alias = getResponseAliasPath(url, extension);
+        if (alias) {
+          aliasPaths.push(
+            path.join(OUTPUT_DIR, resourceType, alias),
+            path.join(OUTPUT_DIR, alias)
           );
-          const symlinkPath = path.join(symlinkDir, filename);
-          // Also create a site-style symlink without resource type for easy browsing
-          const siteDir = path.join(OUTPUT_DIR, hostname, dirPath);
-          const sitePath = path.join(siteDir, filename);
-          aliasPaths.push(symlinkPath, sitePath);
         }
       } catch (e) {
         // URL parsing or symlink creation failed, skip
