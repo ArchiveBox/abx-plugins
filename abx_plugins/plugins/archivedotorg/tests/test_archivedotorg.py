@@ -43,9 +43,12 @@ def _run_archivedotorg_hook(
     )
 
 
-def test_submits_to_configured_archivedotorg_endpoint(httpserver):
+@pytest.mark.parametrize("endpoint", ["/save/{url}", "/save?mode=archive"])
+def test_submits_to_configured_archivedotorg_endpoint(httpserver, endpoint):
     archived_path = "/web/20260610123456/https://example.com"
-    httpserver.expect_request("/save/https://example.com").respond_with_data(
+    httpserver.expect_request(
+        "/save/https://example.com", query_string="mode=archive" if "?" in endpoint else ""
+    ).respond_with_data(
         "saved",
         status=200,
         headers={
@@ -59,7 +62,7 @@ def test_submits_to_configured_archivedotorg_endpoint(httpserver):
 
         env = os.environ.copy()
         env["SNAP_DIR"] = str(tmpdir)
-        env["ARCHIVEDOTORG_ENDPOINT"] = f"{httpserver.url_for('/save')}/{{url}}"
+        env["ARCHIVEDOTORG_ENDPOINT"] = httpserver.url_for("/save") + endpoint.removeprefix("/save")
 
         result = _run_archivedotorg_hook(tmpdir, env)
 
@@ -151,7 +154,7 @@ def test_archivedotorg_http_429_is_deterministic_noresults(httpserver):
 
         env = os.environ.copy()
         env["SNAP_DIR"] = str(tmpdir)
-        env["ARCHIVEDOTORG_ENDPOINT"] = f"{httpserver.url_for('/save')}/{{url}}"
+        env["ARCHIVEDOTORG_ENDPOINT"] = httpserver.url_for("/save") + "/{url}"
 
         result = _run_archivedotorg_hook(tmpdir, env)
 

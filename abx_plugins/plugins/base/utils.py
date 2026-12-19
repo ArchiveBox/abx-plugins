@@ -618,7 +618,11 @@ def _schema_model(schema_json: str):
     from jambo import SchemaConverter
     from pydantic import ConfigDict
 
-    model = SchemaConverter.build(json.loads(schema_json))
+    schema = json.loads(schema_json)
+    # Jambo requires an identifier for the model even when the plugin's
+    # display title contains spaces. Preserve the original manifest title.
+    schema["title"] = "_".join(schema["title"].split())
+    model = SchemaConverter.build(schema)
     model.model_config = ConfigDict(
         validate_assignment=True,
         use_enum_values=True,

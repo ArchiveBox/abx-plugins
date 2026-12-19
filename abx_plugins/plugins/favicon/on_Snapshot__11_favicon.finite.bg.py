@@ -47,13 +47,32 @@ OUTPUT_FILE = "favicon.ico"
 SUCCESS_OUTPUT = f"{PLUGIN_DIR}/{OUTPUT_FILE}"
 
 
-def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, bytes]:
+def http_get(url: str, headers: dict[str, str], deadline: float) -> tuple[int, bytes]:
+    def remaining_timeout() -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("FAVICON_TIMEOUT exceeded")
+        return remaining
+
     req = Request(url, headers=headers)
     try:
-        with urlopen(req, timeout=timeout) as response:
-            return response.getcode() or 0, response.read()
-    except HTTPError as e:
-        return e.code, e.read()
+        response = urlopen(req, timeout=remaining_timeout())
+    except HTTPError as error:
+        error.close()
+        return error.code, b""
+    with response:
+        # Socket timeouts alone reset with every byte of a slow response.
+        # read1 returns after one buffered read so we can enforce the shared budget.
+        body = bytearray()
+        while True:
+            remaining = remaining_timeout()
+            if response.fp is None:
+                return response.getcode() or 0, bytes(body)
+            response.fp.raw._sock.settimeout(remaining)
+            chunk = response.read1(65536)
+            if not chunk:
+                return response.getcode() or 0, bytes(body)
+            body.extend(chunk)
 
 
 def save_favicon(body: bytes) -> str:
@@ -91,12 +110,6 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
     provider_template = (config.FAVICON_PROVIDER or "").strip()
     headers = {"User-Agent": user_agent}
 
-    def remaining_timeout() -> float:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise TimeoutError(f"FAVICON_TIMEOUT exceeded after {timeout} seconds")
-        return remaining
-
     # Build list of possible favicon URLs
     parsed = urlparse(url)
     base_url = f"{parsed.scheme}://{parsed.netloc}"
@@ -113,7 +126,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
         status_code, body = http_get(
             url,
             headers=headers,
-            timeout=remaining_timeout(),
+            deadline=deadline,
         )
         if 200 <= status_code < 300 and body:
             html = body.decode("utf-8", errors="replace")
@@ -141,7 +154,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
             status_code, body = http_get(
                 favicon_url,
                 headers=headers,
-                timeout=remaining_timeout(),
+                deadline=deadline,
             )
             if 200 <= status_code < 300 and body:
                 return True, save_favicon(body), ""
@@ -157,7 +170,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
             status_code, body = http_get(
                 provider_url,
                 headers=headers,
-                timeout=remaining_timeout(),
+                deadline=deadline,
             )
             if 200 <= status_code < 300 and body:
                 return True, save_favicon(body), ""

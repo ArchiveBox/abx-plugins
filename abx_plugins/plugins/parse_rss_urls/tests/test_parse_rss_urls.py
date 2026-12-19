@@ -93,7 +93,8 @@ class TestParseRssUrls:
         assert "First Post" in titles
         assert "Second Post" in titles
 
-    def test_extracts_urls_from_atom_feed(self, tmp_path):
+    @pytest.mark.parametrize("prefix", ["", "atom:"])
+    def test_extracts_urls_from_atom_feed(self, tmp_path, prefix):
         """Test extracting URLs from an Atom feed."""
         input_file = tmp_path / "feed.atom"
         input_file.write_text("""<?xml version="1.0" encoding="UTF-8"?>
@@ -111,6 +112,10 @@ class TestParseRssUrls:
   </entry>
 </feed>
         """)
+        if prefix:
+            content = input_file.read_text().replace("<feed ", '<atom:feed xmlns:atom="http://www.w3.org/2005/Atom" ')
+            content = content.replace("</feed>", "</atom:feed>").replace("?>", "?><?xml-stylesheet href='feed.xsl'?>")
+            input_file.write_text("\ufeff" + content)
 
         result = run_parse_rss_urls(
             [str(SCRIPT_PATH), "--url", f"file://{input_file}"],
@@ -203,7 +208,7 @@ class TestParseRssUrls:
         """Feed-shaped XML errors remain hard failures instead of silent noresults."""
         httpserver.expect_request("/feed.rss").respond_with_data(
             """<?xml version="1.0"?>
-<!DOCTYPE rss [
+<!DOCTYPE rss SYSTEM "feed[>].dtd" [
   <!ENTITY local SYSTEM "file:///etc/passwd">
 ]>
 <rss version="2.0">

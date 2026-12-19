@@ -57,7 +57,7 @@ UNSAFE_XML_MARKERS = (
     "<xinclude:include",
 )
 XML_ROOT_RE = re.compile(r"<([A-Za-z_][\w:.-]*)\b")
-FEED_ROOT_NAMES = {"rss", "feed", "rdf:rdf"}
+FEED_ROOT_NAMES = {"rss", "feed", "rdf"}
 
 feedparser: Any | None
 try:
@@ -104,32 +104,38 @@ def reject_xml_file_loading_features(content: str) -> None:
 
 
 def strip_xml_prefix(content: str) -> str:
-    remaining = content.lstrip()
-    if remaining.lower().startswith("<?xml"):
-        end = remaining.find("?>")
-        remaining = remaining[end + 2 :].lstrip() if end != -1 else remaining
-
-    while remaining.startswith("<!--"):
-        end = remaining.find("-->")
-        if end == -1:
-            return remaining
-        remaining = remaining[end + 3 :].lstrip()
-
-    if remaining.lower().startswith("<!doctype"):
-        subset_start = remaining.find("[")
-        first_tag_end = remaining.find(">")
-        if subset_start != -1 and (first_tag_end == -1 or subset_start < first_tag_end):
-            end = remaining.find("]>")
-            remaining = remaining[end + 2 :].lstrip() if end != -1 else remaining
-        elif first_tag_end != -1:
-            remaining = remaining[first_tag_end + 1 :].lstrip()
-
-    while remaining.startswith("<!--"):
-        end = remaining.find("-->")
-        if end == -1:
-            return remaining
-        remaining = remaining[end + 3 :].lstrip()
-
+    remaining = content.lstrip("\ufeff \t\r\n")
+    # Inspect the root before handing content to a parser. A DTD can have
+    # quoted delimiters and an internal subset, including XML comments.
+    while remaining.startswith(("<?", "<!--", "<!DOCTYPE")):
+        if remaining.startswith("<!DOCTYPE"):
+            quote = None
+            subset = False
+            index = 9
+            while index < len(remaining):
+                char = remaining[index]
+                if quote:
+                    if char == quote:
+                        quote = None
+                elif remaining.startswith("<!--", index):
+                    index = remaining.find("-->", index + 4)
+                    if index < 0:
+                        return remaining
+                    index += 2
+                elif char in ('"', "'"):
+                    quote = char
+                elif char in "[]":
+                    subset = char == "["
+                elif char == ">" and not subset:
+                    break
+                index += 1
+            remaining = remaining[index + 1 :].lstrip()
+        else:
+            marker = "?>" if remaining.startswith("<?") else "-->"
+            end = remaining.find(marker)
+            if end < 0:
+                return remaining
+            remaining = remaining[end + len(marker) :].lstrip()
     return remaining
 
 
@@ -137,7 +143,7 @@ def looks_like_feed_content(content: str) -> bool:
     root = XML_ROOT_RE.match(strip_xml_prefix(content))
     if not root:
         return False
-    return root.group(1).lower() in FEED_ROOT_NAMES
+    return root.group(1).rsplit(":", 1)[-1].lower() in FEED_ROOT_NAMES
 
 
 def persist_records(records: list[dict]) -> tuple[str, str]:

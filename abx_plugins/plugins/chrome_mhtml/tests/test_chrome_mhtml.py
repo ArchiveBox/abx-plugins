@@ -100,13 +100,13 @@ const childToken = process.argv[3];
 
 (async () => {
     const puppeteer = chromeUtils.resolvePuppeteerModule();
+    const deadline = Date.now() + 30000;
     const connection = await chromeUtils.connectToPage({
         chromeSessionDir,
         timeoutMs: 30000,
         requireTargetId: true,
         puppeteer,
     });
-    const deadline = Date.now() + 30000;
     try {
         while (Date.now() < deadline) {
             for (const frame of connection.page.frames()) {
