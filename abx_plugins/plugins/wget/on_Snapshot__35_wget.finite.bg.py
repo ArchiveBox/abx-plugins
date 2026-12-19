@@ -37,6 +37,7 @@ signal.signal(signal.SIGTERM, signal.SIG_IGN)
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
     print("wget download started", flush=True)
 
+import json
 import os
 import re
 import subprocess
@@ -91,6 +92,21 @@ def unescape_wget_filename(name: str) -> str:
     ).decode("utf-8", "surrogateescape")
 
 
+def has_response_trailers(url: str) -> bool:
+    """Check the optional headers capture for this page before fetching requisites."""
+    try:
+        record = json.loads((SNAP_DIR / "headers" / "headers.json").read_bytes())
+    except (OSError, ValueError):
+        return False
+    if not isinstance(record, dict) or record.get("url") != url:
+        return False
+    headers = record.get("response_headers", record.get("headers"))
+    return isinstance(headers, dict) and any(
+        name.lower() == "trailer" and isinstance(value, str) and value.strip()
+        for name, value in headers.items()
+    )
+
+
 def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
     """
     Archive URL using wget.
@@ -110,11 +126,13 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
     # --timeout resets the connection timeout too. Apply the shorter TCP
     # deadline afterwards so one unreachable asset cannot consume minutes of
     # the page budget before wget even tries the remaining requisites.
-    cmd = [
-        binary,
-        f"--timeout={timeout}",
-        *wget_args,
-    ]
+    cmd = [binary, f"--timeout={timeout}"]
+    # GNU Wget 1.25 reads only one line after the final chunk. A trailer
+    # leaves a CRLF on the socket, so Wget treats the next response as
+    # HTTP/0.9 and waits for EOF even after the whole file has arrived.
+    if has_response_trailers(url):
+        cmd.append("--no-http-keep-alive")
+    cmd.extend(wget_args)
 
     if user_agent:
         cmd.append(f"--user-agent={user_agent}")
