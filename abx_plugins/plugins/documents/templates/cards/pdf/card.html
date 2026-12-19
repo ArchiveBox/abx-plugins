@@ -8,9 +8,9 @@ so missing previews still leave the document identifiable.
     {% with preview="pdftoppm/"|add:file.path|add:".png" %}
     {% for image in all_files %}
         {% if image.path == preview or file.path == "pdf/output.pdf" and image.path == "pdf/preview.png" %}
-            <img alt="" src="{{ image.raw_url }}" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;object-position:top;background:white">
+            <img alt="" src="{{ image.raw_url }}" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:1;object-position:top;background:white">
         {% elif file.path == "pdf/output.pdf" and image.path == "screenshot/screenshot.png" %}
-            <img alt="" src="{{ image.raw_url }}" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top">
+            <img alt="" src="{{ image.raw_url }}" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top">
         {% endif %}
     {% endfor %}
     {% endwith %}
