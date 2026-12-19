@@ -3850,6 +3850,30 @@ def test_http_only_navigation_does_not_require_https_first_dialog(
         assert "Deterministic Local Fixture" in page["bodyText"]
 
 
+def test_navigation_detects_history_back_to_blank(tmp_path, httpserver):
+    """A committed history entry has no pending HTTP response to wait for."""
+    httpserver.expect_request("/return.html").respond_with_data(
+        '<body onload="history.back()">Article</body>',
+        content_type="text/html",
+    )
+    url = httpserver.url_for("/return.html")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (_, _, chrome, env):
+        result = subprocess.run(
+            [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
+            cwd=chrome,
+            env=env | {"CHROME_DELAY_AFTER_LOAD": "1", "CHROME_TIMEOUT": "10"},
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert result.returncode == 1, result.stdout + result.stderr
+        navigation = json.loads((chrome / "navigation.json").read_text())
+        assert navigation["pageUrl"] == "about:blank", navigation
+        assert "returned to about:blank" in navigation["error"]
+        assert navigation["status"] == 200
+        assert navigation["attempts"] == 1
+
+
 def test_navigation_rejects_unreachable_client_side_replacement(
     tmp_path,
     free_tcp_port,

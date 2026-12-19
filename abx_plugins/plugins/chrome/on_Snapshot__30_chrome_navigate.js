@@ -405,6 +405,16 @@ async function navigate(url) {
           readyState: document.readyState,
           contentType: document.contentType,
         })).catch(() => null);
+        // history.back() can restore this tab's initial about:blank after
+        // the HTTP document loads. That committed loader has no network
+        // response to wait for. A pending HTTP replacement clears
+        // mainDocumentResponse, so keep waiting for that case.
+        if (requestId === mainRequestId && mainDocumentResponse &&
+            currentTree.frame.loaderId !== mainDocumentLoaderId &&
+            currentTree.frame.url === "about:blank" && state?.url === "about:blank" &&
+            state.readyState === "complete") {
+          throw new Error("Navigation returned to about:blank");
+        }
         if (requestId === mainRequestId && readyStates.includes(state?.readyState) &&
             (!requestId || (documentResponse && documentResponse.loaderId === currentTree.frame.loaderId))) {
           return { ...state, status: documentResponse?.status || null };
