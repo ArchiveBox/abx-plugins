@@ -222,7 +222,10 @@ def test_screenshot_pages(tmp_path, screenshot_httpserver):
             (5, [600, 600, 600, 117]),
             (1, []),
         ]:
-            settings = env | {"SCREENSHOT_RESOLUTION": "800,600"}
+            settings = env | {
+                "SCREENSHOT_RESOLUTION": "800,600",
+                "NODE_DEBUG": "puppeteer:protocol:SEND*",
+            }
             if limit is not None:
                 settings["SCREENSHOT_MAX_PAGES"] = str(limit)
             result = subprocess.run(
@@ -238,6 +241,17 @@ def test_screenshot_pages(tmp_path, screenshot_httpserver):
             assert record is not None, result.stdout
             assert record["status"] == "succeeded"
             assert record["output_str"] == "screenshot/screenshot.png"
+            # A clip silently enables capture beyond the viewport in Puppeteer.
+            # Verify what Chrome actually received for every scrolled page.
+            captures = [
+                line
+                for line in result.stderr.splitlines()
+                if '"method":"Page.captureScreenshot"' in line
+            ]
+            assert len(captures) == max(1, len(heights)), result.stderr
+            assert all('"captureBeyondViewport":false' in line for line in captures), (
+                captures
+            )
             expected = {"screenshot.png": (800, 600)}
             expected.update(
                 {f"screenshot-{i}.png": (800, h) for i, h in enumerate(heights, 1)},

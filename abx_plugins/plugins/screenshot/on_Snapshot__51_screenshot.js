@@ -135,7 +135,10 @@ async function capturePages(page, viewport, maxPages, timeoutMs) {
     // snapshot has taken focus while we waited for images.
     await page.bringToFront();
     const pixels = await withTimeout(
-      () => page.screenshot({ type: "png", fullPage: false, clip }),
+      // Puppeteer enables captureBeyondViewport for clips, which can make
+      // Chrome rasterize a tall document and exhaust several GiB per tab.
+      // Each strip is already visible after scrolling, including the last crop.
+      () => page.screenshot({ type: "png", fullPage: false, captureBeyondViewport: false, clip }),
       remaining(),
       "Screenshot capture timed out"
     );
