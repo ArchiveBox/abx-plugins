@@ -43,6 +43,7 @@ import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote
 
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
@@ -90,6 +91,40 @@ def unescape_wget_filename(name: str) -> str:
         lambda match: bytes([int(match[1], 8)]),
         name.encode("utf-8", "surrogateescape"),
     ).decode("utf-8", "surrogateescape")
+
+
+def document_filename(filename: str) -> str:
+    """Keep the primary document's Unicode name alongside wget's converted links."""
+    path = Path(filename)
+    if "%" not in path.name:
+        return filename
+
+    # Only decode UTF-8 multibyte sequences. Wget's ASCII escapes for
+    # separators, control characters and reserved names must stay literal.
+    try:
+        name = re.sub(
+            r"(?:%[89A-Fa-f][0-9A-Fa-f])+",
+            lambda match: unquote(match[0], errors="strict"),
+            path.name,
+        )
+    except UnicodeDecodeError:
+        # The byte limit can cut the final escape sequence short.
+        return filename
+    if (
+        name == path.name
+        or path.is_symlink()
+        or not path.resolve().is_relative_to(OUTPUT_DIR)
+    ):
+        return filename
+    # Wget already converted page and asset references to the escaped
+    # path. Renaming would break them. Never replace a different file.
+    native = path.with_name(name)
+    try:
+        native.hardlink_to(path)
+    except FileExistsError:
+        if native.is_symlink() or not native.samefile(path):
+            return filename
+    return str(native)
 
 
 def has_response_trailers(url: str) -> bool:
@@ -211,7 +246,7 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
                         f"WARNING: {error}; keeping the saved page {filename}",
                         file=sys.stderr,
                     )
-                return True, filename, ""
+                return True, document_filename(filename), ""
 
         if error:
             # Nothing was saved, so wget never reached any page requisites and

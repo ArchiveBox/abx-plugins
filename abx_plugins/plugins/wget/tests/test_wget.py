@@ -655,6 +655,55 @@ def test_long_unicode_requisite_keeps_page_and_local_link(httpserver, tmp_path, 
         file.name.encode("utf-8")
 
 
+def test_unicode_document_preserves_wget_links_and_existing_files(httpserver, tmp_path):
+    """Wget must be able to refer back to the saved document by its encoded name."""
+    from urllib.parse import quote, unquote
+
+    loaded = install_required_binary_from_config(PLUGIN_DIR, "wget")
+    article = "/über.html"
+    asset = "/x" + "🌐" * 70 + ".css"
+    httpserver.expect_request(article).respond_with_data(
+        f'<html><head><link rel="stylesheet" href="{quote(asset)}"></head>'
+        f'<body><a href="{quote(article)}">Article</a></body></html>',
+        content_type="text/html",
+    )
+    httpserver.expect_request(asset).respond_with_data(
+        "body { color: blue }",
+        content_type="text/css",
+    )
+
+    def download():
+        result = subprocess.run(
+            [str(WGET_HOOK), "--url", httpserver.url_for(article)],
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "SNAP_DIR": str(tmp_path),
+                "WGET_BINARY": str(loaded.loaded_abspath),
+                "WGET_WARC_ENABLED": "False",
+            },
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "succeeded", record
+        return tmp_path / record["output_str"]
+
+    page = download()
+    assert page.name == "über.html"
+    css, link = (part.split('"')[0] for part in page.read_text().split('href="')[1:])
+    assert (page.parent / unquote(css)).read_text() == "body { color: blue }"
+    assert (page.parent / unquote(link)).read_bytes() == page.read_bytes()
+    page.unlink()
+    page.write_bytes(b"independent file")
+    second = download()
+    assert second != page and "Article" in second.read_text()
+    assert page.read_bytes() == b"independent file"
+
+
 def test_missing_page_requisite_keeps_saved_main_page(httpserver, tmp_path):
     """wget exits 8 for any 404, but a missing stylesheet must not fail the page."""
     loaded = install_required_binary_from_config(PLUGIN_DIR, "wget")
