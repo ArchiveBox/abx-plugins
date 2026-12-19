@@ -18,6 +18,7 @@ Examples:
 import sys
 import json
 import os
+import re
 from importlib import import_module
 from pathlib import Path
 from datetime import datetime, timezone
@@ -111,7 +112,6 @@ def main(
             timeout=CONFIG.TIMEOUT,
             user_agent=CONFIG.USER_AGENT,
         )
-        reject_xml_file_loading_features(content)
     except Exception as e:
         if url.startswith(("http://", "https://")):
             # Snapshot URL fetching is only a fallback when no staticfile import
@@ -122,6 +122,23 @@ def main(
             emit_result(status, output_str)
             sys.exit(0)
         emit_result("failed", f"Failed to fetch {url}: {e}")
+        sys.exit(1)
+
+    try:
+        reject_xml_file_loading_features(content)
+    except ValueError as error:
+        # Many ordinary pages declare an HTML doctype. Only distinguish
+        # feeds here, after rejection, so no rejected input reaches feedparser.
+        # A feed may start with a BOM, processing instructions or a DTD.
+        if url.startswith(("http://", "https://")) and not re.search(
+            r"<(?:[\w.-]+:)?(?:rss|feed|rdf)(?=[\s/>])",
+            content,
+            re.IGNORECASE,
+        ):
+            status, output_str = persist_records([])
+            emit_result(status, output_str)
+            sys.exit(0)
+        emit_result("failed", str(error))
         sys.exit(1)
 
     # Parse the feed
