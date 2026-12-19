@@ -553,14 +553,18 @@ def main(
             with urllib.request.urlopen(req, timeout=timeout) as response:
                 final_url = response.geturl()
                 if isinstance(final_url, str) and final_url.lower().startswith(
-                    HTTP_PREFIXES
+                    HTTP_PREFIXES,
                 ):
                     root_url = final_url
                 with io.TextIOWrapper(
-                    response, encoding="utf-8", errors="replace"
+                    response,
+                    encoding="utf-8",
+                    errors="replace",
                 ) as reader:
                     extract_urls_from_reader(
-                        reader, root_url=root_url, urls_found=urls_found
+                        reader,
+                        root_url=root_url,
+                        urls_found=urls_found,
                     )
         else:
             pass
