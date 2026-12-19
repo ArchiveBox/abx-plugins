@@ -313,12 +313,15 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
             }
           };
           const onMessage = (message, sender) => {
-            if (
-              sender.tab?.id !== exactTab.id ||
-              !message.method?.endsWith(".download")
-            ) {
+            if (sender.tab?.id !== exactTab.id) return;
+            // SingleFile can leave a failed task marked "processing" after
+            // serialization throws. Its error message is terminal: no download
+            // will follow. Do not include details, which contain the page URL.
+            if (message.method === "ui.processError") {
+              fail(new Error(`SingleFile capture failed: ${message.error || "unknown error"}`));
               return;
             }
+            if (!message.method?.endsWith(".download")) return;
             // Do not return a Promise from this listener: SingleFile's own
             // background listener must provide the download response.
             (async () => {
