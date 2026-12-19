@@ -117,10 +117,17 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
                 crash = f"""
 const cu = require({json.dumps(str(CHROME_UTILS))});
 (async () => {{
-  const {{browser, page}} = await cu.connectToPage({{chromeSessionDir: {json.dumps(str(chrome))}}});
+  const {{browser, page, targetId}} = await cu.connectToPage({{chromeSessionDir: {json.dumps(str(chrome))}}});
   try {{
     const session = await page.createCDPSession();
-    const crashed = new Promise(resolve => page.once("error", err => resolve(err.message)));
+    // The tab hook closes a crashed target immediately. Its page session can
+    // detach before Puppeteer emits "error", so observe the exact target from
+    // the browser connection, independently of SingleFile's page listener.
+    const crashed = new Promise(resolve => {{
+      cu.getBrowserConnection(browser).on("Target.targetCrashed", event => {{
+        if (event.targetId === targetId) resolve(event.status);
+      }});
+    }});
     session.send("Page.crash").catch(() => {{}});
     console.log(await crashed);
   }} finally {{ await browser.disconnect(); }}
@@ -134,7 +141,7 @@ const cu = require({json.dumps(str(CHROME_UTILS))});
                     text=True,
                     timeout=10,
                 )
-                assert result.returncode == 0 and "crash" in result.stdout.lower(), (
+                assert result.returncode == 0 and result.stdout.strip() == "crashed", (
                     result.stdout + result.stderr
                 )
                 try:
