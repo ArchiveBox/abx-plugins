@@ -54,12 +54,46 @@ process.chdir(OUTPUT_DIR);
 const OUTPUT_FILE = "output.pdf";
 const CHROME_SESSION_DIR = "../chrome";
 
+// Chrome's PDF compositor can spend minutes on one unbroken glyph run,
+// even if the line is clipped to a small embedded data preview. Adjacent
+// Text nodes paint in smaller runs without inserting line breaks or markup.
+function splitPrintRuns() {
+  const changes = [];
+  for (const pre of document.querySelectorAll("pre")) {
+    const node = pre.firstChild;
+    if (node?.nodeType !== Node.TEXT_NODE || node.nextSibling) continue;
+    const text = node.data;
+    // Keep ordinary source listings and complex shaping untouched.
+    if (text.length < 65536 || /[^ -~]/.test(text)) continue;
+    const pieces = document.createDocumentFragment();
+    for (let i = 0; i < text.length; i += 1024) {
+      pieces.appendChild(document.createTextNode(text.slice(i, i + 1024)));
+    }
+    const parts = Array.from(pieces.childNodes);
+    node.replaceWith(pieces);
+    changes.push([pre, node, parts]);
+  }
+  if (!changes.length) return null;
+  return () => {
+    // Other extractors share this document. Restore the original node
+    // identity, without rolling back live page edits made during printing.
+    for (const [pre, node, parts] of changes) {
+      if (
+        pre.childNodes.length === parts.length &&
+        parts.every((part, i) => pre.childNodes[i] === part) &&
+        pre.textContent === node.data
+      ) pre.replaceChildren(node);
+    }
+  };
+}
+
 async function printToPdf(url, timeoutMs) {
   // Output directory is current directory (hook already runs in output dir)
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const tempOutputPath = tempPathFor(outputPath);
 
   let browser = null;
+  let restores = [];
 
   try {
     const connection = await connectToPage({
@@ -71,6 +105,13 @@ async function printToPdf(url, timeoutMs) {
     browser = connection.browser;
     const page = connection.page;
     console.log("PDF capture started");
+
+    // Data previews often live in a cross-origin iframe. A frame can
+    // navigate or disappear while preparing the print, so keep cleanup
+    // independent for each document and report any failed preparation.
+    restores = await Promise.allSettled(
+      page.frames().map((frame) => frame.evaluateHandle(splitPrintRuns)),
+    );
 
     // Print to PDF
     console.log("rendering page to PDF...");
@@ -98,9 +139,26 @@ async function printToPdf(url, timeoutMs) {
   } catch (e) {
     return { success: false, error: `${e.name}: ${e.message}` };
   } finally {
-    if (browser) {
-      browser.disconnect();
-    }
+    await Promise.all(
+      restores.map(async (result) => {
+        if (result.status === "rejected") {
+          console.error("PDF text preparation:", result.reason.message);
+          return;
+        }
+        const handle = result.value;
+        // No remote object was allocated for ordinary frames returning null.
+        if (!handle.remoteObject().objectId) return;
+        try {
+          await handle.evaluate((undo) => undo());
+        } catch (error) {
+          // Navigation destroys the old context, including its text nodes.
+          console.error("PDF text cleanup:", error.message);
+        } finally {
+          await handle.dispose();
+        }
+      }),
+    );
+    if (browser) browser.disconnect();
   }
 }
 

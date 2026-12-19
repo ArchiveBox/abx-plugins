@@ -139,6 +139,61 @@ def test_extracts_pdf_from_example_com(chrome_test_url):
         assert preview_file.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
+def test_prints_long_pre_in_subframe_without_changing_text(tmp_path, httpserver):
+    # Data repositories embed unwrapped megabyte-wide previews in a small
+    # iframe. A single glyph run keeps Chrome's print compositor busy for minutes.
+    line = "0123456789abcdef" * 65536
+    httpserver.expect_request("/preview").respond_with_data(
+        f"<pre>{line}</pre>",
+        content_type="text/html",
+    )
+    httpserver.expect_request("/paper").respond_with_data(
+        '<p>Dataset preview</p><iframe src="/preview"></iframe>',
+        content_type="text/html",
+    )
+    url = httpserver.url_for("/paper")
+    with chrome_session(tmp_path, test_url=url, timeout=30) as (_, _, chrome_dir, env):
+        pdf_dir = chrome_dir.parent / "pdf"
+        pdf_dir.mkdir(exist_ok=True)
+        result = subprocess.run(
+            [str(PDF_HOOK), f"--url={url}"],
+            cwd=pdf_dir,
+            env=env | {"PDF_TIMEOUT": "15"},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "succeeded"
+        assert (pdf_dir / "output.pdf").read_bytes().startswith(b"%PDF")
+        # The shared tab is still used by later hooks.
+        script = (
+            f"const utils = require({json.dumps(str(CHROME_UTILS))});\n"
+            + """
+        (async () => {
+          const { browser, page } = await utils.connectToPage({chromeSessionDir: process.argv[1]});
+          try {
+            const frame = page.frames().find(f => f.url().endsWith('/preview'));
+            process.stdout.write(await frame.$eval('pre', pre =>
+              pre.childNodes.length === 1 ? pre.textContent : 'unexpected nodes'));
+          } finally {
+            browser.disconnect();
+          }
+        })();
+        """
+        )
+        check = subprocess.run(
+            [env["NODE_BINARY"], "-e", script, str(chrome_dir)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=True,
+        )
+        assert check.stdout == line
+
+
 def test_pdf_render_honors_configured_timeout(tmp_path, httpserver, chrome_test_url):
     """A real pending web font must use PDF_TIMEOUT, not Puppeteer's 30s default."""
     font_started = threading.Event()
