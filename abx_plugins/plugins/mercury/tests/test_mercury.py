@@ -916,5 +916,43 @@ def test_saved_reddit_thread_keeps_post_and_nested_replies(tmp_path):
     assert saved.read_text() == source
 
 
+def test_saved_article_keeps_short_body_next_to_inline_script(tmp_path):
+    saved = tmp_path / "dom" / "output.html"
+    saved.parent.mkdir()
+    # On a short article Mercury scores the original HTML again. A sidebar's
+    # embedded page state can outscore every visible paragraph on that pass.
+    related = "Explore more items, see the catalog, or browse related news. " * 1000
+    source = (
+        '<html><head><title>Recording a page</title></head><body><div id="app">'
+        "<article><h1>Recording a page</h1><p>Save the page, then open the archive.</p>"
+        "<p>Check the saved file.</p></article></div>"
+        '<div class="related"><div><script>window.pageState = {"description":"'
+        + related
+        + '"};</script><style>.item {display: block;}</style></div></div></body></html>'
+    )
+    saved.write_text(source)
+    result = subprocess.run(
+        [str(MERCURY_HOOK), "--url", "https://archivebox.io/"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "MERCURY_BINARY": require_mercury_binary(),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record is not None, result.stdout
+    assert record["status"] == "succeeded", record
+    text = (tmp_path / "mercury/content.txt").read_text()
+    assert "Save the page, then open the archive." in text
+    assert "Check the saved file." in text
+    assert "Explore more items" not in text
+    assert saved.read_text() == source
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

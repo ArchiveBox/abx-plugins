@@ -53,6 +53,11 @@ const html = fs.readFileSync(0, 'utf8');
 const $ = cheerio.load(html);
 const removed = { href: 0, src: 0, srcset: 0 };
 
+// Mercury drops these during initial cleanup, but its short-article fallback
+// reparses the supplied HTML. Keep large inline scripts and styles out of
+// every pass so they can't outweigh the visible text or fill the Node heap.
+$('script, style').remove();
+
 // Hidden alerts can satisfy Mercury's minimum text length and prevent its
 // normal article fallback. Keep findable content in the until-found state.
 // attr('hidden') normalizes boolean attributes; attr() preserves their values.
