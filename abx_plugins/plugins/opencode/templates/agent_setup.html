@@ -1,6 +1,6 @@
 {% block title %}{% if not embedded %}OpenCode Agent{% endif %}{% endblock %}
 {% load core_tags %}
-{% block footer %}{{ block.super }}{% if disabled %}{% plugin_ui "opencode" "importers/providers" %}{% endif %}{% endblock %}
+{% block footer %}{% if not embedded %}{{ block.super }}{% endif %}{% if disabled %}{% plugin_ui "opencode" "importers/providers" %}{% endif %}{% endblock %}
 {% block content %}
 {% if embedded %}
 <!doctype html>
