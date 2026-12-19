@@ -17,6 +17,7 @@ import rich_click as click
 
 from abx_plugins.plugins.base.utils import (
     captured_document_path,
+    has_failed_source_navigation,
     emit_archive_result_record,
     load_config,
 )
@@ -60,6 +61,15 @@ def main(url: str) -> None:
         # Inspect the same raw bytes Chrome received. Some origins stall a
         # second client even after the browser has finished loading the page.
         document = captured_document_path(output_dir.parent, url)
+        # A feed probe against an unreachable source can block the whole
+        # snapshot for a second TCP timeout after Chrome has already failed.
+        if not document and has_failed_source_navigation(
+            url,
+            output_dir.parent,
+            connection_only=True,
+        ):
+            emit_archive_result_record("failed", "Source navigation failed")
+            raise SystemExit(1)
         with (
             document.open("rb")
             if document

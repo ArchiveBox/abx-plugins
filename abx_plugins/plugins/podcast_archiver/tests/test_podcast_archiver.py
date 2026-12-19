@@ -52,3 +52,43 @@ def test_disabled(tmp_path):
     )
     assert result.returncode == 0
     assert json.loads(result.stdout.splitlines()[-1])["status"] == "skipped"
+
+
+def test_unreachable_source_is_not_fetched_again(tmp_path, ensure_chrome_test_prereqs):
+    import socket
+
+    from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+        CHROME_NAVIGATE_HOOK,
+        chrome_session,
+    )
+
+    # A closed local port yields a real failed Chrome navigation.
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        url = f"http://127.0.0.1:{listener.getsockname()[1]}/feed"
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (_, _, chrome, env):
+        navigation = subprocess.run(
+            [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
+            cwd=chrome,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert navigation.returncode != 0, navigation.stdout
+        state = json.loads((chrome / "navigation.json").read_text())
+        assert "ERR_CONNECTION_REFUSED" in state["error"], state
+        result = subprocess.run(
+            [sys.executable, str(HOOK), f"--url={url}"],
+            cwd=chrome.parent,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert result.returncode == 1, result.stderr
+        assert json.loads(result.stdout.splitlines()[-1]) == {
+            "type": "ArchiveResult",
+            "status": "failed",
+            "output_str": "Source navigation failed",
+        }

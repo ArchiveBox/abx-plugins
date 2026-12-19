@@ -45,6 +45,7 @@ from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     build_request,
     captured_document_path,
+    has_failed_source_navigation,
     get_config,
     iri_to_uri,
 )
@@ -258,11 +259,16 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
         urljoin(base_url, "/apple-touch-icon.png"),
     ]
 
+    # Four more connections to a dead origin can consume the entire hook
+    # budget before the independent favicon provider gets a chance.
+    unreachable = has_failed_source_navigation(url, SNAP_DIR, connection_only=True)
     # Try to extract favicon URL from HTML link tags
     try:
         document = captured_document_path(SNAP_DIR, url)
         if document:
             status_code, body = 200, document.read_bytes()
+        elif unreachable:
+            status_code, body = 0, b""
         else:
             status_code, body = http_get(url, headers=headers, deadline=hook_deadline)
         if 200 <= status_code < 300 and body:
@@ -287,6 +293,10 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
 
     # Try each URL until we find one that works
     for favicon_url in favicon_urls:
+        if unreachable and urlparse(favicon_url).netloc == parsed.netloc:
+            if body := next(captured_icon(favicon_url), None):
+                return True, save_favicon(body), ""
+            continue
         if remaining() <= 0:
             break
         try:

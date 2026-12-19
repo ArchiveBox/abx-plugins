@@ -1509,7 +1509,12 @@ def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Pat
     )
 
 
-def has_failed_source_navigation(url: str, snap_dir: Path) -> bool:
+def has_failed_source_navigation(
+    url: str,
+    snap_dir: Path,
+    *,
+    connection_only: bool = False,
+) -> bool:
     """Whether this source already failed navigation or returned an HTTP error."""
     try:
         navigation = json.loads((snap_dir / "chrome/navigation.json").read_text())
@@ -1518,6 +1523,15 @@ def has_failed_source_navigation(url: str, snap_dir: Path) -> bool:
     if not isinstance(navigation, dict) or navigation.get("url") != url:
         return False
     status = navigation.get("status")
+    if connection_only:
+        # Browser policy failures, HTTP errors and download aborts can still
+        # leave a working origin for independent feed and icon requests.
+        return status is None and bool(
+            re.search(
+                r"\bnet::ERR_(?:TIMED_OUT|CONNECTION_TIMED_OUT|CONNECTION_REFUSED|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE)\b",
+                str(navigation.get("error", "")),
+            ),
+        )
     # Capture already tried this source. An HTTP error must not turn each
     # parser into another network retry; saved/imported text takes precedence.
     return (isinstance(status, int) and 400 <= status < 600) or (
