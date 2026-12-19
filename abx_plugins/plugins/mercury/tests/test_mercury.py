@@ -868,5 +868,53 @@ def test_overflow_clipping_preserves_hidden_and_sidebar_exclusion(tmp_path):
     assert saved.read_text() == source
 
 
+def test_saved_reddit_thread_keeps_post_and_nested_replies(tmp_path):
+    # A removed post can still have an entire conversation, even when
+    # Mercury's generic paragraph scorer only finds the author's avatar.
+    saved = tmp_path / "dom" / "output.html"
+    saved.parent.mkdir()
+    source = """<!doctype html><title>Discussion</title>
+        <shreddit-post>
+          <div slot="credit-bar"><img src="/avatar.png"></div>
+          <h1 slot="title">Archiving a discussion</h1>
+          <div slot="post-removed-banner">Post removed</div>
+        </shreddit-post>
+        <shreddit-comment-tree>
+          <shreddit-comment>
+            <div slot="comment"><p>Save the original discussion.</p></div>
+            <shreddit-comment>
+              <div slot="comment"><p>Keep the <a href="/wiki">linked wiki</a> too.</p></div>
+            </shreddit-comment>
+          </shreddit-comment>
+        </shreddit-comment-tree>
+        <aside>More communities</aside>"""
+    saved.write_text(source)
+    result = subprocess.run(
+        [str(MERCURY_HOOK), "--url", "https://www.reddit.com/r/ArchiveBox/comments/"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "MERCURY_BINARY": require_mercury_binary(),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record is not None, result.stdout
+    assert record["status"] == "succeeded", record
+    content = (tmp_path / "mercury/content.html").read_text()
+    text = (tmp_path / "mercury/content.txt").read_text()
+    assert "Post removed" in text
+    assert "Save the original discussion." in text
+    assert text.count("linked wiki") == 1
+    assert 'href="https://www.reddit.com/wiki"' in content
+    assert "More communities" not in text
+    assert "avatar.png" not in content
+    assert saved.read_text() == source
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
