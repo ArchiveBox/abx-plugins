@@ -47,7 +47,8 @@ def _run_archivedotorg_hook(
 def test_submits_to_configured_archivedotorg_endpoint(httpserver, endpoint):
     archived_path = "/web/20260610123456/https://example.com"
     httpserver.expect_request(
-        "/save/https://example.com", query_string="mode=archive" if "?" in endpoint else ""
+        "/save/https://example.com",
+        query_string="mode=archive" if "?" in endpoint else "",
     ).respond_with_data(
         "saved",
         status=200,
@@ -62,7 +63,9 @@ def test_submits_to_configured_archivedotorg_endpoint(httpserver, endpoint):
 
         env = os.environ.copy()
         env["SNAP_DIR"] = str(tmpdir)
-        env["ARCHIVEDOTORG_ENDPOINT"] = httpserver.url_for("/save") + endpoint.removeprefix("/save")
+        env["ARCHIVEDOTORG_ENDPOINT"] = httpserver.url_for(
+            "/save"
+        ) + endpoint.removeprefix("/save")
 
         result = _run_archivedotorg_hook(tmpdir, env)
 
@@ -82,10 +85,20 @@ def test_submits_to_configured_archivedotorg_endpoint(httpserver, endpoint):
         assert len(httpserver.log) == 1
 
 
-@pytest.mark.parametrize("placeholder", ["{url}", "{}"])
+@pytest.mark.parametrize("placeholder", ["{url}", "{}", None])
 def test_query_endpoint_preserves_nested_url(httpserver, tmp_path, placeholder):
     url = "https://news.ycombinator.com/item?id=1&ref=a%2Bb+c#comments"
-    httpserver.expect_request("/save", query_string={"url": url}).respond_with_data(
+    endpoint = httpserver.url_for("/save")
+    if placeholder:
+        endpoint += "?url=" + placeholder
+        path, query = "/save", {"url": url}
+    else:
+        endpoint += "?mode=archive"
+        # The HTTP server decodes path escapes once. The outer query
+        # must still contain only the submission service's own settings.
+        path = "/save/https://news.ycombinator.com/item?id=1&ref=a+b+c#comments"
+        query = {"mode": "archive"}
+    httpserver.expect_request(path, query_string=query).respond_with_data(
         "saved",
         headers={"Content-Location": "/web/20260610123456/" + url},
     )
@@ -95,9 +108,7 @@ def test_query_endpoint_preserves_nested_url(httpserver, tmp_path, placeholder):
         env={
             **os.environ,
             "SNAP_DIR": str(tmp_path),
-            "ARCHIVEDOTORG_ENDPOINT": httpserver.url_for("/save")
-            + "?url="
-            + placeholder,
+            "ARCHIVEDOTORG_ENDPOINT": endpoint,
         },
         capture_output=True,
         text=True,

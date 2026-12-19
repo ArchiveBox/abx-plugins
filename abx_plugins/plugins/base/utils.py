@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import sys
 from urllib.parse import unquote, urlparse
@@ -621,7 +622,7 @@ def _schema_model(schema_json: str):
     schema = json.loads(schema_json)
     # Jambo requires an identifier for the model even when the plugin's
     # display title contains spaces. Preserve the original manifest title.
-    schema["title"] = "_".join(schema["title"].split())
+    schema["title"] = re.sub(r"[^A-Za-z0-9_-]+", "_", schema["title"]) or "PluginConfig"
     model = SchemaConverter.build(schema)
     model.model_config = ConfigDict(
         validate_assignment=True,

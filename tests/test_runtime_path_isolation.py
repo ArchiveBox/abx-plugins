@@ -125,6 +125,15 @@ def test_build_binproviders_scopes_env_provider_to_lib_dir(
     assert by_name["pnpm"].install_root == lib_dir / "pnpm"
 
 
+def test_load_config_accepts_plugin_titles_with_punctuation() -> None:
+    config = load_config(
+        CHROME_CONFIG.parents[1] / "istilldontcareaboutcookies" / "config.json",
+        environ={"ISTILLDONTCAREABOUTCOOKIES_ENABLED": "false"},
+        hydrate_binaries=False,
+    )
+    assert config.ISTILLDONTCAREABOUTCOOKIES_ENABLED is False
+
+
 def test_build_config_model_infers_typed_fields_from_schema() -> None:
     config_model = build_config_model(
         "BaseConfig",

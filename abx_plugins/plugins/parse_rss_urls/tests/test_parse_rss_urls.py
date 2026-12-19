@@ -113,9 +113,13 @@ class TestParseRssUrls:
 </feed>
         """)
         if prefix:
-            content = input_file.read_text().replace("<feed ", '<atom:feed xmlns:atom="http://www.w3.org/2005/Atom" ')
-            content = content.replace("</feed>", "</atom:feed>").replace("?>", "?><?xml-stylesheet href='feed.xsl'?>")
-            input_file.write_text("\ufeff" + content)
+            content = input_file.read_text().replace(
+                "<feed ", '<atom:feed xmlns:atom="http://www.w3.org/2005/Atom" '
+            )
+            content = content.replace("</feed>", "</atom:feed>").replace(
+                "?>", "?><?xml-stylesheet href='feed.xsl'?>"
+            )
+            input_file.write_text("\ufeff" + content, encoding="utf-8")
 
         result = run_parse_rss_urls(
             [str(SCRIPT_PATH), "--url", f"file://{input_file}"],
