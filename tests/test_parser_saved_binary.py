@@ -159,3 +159,64 @@ def test_pdf_navigation_preserves_favicon_without_refetching_document(
         for request, _ in httpserver_ipv4.log[start:]
         if request.path in ("/article", "/paper")
     ]
+
+
+def test_gateway_timeout_does_not_repeat_document_or_block_origin_icon(
+    tmp_path,
+    httpserver_ipv4,
+    ensure_chrome_test_prereqs,
+):
+    import sys
+
+    from abx_plugins.plugins.base.testing import get_hook_script, parse_jsonl_output
+    from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+        CHROME_NAVIGATE_HOOK,
+        chrome_session,
+    )
+    from abx_plugins.plugins.favicon.tests.test_favicon import TEST_ICON_BYTES
+
+    httpserver_ipv4.expect_request("/article").respond_with_data(
+        "Gateway Timeout",
+        status=504,
+    )
+    url = httpserver_ipv4.url_for("/article")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (_, _, chrome, env):
+        navigation = subprocess.run(
+            [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
+            cwd=chrome,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert navigation.returncode != 0, navigation.stdout
+        state = json.loads((chrome / "navigation.json").read_text())
+        assert state["status"] == 504 and state["url"] == url
+    # The origin may still serve static files even when its application
+    # gateway timed out. Only the exact failed document is redundant.
+    httpserver_ipv4.expect_request("/favicon.ico").respond_with_data(
+        TEST_ICON_BYTES,
+        content_type="image/png",
+    )
+    start = len(httpserver_ipv4.log)
+    for plugin in ("podcast_archiver", "favicon"):
+        hook = get_hook_script(
+            Path(__file__).parents[1] / "abx_plugins/plugins" / plugin,
+            "on_Snapshot__*",
+        )
+        assert hook is not None
+        result = subprocess.run(
+            [sys.executable, str(hook), f"--url={url}"],
+            env=env,
+            cwd=chrome.parent,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert result.returncode == (1 if plugin == "podcast_archiver" else 0)
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == (
+            "failed" if plugin == "podcast_archiver" else "succeeded"
+        )
+    assert (chrome.parent / "favicon/favicon.ico").read_bytes() == TEST_ICON_BYTES
+    assert [req.path for req, _ in httpserver_ipv4.log[start:]] == ["/favicon.ico"]

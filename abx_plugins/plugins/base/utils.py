@@ -1514,6 +1514,17 @@ def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Pat
     )
 
 
+def read_source_navigation(url: str, snap_dir: Path) -> dict:
+    """Use Chrome's navigation result only for the exact requested source."""
+    try:
+        navigation = json.loads((snap_dir / "chrome/navigation.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(navigation, dict) or navigation.get("url") != url:
+        return {}
+    return navigation
+
+
 def has_failed_source_navigation(
     url: str,
     snap_dir: Path,
@@ -1521,12 +1532,7 @@ def has_failed_source_navigation(
     connection_only: bool = False,
 ) -> bool:
     """Whether this source already failed navigation or returned an HTTP error."""
-    try:
-        navigation = json.loads((snap_dir / "chrome/navigation.json").read_text())
-    except (OSError, ValueError):
-        return False
-    if not isinstance(navigation, dict) or navigation.get("url") != url:
-        return False
+    navigation = read_source_navigation(url, snap_dir)
     status = navigation.get("status")
     if connection_only:
         # Browser policy failures, HTTP errors and download aborts can still
@@ -1546,12 +1552,7 @@ def has_failed_source_navigation(
 
 def has_binary_source_navigation(url: str, snap_dir: Path) -> bool:
     """A captured binary response is not another text-parser download target."""
-    try:
-        navigation = json.loads((snap_dir / "chrome/navigation.json").read_text())
-    except (OSError, ValueError):
-        return False
-    if not isinstance(navigation, dict) or navigation.get("url") != url:
-        return False
+    navigation = read_source_navigation(url, snap_dir)
     status = navigation.get("status")
     mime = str(navigation.get("content_type") or "").split(";", 1)[0].strip().lower()
     return (
