@@ -423,6 +423,14 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       `SingleFile download for tab ${tab.id} did not complete within ${downloadTimeoutMs}ms`
     );
     console.error(`[singlefile] phase=download completed elapsed_ms=${Date.now() - saveStartedAt}`);
+    // The source renderer still holds SingleFile's detached DOM and serialized
+    // styles. Reclaim them before screenshot and PDF allocate their own buffers
+    // in the same renderer. The completed download survives a closed tab.
+    if (!page.isClosed()) {
+      await sourceSession.send("HeapProfiler.collectGarbage").catch(error => {
+        if (!sourceSession.detached) console.error(`[singlefile] cleanup: ${error.message}`);
+      });
+    }
   } catch (error) {
     stopWatching();
     captureError = error;
