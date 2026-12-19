@@ -48,7 +48,11 @@ def wait_for_singlefile_helper(
             else None
         )
         helper.kill()
-        helper.wait()
+        # A stuck process must not hide the original timeout or interrupt.
+        try:
+            helper.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            exc.add_note(f"SingleFile helper {helper.pid} did not exit after kill")
         if timed_out_at is not None:
             emit_timeline("singlefile_wrapper_timeout", timed_out_at)
         raise

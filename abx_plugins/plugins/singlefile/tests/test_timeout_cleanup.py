@@ -299,6 +299,9 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
             assert len(stamps) == len(timeline) and stamps.keys() <= set(expected), (
                 result.stderr
             )
+            if termination == "helper-deadline":
+                # The wrapper lived through the entire deadline after startup.
+                assert "singlefile_wrapper_begin" in stamps, result.stderr
             times = [stamps[event] for event in expected if event in stamps]
             assert times == sorted(times) and all(
                 stamp <= time.monotonic_ns() for stamp in times
