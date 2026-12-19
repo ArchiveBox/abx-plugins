@@ -510,13 +510,14 @@ def ensure_chromium_and_puppeteer_installed_impl(tmp_path_factory) -> str:
         # installed Puppeteer/Chrome pair and close Chrome on the same CDP
         # connection that confirms the renderer executed the document script.
         profile = tmp_path_factory.mktemp("chrome_install")
-        probe = subprocess.run(
-            [
-                env["NODE_BINARY"],
-                "-e",
-                """
+        command = [
+            env["NODE_BINARY"],
+            "-e",
+            """
+console.error("Loading Puppeteer");
 const puppeteer = require("puppeteer");
 (async () => {
+  console.error("Launching Chrome");
   const browser = await puppeteer.launch({
     executablePath: process.argv[1], userDataDir: process.argv[2],
     // Only this process needs CDP. Use the inherited pipe so startup
@@ -525,23 +526,28 @@ const puppeteer = require("puppeteer");
     headless: true, args: ["--no-sandbox", "--disable-background-networking"],
   });
   try {
-    const page = await browser.newPage();
+    // Launch already waits for a page. Use it instead of starting a second renderer.
+    console.error("Opening the initial tab");
+    const [page] = await browser.pages();
+    console.error("Rendering the test document");
     await page.goto("data:text/html,<body><script>document.body.textContent=document.contentType</script>");
     console.log(await page.content());
   } finally {
+    console.error("Closing Chrome");
     await browser.close();
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """,
-                chrome_binary,
-                str(profile),
-            ],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=60,
-        )
+            chrome_binary,
+            str(profile),
+        ]
+        try:
+            probe = _run_chrome_bootstrap(command, env, timeout=60)
+        except subprocess.TimeoutExpired as error:
+            # TimeoutExpired omits stderr, including the last completed step.
+            print(error.stderr, file=sys.stderr, flush=True)
+            raise
+        probe.check_returncode()
         assert "<html" in probe.stdout and "<body>text/html</body>" in probe.stdout, (
             probe.stderr
         )
@@ -737,6 +743,20 @@ def _run_chrome_required_binary_env(
         f"--deps-from={config_path or './config.json'}:required_binaries",
         "browsers",
     ]
+    return _run_chrome_bootstrap(command, payload, timeout=timeout)
+
+
+def _run_chrome_bootstrap(
+    command: list[str],
+    payload: dict,
+    *,
+    timeout: int,
+) -> subprocess.CompletedProcess[str]:
+    """Both the installer and Puppeteer can start children in separate sessions.
+
+    Killing only the launcher leaves a stalled Chrome holding its profile after
+    the fixture fails. Inspect its descendants before the launcher disappears.
+    """
     finished = threading.Event()
 
     def report_slow_processes() -> None:
