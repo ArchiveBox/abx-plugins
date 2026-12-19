@@ -1,6 +1,8 @@
 """Native Django integration shared by plugin apps and their hosts."""
 
 import asyncio
+from collections.abc import Iterator
+from typing import cast
 
 from django.core.handlers.asgi import ASGIRequest
 from django.dispatch import Signal
@@ -37,7 +39,10 @@ class RangedFileReader:
     https://github.com/satchamo/django/commit/2ce75c5c4bee2a858c0214d136bfcd351fcde11d
     """
 
-    block_size = 8192
+    # ASGI hands each blocking read to an executor. Match Django's ASGI send
+    # chunk size so a 256 KiB WACZ range needs four handoffs instead of 32,
+    # while large downloads still release control and apply backpressure.
+    block_size = 64 * 1024
 
     def __init__(self, file_like, start=0, stop=float("inf"), block_size=None):
         self.f = file_like
@@ -45,7 +50,7 @@ class RangedFileReader:
         self.start = start
         self.stop = stop
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[bytes]:
         try:
             self.f.seek(self.start)
             position = self.start
@@ -69,11 +74,20 @@ def _is_asgi_request(request) -> bool:
 
 async def _stream_ranged_file_async(ranged_file: "RangedFileReader"):
     iterator = iter(ranged_file)
+    # A bounded HTTP range already tells us when its body is complete. Avoid
+    # scheduling a second read just to discover EOF: under CPU/executor load
+    # that handoff can hold the request slot long after its last byte was sent.
+    # Other file iterators still terminate at their actual EOF.
+    remaining = (
+        ranged_file.stop - ranged_file.start
+        if isinstance(ranged_file, RangedFileReader)
+        else float("inf")
+    )
     try:
-        while True:
+        while remaining > 0:
             read = asyncio.create_task(asyncio.to_thread(next, iterator, None))
             try:
-                chunk = await asyncio.shield(read)
+                chunk = cast(bytes | None, await asyncio.shield(read))
             except asyncio.CancelledError:
                 # Cancellation cannot stop the kernel read. Keep its task alive
                 # until it releases BufferedReader's lock before scheduling close:
@@ -84,6 +98,7 @@ async def _stream_ranged_file_async(ranged_file: "RangedFileReader"):
                 raise
             if chunk is None:
                 break
+            remaining -= len(chunk)
             yield chunk
     finally:
         # Closing the file can itself perform filesystem work. Keep cleanup

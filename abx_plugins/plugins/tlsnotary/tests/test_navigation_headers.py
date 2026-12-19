@@ -23,6 +23,7 @@ import pytest
 
 from abx_plugins.plugins.base.testing import install_required_binary_from_config
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_extension_install_env,
     chrome_session,
     kill_chromium_session,
     launch_chromium_session,
@@ -41,11 +42,17 @@ PUBLIC_PROOF_URL = "https://archivebox.io/tests/"
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 pytest_plugins = ["tests.test_archivewebpage_concurrent_collections"]
 
+# Chrome's session fixture creates a new HOME for its profiles. Capture the
+# caller's Docker config during collection so Compose keeps its registry login.
+DOCKER_CONFIG_DIR = Path(
+    os.environ.get("DOCKER_CONFIG") or Path.home() / ".docker",
+).absolute()
+
 
 @pytest.fixture
 def verifier(tmp_path, request):
     """Each proof owns the shipped gateway, real verifier, key and session state."""
-    state = tmp_path / "verifier-state"
+    state = tmp_path / "tlsnotary"
     state.mkdir()
     signing_key = state / "signing.pem"
     subprocess.run(
@@ -61,6 +68,8 @@ def verifier(tmp_path, request):
             timeout=10,
         ),
     ).decode()
+    verifier_image = os.environ.get("TLSNOTARY_TEST_VERIFIER_IMAGE")
+    gateway_image = f"tlsnotary-gateway-test-{uuid.uuid4().hex}"
     empty_env = tmp_path / "compose.env"
     empty_env.touch()
     # Production disables Docker logs for private captures. These tests use
@@ -75,21 +84,30 @@ def verifier(tmp_path, request):
                         **(
                             {
                                 # CI must test this checkout before its image is published.
-                                "image": f"tlsnotary-gateway-test-{uuid.uuid4().hex}",
+                                "image": gateway_image,
                                 "pull_policy": "build",
                                 "build": {
-                                    "context": str(PLUGIN_DIR / "server"),
+                                    "context": str(PLUGIN_DIR / "hub"),
                                     "dockerfile": "Dockerfile",
                                 },
                             }
                             if name == "gateway"
+                            else {"image": gateway_image, "pull_policy": "never"}
+                            if name == "signing-key"
+                            else {"image": verifier_image, "pull_policy": "never"}
+                            if verifier_image
                             else {}
                         ),
                     }
-                    for name in ("verifier", "gateway")
+                    for name in ("verifier", "gateway", "signing-key")
                 },
             },
         ),
+    )
+    # Tests can run concurrently without making the deployment port configurable.
+    ports_override = tmp_path / "compose.ports.yml"
+    ports_override.write_text(
+        'services:\n  gateway:\n    ports: !override ["127.0.0.1::7047"]\n',
     )
     compose = [
         "docker",
@@ -99,16 +117,16 @@ def verifier(tmp_path, request):
         "--project-name",
         f"tlsnotary-test-{uuid.uuid4().hex}",
         "--file",
-        str(PLUGIN_DIR / "server" / "docker-compose.yml"),
+        str(PLUGIN_DIR / "hub" / "docker-compose.yml"),
         "--file",
         str(logging_override),
+        "--file",
+        str(ports_override),
     ]
     env: dict[str, str] = {
         **os.environ,
-        "TLSNOTARY_STATE_DIR": str(state),
-        "TLSNOTARY_UID": str(os.getuid()),
-        "TLSNOTARY_GID": str(os.getgid()),
-        "TLSNOTARY_PORT": "0",
+        "HUB_DATA_DIR": str(tmp_path),
+        "DOCKER_CONFIG": str(DOCKER_CONFIG_DIR),
         "TLSNOTARY_MIN_AVAILABLE_MEMORY_MB": "1024",
         "COMPOSE_PROFILES": "",
     }
@@ -125,6 +143,24 @@ def verifier(tmp_path, request):
             timeout=180,
         )
         assert started.returncode == 0, started.stdout + started.stderr
+        identity = json.loads(
+            subprocess.check_output(
+                [
+                    *compose,
+                    "exec",
+                    "-T",
+                    "gateway",
+                    "node",
+                    "-e",
+                    "const s=require('node:fs').statSync('/data/signing.pem');"
+                    "console.log(JSON.stringify([process.getuid(),process.getgid(),s.uid,s.gid,s.mode&0o777]))",
+                ],
+                env=env,
+                text=True,
+                timeout=10,
+            ),
+        )
+        assert identity == [911, 911, 911, 911, 0o600]
         binding = subprocess.check_output(
             [*compose, "port", "gateway", "7047"],
             env=env,
@@ -162,8 +198,9 @@ def verifier(tmp_path, request):
             )
             print(logs.stdout + logs.stderr)
         finally:
+            # Logs are saved and the isolated proof session is finished.
             stopped = subprocess.run(
-                [*compose, "down", "--volumes", "--remove-orphans"],
+                [*compose, "down", "--timeout", "1", "--volumes", "--remove-orphans"],
                 env=env,
                 capture_output=True,
                 text=True,
@@ -239,8 +276,8 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
         connections.close()
 
 
-def test_real_gateway_retains_upstream_verification_timeout(verifier):
-    """The pinned verifier's own timeout must remain observable after socket close."""
+def test_real_gateway_retains_upstream_rejection(verifier):
+    """The gateway retains a real verifier rejection after the control socket closes."""
     from websockets.sync.client import connect
 
     url = verifier["TLSNOTARY_VERIFIER_URL"]
@@ -259,6 +296,7 @@ def test_real_gateway_retains_upstream_verification_timeout(verifier):
         )
         registered = json.loads(control.recv(timeout=5))
         assert registered["type"] == "session_registered"
+        # The verifier requires a text frame for the reveal configuration.
         control.send(
             json.dumps(
                 {
@@ -285,40 +323,34 @@ def test_real_gateway_retains_upstream_verification_timeout(verifier):
                         },
                     ],
                 },
-            ),
+            ).encode(),
         )
-        # A real idle prover connection exercises the upstream 120s timeout;
-        # no substitute verifier, injected error frame, or altered deadline.
-        with connect(
-            websocket_url + "/verifier?sessionId=" + registered["sessionId"],
-            open_timeout=5,
-        ):
-            failure = json.loads(control.recv(timeout=125))
-            assert failure == {
-                "type": "error",
-                "message": "Verification timed out after 120s",
-            }
-        with pytest.raises(urllib.error.HTTPError) as terminal:
-            urllib.request.urlopen(f"{url}/receipts/{receipt_id}", timeout=2)
-        assert terminal.value.code == 502
-        assert json.load(terminal.value) == {
-            "error": "TLSNotary verifier rejected this proof.",
+        assert json.loads(control.recv(timeout=5)) == {
+            "type": "error",
+            "message": "Expected text message",
         }
+    with pytest.raises(urllib.error.HTTPError) as terminal:
+        urllib.request.urlopen(f"{url}/receipts/{receipt_id}", timeout=2)
+    assert terminal.value.code == 502
+    assert json.load(terminal.value) == {
+        "error": "TLSNotary verifier rejected this proof.",
+    }
 
 
-def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(tmp_path):
-    """Run the real gateway admission test with its locked npm dependencies."""
+def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(
+    tmp_path,
+    pnpm_binary,
+):
+    """Run the real gateway admission test with its locked pnpm dependencies."""
 
     env = os.environ.copy()
     node_binary = Path(resolve_node_with_abxpkg(env))
-    npm_binary = node_binary.with_name("npm")
-    assert npm_binary.is_file(), f"npm is missing beside {node_binary}"
     env["PATH"] = f"{node_binary.parent}{os.pathsep}{env.get('PATH', '')}"
 
-    server_dir = tmp_path / "server"
+    server_dir = tmp_path / "hub"
     server_dir.mkdir()
-    for name in ("server.mjs", "memory.cjs", "package.json", "package-lock.json"):
-        shutil.copy2(PLUGIN_DIR / "server" / name, server_dir / name)
+    for name in ("server.mjs", "memory.cjs", "package.json", "pnpm-lock.yaml"):
+        shutil.copy2(PLUGIN_DIR / "hub" / name, server_dir / name)
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     shutil.copy2(
@@ -327,7 +359,7 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(tmp_
     )
 
     install = subprocess.run(
-        [str(npm_binary), "ci", "--omit=dev", "--no-audit", "--no-fund"],
+        [str(pnpm_binary), "install", "--prod", "--frozen-lockfile"],
         cwd=server_dir,
         env=env,
         capture_output=True,
@@ -348,8 +380,23 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(tmp_
     assert result.returncode == 0, (result.stdout, result.stderr)
 
 
-def _install_and_prepare(env: dict[str, str], _chrome_dir: Path) -> None:
-    install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
+@pytest.fixture(scope="module")
+def tlsnotary_env(tmp_path_factory):
+    # Download the pinned extension once. The prepare hook still patches a
+    # separate copy under each persona, with its own browser and proof state.
+    env, extensions = chrome_extension_install_env(
+        tmp_path_factory.mktemp("tlsnotary-ext"),
+    )
+    loaded = install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
+    assert loaded.loaded_abspath.parent == extensions
+    return {
+        "ABXPKG_CHROMEWEBSTORE_ROOT": str(extensions.parent),
+        "CHROMEWEBSTORE_EXTENSIONS_DIR": str(extensions),
+        "TLSNOTARY_ENABLED": "true",
+    }
+
+
+def _prepare(env: dict[str, str], _chrome_dir: Path) -> None:
     prepared = subprocess.run(
         [str(PREPARE_HOOK)],
         cwd=env["CRAWL_DIR"],
@@ -444,12 +491,11 @@ const chrome = require(process.argv[1]);
     return json.loads(result.stdout)
 
 
-def test_tlsnotary_extension_loads_only_for_capture(tmp_path):
+def test_tlsnotary_extension_loads_only_for_capture(tmp_path, tlsnotary_env):
     """Selected TLSNotary remains available without a large idle renderer."""
 
     env = setup_test_env(tmp_path)
-    env.update({"PLUGINS": "tlsnotary", "TLSNOTARY_ENABLED": "true"})
-    install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
+    env.update(tlsnotary_env, PLUGINS="tlsnotary")
     chrome_dir = Path(env["CRAWL_DIR"]) / "chrome"
     launch, cdp_url = launch_chromium_session(env, chrome_dir, "test-crawl")
     try:
@@ -489,7 +535,10 @@ const chrome = require(process.argv[1]);
         kill_chromium_session(launch, chrome_dir)
 
 
-def test_extension_reports_real_main_request_headers_before_proof(tmp_path):
+def test_extension_reports_real_main_request_headers_before_proof(
+    tmp_path,
+    tlsnotary_env,
+):
     """Exercise the pinned extension's user-facing API and actual managed window."""
 
     with chrome_session(
@@ -497,8 +546,8 @@ def test_extension_reports_real_main_request_headers_before_proof(tmp_path):
         test_url=TARGET_URL,
         navigate=True,
         timeout=45,
-        env_overrides={"TLSNOTARY_ENABLED": "true"},
-        crawl_setup=_install_and_prepare,
+        env_overrides=tlsnotary_env,
+        crawl_setup=_prepare,
     ) as (_process, _pid, snapshot_chrome_dir, env):
         cdp_url = (snapshot_chrome_dir / "cdp_url.txt").read_text().strip()
         script = r"""
@@ -516,8 +565,9 @@ const sockets = new Set();
 const started = Date.now();
 const progress = (...args) => console.error(`TLSNotary headers +${Date.now() - started}ms:`, ...args);
 async function approve(browser, extensionId, requestId) {
+  // The matching tab target has the same URL but no Runtime domain.
   const offscreen = await browser.waitForTarget(
-    target => target.url() === `chrome-extension://${extensionId}/offscreen.html`,
+    target => target.type() === 'background_page' && target.url() === `chrome-extension://${extensionId}/offscreen.html`,
     {timeout: 10000},
   );
   const session = await offscreen.createCDPSession();
@@ -638,7 +688,7 @@ export default {config,main};`;
         assert {"accept", "user-agent"}.issubset(set(result["headerNames"]))
 
 
-def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier):
+def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier, tlsnotary_env):
     """Verify terminal output and owned cleanup around a real live response."""
 
     with chrome_session(
@@ -648,10 +698,10 @@ def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier):
         timeout=45,
         env_overrides={
             **verifier,
-            "TLSNOTARY_ENABLED": "true",
+            **tlsnotary_env,
             "TLSNOTARY_TIMEOUT": "5",
         },
-        crawl_setup=_install_and_prepare,
+        crawl_setup=_prepare,
     ) as (_process, _pid, _snapshot_chrome_dir, env):
         hook_output_dir = Path(env["SNAP_DIR"]) / "tlsnotary"
         hook_output_dir.mkdir(parents=True)
@@ -716,6 +766,7 @@ def test_sigterm_finishes_proof_and_closes_its_managed_window(
     tmp_path,
     unrelated_tab,
     verifier,
+    tlsnotary_env,
 ):
     """Snapshot cleanup's SIGTERM lets a real proof finish within its deadline.
 
@@ -732,10 +783,10 @@ def test_sigterm_finishes_proof_and_closes_its_managed_window(
         timeout=45,
         env_overrides={
             **verifier,
-            "TLSNOTARY_ENABLED": "true",
+            **tlsnotary_env,
             "TLSNOTARY_TIMEOUT": "25",
         },
-        crawl_setup=_install_and_prepare,
+        crawl_setup=_prepare,
     ) as (_process, _pid, snapshot_chrome_dir, env):
         output_dir = Path(env["SNAP_DIR"]) / "tlsnotary"
         output_dir.mkdir()
@@ -894,7 +945,9 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
 
     env, crawl_chrome, tabs = archivewebpage_crawl
     env["TLSNOTARY_ENABLED"] = "true"
-    _install_and_prepare(env, crawl_chrome)
+    # Keep both extensions in the recorder's own Chrome Web Store directory.
+    install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
+    _prepare(env, crawl_chrome)
     url = PUBLIC_PROOF_URL
     snapshot, env = _start_snapshot_recording(
         tmp_path / "snapshots",
@@ -957,6 +1010,7 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
 def test_background_readiness_preserves_target_before_waiting_for_proof_lock(
     tmp_path,
     verifier,
+    tlsnotary_env,
 ):
     """A queued proof can outlive snapshot-tab cleanup after its ready signal."""
     import select
@@ -972,8 +1026,8 @@ def test_background_readiness_preserves_target_before_waiting_for_proof_lock(
         tmp_path,
         test_url=url,
         timeout=45,
-        env_overrides={**verifier, "TLSNOTARY_ENABLED": "true"},
-        crawl_setup=_install_and_prepare,
+        env_overrides={**verifier, **tlsnotary_env},
+        crawl_setup=_prepare,
     ) as (_, _, _, env):
         snapshot_dir = tmp_path / "contended-snapshot"
         chrome_dir = snapshot_dir / "chrome"

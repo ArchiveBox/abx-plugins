@@ -1,0 +1,71 @@
+{% load core_tags %}
+{% snapshot_results snapshot 'seo' as captures %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recipes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#243929;background:#f9f8f3;font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:1040px;margin:auto;padding:clamp(16px,4vw,40px)}
+header,.tools{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{border-bottom:1px solid #cfdbcb;padding-bottom:22px}
+header>div{flex:1;min-width:min(100%,260px)}
+img{width:min(33%,275px);max-height:210px;object-fit:cover;border-radius:16px}
+h1,h2{font-family:Georgia,serif;line-height:1.12}
+h1{font-size:clamp(32px,5vw,52px);margin:8px 0 16px}
+h2{font-size:25px;margin:0 0 14px}
+p{margin:8px 0}small,a{font-size:14px;color:#47664c}
+section{display:grid;grid-template-columns:36% 1fr;gap:32px;margin-top:24px}
+aside{background:#e9efdf;border-radius:14px;padding:22px;align-self:start}
+label{display:flex;align-items:baseline;gap:10px;padding:8px 0;border-top:1px solid #d1dcc9;cursor:pointer}
+input{accent-color:#2b623b;flex:none;margin:0;width:16px;height:16px;position:relative;top:2px}
+input:checked+span{text-decoration:line-through;color:#667965}
+ol{counter-reset:step;margin:0;padding:0;list-style:none}
+li{counter-increment:step;display:flex;gap:14px;margin-bottom:16px}
+li::before{content:counter(step);flex:none;font-weight:600;background:#326045;color:white;width:29px;height:29px;text-align:center;line-height:29px;border-radius:50%}
+.tools{margin:0 0 14px}.tools h2{margin:0}
+@media(max-width:640px){section{grid-template-columns:1fr;gap:20px}img{width:100%;max-height:165px}aside{padding:16px}}
+</style></head>
+<body><main><header><div><div class="tools"><small id="by"></small><a id="raw">JSON</a></div><h1></h1><p id="description"></p><strong id="stats"></strong></div></header>
+<section><aside><div class="tools"><h2>Ingredients</h2><small id="progress"></small></div></aside>
+<div><h2>Instructions</h2><ol></ol></div></section></main>
+<script>
+const raw = new URL('{{ output_path|escapejs }}', location.href);
+raw.searchParams.delete("preview");
+raw.searchParams.delete("titlebar");
+raw.searchParams.set("raw","1");
+const find = selector => document.querySelector(selector);
+find("#raw").href = raw;
+fetch(raw).then(r=>r.json()).then(async recipe=>{
+  const match = /^\.\.\/seo\/jsonld\.json#\/(\d+)$/.exec(recipe.isBasedOn);
+  if (match) {
+    const saved = await fetch(new URL("../seo/jsonld.json?raw=1",raw)).then(res=>res.json());
+    const source = saved[match[1]];
+    if (source["@type"] !== "Recipe") throw new Error("Missing Recipe");
+    recipe.title = source.name;
+    recipe.description ??= source.description;
+    recipe.ingredients = source.recipeIngredient;
+    recipe.instructions_list = source.recipeInstructions.map(step=>step.text || step);
+  }
+  find("h1").textContent=recipe.title;
+  find("#description").textContent=recipe.description || "";
+  find("#by").textContent=[recipe.site_name,recipe.author].filter(Boolean).join("  ·  ");
+  find("#stats").textContent=[recipe.prep_time && recipe.prep_time+" min prep",recipe.cook_time && recipe.cook_time+" min cooking",recipe.total_time && recipe.total_time+" min total",recipe.yields].filter(Boolean).join("  ·  ");
+  const photo = [{% for capture in captures %}{% for path in capture.output_files %}'{{ path|escapejs }}',{% endfor %}{% endfor %}].find(file=>/^featured-image\.[a-z0-9]+$/i.test(file));
+  if(photo){
+    const image = new Image();
+    image.alt=recipe.title;
+    image.src=new URL("../seo/"+photo+"?raw=1",raw);
+    image.onload=()=>find("header").append(image);
+  }
+  const update=()=>find("#progress").textContent=document.querySelectorAll("input:checked").length+" / "+recipe.ingredients.length;
+  for(const ingredient of recipe.ingredients){
+    const row=document.createElement("label"),check=document.createElement("input"),text=document.createElement("span");
+    check.type="checkbox";check.onchange=update;
+    text.textContent=ingredient;row.append(check,text);find("aside").append(row);
+  }
+  update();
+  for(const instruction of recipe.instructions_list){
+    const item=document.createElement("li");item.textContent=instruction;find("ol").append(item);
+  }
+}).catch(()=>find("main").textContent="Recipe unavailable");
+</script></body></html>

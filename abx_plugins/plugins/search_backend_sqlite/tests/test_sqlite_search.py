@@ -13,10 +13,14 @@ import os
 import sqlite3
 import subprocess
 import tempfile
+from contextlib import closing
+from threading import Event
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from abx_plugins.plugins.search_backend_sqlite.app import search_content_ids
 from abx_plugins.plugins.search_backend_sqlite.search import (
     get_db_path,
     search,
@@ -133,6 +137,86 @@ class TestSqliteSearchBackend:
         results = search("example")
         assert len(results) == 1
         assert results[0] == "snap-001"
+
+    def test_native_contents_preserves_fts_queries_and_releases_the_index(
+        self,
+        monkeypatch,
+    ):
+        self._index_snapshot(
+            "first",
+            "https://sqlite.org/fts5.html",
+            "Full text",
+            "alpha beta",
+        )
+        self._index_snapshot(
+            "first",
+            "https://sqlite.org/fts5.html",
+            "Full text duplicate",
+            "alpha beta",
+        )
+        self._index_snapshot(
+            "second",
+            "https://sqlite.org/lang_select.html",
+            "Select statement",
+            "alphabet gamma",
+        )
+        env = {"DATA_DIR": self.temp_dir}
+        for query, expected in (
+            ("alpha", ["first"]),
+            ("alpha AND beta", ["first"]),
+            ("alpha OR gamma", ["first", "second"]),
+            ('"full text"', ["first"]),
+            ("alpha*", ["first", "second"]),
+            ("title:full", ["first"]),
+            ('"unclosed', []),
+            ("missing", []),
+        ):
+            assert (
+                list(search_content_ids(query, environ=env, timeout=2))
+                == search(query, environ=env)
+                == expected
+            )
+
+        stop = Event()
+        ids = search_content_ids("alpha*", environ=env, timeout=2, stop_event=stop)
+        assert next(ids) == "first"
+        stop.set()
+        assert list(ids) == []
+
+        ids = search_content_ids("alpha*", environ=env, timeout=2)
+        assert next(ids) == "first"
+        with closing(sqlite3.connect(self.db_path, timeout=0)) as writer:
+            with pytest.raises(sqlite3.OperationalError, match="locked"):
+                writer.execute("BEGIN EXCLUSIVE")
+            ids.close()
+            writer.execute("BEGIN EXCLUSIVE")
+
+        from abx_plugins.plugins.search_backend_sqlite import search as sqlite_search
+
+        clock = [0]
+        monkeypatch.setattr(
+            sqlite_search,
+            "time",
+            SimpleNamespace(monotonic=lambda: clock[0]),
+        )
+        with pytest.raises(subprocess.TimeoutExpired):
+            next(search_content_ids("alpha*", environ=env, timeout=0))
+        ids = search_content_ids("alpha*", environ=env, timeout=2)
+        assert next(ids) == "first"
+        clock[0] = 2
+        with pytest.raises(subprocess.TimeoutExpired, match="SQLite content search"):
+            next(ids)
+        with closing(sqlite3.connect(self.db_path, timeout=0)) as writer:
+            writer.execute("BEGIN EXCLUSIVE")
+
+        stop.clear()
+        ids = search_content_ids("alpha*", environ=env, timeout=2, stop_event=stop)
+        assert next(ids) == "first"
+        clock[0] = 4
+        stop.set()
+        assert list(ids) == []
+        with closing(sqlite3.connect(self.db_path, timeout=0)) as writer:
+            writer.execute("BEGIN EXCLUSIVE")
 
     def test_standalone_command_searches_and_flushes(self):
         self._index_snapshot(

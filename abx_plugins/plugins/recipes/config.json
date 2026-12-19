@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Recipes",
+  "description": "Extract ingredients, cooking times and instructions from saved pages with recipe-scrapers.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required_plugins": [
+    "dom"
+  ],
+  "wait_for_background_cleanup": true,
+  "output_mimetypes": [
+    "application/json"
+  ],
+  "properties": {
+    "RECIPES_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Extract ingredients, cooking times and instructions from saved pages with recipe-scrapers."
+    }
+  },
+  "category": "text",
+  "display_order": 231,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "recipes.json",
+  "card_interactive": true,
+  "required_binaries": [
+    {
+      "name": "recipe-scrapers",
+      "binproviders": "env,uv",
+      "min_version": "15.14.0",
+      "postinstall_scripts": true,
+      "overrides": {
+        "env": {
+          "library_names": [
+            "recipe_scrapers"
+          ]
+        },
+        "uv": {
+          "postinstall_scripts": true,
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/recipe-scrapers-15.14.0",
+          "install_args": [
+            "recipe-scrapers==15.14.0"
+          ]
+        }
+      }
+    }
+  ],
+  "snapshot_display_name": "Recipes"
+}

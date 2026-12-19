@@ -35,6 +35,6 @@ def test_wheel_keeps_project_documents_in_distribution_metadata(tmp_path: Path) 
             == (repo / "LICENSE").read_bytes()
         )
         assert (
-            wheel.read("abx_plugins/plugins/tlsnotary/server/README.md")
-            == (repo / "abx_plugins/plugins/tlsnotary/server/README.md").read_bytes()
+            wheel.read("abx_plugins/plugins/tlsnotary/hub/README.md")
+            == (repo / "abx_plugins/plugins/tlsnotary/hub/README.md").read_bytes()
         )

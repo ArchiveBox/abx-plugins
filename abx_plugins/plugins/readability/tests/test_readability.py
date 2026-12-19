@@ -434,6 +434,50 @@ def test_omits_unarchived_images():
         assert not (snap_dir / "readability" / "images").exists()
 
 
+@pytest.mark.parametrize("source", ["empty", "missing", "blocked"])
+def test_empty_article_and_extractor_errors_are_distinct(tmp_path, source):
+    dom = tmp_path / "dom"
+    dom.mkdir()
+    (dom / "output.html").write_text("<html><body></body></html>")
+    # The CLI takes its input path first. Have the installed extractor open
+    # a missing file to exercise a real Node error with the same exit code
+    # as its explicit empty-article diagnostic.
+    path = tmp_path / "input.html"
+    if source == "blocked":
+        # No writer opens this FIFO, so Node cannot finish reading the file.
+        os.mkfifo(path)
+    args = [] if source == "empty" else [str(path)]
+    result = subprocess.run(
+        [str(READABILITY_HOOK), "--url", TEST_URL],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "READABILITY_BINARY": require_readability_binary(),
+            "READABILITY_ARGS": json.dumps(args),
+            "READABILITY_TIMEOUT": "6" if source == "blocked" else "30",
+        },
+    )
+    record = parse_jsonl_output(result.stdout)
+    assert record
+    if source == "blocked":
+        assert result.returncode == 1
+        assert record["status"] == "failed"
+        assert "timed out" in record["output_str"]
+    elif source == "missing":
+        assert "ENOENT" in result.stderr
+        assert result.returncode == 1
+        assert record["status"] == "failed"
+    else:
+        assert "Readability was unable to parse article text" in result.stderr
+        assert result.returncode == 0
+        assert record["status"] == "noresults"
+    assert not (tmp_path / "readability" / "article.json").exists()
+
+
 def test_node_heap_exhaustion_is_failed_not_noresults(tmp_path):
     binary_path = require_readability_binary()
     snap_dir = tmp_path / "snap"

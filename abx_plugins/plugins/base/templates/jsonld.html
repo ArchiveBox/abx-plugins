@@ -1,0 +1,88 @@
+{% load core_tags %}
+{% snapshot_results snapshot 'seo' as captures %}
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1c2837;background:var(--bg,#f3f5f8);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:8px;padding:10px 18px;background:white;border-bottom:1px solid #dfe5ed;font-size:14px}
+header a{margin-left:auto;font-size:13px}
+main{width:min(var(--width,940px),96%);margin:24px auto;border-radius:18px;background:white;padding:clamp(14px,3vw,30px);box-shadow:0 3px 18px #19345712}
+h1,h2,p{margin:0 0 16px}h1{line-height:1.17;font-size:clamp(26px,4vw,38px);letter-spacing:-.03em}
+small{color:#526678;font-size:14px}p,a{white-space:pre-line}a{color:var(--accent,#205f8a);text-decoration:none}a:hover{text-decoration:underline}
+details{margin-top:16px;border-top:1px solid #dfe5ed;padding-top:12px}summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+img{width:100%;display:block;border-radius:12px;object-fit:contain;max-height:70vh}
+.split:has(>img){display:grid;gap:26px;grid-template-columns: minmax(0,var(--cover,32%)) minmax(0,1fr)}
+@media(max-width:600px){main{margin:10px auto}.split:has(>img){display:block}.split>img{max-height:310px;margin-bottom:18px}}
+@media(max-height:320px){body main.split:has(>img){display:grid;grid-template-columns:35% 1fr;gap:12px}main.split>img{max-height:85vh}main.split h1{font-size:22px}}
+</style>
+<header>{{ plugin_icon }}<strong>{{ title }}</strong><a id="json">View JSON</a></header>
+<main></main>
+<script>
+const post = document.querySelector("main");
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function safeLink(value, label) {
+  if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) return el("span",label);
+  const link = el("a", label || value);
+  link.href = value;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+function panel(title) {
+  const section = el("details");
+  section.append(el("summary",title));
+  return section;
+}
+function comments(value, parent) {
+  for (const reply of [value].flat()) {
+    if (!reply?.text && !reply?.articleBody) continue;
+    const item = panel(reply.author?.name || reply.author || "Comment");
+    item.append(el("p", reply.text || reply.articleBody));
+    parent.append(item);
+  }
+}
+
+async function render(draw) {
+  const output = new URL("{{ output_path|escapejs }}",location.href);
+  output.searchParams.delete("preview");
+  output.searchParams.delete("titlebar");
+  output.searchParams.set("raw","1");
+  document.getElementById("json").href = output;
+  const read = async url => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(response.status);
+    return response.json();
+  };
+  try {
+    const result = await read(output);
+    const data = await read(new URL("../seo/seo.json?raw=1",output)).catch(()=>({}));
+    for (const [key,value] of Object.entries(data)) {
+      if (Array.isArray(value)) data[key] = value[0];
+    }
+    // Resolve only the JSON pointers emitted by the capture hooks. A page's
+    // own isBasedOn property must never trigger a network request.
+    let source;
+    const ref = result.isBasedOn;
+    if (typeof ref === "string" && /^\.\.\/seo\/jsonld\.json#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
+      const graph = await read(new URL("../seo/jsonld.json?raw=1",output));
+      source = ref.split("#/")[1].split("/").reduce((item,key)=>item?.[key],graph);
+      if (!source) throw new Error("Missing JSON-LD");
+    }
+    const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
+    const featured = files.find(file=>/^featured-image\.[a-z0-9]+$/i.test(file));
+    let image;
+    if (featured) {
+      image = el("img");
+      image.alt = data["og:image:alt"] || "";
+      image.src = new URL("../seo/"+featured+"?raw=1",output);
+      image.onerror = ()=>image.remove();
+    }
+    draw({...source,...result},data,image);
+  } catch {
+    post.textContent = "Content unavailable";
+  }
+}
+</script>

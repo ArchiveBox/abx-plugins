@@ -1,6 +1,6 @@
 # Stagehand
 
-Plugin identifier: `stagehand`. Uses the official `@browserbasehq/stagehand@4.4.0` package without local SDK or extension patches.
+Plugin identifier: `stagehand`. Uses the official `@browserbasehq/stagehand@4.5.0` package without local SDK or extension patches.
 
 Scripts use the official v4 API: `page.evaluate(expressionOrFunction)`, `page.keyPress(key)`, `browser.context.pages()`, and `client.act(instruction, {page, model})`. This replaces the obsolete alpha API; custom LLM base URLs are not supported by the official model schema. `client` is a native `Stagehand` instance. Disconnect with `browser.disconnect()`; never close the shared browser.
 

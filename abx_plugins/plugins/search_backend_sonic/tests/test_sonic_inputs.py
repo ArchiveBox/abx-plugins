@@ -1,16 +1,25 @@
+# ci-runner: hosted
+# Verify a fresh isolated uv install and Sonic lookup within the client
+# deadline without competing for the shared workers' package storage.
 import gzip
 import hashlib
+from itertools import islice
 import json
 import os
 from pathlib import Path
 import shlex
 import socket
+import signal
 import subprocess
 import sys
 import time
 
 import pytest
 
+from abx_plugins.plugins.search_backend_sonic.app import (
+    search_word_hits,
+    search_word_pages,
+)
 from abx_plugins.plugins.search_backend_sonic.daemon import (
     get_sonic_supervisord_worker,
     is_port_listening,
@@ -131,7 +140,7 @@ def write_discovery_files(
     return expected
 
 
-@pytest.mark.parametrize("backend,order", [("sonic", "91"), ("sqlite", "90")])
+@pytest.mark.parametrize("backend,order", [("sonic", "99"), ("sqlite", "99")])
 def test_discovery_walks_content_once_and_prunes_runtime_trees(
     tmp_path: Path,
     backend: str,
@@ -150,6 +159,9 @@ def test_discovery_walks_content_once_and_prunes_runtime_trees(
     probe = """
 import json, os, runpy, sys
 from pathlib import Path
+# walk_output_dir loads the executor lazily. Load it alongside the hook so
+# the importer's own directory scans finish before we audit snapshot I/O.
+from concurrent.futures import ThreadPoolExecutor
 hook = runpy.run_path(sys.argv[1])
 scans = []
 opened = []
@@ -271,6 +283,8 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
     env = {
         **os.environ,
         **config,
+        "ABXPKG_LIB_DIR": str(tmp_path / "managed"),
+        "SONIC_BINARY": shlex.split(worker["command"])[0],
         "EXTRA_CONTEXT": json.dumps(
             {
                 "snapshot_id": "reflection-only",
@@ -280,7 +294,7 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             },
         ),
     }
-    hook = Path(__file__).parents[1] / "on_Snapshot__91_index_sonic.py"
+    hook = Path(__file__).parents[1] / "on_Snapshot__99_index_sonic.py"
     with (tmp_path / "sonic-test.log").open("w") as log:
         daemon = subprocess.Popen(
             shlex.split(worker["command"]),
@@ -311,7 +325,148 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             assert record["status"] == "succeeded"
             assert record["snapshot_id"] == "reflection-only"
             assert record["trace_id"] == ["keep", 3]
+            # The test runtime already supplies the Sonic client, as does
+            # ArchiveBox. Indexing must not install another copy in that case.
+            managed = tmp_path / "managed" / "uv" / "packages" / "sonic-client"
+            assert "Installing sonic-client" not in result.stderr
+            assert not managed.exists()
             assert search("metatitleuniqueneedle", environ=env) == ["explicit-sonic-id"]
+            outside = tmp_path / ".scope-test"
+            (outside / "article").mkdir(parents=True)
+            (outside / "article/text.txt").write_text("metatitleuniqueneedle")
+            added = subprocess.run(
+                [
+                    str(hook),
+                    "--url=https://other.example/",
+                    "--snapshot-id=outside-scope",
+                ],
+                cwd=outside,
+                env={**env, "SNAP_DIR": str(outside)},
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=30,
+            )
+            assert json.loads(added.stdout.splitlines()[-1])["status"] == "succeeded"
+            ranked = search("metatitleuniqueneedle", environ=env)
+            assert set(ranked) == {"explicit-sonic-id", "outside-scope"}
+            assert (
+                list(search_word_hits("metatitleuniqueneedle", environ=env, timeout=2))
+                == ranked
+            )
+            assert (
+                list(search_word_hits("unknownuniqueneedle", environ=env, timeout=2))
+                == []
+            )
+            # A host's permission/file predicate may reject an entire first
+            # Sonic page. The optional adapter must expose later native ranks.
+            from sonic import IngestClient
+
+            objects = {f"bulk-{i}" for i in range(512)}
+            with IngestClient(
+                "127.0.0.1",
+                port,
+                config["SEARCH_BACKEND_SONIC_PASSWORD"],
+            ) as ingest:
+                for object_id in sorted(objects):
+                    assert ingest.push(
+                        "archivebox",
+                        "snapshots",
+                        object_id,
+                        "paginationuniqueneedle",
+                    )
+                # Sonic 1.10 filters terms common to nearly the whole bucket.
+                # Keep the pagination term distinct from unrelated documents.
+                for i in range(128):
+                    assert ingest.push(
+                        "archivebox",
+                        "snapshots",
+                        f"unrelated-{i}",
+                        "unrelateddocument",
+                    )
+            first_page = search("paginationuniqueneedle", environ=env)
+            assert len(first_page) == 100
+            all_hits = list(
+                search_word_hits("paginationuniqueneedle", environ=env, timeout=2),
+            )
+            assert all_hits[:100] == first_page
+            assert len(all_hits) == len(set(all_hits)) == 500
+            assert set(all_hits) < objects
+            pages = list(
+                search_word_pages("paginationuniqueneedle", environ=env, timeout=2),
+            )
+            complete = [pk for page in pages for pk in page]
+            assert complete[: len(all_hits)] == all_hits
+            assert len(complete) == len(objects) and set(complete) == objects
+            # Work done by the consumer between results also spends the budget.
+            expiring = search_word_hits(
+                "paginationuniqueneedle",
+                environ=env,
+                timeout=1,
+            )
+            assert next(expiring) == first_page[0]
+            time.sleep(1)
+            assert list(expiring) == []
+            # The same registered CLI used by hosts only confirms IDs it was
+            # asked about. A case-sensitive word cannot be proved by Sonic.
+            candidate_request = {
+                "terms": [
+                    {
+                        "key": "positive",
+                        "value": "metatitleuniqueneedle",
+                        "mode": "word",
+                    },
+                    {
+                        "key": "unknown",
+                        "value": "Metatitleuniqueneedle",
+                        "mode": "word",
+                    },
+                ],
+                "candidates": [{"id": "explicit-sonic-id"}, {"id": "unindexed"}],
+            }
+            command = json.loads(hook.with_name("config.json").read_text())["commands"][
+                "search_candidates"
+            ]
+
+            def scoped_result(payload):
+                return subprocess.run(
+                    [str(hook.with_name(command[0])), *command[1:]],
+                    input=json.dumps(payload),
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    check=True,
+                    timeout=10,
+                )
+
+            scoped = scoped_result(candidate_request)
+            matched, missing = map(json.loads, scoped.stdout.splitlines())
+            assert (matched["id"], matched["matches"], matched["scores"]) == (
+                "explicit-sonic-id",
+                {"positive": True},
+                {"positive": 1 / (1 + ranked.index("explicit-sonic-id"))},
+            )
+            assert (missing["id"], missing["matches"]) == ("unindexed", {})
+            # Stall our temporary daemon. Its TCP socket still accepts a
+            # connection but never sends the Sonic protocol greeting.
+            interrupted = search_word_hits(
+                "paginationuniqueneedle",
+                environ=env,
+                timeout=1,
+            )
+            assert list(islice(interrupted, len(first_page))) == first_page
+            daemon.send_signal(signal.SIGSTOP)
+            try:
+                assert list(interrupted) == []
+                stalled = scoped_result(
+                    {**candidate_request, "limits": {"seconds": 0.3}},
+                )
+                assert [
+                    (r["id"], r["matches"])
+                    for r in map(json.loads, stalled.stdout.splitlines())
+                ] == [("explicit-sonic-id", {}), ("unindexed", {})]
+            finally:
+                daemon.send_signal(signal.SIGCONT)
             assert search("afterescapeuniqueneedle", environ=env) == [
                 "explicit-sonic-id",
             ]
@@ -375,6 +530,67 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             flush(["explicit-sonic-id"], environ=env)
             assert search("Lotto889", environ=env) == []
             assert search(tail_term, environ=env) == []
+
+            # An independently managed server can be queried and flushed
+            # without installing or resolving its executable in the client.
+            client_lib = tmp_path / "client-lib"
+            client_env = {
+                **env,
+                "ABXPKG_LIB_DIR": str(client_lib),
+                "SONIC_BINARY": str(tmp_path / "unavailable-local-sonic"),
+            }
+            search_executable = hook.with_name("search.py")
+
+            def run_client(*args: str) -> str:
+                result = subprocess.run(
+                    [str(search_executable), *args],
+                    cwd=tmp_path,
+                    env=client_env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                    timeout=30,
+                )
+                assert "Installing sonic via" not in result.stderr
+                return result.stdout
+
+            matches = run_client("search", "--query=metatitleuniqueneedle")
+            assert matches.splitlines() == ["outside-scope"]
+            assert not (client_lib / "uv/packages/sonic-client").exists()
+            # The development group includes sonic-client. Exercise the same
+            # command with only the wheel dependencies to verify the fallback.
+            isolated = client_env.copy()
+            isolated.pop("PYTHONPATH", None)
+            fallback = subprocess.run(
+                [
+                    "uv",
+                    "run",
+                    "--isolated",
+                    "--locked",
+                    "--no-default-groups",
+                    "--project",
+                    str(hook.parents[3]),
+                    "env",
+                    str(search_executable),
+                    "search",
+                    "--query=metatitleuniqueneedle",
+                ],
+                cwd=tmp_path,
+                env=isolated,
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=30,
+            )
+            assert fallback.stdout.splitlines() == ["outside-scope"]
+            assert run_client("flush", "outside-scope") == ""
+            assert run_client("search", "--query=metatitleuniqueneedle") == ""
+            assert list(
+                client_lib.glob(
+                    "uv/packages/sonic-client/venv/lib/python*/site-packages/sonic/__init__.py",
+                ),
+            )
+            assert not list(client_lib.glob("**/bin/sonic"))
         finally:
             daemon.terminate()
             daemon.wait(timeout=10)
@@ -411,24 +627,10 @@ def test_unpacked_exports_index_text_and_ocr_end_to_end(tmp_path: Path):
     )
     assert not transport.exists()
     assert not list(snap.rglob("*.zip"))
-    from abx_plugins.plugins.base.testing import install_required_binary_from_config
-
-    ripgrep = install_required_binary_from_config(
-        Path(__file__).parents[2] / "search_backend_ripgrep",
-        "rg",
+    assert (
+        "exportplainuniqueneedle"
+        in (snap / "googledrive/files/nested/note.txt").read_text()
     )
-    assert ripgrep and ripgrep.abspath
-    rg = subprocess.run(
-        [
-            str(ripgrep.abspath),
-            "-l",
-            "exportplainuniqueneedle",
-            str(snap / "googledrive/files"),
-        ],
-        capture_output=True,
-        text=True,
-    )
-    assert rg.returncode == 0 and "nested/note.txt" in rg.stdout
     parsed = _run_hook(snap, IMAGE_URL_OCR)
     assert parsed.returncode == 0, parsed.stderr
     assert json.loads(parsed.stdout.splitlines()[-1])["status"] == "succeeded", (
@@ -450,7 +652,7 @@ def test_unpacked_exports_index_text_and_ocr_end_to_end(tmp_path: Path):
     worker = get_sonic_supervisord_worker(config)
     assert worker
     env = {**os.environ, **config}
-    hook = Path(__file__).parents[1] / "on_Snapshot__91_index_sonic.py"
+    hook = Path(__file__).parents[1] / "on_Snapshot__99_index_sonic.py"
     with (tmp_path / "sonic.log").open("w") as log:
         daemon = subprocess.Popen(
             shlex.split(worker["command"]),
@@ -494,7 +696,7 @@ def test_unpacked_exports_index_text_and_ocr_end_to_end(tmp_path: Path):
             daemon.wait(timeout=10)
 
 
-@pytest.mark.parametrize("backend,order", [("sonic", "91"), ("sqlite", "90")])
+@pytest.mark.parametrize("backend,order", [("sonic", "99"), ("sqlite", "99")])
 def test_embedded_media_is_removed_with_bounded_memory(
     tmp_path,
     backend,
@@ -516,10 +718,16 @@ def test_embedded_media_is_removed_with_bounded_memory(
         / f"search_backend_{backend}/on_Snapshot__{order}_index_{backend}.py"
     )
     probe = """
-import hashlib, json, resource, runpy, sys
+import json, resource, runpy, sys
 hook = runpy.run_path(sys.argv[1])
 contents = hook['find_indexable_content']()
-print(json.dumps({'contents': {x[0]: len(x[1]) for x in contents}, 'html': next(x[1] for x in contents if x[0].endswith('attribute.html')), 'rss': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}))
+rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+if sys.platform == 'linux':
+    # ru_maxrss can inherit the launching pytest process's RSS before exec.
+    # VmHWM measures the peak in this interpreter's address space instead.
+    with open('/proc/self/status') as status:
+        rss = next(int(line.split()[1]) for line in status if line.startswith('VmHWM:'))
+print(json.dumps({'contents': {x[0]: len(x[1]) for x in contents}, 'html': next(x[1] for x in contents if x[0].endswith('attribute.html')), 'rss': rss}))
 """
     result = subprocess.run(
         [sys.executable, "-c", probe, str(hook)],

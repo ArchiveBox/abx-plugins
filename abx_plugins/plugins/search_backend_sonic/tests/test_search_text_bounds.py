@@ -13,7 +13,7 @@ import pytest
 
 
 PLUGINS = Path(__file__).parents[2]
-BACKENDS = [("sonic", "91"), ("sqlite", "90")]
+BACKENDS = [("sonic", "99"), ("sqlite", "99")]
 
 
 def write_source(snapshot: Path, name: str, text: str) -> Path:
@@ -240,7 +240,7 @@ def test_sqlite_hook_stores_clean_text_and_searches_ocr_tail(tmp_path: Path):
     )
     title = write_source(tmp_path, "title/title.txt", "retainedtitleneedle " + blob)
     before = source_hashes(tmp_path)
-    hook = PLUGINS / "search_backend_sqlite/on_Snapshot__90_index_sqlite.py"
+    hook = PLUGINS / "search_backend_sqlite/on_Snapshot__99_index_sqlite.py"
     result = subprocess.run(
         [str(hook), "--url=https://example.com/document", "--snapshot-id=cleaned-text"],
         cwd=tmp_path,
@@ -291,7 +291,7 @@ def test_sonic_manifest_metadata_is_cleaned_without_rewriting_it(tmp_path: Path)
         + "\n",
     )
     before = manifest.read_bytes()
-    hook = PLUGINS / "search_backend_sonic/on_Snapshot__91_index_sonic.py"
+    hook = PLUGINS / "search_backend_sonic/on_Snapshot__99_index_sonic.py"
     result = subprocess.run(
         [
             sys.executable,

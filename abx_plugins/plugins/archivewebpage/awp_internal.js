@@ -77,7 +77,7 @@ async function getChromeTabIdForPage(browser, page, extensionId, timeoutMs) {
     try {
       console.error("[archivewebpage] start phase=closing tab-id popup");
       if (helperPage && !helperPage.isClosed()) {
-        await helperPage.close({ runBeforeUnload: false });
+        await chromeUtils.closeExtensionPage(helperPage);
       }
     } catch (error) {}
   }
@@ -131,7 +131,7 @@ async function openAwpHelperTab(
     );
   } catch (error) {
     // A caller cannot close a helper that failed before it was returned.
-    await page.close({ runBeforeUnload: false }).catch(() => {});
+    await chromeUtils.closeExtensionPage(page).catch(() => {});
     throw error;
   } finally {
     clearTimeout(diagnosticTimer);

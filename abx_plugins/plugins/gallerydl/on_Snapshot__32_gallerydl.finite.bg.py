@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -23,19 +23,20 @@ import sys
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
-if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("gallery-dl download started", flush=True)
-
+import json
 import os
 import subprocess
 import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     has_netscape_cookie_entries,
     has_staticfile_output,
     load_config,
+    load_required_binary_from_config,
 )
 
 import rich_click as click
@@ -44,7 +45,6 @@ import rich_click as click
 # Extractor metadata
 PLUGIN_NAME = "gallerydl"
 BIN_NAME = "gallery-dl"
-BIN_PROVIDERS = "env,pip"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config(hydrate_binaries=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
@@ -64,7 +64,7 @@ def rel_output(path_str: str | None) -> str | None:
     if not path_str:
         return path_str
     path = Path(path_str)
-    resolved = path.resolve()
+    resolved = path.absolute()
     if not resolved.exists():
         return path_str
     try:
@@ -73,7 +73,11 @@ def rel_output(path_str: str | None) -> str | None:
         return path.name or path_str
 
 
-def save_gallery(url: str, binary: str) -> tuple[bool, str | None, str]:
+def save_gallery(
+    url: str,
+    binary: str,
+    cache: DownloadCache,
+) -> tuple[bool, str | None, str]:
     """
     Download gallery using gallery-dl.
 
@@ -89,6 +93,40 @@ def save_gallery(url: str, binary: str) -> tuple[bool, str | None, str]:
 
     # Output directory is current directory (hook already runs in output dir)
     output_dir = Path(OUTPUT_DIR)
+
+    # gallery-dl interprets a wiki root as "download every file on this
+    # wiki". Ask its installed site registry only for root URLs. Chrome
+    # often already followed the redirect to the actual main article.
+    source = urlsplit(url)
+    if source.path in ("", "/") and not source.query and not source.fragment:
+        info = subprocess.run(
+            [binary, "--extractor-info", url],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        if '"wiki" / "wikimedia"' in info.stdout:
+            try:
+                navigation = json.loads(
+                    (SNAP_DIR / "chrome/navigation.json").read_text(),
+                )
+            except (OSError, ValueError):
+                navigation = {}
+            final_url = (
+                navigation.get("finalUrl") if isinstance(navigation, dict) else None
+            )
+            article = urlsplit(final_url) if isinstance(final_url, str) else None
+            if not (
+                article
+                and navigation.get("url") == url
+                and article.scheme in ("http", "https")
+                and article.netloc == source.netloc
+                and article.path.startswith("/wiki/")
+                and len(article.path) > len("/wiki/")
+            ):
+                print("Skipping site-wide wiki download", file=sys.stderr)
+                return True, "No gallery found", ""
+            url = article.geturl()
 
     # Build command
     # Use -D for exact directory (flat structure) instead of -d (nested structure)
@@ -181,16 +219,30 @@ def save_gallery(url: str, binary: str) -> tuple[bool, str | None, str]:
 
         # Metadata is written before downloads, and previous captures remain
         # on reruns. Neither may hide a real downloader failure.
-        if downloaded_files and process.returncode == 0:
-            # Return first image file, or first file if no images
-            image_files = [
+        if process.returncode == 0:
+            # gallery-dl can rewrite metadata even when every image was skipped.
+            media = [
+                f for f in downloaded_files if f.suffix.lower() not in {".json", ".txt"}
+            ]
+            images = [
                 f
-                for f in downloaded_files
+                for f in media
                 if f.suffix.lower()
                 in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
             ]
-            output = str(image_files[0]) if image_files else str(downloaded_files[0])
-            return True, output, ""
+            if media:
+                primary = (images or media)[0]
+                files = [primary, *(f for f in downloaded_files if f != primary)]
+                if cache.feed:
+                    cache.restore(files)
+                else:
+                    cache.remember(files)
+                return True, str(primary), ""
+            if cache.feed and (previous := cache.restore([])):
+                return True, str(previous[0]), ""
+            if downloaded_files:
+                return True, str(downloaded_files[0]), ""
+            return True, "No gallery found", ""
         else:
             stderr = combined_output
 
@@ -205,8 +257,6 @@ def save_gallery(url: str, binary: str) -> tuple[bool, str | None, str]:
                 "authrequired" in stderr_lower
                 or "authenticated cookies needed" in stderr_lower
             ):
-                return True, "No gallery found", ""
-            if process.returncode == 0:
                 return True, "No gallery found", ""
 
             # These ARE errors - something went wrong
@@ -253,12 +303,25 @@ def main(url: str):
             emit_archive_result_record("succeeded", "staticfile already handled")
             sys.exit(0)
 
-        # Hydrate the binary only after cheap skip checks have passed.
-        hydrated_config = load_config()
-        binary = hydrated_config.GALLERYDL_BINARY
+        cache = DownloadCache.for_media(OUTPUT_DIR, config, url)
+        if reused := cache.restore():
+            emit_archive_result_record(
+                "succeeded",
+                str(reused[0].relative_to(SNAP_DIR)),
+            )
+            sys.exit(0)
 
-        # Run extraction
-        success, output, error = save_gallery(url, binary)
+        detach_shared_files(OUTPUT_DIR)
+        binary = load_required_binary_from_config(
+            config.GALLERYDL_BINARY,
+            Path(__file__).with_name("config.json"),
+            install=True,
+        )
+        if not binary.loaded_abspath:
+            raise RuntimeError("gallery-dl binary could not be resolved")
+
+        print("gallery-dl download started", flush=True)
+        success, output, error = save_gallery(url, str(binary.loaded_abspath), cache)
 
         if success:
             status = "noresults" if output == "No gallery found" else "succeeded"

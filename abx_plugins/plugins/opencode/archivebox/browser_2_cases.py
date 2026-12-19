@@ -24,6 +24,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 def test_agent_websocket_matches_http_security_policy(
     agent_server,
     live_opencode,
+    request,
     mode,
     proxy_whitelist,
     use_cookie,
@@ -58,6 +59,8 @@ def test_agent_websocket_matches_http_security_policy(
         env=live_opencode.config.env,
         log_name="agent-security-server.log",
     )
+    # A failed PTY delete must not leave the restarted server running.
+    request.addfinalizer(lambda: stop_archivebox_process(restarted))
     headers = (
         {"Cookie": cookie} if use_cookie else {"Remote-User": "agent-browser-test"}
     )
@@ -103,4 +106,3 @@ def test_agent_websocket_matches_http_security_policy(
             timeout=10,
         )
         assert deleted.status_code == 200
-        stop_archivebox_process(restarted)

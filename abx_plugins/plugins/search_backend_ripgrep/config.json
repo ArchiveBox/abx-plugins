@@ -3,7 +3,7 @@
   "search_order": 1000,
   "search_scan": true,
   "title": "ripgrep Search",
-  "description": "Search archived snapshot files directly with ripgrep instead of maintaining an index.",
+  "description": "Bounded file search for collections without an enabled search index.",
   "type": "object",
   "additionalProperties": false,
   "required_plugins": [],
@@ -26,6 +26,7 @@
     "SEARCH_BACKEND_RIPGREP_ENABLED": {
       "type": "boolean",
       "default": true,
+      "x-scope": "server",
       "description": "Search archived snapshot files directly with ripgrep."
     },
     "RIPGREP_BINARY": {
@@ -35,14 +36,13 @@
     },
     "RIPGREP_TIMEOUT": {
       "type": "integer",
-      "default": 90,
+      "default": 2,
       "minimum": 1,
-      "x-fallback": "TIMEOUT",
       "x-aliases": [
         "SEARCH_BACKEND_TIMEOUT",
         "SEARCH_BACKEND_RIPGREP_TIMEOUT"
       ],
-      "description": "Search timeout in seconds"
+      "description": "Search timeout in seconds (hard maximum 2, including legacy larger settings)."
     },
     "RIPGREP_ARGS": {
       "type": "array",
@@ -72,6 +72,7 @@
     }
   },
   "commands": {
+    "search_candidates": ["search.py", "search_candidates"],
     "search": ["search.py", "search"],
     "flush": ["search.py", "flush"]
   },

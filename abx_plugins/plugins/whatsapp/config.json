@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WhatsApp",
+  "description": "Read archived WhatsApp channel updates with timestamps and reactions.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_whatsapp": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "whatsapp.com",
+      "noresults": "No matching whatsapp URL"
+    }
+  },
+  "required_plugins": [
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "WHATSAPP_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Read archived WhatsApp channel updates with timestamps and reactions."
+    }
+  },
+  "category": "text",
+  "display_order": 233,
+  "required_binaries": [],
+  "snapshot_display_name": "WhatsApp",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "whatsapp.json"
+}

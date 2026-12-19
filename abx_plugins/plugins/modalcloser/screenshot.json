@@ -1,0 +1,9 @@
+{
+  "url": "https://getbootstrap.com/docs/5.3/components/modal/",
+  "output_plugin": "screenshot",
+  "public_lane": "browser-automation",
+  "config_overrides": {
+    "PUPPETEER_ENABLED": true,
+    "PUPPETEER_SCRIPT": "// Open the real demo modal so Modal Closer has a dialog to dismiss.\nawait page.locator('::-p-text(Launch demo modal)').click();\nawait page.waitForFunction(() => !document.querySelector('#exampleModalLive.show'));\n"
+  }
+}

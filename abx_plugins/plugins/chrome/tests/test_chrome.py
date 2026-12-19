@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# Reopening persisted extension profiles and timing renderer crash recovery
+# need predictable disk access while other jobs are also launching Chrome.
 """
 Integration tests for chrome plugin
 
@@ -36,8 +39,10 @@ from urllib.request import urlopen
 import pytest
 import psutil
 from werkzeug.wrappers import Response
+from websockets.sync.client import connect
 
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_LAUNCH_HOOK,
     CHROME_CRAWL_WAIT_HOOK,
     CHROME_WAIT_HOOK,
@@ -182,7 +187,9 @@ const utils = require({json.dumps(str(CHROME_UTILS))});
         )
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "EXPORT_COMPLETE"
-        assert not list((chrome_dir / "export-tabs").glob("*.json"))
+        assert not list(
+            (chrome_runtime_dir(chrome_dir, env) / "export-tabs").glob("*.json"),
+        )
 
 
 def test_acquire_session_lock_creates_missing_parent_dir(tmp_path):
@@ -305,6 +312,7 @@ def _assert_snapshot_page_state_cleared(snapshot_chrome_dir: Path) -> None:
 
 
 def _assert_snapshot_browser_state_cleared(snapshot_chrome_dir: Path) -> None:
+    assert not (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists()
     for file_name in [
         "cdp_url.txt",
         "chrome.pid",
@@ -604,6 +612,61 @@ process.stdout.write(JSON.stringify(extensions.map(({name, version, unpacked_pat
     assert disabled.returncode == 0, disabled.stderr
     assert json.loads(disabled.stdout) == []
 
+    # Warm starts must republish the per-crawl selection without replacing
+    # the extension, and a corrupted worker must never reach Chrome.
+    worker = prepared_path / "bg.js"
+    before = worker.stat()
+    prepared_file.unlink()
+    subprocess.run(
+        [str(ARCHIVEWEBPAGE_PREPARE_HOOK)],
+        cwd=env["CRAWL_DIR"],
+        env=env,
+        timeout=120,
+        check=True,
+    )
+    assert json.loads(prepared_file.read_text()) == prepared_data
+    assert worker.stat().st_ino == before.st_ino
+    assert worker.stat().st_mtime_ns == before.st_mtime_ns
+    assert worker.read_text() == prepared_bg
+
+    # Image builds ship the same unmodified preparation output beside
+    # the installed extensions. A new crawl gets a private persona root.
+    bundled = extensions_dir.parent / ".archivewebpage" / prepared_path.name
+    assert bundled.is_relative_to(tmp_path.resolve())
+    bundled.parent.mkdir()
+    prepared_path.rename(bundled)
+    worker = bundled / "bg.js"
+    other = tmp_path / "other"
+    env = env | {"PERSONAS_DIR": str(other / "personas"), "CRAWL_DIR": str(other)}
+    other.mkdir()
+    prepared_file = other / "chrome" / "extensions" / prepared_file.name
+    subprocess.run(
+        [str(ARCHIVEWEBPAGE_PREPARE_HOOK)],
+        cwd=other,
+        env=env,
+        timeout=120,
+        check=True,
+    )
+    assert Path(json.loads(prepared_file.read_text())["unpacked_path"]) == bundled
+    assert not (other / "personas" / ".archivewebpage").exists()
+    assert worker.stat().st_ino == before.st_ino
+    assert worker.stat().st_mtime_ns == before.st_mtime_ns
+
+    prepared_file.unlink()
+    worker.write_bytes(worker.read_bytes()[:-1])
+    damaged = subprocess.run(
+        [str(ARCHIVEWEBPAGE_PREPARE_HOOK)],
+        cwd=env["CRAWL_DIR"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert damaged.returncode != 0
+    assert "differs from pinned service-worker patch" in damaged.stderr
+    assert not prepared_file.exists()
+
     prepared_file.write_text("{malformed json")
     unselected_malformed = selected_extensions(
         PLUGINS="title,screenshot",
@@ -714,7 +777,12 @@ const extension = JSON.parse(process.argv[2]);
 const root = process.argv[3];
 const runs = [];
 (async () => {
-  for (let index = 0; index < 3; index++) {
+  const persona = process.env.ACTIVE_PERSONA;
+  for (let index = 0; index < 5; index++) {
+    // Restart, clone the same persona, switch to an independent persona,
+    // then switch back. Only the installed extension code is shared.
+    const separate = index === 3;
+    process.env.ACTIVE_PERSONA = separate ? 'Other' : persona;
     if (index === 2) {
       const clonedPersonas = path.join(root, 'cloned-personas');
       await fs.promises.cp(process.env.PERSONAS_DIR, clonedPersonas, {recursive: true});
@@ -728,14 +796,21 @@ const runs = [];
       const loaded = [{...extension}];
       await utils.loadUnpackedExtensionsIntoBrowser(browser, loaded, 30000);
       const current = loaded[0];
+      const profile = path.join(process.env.PERSONAS_DIR, process.env.ACTIVE_PERSONA, 'chrome_profile');
+      assert.equal(utils.resolveChromeLaunchOptions().CHROME_USER_DATA_DIR, profile);
+      assert(current.unpacked_path.startsWith(profile + path.sep));
       const manifest = utils.loadExtensionManifest(current.unpacked_path);
       runs.push({id: current.id, path: current.unpacked_path, endpoint: launch.cdpUrl});
+      const original = JSON.parse(fs.readFileSync(path.join(extension.unpacked_path, 'manifest.json')));
       if (index) {
         assert.notEqual(runs[0].endpoint, launch.cdpUrl);
         assert.notEqual(runs[0].path, current.unpacked_path);
-        assert.equal(current.id, runs[0].id, 'Restart changed the installed extension storage origin');
+        if (separate && !original.key) {
+          assert.notEqual(current.id, runs[0].id, 'Independent persona reused a generated key');
+        } else {
+          assert.equal(current.id, runs[0].id, 'Restart changed the installed extension storage origin');
+        }
       }
-      const original = JSON.parse(fs.readFileSync(path.join(extension.unpacked_path, 'manifest.json')));
       if (original.key) {
         assert.equal(fs.readFileSync(path.join(current.unpacked_path, 'manifest.json'), 'utf8'), fs.readFileSync(path.join(extension.unpacked_path, 'manifest.json'), 'utf8'));
       } else {
@@ -769,7 +844,11 @@ const runs = [];
           });
         } finally { db.close(); }
       }, index === 0);
-      assert.deepEqual(value, [0, 17, 128, 255]);
+      assert.deepEqual(value, separate ? [] : [0, 17, 128, 255]);
+      const url = 'https://www.freebsd.org/';
+      if (!index) await browser.setCookie({name:'persona', value:persona, url, expires:Date.now()/1000+3600});
+      const cookie = (await browser.cookies()).find(item => item.name === 'persona');
+      assert.equal(cookie?.value, separate ? undefined : persona);
     } finally {
       try { assert(await utils.closeBrowserInChromeSession({outputDir, cdpUrl: launch.cdpUrl, pid: launch.pid, processIsLocal: true})); }
       finally { await browser.disconnect(); }
@@ -1043,6 +1122,130 @@ def _cleanup_launch_process(
         kill_chromium_session(chrome_launch_process, chrome_dir)
 
 
+@pytest.mark.parametrize("isolation", ["crawl", "snapshot"])
+@pytest.mark.parametrize("keepalive", [False, True])
+def test_shutdown_clears_service_worker_caches_and_preserves_login_storage(
+    tmp_path,
+    httpserver,
+    isolation,
+    keepalive,
+):
+    httpserver.expect_request("/").respond_with_data(
+        "<title>Persistent login</title>",
+        content_type="text/html",
+    )
+    httpserver.expect_request("/favicon.ico").respond_with_data("", status=204)
+    httpserver.expect_request("/sw.js").respond_with_data(
+        "self.addEventListener('activate', event => event.waitUntil(clients.claim()));"
+        "self.addEventListener('fetch', event => {if(new URL(event.request.url).pathname === '/worker-state')"
+        "event.respondWith(new Response('worker alive'));});",
+        content_type="application/javascript",
+    )
+    env = _isolated_test_env(
+        tmp_path,
+        CHROME_ISOLATION=isolation,
+        CHROME_KEEPALIVE=str(keepalive).lower(),
+    )
+    chrome_dir = (
+        Path(env["CRAWL_DIR"] if isolation == "crawl" else env["SNAP_DIR"]) / "chrome"
+    )
+    chrome_dir.mkdir(parents=True)
+    hook = CHROME_LAUNCH_HOOK if isolation == "crawl" else CHROME_SNAPSHOT_LAUNCH_HOOK
+    script = r"""
+const fs = require('fs'), assert = require('node:assert/strict');
+const utils = require(process.argv[1]);
+(async () => {
+  const browser = await utils.resolvePuppeteerModule().connect({browserWSEndpoint:fs.readFileSync(process.argv[2], 'utf8').trim()});
+  try {
+    const page = await browser.newPage();
+    await page.goto(process.argv[3]);
+    const state = await page.evaluate(async seed => {
+      if (seed) {
+        await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        document.cookie = 'login=preserve; path=/; max-age=3600';
+        localStorage.setItem('login', 'preserve');
+      }
+      const bucket = await navigator.storageBuckets.open('login-state');
+      if (seed) {
+        for (const storage of [caches, bucket.caches]) {
+          const cache = await storage.open('capture-cache');
+          await cache.put('/cached', new Response(new Uint8Array(1024 * 1024)));
+        }
+      }
+      const login = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('login', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('state');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result, tx = db.transaction('state', seed ? 'readwrite' : 'readonly');
+          if (seed) tx.objectStore('state').put('preserve', 'login');
+          const value = tx.objectStore('state').get('login');
+          tx.oncomplete = () => {db.close(); resolve(value.result);};
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+      return {cache:await caches.keys(), bucket:await bucket.caches.keys(), cookie:document.cookie,
+        local:localStorage.getItem('login'), login, worker:Boolean(await navigator.serviceWorker.getRegistration())};
+    }, process.argv[4] === 'seed');
+    if (process.argv[4] !== 'seed') assert.equal(await page.evaluate(() => fetch('/worker-state').then(r=>r.text())), 'worker alive');
+    process.stdout.write(JSON.stringify(state));
+    await page.close();
+  } finally {await browser.disconnect();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    process = None
+    with (tmp_path / "launch.log").open("w+") as log:
+        try:
+            for phase in ("seed", "read"):
+                if phase == "seed" or not keepalive:
+                    process = subprocess.Popen(
+                        [str(hook)],
+                        cwd=chrome_dir,
+                        env=env,
+                        stdout=log,
+                        stderr=log,
+                        text=True,
+                    )
+                    wait_for_chrome_session_state(
+                        chrome_dir,
+                        env=env,
+                        require_browser_ready=True,
+                    )
+                result = subprocess.run(
+                    [
+                        env["NODE_BINARY"],
+                        "-e",
+                        script,
+                        str(CHROME_UTILS),
+                        str(chrome_dir / "cdp_url.txt"),
+                        httpserver.url_for("/"),
+                        phase,
+                    ],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                assert result.returncode == 0, result.stderr
+                state = json.loads(result.stdout)
+                assert state["cookie"] == "login=preserve"
+                assert state["local"] == state["login"] == "preserve"
+                assert state["worker"] is True
+                expected = ["capture-cache"] if phase == "seed" or keepalive else []
+                assert state["cache"] == state["bucket"] == expected
+                if phase == "seed":
+                    assert process is not None
+                    process.send_signal(signal.SIGTERM)
+                    process.wait(timeout=20)
+                    assert process.returncode == 0, (
+                        tmp_path / "launch.log"
+                    ).read_text()
+        finally:
+            if process is not None:
+                kill_chromium_session(process, chrome_dir)
+
+
 def _run_keepalive_launch(
     command: list[str],
     *,
@@ -1143,7 +1346,9 @@ def _launch_keepalive_local_provider_browser(
     )
 
     cdp_url = (provider_chrome_dir / "cdp_url.txt").read_text().strip()
-    pid = int((provider_chrome_dir / "chrome.pid").read_text().strip())
+    pid = int(
+        (chrome_runtime_dir(provider_chrome_dir) / "chrome.pid").read_text().strip(),
+    )
     assert cdp_url.startswith("ws://"), cdp_url
     assert is_pid_alive(pid), f"provider browser pid should be running: {pid}"
     return provider_dir, provider_chrome_dir, provider_env, cdp_url, pid
@@ -1335,6 +1540,7 @@ def test_chrome_launch_configures_downloads_via_cdp_not_profile_prefs():
             tmpdir,
             CHROME_HEADLESS="true",
             CHROME_DOWNLOADS_DIR=str(downloads_dir),
+            CHROME_ARGS_EXTRA='["--disable-features=Translate,MediaRouter"]',
         )
         user_data_dir = Path(env["PERSONAS_DIR"]) / "Default" / "chrome_profile"
 
@@ -1345,6 +1551,15 @@ def test_chrome_launch_configures_downloads_via_cdp_not_profile_prefs():
         )
         try:
             command = (chrome_dir / "cmd.sh").read_text()
+            assert command.count("--disable-features=") == 1, command
+            assert "HttpsFirstBalancedModeAutoEnable" in command, command
+            for feature in (
+                "NetworkTimeServiceQuerying",
+                "AimEnabled",
+                "AutofillServerCommunication",
+            ):
+                assert command.count(feature) == 1, command
+            assert "Translate,MediaRouter" in command, command
             assert "--enable-features=ThrottleMainFrameTo60Hz" in command, command
             assert "--disable-frame-rate-limit" not in command, command
             chrome_launch_process._stderr_handle.flush()
@@ -1388,9 +1603,13 @@ def test_chrome_launch_and_tab_creation(chrome_test_url):
         )
 
         assert (chrome_dir / "cdp_url.txt").exists(), "cdp_url.txt should exist"
-        assert (chrome_dir / "chrome.pid").exists(), "chrome.pid should exist"
+        assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
+            "chrome.pid should exist"
+        )
 
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
 
         assert cdp_url.startswith("ws://"), (
             f"CDP URL should be WebSocket URL: {cdp_url}"
@@ -1445,7 +1664,7 @@ def test_chrome_launch_and_tab_creation(chrome_test_url):
 def test_browser_observer_keeps_live_state_in_tmp_dir_not_crawl_dir(httpserver):
     """ArchiveBox's browser observer rewrites tabs.json on every title, focus
     and navigation event, and frame mailboxes up to 10x/second per viewed tab.
-    Archive dirs may be slow remote storage (e.g. rclone FUSE with symlinks
+    Archive dirs may be slow remote storage (e.g. FUSE with symlinks
     stored as files), where every rewrite costs FUSE lookups/creates/renames,
     so this live state must live under local TMP_DIR, not the crawl dir."""
     httpserver.expect_request("/clock").respond_with_data(
@@ -1466,6 +1685,12 @@ def test_browser_observer_keeps_live_state_in_tmp_dir_not_crawl_dir(httpserver):
             crawl_chrome_dir = (
                 Path(tmpdir).resolve() / "crawl" / "observer-crawl" / "chrome"
             )
+            runtime = chrome_runtime_dir(crawl_chrome_dir, _env)
+            assert int((runtime / "chrome.pid").read_text()) == _pid
+            assert (runtime / "persona_state.json").is_file()
+            for directory in (crawl_chrome_dir, snapshot_chrome_dir):
+                assert not (directory / "chrome.pid").exists()
+                assert not (directory / "persona_state.json").exists()
             cdp_url = (crawl_chrome_dir / "cdp_url.txt").read_text().strip()
             target_id = (snapshot_chrome_dir / "target_id.txt").read_text().strip()
             live_dir = (
@@ -1535,6 +1760,9 @@ def test_browser_observer_keeps_live_state_in_tmp_dir_not_crawl_dir(httpserver):
                 for path in crawl_chrome_dir.iterdir()
                 if path.name.startswith(".tabs.json")
             ]
+
+        assert not runtime.exists()
+        assert not chrome_runtime_dir(snapshot_chrome_dir, _env).exists()
 
 
 def test_tab_hook_emits_single_success_result_and_stays_alive(chrome_test_url):
@@ -1672,7 +1900,7 @@ def test_chrome_can_adopt_existing_cdp_url_without_local_pid(chrome_test_url):
             assert (chrome_dir / "cdp_url.txt").exists(), (
                 "cdp_url.txt should be published"
             )
-            assert not (chrome_dir / "chrome.pid").exists(), (
+            assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
                 "chrome.pid should not be written for CHROME_IS_LOCAL=false"
             )
             assert (chrome_dir / "cdp_url.txt").read_text().strip() == provider_cdp_url
@@ -1712,7 +1940,9 @@ def test_chrome_can_adopt_existing_cdp_url_without_local_pid(chrome_test_url):
             try:
                 assert (snapshot_chrome_dir / "cdp_url.txt").exists()
                 assert (snapshot_chrome_dir / "target_id.txt").exists()
-                assert not (snapshot_chrome_dir / "chrome.pid").exists(), (
+                assert not (
+                    chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid"
+                ).exists(), (
                     "snapshot chrome.pid should not be written for CHROME_IS_LOCAL=false"
                 )
 
@@ -1790,7 +2020,7 @@ def test_crawl_isolation_external_cdp_keepalive_true_reinvocation_reuses_same_br
             assert (
                 adopted_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_cdp_url
-            assert not (adopted_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(adopted_chrome_dir) / "chrome.pid").exists()
             assert is_pid_alive(provider_pid), (
                 "provider browser should still be alive after first adopted launch"
             )
@@ -1810,7 +2040,7 @@ def test_crawl_isolation_external_cdp_keepalive_true_reinvocation_reuses_same_br
             assert (
                 adopted_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_cdp_url
-            assert not (adopted_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(adopted_chrome_dir) / "chrome.pid").exists()
             assert is_pid_alive(provider_pid), (
                 "provider browser should remain alive after re-invoking adopted keepalive launch in the same crawl dir"
             )
@@ -1948,7 +2178,11 @@ def test_snapshot_isolation_launches_and_cleans_up_local_browser(chrome_test_url
             f"navigation should succeed in snapshot isolation mode:\nStdout: {navigate_result.stdout}\nStderr: {navigate_result.stderr}"
         )
 
-        chrome_pid = int((snapshot_chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid")
+            .read_text()
+            .strip(),
+        )
         os.kill(chrome_pid, 0)
         assert (snapshot_chrome_dir / "navigation.json").exists()
 
@@ -2152,18 +2386,27 @@ def test_concurrent_snapshot_isolation_loads_shared_extension_cache(chrome_test_
                 )
                 assert not (cached_path / "_metadata").exists()
                 assert extension_entry.get("id")
-                targets = fetch_devtools_targets(
-                    (session.chrome_dir / "cdp_url.txt").read_text().strip(),
-                )
-                assert any(
-                    target.get("url", "").startswith(
-                        f"chrome-extension://{extension_entry['id']}/",
+                endpoint = (session.chrome_dir / "cdp_url.txt").read_text().strip()
+                # An idle MV3 worker can disappear from the target list while
+                # Chrome still has the extension enabled at its isolated path.
+                with connect(endpoint, open_timeout=10, proxy=None) as cdp:
+                    cdp.send(
+                        json.dumps({"id": 1, "method": "Extensions.getExtensions"}),
                     )
-                    for target in targets
-                ), targets
+                    response = json.loads(cdp.recv(timeout=10))
+                assert "result" in response, response
+                installed = {
+                    item["id"]: item for item in response["result"]["extensions"]
+                }
+                assert extension_entry["id"] in installed, installed
+                extension = installed[extension_entry["id"]]
+                assert extension["enabled"] is True, extension
+                assert Path(extension["path"]).resolve() == runtime_path.resolve()
                 assert "load_error" not in extension_entry, extension_entry
                 session.chrome_pid = int(
-                    (session.chrome_dir / "chrome.pid").read_text().strip(),
+                    (chrome_runtime_dir(session.chrome_dir) / "chrome.pid")
+                    .read_text()
+                    .strip(),
                 )
 
             archivewebpage_processes = []
@@ -2277,7 +2520,9 @@ def test_crawl_isolation_local_keepalive_true_keeps_browser_running_after_hook_e
         assert launch.returncode == 0, (
             f"crawl launch should succeed with keepalive=true:\nStdout: {launch.stdout}\nStderr: {launch.stderr}"
         )
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
         assert is_pid_alive(chrome_pid), (
             "Chrome should still be running after launch hook exits"
         )
@@ -2386,7 +2631,11 @@ def test_snapshot_isolation_local_keepalive_true_keeps_browser_running_after_hoo
         assert launch.returncode == 0, (
             f"snapshot launch should succeed with keepalive=true:\nStdout: {launch.stdout}\nStderr: {launch.stderr}"
         )
-        chrome_pid = int((snapshot_chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid")
+            .read_text()
+            .strip(),
+        )
         assert is_pid_alive(chrome_pid), (
             "Chrome should still be running after snapshot launch exits"
         )
@@ -2540,7 +2789,7 @@ def test_crawl_isolation_external_cdp_keepalive_false_closes_adopted_browser_on_
             assert (
                 adopted_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_cdp_url
-            assert not (adopted_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(adopted_chrome_dir) / "chrome.pid").exists()
             assert is_pid_alive(provider_pid), (
                 "provider browser should be alive before adopted cleanup"
             )
@@ -2632,7 +2881,7 @@ def test_snapshot_isolation_external_cdp_keepalive_true_ignores_is_local_true_an
         assert (
             snapshot_chrome_dir / "cdp_url.txt"
         ).read_text().strip() == provider_cdp_url
-        assert not (snapshot_chrome_dir / "chrome.pid").exists(), (
+        assert not (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists(), (
             "CHROME_CDP_URL should force external behavior even when CHROME_IS_LOCAL=true"
         )
         assert is_pid_alive(provider_pid), (
@@ -2738,7 +2987,7 @@ def test_snapshot_isolation_external_cdp_keepalive_false_closes_adopted_browser_
             assert (
                 snapshot_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_cdp_url
-            assert not (snapshot_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists()
             assert is_pid_alive(provider_pid), (
                 "provider browser should be alive before snapshot cleanup"
             )
@@ -2783,7 +3032,7 @@ def test_snapshot_isolation_external_cdp_keepalive_false_closes_adopted_browser_
             assert isinstance(browser_metadata.get("extensions"), list), (
                 browser_metadata
             )
-            assert not (snapshot_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists()
 
             launch_process.send_signal(signal.SIGTERM)
             launch_process.wait(timeout=20)
@@ -2938,7 +3187,7 @@ def test_crawl_wait_accepts_http_cdp_url_for_external_browser(chrome_test_url):
             assert (
                 adopted_chrome_dir / "cdp_url.txt"
             ).read_text().strip() == provider_http_url
-            assert not (adopted_chrome_dir / "chrome.pid").exists()
+            assert not (chrome_runtime_dir(adopted_chrome_dir) / "chrome.pid").exists()
 
             crawl_wait = subprocess.run(
                 [
@@ -3076,7 +3325,7 @@ def test_cookies_imported_on_launch():
         assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
         assert (chrome_dir / "cdp_url.txt").exists(), "cdp_url.txt should exist"
-        int((chrome_dir / "chrome.pid").read_text().strip())
+        int((chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip())
         port = port_from_cdp_url((chrome_dir / "cdp_url.txt").read_text().strip())
 
         cookies = get_cookies_via_cdp(port, env)
@@ -3188,7 +3437,7 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
 
         shared_files = {
             "cdp_url": chrome_dir / "cdp_url.txt",
-            "chrome_pid": chrome_dir / "chrome.pid",
+            "chrome_pid": chrome_runtime_dir(chrome_dir) / "chrome.pid",
         }
         browser_file = chrome_dir / "browser.json"
         snapshot_files = {
@@ -3585,6 +3834,8 @@ def test_http_only_navigation_does_not_require_https_first_dialog(
         env_overrides={
             "CHROME_ARGS_EXTRA": json.dumps(
                 [
+                    # The local server is reachable only through Chrome's resolver rule.
+                    "--no-proxy-server",
                     f"--host-resolver-rules=MAP archivebox-http.example.com {fixture_address}",
                 ],
             ),
@@ -3597,6 +3848,30 @@ def test_http_only_navigation_does_not_require_https_first_dialog(
         assert page["url"] == url
         assert page["title"] == "Example Domain"
         assert "Deterministic Local Fixture" in page["bodyText"]
+
+
+def test_navigation_detects_history_back_to_blank(tmp_path, httpserver):
+    """A committed history entry has no pending HTTP response to wait for."""
+    httpserver.expect_request("/return.html").respond_with_data(
+        '<body onload="history.back()">Article</body>',
+        content_type="text/html",
+    )
+    url = httpserver.url_for("/return.html")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (_, _, chrome, env):
+        result = subprocess.run(
+            [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
+            cwd=chrome,
+            env=env | {"CHROME_DELAY_AFTER_LOAD": "1", "CHROME_TIMEOUT": "10"},
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert result.returncode == 1, result.stdout + result.stderr
+        navigation = json.loads((chrome / "navigation.json").read_text())
+        assert navigation["pageUrl"] == "about:blank", navigation
+        assert "returned to about:blank" in navigation["error"]
+        assert navigation["status"] == 200
+        assert navigation["attempts"] == 1
 
 
 def test_navigation_rejects_unreachable_client_side_replacement(
@@ -3742,7 +4017,11 @@ http.server.test(HandlerClass=functools.partial(RevalidatedFiles, directory=sys.
             result = subprocess.run(
                 [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
                 cwd=chrome_dir,
-                env=env | {"CHROME_PAGELOAD_TIMEOUT": "5"},
+                env=env
+                | {
+                    "CHROME_PAGELOAD_TIMEOUT": "5",
+                    "NODE_DEBUG": "puppeteer:protocol:SEND*",
+                },
                 capture_output=True,
                 text=True,
                 timeout=15,
@@ -3754,6 +4033,13 @@ http.server.test(HandlerClass=functools.partial(RevalidatedFiles, directory=sys.
                 assert navigation["waitUntil"] == "load"
                 return
             assert result.returncode == 0, result.stdout + result.stderr
+            # The main-document waiter needs one CDP network stream. A second
+            # Puppeteer subscription duplicates every subresource on busy pages.
+            assert result.stderr.count("Network.enable") == 1, result.stderr
+            # Navigation consumes headers and status only. Chrome should not
+            # retain a private copy of the bodies owned by responses.
+            assert '"maxTotalBufferSize":0' in result.stderr, result.stderr
+            assert '"maxResourceBufferSize":0' in result.stderr, result.stderr
             page = _probe_current_snapshot_page(chrome_dir, env)
             assert page["title"] == "Main document ready"
             assert "The main document is available." in page["bodyText"]
@@ -4002,7 +4288,7 @@ def test_cleanup_stale_chrome_session_artifacts_keeps_live_session():
             assert result["stale"] is False
             assert result["cleanedFiles"] == []
             assert (chrome_dir / "cdp_url.txt").exists()
-            assert (chrome_dir / "chrome.pid").exists()
+            assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists()
         finally:
             _cleanup_launch_process(chrome_launch_process, chrome_dir)
 
@@ -4027,7 +4313,9 @@ def test_tab_cleanup_on_sigterm(chrome_test_url, tmp_path):
             chrome_dir,
             "test-cleanup",
         )
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
 
         # Create snapshot and tab - run in background
         snapshot_dir = Path(tmpdir) / "snapshot1"
@@ -4112,7 +4400,9 @@ def test_tab_cleanup_on_sigterm_interrupts_inflight_navigation(httpserver, wait_
             crawl_chrome_dir,
             "test-tab-cleanup-navigation",
         )
-        chrome_pid = int((crawl_chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(crawl_chrome_dir) / "chrome.pid").read_text().strip(),
+        )
         tab_process = launch_snapshot_tab(
             snapshot_chrome_dir=snapshot_chrome_dir,
             tab_env=env,
@@ -4200,7 +4490,7 @@ def test_snapshot_wait_survives_idle_delay_with_shared_dirs(chrome_test_url):
         )
         assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
-        int((chrome_dir / "chrome.pid").read_text().strip())
+        int((chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip())
         tab_process = launch_snapshot_tab(
             snapshot_chrome_dir=chrome_dir,
             tab_env=env,
@@ -4279,7 +4569,9 @@ def test_concurrent_same_dir_reuses_one_browser_and_one_target(chrome_test_url):
             )
 
             cdp_url = (chrome_dir / "cdp_url.txt").read_text().strip()
-            chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+            chrome_pid = int(
+                (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+            )
             os.kill(chrome_pid, 0)
             page_targets_before = {
                 target["id"]
@@ -4548,55 +4840,97 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('node:assert/strict');
 const utils = require(process.argv[1]);
+const started = performance.now();
+const mark = (phase) => {
+  if (process.argv[3] === 'crash')
+    fs.writeSync(2, `chrome crash fixture: ${phase} ${Math.round(performance.now() - started)}ms\n`);
+};
 (async () => {
+  mark('attaching_owned');
   const dir = process.argv[2];
   const {browser, page, targetId} = await utils.connectToPage({chromeSessionDir: dir});
+  mark('attached_owned');
   try {
     if (process.argv[3] === 'crash') {
       // A separate context guarantees the unrelated crash has its own renderer.
       // Its event must not appear in the owned snapshot daemon's diagnostics.
       const context = await browser.createBrowserContext();
+      mark('created_unrelated_context');
       const unrelated = await context.newPage();
-      const unrelatedCrashed = new Promise(resolve => unrelated.once('error', resolve));
+      mark('created_unrelated_page');
+      const unrelatedCrashed = new Promise(resolve => unrelated.once('error', error => {
+        mark('unrelated_page_error');
+        resolve(error);
+      }));
       const unrelatedSession = await unrelated.createCDPSession();
+      mark('sending_unrelated_crash');
       unrelatedSession.send('Page.crash').catch(() => {});
       assert.match((await unrelatedCrashed).message, /crash/i);
       await context.close();
+      mark('closed_unrelated_context');
       assert.equal(page.isClosed(), false);
       const nativeCrash = new Promise(resolve => {
         utils.getBrowserConnection(browser).on('Target.targetCrashed', event => {
-          if (event.targetId === targetId) resolve({status: event.status, errorCode: event.errorCode});
+          if (event.targetId !== targetId) return;
+          mark('owned_native_crash');
+          resolve({status: event.status, errorCode: event.errorCode});
         });
       });
-      const crashed = new Promise(resolve => page.once('error', resolve));
+      const crashed = new Promise(resolve => page.once('error', error => {
+        mark('owned_page_error');
+        resolve(error);
+      }));
       const session = await page.createCDPSession();
+      mark('sending_owned_crash');
       session.send('Page.crash').catch(() => {});
       assert.match((await crashed).message, /crash/i);
       console.log(JSON.stringify(await nativeCrash));
     } else {
       await utils.sendBrowserCommand(browser, 'Target.closeTarget', {targetId});
     }
+    mark('waiting_for_owned_marker');
     const deadline = Date.now() + 5000;
     while (fs.existsSync(path.join(dir, 'target_id.txt')) && Date.now() < deadline)
       await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(fs.existsSync(path.join(dir, 'target_id.txt')), false);
-  } finally { await browser.disconnect(); }
+    mark('owned_marker_removed');
+  } finally {
+    mark('disconnecting');
+    await browser.disconnect();
+  }
+  mark('disconnected');
 })().catch(error => {console.error(error); process.exitCode = 1;});
 """
-                result = subprocess.run(
-                    [
-                        env["NODE_BINARY"],
-                        "-e",
-                        script,
-                        str(CHROME_UTILS),
-                        str(chrome_dir),
-                        ending,
-                    ],
-                    env=tab_env,
-                    capture_output=True,
-                    text=True,
-                    timeout=20,
-                )
+                try:
+                    result = subprocess.run(
+                        [
+                            env["NODE_BINARY"],
+                            "-e",
+                            script,
+                            str(CHROME_UTILS),
+                            str(chrome_dir),
+                            ending,
+                        ],
+                        env=tab_env,
+                        capture_output=True,
+                        text=True,
+                        timeout=20,
+                    )
+                except subprocess.TimeoutExpired as error:
+                    # subprocess captures timeout stderr as bytes even with text=True.
+                    phases = [
+                        line
+                        for line in (error.stderr or b"")
+                        .decode("utf-8", "replace")
+                        .splitlines()
+                        if re.fullmatch(
+                            r"chrome crash fixture: [a-z_]{1,32} [0-9]{1,6}ms",
+                            line,
+                        )
+                    ]
+                    if phases:
+                        error.add_note("\n".join(phases[-16:]))
+                    raise
                 assert result.returncode == 0, result.stderr
             daemon.send_signal(signal.SIGTERM)
             daemon.communicate(timeout=10)
@@ -5104,7 +5438,9 @@ def test_multiple_snapshots_share_chrome(chrome_test_urls):
                 chrome_dir,
                 "test-multi-crawl",
             )
-            chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+            chrome_pid = int(
+                (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+            )
 
             # Create multiple snapshots that share this Chrome
             snapshot_dirs = []
@@ -5136,14 +5472,16 @@ def test_multiple_snapshots_share_chrome(chrome_test_urls):
                 # Verify each snapshot has its own target_id but same Chrome PID
                 assert (snapshot_chrome_dir / "target_id.txt").exists()
                 assert (snapshot_chrome_dir / "cdp_url.txt").exists()
-                assert (snapshot_chrome_dir / "chrome.pid").exists()
+                assert (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid").exists()
 
                 target_id = (snapshot_chrome_dir / "target_id.txt").read_text().strip()
                 snapshot_cdp_url = (
                     (snapshot_chrome_dir / "cdp_url.txt").read_text().strip()
                 )
                 snapshot_pid = int(
-                    (snapshot_chrome_dir / "chrome.pid").read_text().strip(),
+                    (chrome_runtime_dir(snapshot_chrome_dir) / "chrome.pid")
+                    .read_text()
+                    .strip(),
                 )
 
                 target_ids.append(target_id)
@@ -5206,8 +5544,12 @@ def test_chrome_cleanup_on_crawl_end():
         assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
         # Verify Chrome is running
-        assert (chrome_dir / "chrome.pid").exists(), "Chrome PID file should exist"
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
+            "Chrome PID file should exist"
+        )
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
 
         try:
             os.kill(chrome_pid, 0)
@@ -5224,7 +5566,7 @@ def test_chrome_cleanup_on_crawl_end():
         ]
         assert not is_pid_alive(chrome_pid), "Chrome should be killed after SIGTERM"
 
-        assert not (chrome_dir / "chrome.pid").exists(), (
+        assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
             "chrome.pid should be removed during Chrome cleanup"
         )
         assert not (chrome_dir / "cdp_url.txt").exists(), (
@@ -5310,7 +5652,9 @@ def test_chrome_cleanup_during_launch_uses_persisted_session_state(
             )
             stderr = "".join(stderr_lines)
             assert "[*] Waiting for debug port " in stderr, stderr
-            chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+            chrome_pid = int(
+                (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+            )
             assert is_pid_alive(chrome_pid)
 
             launch_process.send_signal(signal.SIGTERM)
@@ -5388,6 +5732,8 @@ def test_cleanup_recognizes_exited_unreaped_process():
         assert "Sending SIGTERM" not in result.stderr
         assert "SIGKILL" not in result.stderr
     finally:
+        if child.stdin and not child.stdin.closed:
+            child.stdin.close()
         assert child.wait(timeout=5) == 0
 
 
@@ -5421,9 +5767,13 @@ def test_zombie_prevention_hook_killed():
         )
         assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
-        assert (chrome_dir / "chrome.pid").exists(), "Chrome PID file should exist"
+        assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
+            "Chrome PID file should exist"
+        )
 
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+        )
         hook_pid = (
             chrome_launch_process.pid
         )  # Use the Popen process PID instead of hook.pid file
@@ -5457,7 +5807,7 @@ def test_zombie_prevention_hook_killed():
         # than depending on the host init process having reaped them already.
         assert not is_pid_alive(chrome_pid)
         assert all(not is_pid_alive(child.pid) for child in chrome_children)
-        assert not (chrome_dir / "chrome.pid").exists()
+        assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists()
 
 
 @pytest.mark.parametrize("columns", ["80", "240"])
@@ -5492,8 +5842,12 @@ def test_kill_zombie_chrome_respects_live_crawl_hook_without_heartbeat(columns):
             )
             assert chrome_launch_process.poll() is None, "Chrome launch exited early"
 
-            assert (chrome_dir / "chrome.pid").exists(), "Chrome PID file should exist"
-            chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+            assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
+                "Chrome PID file should exist"
+            )
+            chrome_pid = int(
+                (chrome_runtime_dir(chrome_dir) / "chrome.pid").read_text().strip(),
+            )
             os.kill(chrome_pid, 0)
 
             returncode, stdout, stderr = _call_chrome_utils(

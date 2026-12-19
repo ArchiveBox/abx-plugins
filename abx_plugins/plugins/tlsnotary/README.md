@@ -90,20 +90,16 @@ nor an independent timestamp. Local archives can still contain sensitive data.
 
 ## Run the verifier
 
-The self-contained [server directory](server/README.md) includes Compose, example
+The self-contained [server directory](hub/README.md) includes Compose, example
 environment/tunnel configuration, and complete deployment instructions.
 
 ```bash
 set -euo pipefail
-export TLSNOTARY_STATE_DIR="$(mktemp -d)"
-export TLSNOTARY_PORT="${TLSNOTARY_PORT:-7047}"
-export TLSNOTARY_UID="$(id -u)"
-export TLSNOTARY_GID="$(id -g)"
-openssl genpkey -algorithm ED25519 -out "$TLSNOTARY_STATE_DIR/signing.pem"
-chmod 600 "$TLSNOTARY_STATE_DIR/signing.pem"
-cd abx_plugins/plugins/tlsnotary/server
+export HUB_DATA_DIR="$(mktemp -d)"
+mkdir -p "$HUB_DATA_DIR/tlsnotary"
+cd abx_plugins/plugins/tlsnotary/hub
 verifier_project="tlsnotary-example-$$"
-trap 'docker compose -p "$verifier_project" down --volumes --remove-orphans; rm -rf "$TLSNOTARY_STATE_DIR"' EXIT
+trap 'docker compose -p "$verifier_project" down --volumes --remove-orphans; rm -rf "$HUB_DATA_DIR"' EXIT
 docker compose -p "$verifier_project" up -d --wait verifier gateway
 verifier_url="http://$(docker compose -p "$verifier_project" port gateway 7047)"
 deadline=$((SECONDS + 30))
@@ -115,8 +111,8 @@ curl -fsS "$verifier_url/key"
 ```
 
 This example stops its verifier and removes its temporary signing key on exit.
-For a persistent deployment, follow [the server instructions](server/README.md)
-and choose a durable `TLSNOTARY_STATE_DIR`.
+For a persistent deployment, follow [the server instructions](hub/README.md)
+and keep its `data/tlsnotary/` directory on durable storage.
 
 Use that independently obtained `publicKey` as `TLSNOTARY_TRUSTED_KEY`; point
 `TLSNOTARY_VERIFIER_URL` at the HTTPS service. Loopback HTTP is allowed for local
@@ -144,7 +140,7 @@ the pinned upstream extension. This plugin does not certify video prefixes.
 
 The public hostname for the endpoint and verification UI is
 https://tlsnotary.archivebox.io/. It is a Cloudflare CNAME alias to the existing
-verifier service; see the [server routing requirements](server/README.md#publish-through-cloudflare-tunnel).
+verifier service; see the [server routing requirements](hub/README.md#publish-through-cloudflare-tunnel).
 
 For an offline check with Node 22+, obtain this plugin and its public key from an
 independently trusted source, then run (no network access is used):
@@ -160,7 +156,7 @@ Replace the real public Hacker News fixture path with your snapshot's
 `tlsnotary` directory. Replace the key for a different trusted server.
 
 This checks the real signature and response and also asserts that five altered
-versions are rejected. The public key is pinned in `server/web/verify.mjs`; do not trust
+versions are rejected. The public key is pinned in `hub/web/verify.mjs`; do not trust
 code or keys supplied only by the archive you are investigating.
 
 ## Hashing and timestamping the evidence

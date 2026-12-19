@@ -353,7 +353,7 @@ def extract_readability(url: str, binary: str) -> tuple[str, str]:
                 cmd[-3] = scoped.name
             result = subprocess.run(
                 cmd,
-                stdout=subprocess.PIPE,
+                capture_output=True,
                 timeout=max(1, timeout - 5),
                 text=True,
             )
@@ -365,6 +365,9 @@ def extract_readability(url: str, binary: str) -> tuple[str, str]:
             f"[readability] phase=extractor-finished elapsed_ms={(time.monotonic() - started_at) * 1000:.0f}",
             file=sys.stderr,
         )
+        if result.stderr:
+            sys.stderr.write(result.stderr)
+            sys.stderr.flush()
         if result.returncode != 0 and result.stdout:
             sys.stderr.write(result.stdout)
             sys.stderr.flush()
@@ -375,7 +378,17 @@ def extract_readability(url: str, binary: str) -> tuple[str, str]:
                 f"Readability extractor terminated by signal {-result.returncode}",
             )
         if result.returncode != 0:
-            return "noresults", "No content extracted"
+            # The extractor throws for empty articles. Node also exits with
+            # code 1 for broken installations and unreadable source files.
+            if (
+                "Readability was unable to parse article text from this HTML"
+                in result.stderr
+            ):
+                return "noresults", "No content extracted"
+            return (
+                "failed",
+                f"Readability extractor exited with code {result.returncode}",
+            )
 
         # Parse JSON output
         try:
@@ -417,8 +430,10 @@ def extract_readability(url: str, binary: str) -> tuple[str, str]:
 
         return "succeeded", f"{PLUGIN_DIR}/{OUTPUT_FILE}"
 
-    except subprocess.TimeoutExpired:
-        return "noresults", "No content extracted"
+    except subprocess.TimeoutExpired as exc:
+        if exc.stderr:
+            sys.stderr.write(exc.stderr.decode(errors="replace"))
+        return "failed", f"Readability extractor timed out after {exc.timeout} seconds"
     except Exception as e:
         return "failed", f"{type(e).__name__}: {e}"
 

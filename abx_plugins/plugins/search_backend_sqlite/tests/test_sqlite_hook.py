@@ -9,7 +9,7 @@ import pytest
 from abx_plugins.plugins.search_backend_sqlite.search import flush
 
 
-HOOK = Path(__file__).parent.parent / "on_Snapshot__90_index_sqlite.py"
+HOOK = Path(__file__).parent.parent / "on_Snapshot__99_index_sqlite.py"
 
 
 def extract_htmltotext(snapshot_dir: Path) -> None:
@@ -241,7 +241,7 @@ def test_hook_indexes_long_source_paths_without_losing_links(
     for source, content in sources.items():
         source.write_bytes(content)
         flattened = source.relative_to(tmp_path).as_posix().replace("/", "__")
-        assert len(os.fsencode(flattened + ".rclonelink")) > 255
+        assert len(os.fsencode(flattened)) + 11 > 255
 
     previous_names = None
     for _ in range(2):
@@ -253,7 +253,7 @@ def test_hook_indexes_long_source_paths_without_losing_links(
         assert len(links) == len(sources)
         assert all(link.is_symlink() for link in links)
         assert {link.resolve() for link in links} == set(sources)
-        assert all(len(os.fsencode(link.name + ".rclonelink")) <= 255 for link in links)
+        assert all(len(os.fsencode(link.name)) + 11 <= 255 for link in links)
         names = {link.name for link in links}
         if previous_names is not None:
             assert names == previous_names

@@ -1,9 +1,31 @@
-<!-- Screenshot fullscreen - centered image with vertical scroll -->
-<div style="width: 100%; min-height: 100vh; overflow: auto; background: #fff; padding: 0; box-sizing: border-box;">
-    <div style="width: 100%; min-width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start;">
-        <img src="{{ output_path }}"
-             alt="Screenshot of page"
-             class="extractor-fullscreen screenshot-fullscreen"
-             style="width: auto; max-width: 100%; height: auto; display: block; margin: 0 auto;">
-    </div>
-</div>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Screenshot</title>
+    <style>
+        html, body { margin: 0; background: #fff; }
+        /* Fill the preview frame even when its width exceeds the capture viewport. */
+        .screenshot-fullscreen { display: block; flex: none; width: 100%; height: auto; margin: 0; }
+    </style>
+</head>
+<body>
+    {% load core_tags %}
+    {% snapshot_result_file_url snapshot result 'screenshot-1.png' as first_page %}
+    {% if first_page %}
+        {# screenshot.png is the initial viewport. Use numeric order even if the manifest lists page 10 before page 2. #}
+        {% for file in result.output_files %}
+            {% with number=forloop.counter|stringformat:"d" %}
+                {% snapshot_result_file_url snapshot result 'screenshot-'|add:number|add:'.png' as page_url %}
+                {% if page_url %}<img src="{{ page_url }}" alt="Screenshot of page {{ number }}" class="extractor-fullscreen screenshot-fullscreen">{% endif %}
+            {% endwith %}
+        {% endfor %}
+    {% else %}
+        {% snapshot_result_file_url snapshot result 'screenshot.png' as viewport %}
+        {% snapshot_result_file_url snapshot result 'screenshot.jpg' as jpeg %}
+        <img src="{{ viewport|default:jpeg|default:output_path }}" alt="Screenshot of page" class="extractor-fullscreen screenshot-fullscreen">
+    {% endif %}
+    {% include "includes/preview_height.html" %}
+</body>
+</html>

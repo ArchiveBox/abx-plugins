@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The timeout test stops one parser while the other must finish 16 real PDFs.
+# A CPU-capped worker can exhaust both parsers' budgets on healthy inputs.
 """
 Integration tests for the liteparse plugin (lit v2+ CLI by LlamaIndex).
 
@@ -362,7 +365,7 @@ def test_crawl_hook_emits_lit_binary_request_record():
     assert binary.get("type", "BinaryRequest") == "BinaryRequest"
     assert binary.get("name") == "lit"
     assert binary.get("overrides", {}).get("pnpm", {}).get("install_args") == [
-        "@llamaindex/liteparse@2.18.0",
+        "@llamaindex/liteparse@2.26.0",
     ]
 
 
@@ -649,7 +652,7 @@ def test_extract_single_pdf(source_dir):
         assert "this is a simple pdf file" in text_content, text_content[:500]
         assert "consectetuer adipiscing elit" in text_content, text_content[:500]
 
-        # The pinned LiteParse 2.18.0 package emits structured pages with
+        # The pinned LiteParse 2.26.0 package emits structured pages with
         # spatial text_items.
         json_payload = json.loads((output_dir / "output.pdf.json").read_text())
         assert isinstance(json_payload, dict) and "pages" in json_payload, json_payload

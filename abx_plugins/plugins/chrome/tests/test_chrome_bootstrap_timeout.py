@@ -1,5 +1,6 @@
 """A timed-out real browser installer must not survive its owning bootstrap."""
 
+import json
 import signal
 import subprocess
 import tempfile
@@ -55,17 +56,30 @@ def test_chrome_bootstrap_timeout_reaps_real_browser_installer(
             "ABXPKG_PUPPETEER_ROOT": puppeteer_root.name,
         },
     )
+    # This test needs an installation to interrupt even when the job already
+    # has compatible Chromium on PATH.
+    config_path = Path(isolated_lib.name) / "config.json"
+    config = json.loads((CHROME_PLUGIN_DIR / "config.json").read_text())
+    chromium = next(
+        binary
+        for binary in config["required_binaries"]
+        if binary["name"] == "{CHROME_BINARY}"
+    )
+    chromium["binproviders"] = "puppeteer"
+    config_path.write_text(json.dumps(config))
+
     # The timed run must reach the browser installer. First provision a real
     # isolated browser cache so pnpm and APT setup happen before the 20s oracle.
-    setup = _run_chrome_required_binary_env(env)
+    setup = _run_chrome_required_binary_env(env, config_path=config_path)
     assert setup.returncode == 0, setup.stderr or setup.stdout
     browser = load_required_binary_from_config(
         "chromium",
-        CHROME_PLUGIN_DIR / "config.json",
+        config_path,
         global_config=env,
         environ=env,
         install=True,
     )
+    assert browser.loaded_binprovider.name == "puppeteer"
     installed_path = Path(browser.loaded_abspath).resolve(strict=True)
     assert installed_path.is_relative_to(Path(puppeteer_root.name).resolve())
     assert installed_path != shared_browser
@@ -98,6 +112,12 @@ def test_chrome_bootstrap_timeout_reaps_real_browser_installer(
         ).stdout
         == shared_version
     )
+
+    # The initial install already validated OS dependencies. APT may retain
+    # old origin timestamps even after a refresh, so a second preflight can
+    # consume the deadline before the Puppeteer process this test must stop.
+    chromium["overrides"]["puppeteer"]["install_args"].remove("--install-deps")
+    config_path.write_text(json.dumps(config))
 
     finished = threading.Event()
     stopped = threading.Event()
@@ -150,7 +170,11 @@ def test_chrome_bootstrap_timeout_reaps_real_browser_installer(
     monitor.start()
     try:
         with pytest.raises(subprocess.TimeoutExpired) as timeout:
-            result = _run_chrome_required_binary_env(env, timeout=20)
+            result = _run_chrome_required_binary_env(
+                env,
+                timeout=20,
+                config_path=config_path,
+            )
             pytest.fail(f"Installer returned {result.returncode}: {result.stderr}")
         assert not monitor_errors, monitor_errors
         assert stopped.is_set(), (

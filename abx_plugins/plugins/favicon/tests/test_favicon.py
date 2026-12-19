@@ -12,6 +12,7 @@ Tests verify:
 """
 
 import os
+import socket
 import subprocess
 import tempfile
 import threading
@@ -88,6 +89,41 @@ def test_extracts_linked_favicon_from_httpserver_page(httpserver):
         favicon_file = snap_dir / "favicon" / "favicon.ico"
         assert favicon_file.exists(), "favicon.ico not created"
         assert favicon_file.read_bytes() == TEST_ICON_BYTES
+
+
+def test_stalled_icon_handshake_leaves_time_for_fallback(httpserver, tmp_path):
+    # A listening TCP socket with no accept completes the TCP handshake but
+    # cannot complete TLS. The next candidate on the page origin still works.
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        httpserver.expect_request("/").respond_with_data(
+            f'<link rel="icon" href="https://127.0.0.1:{port}/icon.png">',
+            content_type="text/html",
+        )
+        httpserver.expect_request("/favicon.ico").respond_with_data(
+            TEST_ICON_BYTES,
+            content_type="image/png",
+        )
+        result = _run_favicon_hook(
+            tmp_path,
+            httpserver.url_for("/"),
+            {
+                **os.environ,
+                "FAVICON_TIMEOUT": "22",
+                "FAVICON_PROVIDER": "",
+                "SNAP_DIR": str(tmp_path),
+            },
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "succeeded", result.stdout
+        assert (tmp_path / record["output_str"]).read_bytes() == TEST_ICON_BYTES
+        # Confirm the linked candidate really was attempted before fallback.
+        listener.settimeout(1)
+        with listener.accept()[0] as client:
+            assert client.recv(1) == b"\x16"  # TLS handshake
 
 
 def test_config_timeout_honored(httpserver):
@@ -249,3 +285,48 @@ def test_falls_back_to_configured_provider_and_emits_relative_output_path(httpse
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def test_unreachable_source_uses_provider(
+    tmp_path,
+    httpserver,
+    ensure_chrome_test_prereqs,
+):
+    import json
+
+    from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+        CHROME_NAVIGATE_HOOK,
+        chrome_session,
+    )
+
+    url = httpserver.url_for("/article")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (_, _, chrome, env):
+        # Restart the same server after Chrome fails so any duplicate request
+        # from the hook is visible in the real HTTP log.
+        httpserver.stop()
+        try:
+            navigation = subprocess.run(
+                [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
+                cwd=chrome,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        finally:
+            httpserver.start()
+        assert navigation.returncode != 0, navigation.stdout
+        state = json.loads((chrome / "navigation.json").read_text())
+        assert "ERR_CONNECTION_REFUSED" in state["error"], state
+        assert httpserver.url_for("/article") == url
+        httpserver.expect_request("/provider").respond_with_data(
+            TEST_ICON_BYTES,
+            content_type="image/png",
+        )
+        env["FAVICON_PROVIDER"] = f"{httpserver.url_for('/provider')}?domain={{}}"
+        result = _run_favicon_hook(chrome.parent, url, env)
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "succeeded"
+        assert (chrome.parent / "favicon/favicon.ico").read_bytes() == TEST_ICON_BYTES
+        assert [request.path for request, _ in httpserver.log] == ["/provider"]

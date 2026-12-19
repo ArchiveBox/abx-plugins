@@ -53,6 +53,34 @@ def test_opencode_cold_agent_wrapper_returns_before_server_starts(
     )
 
 
+def _assert_agent_uses_importer_workspace(admin_client, live_opencode):
+    from uuid import uuid4
+
+    importer_id = uuid4().hex
+    workspace = (
+        live_opencode.config.data_dir / "importers" / importer_id / "state" / "current"
+    )
+    workspace.mkdir(parents=True)
+    response = admin_client.post(
+        f"/admin/agent/opencode/session?directory={quote(str(workspace))}",
+        data="{}",
+        content_type="application/json",
+        HTTP_HOST=ADMIN_TEST_HOST,
+        HTTP_ORIGIN=f"http://{ADMIN_TEST_HOST}",
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["directory"] == str(workspace.resolve())
+    session_id = response.json()["id"]
+    page = admin_client.get(
+        "/admin/agent/",
+        {"session": session_id, "importer": importer_id},
+        HTTP_HOST=ADMIN_TEST_HOST,
+    )
+    assert page.status_code == 200
+    assert page.context["workdir"] == str(workspace.resolve())
+    assert page.context["proxy_url"].endswith(f"/session/{session_id}")
+
+
 @pytest.mark.parametrize(
     "task_route,task_host",
     [
@@ -133,7 +161,7 @@ def test_opencode_proxy_serves_real_project_and_session(
     )
     admin_user.is_active = False
     admin_user.save(update_fields=["is_active"])
-    assert submit(payload).status_code == 403
+    assert submit(payload).status_code == 401
     admin_user.is_active = True
     admin_user.is_superuser = False
     admin_user.save(update_fields=["is_active", "is_superuser"])
@@ -179,6 +207,7 @@ def test_opencode_proxy_serves_real_project_and_session(
         HTTP_HOST=ADMIN_TEST_HOST,
     )
     assert task_page.context["proxy_url"].endswith("/session/" + task["session_id"])
+    _assert_agent_uses_importer_workspace(admin_client, live_opencode)
 
     workdir = str(live_opencode.config.data_dir.resolve())
     encoded_workdir = quote(workdir)
@@ -279,6 +308,8 @@ def test_opencode_proxy_sse_delivers_first_event_immediately(
     live_opencode,
     path,
 ):
+    from collections.abc import AsyncGenerator
+
     from abx_plugins.plugins.opencode import runtime
 
     # The real /event endpoint emits heartbeats indefinitely. A bounded
@@ -292,7 +323,7 @@ def test_opencode_proxy_sse_delivers_first_event_immediately(
         b"",
     )
     assert status == 200
-    assert not isinstance(body, bytes)
+    assert isinstance(body, AsyncGenerator)
     assert headers["Content-Type"] == "text/event-stream"
     asyncio.run(body.aclose())
     response = admin_client.get(

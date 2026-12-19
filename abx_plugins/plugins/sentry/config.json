@@ -1,0 +1,119 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
+  "title": "Sentry",
+  "description": "Opt-in errors, traces, logs, metrics and browser monitoring for your own Sentry project.",
+  "type": "object",
+  "additionalProperties": false,
+  "category": "monitoring",
+  "display_order": 100,
+  "app_module": "abx_plugins.plugins.sentry.app",
+  "x-auto-run": false,
+  "x-runtimes": [
+    "archivebox"
+  ],
+  "required_plugins": [],
+  "required_binaries": [
+    {
+      "name": "sentry_sdk",
+      "binproviders": "env,uv",
+      "min_version": "2.75.0",
+      "overrides": {
+        "env": {"library_names": ["sentry_sdk"]},
+        "uv": {
+          "postinstall_scripts": true,
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/sentry-2.75.0",
+          "install_args": [
+            "sentry-sdk[opentelemetry-otlp]==2.75.0",
+            "opentelemetry-sdk==1.45.2",
+            "opentelemetry-exporter-otlp-proto-http==1.45.2",
+            "opentelemetry-instrumentation-asgi==0.66b2",
+            "opentelemetry-instrumentation-sqlite3==0.66b2",
+            "opentelemetry-instrumentation-requests==0.66b2",
+            "opentelemetry-instrumentation-urllib3==0.66b2"
+          ]
+        }
+      }
+    }
+  ],
+  "output_mimetypes": [],
+  "properties": {
+    "SENTRY_ENABLED": {
+      "type": "boolean",
+      "default": false,
+      "description": "Enable this server's Sentry integration. Install the sentry plugin before enabling; restart the server after configuration changes.",
+      "x-scope": "server"
+    },
+    "SENTRY_DSN": {
+      "type": "string",
+      "default": "",
+      "description": "DSN for your Sentry project. No shared or built-in destination is provided.",
+      "x-scope": "server"
+    },
+    "SENTRY_ENVIRONMENT": {
+      "type": "string",
+      "default": "production",
+      "description": "Environment attached to Sentry events.",
+      "x-scope": "server"
+    },
+    "SENTRY_RELEASE": {
+      "type": "string",
+      "default": "",
+      "description": "Release identifier; empty uses archivebox@<installed version> for server and browser telemetry.",
+      "x-scope": "server"
+    },
+    "SENTRY_PROFILE_SESSION_SAMPLE_RATE": {
+      "type": "number",
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Fraction of server processes collecting continuous CPU profiles. Zero disables profiling; restart after changes.",
+      "x-scope": "server"
+    },
+    "SENTRY_SEND_DEFAULT_PII": {
+      "type": "boolean",
+      "default": false,
+      "description": "Include default personally identifiable information such as authenticated user details.",
+      "x-scope": "server"
+    },
+    "SENTRY_TRACES_SAMPLE_RATE": {
+      "type": "number",
+      "default": 0.0,
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Fraction of Django, HTTP, SQL, browser and EventBus traces sampled. Zero disables performance tracing.",
+      "x-scope": "server"
+    },
+    "SENTRY_ENABLE_LOGS": {
+      "type": "boolean",
+      "default": false,
+      "description": "Also send Python log records to Sentry Logs. Error events and breadcrumbs work without this.",
+      "x-scope": "server"
+    },
+    "SENTRY_LOG_LEVEL": {
+      "type": "string",
+      "enum": [
+        "DEBUG",
+        "INFO",
+        "WARNING",
+        "ERROR",
+        "CRITICAL"
+      ],
+      "default": "INFO",
+      "description": "Minimum level for breadcrumbs and optional Sentry Logs, subject to the host logger's own level. ERROR and CRITICAL records always create error events.",
+      "x-scope": "server"
+    },
+    "SENTRY_ENABLE_METRICS": {
+      "type": "boolean",
+      "default": false,
+      "description": "Send custom metrics and browser page-load metrics.",
+      "x-scope": "server"
+    },
+    "SENTRY_BROWSER_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "When Sentry is enabled on this machine, load the browser SDK for UI exceptions, tracing, logs and metrics. Session replay is never enabled.",
+      "x-scope": "server"
+    }
+  }
+}

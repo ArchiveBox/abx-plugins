@@ -173,6 +173,31 @@ def _maybe_skip_unsupported_snapshot_url(schema: Mapping[str, Any]) -> None:
     raise SystemExit(0)
 
 
+def walk_output_dir(root: Path) -> Iterator[tuple[Path, list[str], list[str]]]:
+    """Walk top down like Path.walk, overlapping sibling directory listings."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def listing(directory: Path):
+        return next(directory.walk(follow_symlinks=False), None)
+
+    # One listing can take a network round trip on a FUSE mount. Keep a
+    # bounded lookahead in traversal order. Only queue children after the
+    # caller has pruned dirs, especially for private browser state.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        pending = [root]
+        reads = {}
+        while pending:
+            for directory in reversed(pending[-8:]):
+                if directory not in reads:
+                    reads[directory] = pool.submit(listing, directory)
+            entry = reads.pop(pending.pop()).result()
+            if entry is None:
+                continue
+            yield entry
+            directory, dirs, _ = entry
+            pending.extend(directory / name for name in reversed(dirs))
+
+
 @lru_cache(maxsize=None)
 def _collect_required_schema_path_strs(config_path: Path) -> tuple[str, ...]:
     seen: set[Path] = set()
@@ -503,6 +528,7 @@ def _provider_names(binproviders: Any) -> list[str]:
 
 
 _ABXPKG_OVERRIDE_KEYS = {
+    "library_names",
     "PATH",
     "INSTALLER_BIN",
     "euid",
@@ -563,7 +589,7 @@ def _abxpkg_provider_kwargs(
     lib_dir = Path(lib_dir_value).expanduser() if lib_dir_value else None
     if provider_name == "env":
         kwargs: dict[str, Any] = {
-            "PATH": str(payload.get("PATH") or os.environ.get("PATH", "")),
+            "PATH": str(payload.get("PATH", os.environ.get("PATH", ""))),
         }
         if provider_root is not None:
             kwargs["install_root"] = provider_root
@@ -635,18 +661,29 @@ def load_required_binary(
 
     min_version = hydrated_record.get("min_version")
     max_version = hydrated_record.get("max_version")
+    providers = build_binproviders(
+        hydrated_record.get("binproviders") or "env",
+        config=payload,
+        environ=environ,
+    )
+    overrides = abxpkg_native_overrides(hydrated_record.get("overrides"))
+    if name.startswith(("/", "./", "../", "~/")):
+        # Binary normalizes names to basenames. Pin the configured file just
+        # as BinaryService does, even if a different version is on PATH.
+        # A missing explicit executable must never trigger an installation.
+        abspath = str(Path(name).expanduser().absolute())
+        for provider in providers:
+            overrides.setdefault(provider.name, {})["abspath"] = abspath
+        install = False
+
     binary = Binary(
         name=name,
-        binproviders=build_binproviders(
-            hydrated_record.get("binproviders") or "env",
-            config=payload,
-            environ=environ,
-        ),
+        binproviders=providers,
         min_version=SemVer(min_version) if min_version else None,
         max_version=SemVer(max_version) if max_version else None,
         min_release_age=hydrated_record.get("min_release_age"),
         postinstall_scripts=hydrated_record.get("postinstall_scripts"),
-        overrides=abxpkg_native_overrides(hydrated_record.get("overrides")),
+        overrides=overrides,
     )
     return binary.install() if install else binary.load()
 
@@ -705,14 +742,9 @@ def _hydrate_config_payload(
             payload[key] = loaded_path
 
 
-@lru_cache(maxsize=None)
-def _schema_model(schema_json: str):
+def _schema_fields(properties: Mapping[str, Any]):
     from enum import Enum
-
-    from pydantic import ConfigDict, Field, create_model
-
-    schema = json.loads(schema_json)
-    properties = _schema_properties(schema)
+    from pydantic import Field
 
     def annotation_for(prop: Mapping[str, Any]) -> Any:
         enum = prop.get("enum")
@@ -767,9 +799,24 @@ def _schema_model(schema_json: str):
             field = Field(default=None, **field_kwargs)
         fields[str(name)] = (annotation, field)
 
+    return fields
+
+
+@lru_cache(maxsize=None)
+def _schema_model(schema_json: str):
+    from pydantic import ConfigDict, create_model
+
+    schema = json.loads(schema_json)
+    properties = _schema_properties(schema)
+
+    fields = _schema_fields(properties)
+
     return create_model(
         str(schema.get("title") or "PluginConfig"),
         __config__=ConfigDict(
+            # Embedders combine these fields into a larger model. Compile the
+            # validator only when this particular class is actually used.
+            defer_build=True,
             validate_assignment=True,
             use_enum_values=True,
             validate_default=True,
@@ -793,6 +840,75 @@ def build_config_model(
             sort_keys=True,
         ),
     )
+
+
+@lru_cache(maxsize=None)
+def _schema_value_schema(property_json: str):
+    from typing import Annotated
+    from pydantic import ConfigDict, TypeAdapter
+
+    annotation, field = _schema_fields({"value": json.loads(property_json)})["value"]
+    annotated = cast(Any, Annotated)[annotation, field]
+    schema = TypeAdapter(
+        annotated,
+        config=ConfigDict(use_enum_values=True, validate_default=True),
+    ).core_schema
+    # Defaults belong to each named field; the scalar/list/object validation
+    # can be shared by every plugin declaring the same type and constraints.
+    return schema["schema"] if schema["type"] == "default" else schema
+
+
+@lru_cache(maxsize=None)
+def _schema_validator(title: str, properties_json: str):
+    """Validate resolved dictionaries without constructing a model class per plugin.
+
+    Hosts still use build_config_model() for field introspection. Resolution only
+    needs typed JSON values, so reuse those same fields' Pydantic schemas across
+    plugins instead of compiling hundreds of equivalent model attributes.
+    """
+    from pydantic_core import CoreConfig, SchemaSerializer, SchemaValidator, core_schema
+
+    fields = {}
+    for name, prop in json.loads(properties_json).items():
+        validation = {
+            key: value
+            for key, value in prop.items()
+            if key
+            in {
+                "type",
+                "enum",
+                "items",
+                "additionalProperties",
+                "minimum",
+                "maximum",
+                "pattern",
+            }
+        }
+        schema = _schema_value_schema(json.dumps(validation, sort_keys=True))
+        if "default" in prop:
+            schema = core_schema.with_default_schema(
+                schema,
+                default=prop["default"],
+                validate_default=True,
+            )
+        elif prop.get("type") in {"array", "object"}:
+            schema = core_schema.with_default_schema(
+                schema,
+                default_factory=list if prop["type"] == "array" else dict,
+                validate_default=True,
+            )
+        else:
+            schema = core_schema.with_default_schema(
+                schema,
+                default=None,
+                validate_default=True,
+            )
+        fields[name] = core_schema.typed_dict_field(schema, required=False)
+    schema = core_schema.typed_dict_schema(
+        fields,
+        config=CoreConfig(title=title, extra_fields_behavior="ignore"),
+    )
+    return SchemaValidator(schema), SchemaSerializer(schema)
 
 
 def resolve_plugin_configs(
@@ -857,9 +973,15 @@ def resolve_plugin_configs(
                 ):
                     plugin_config = resolved_sections[plugin_name]
                 else:
-                    model = build_config_model(plugin_name, properties)
+                    validator, serializer = _schema_validator(
+                        plugin_name,
+                        json.dumps(properties, sort_keys=True),
+                    )
                     plugin_config = normalize_config_value(
-                        model.model_validate(payload).model_dump(mode="json"),
+                        serializer.to_python(
+                            validator.validate_python(payload),
+                            mode="json",
+                        ),
                     )
                     resolved_payloads[plugin_name] = payload
             if resolved_sections.get(plugin_name) != plugin_config:
@@ -1074,11 +1196,7 @@ def _user_agent_metadata_paths(
         )
         or config.get("CHROME_BINARY")
     )
-    if (
-        not config.get("ABXPKG_LIB_DIR")
-        or not candidate
-        or not Path(str(candidate)).is_absolute()
-    ):
+    if not candidate or not Path(str(candidate)).is_absolute():
         return
     keys = (
         "CHROME_BINARY",
@@ -1119,10 +1237,26 @@ def _user_agent_metadata_paths(
     key = hashlib.sha256(
         json.dumps(identity, ensure_ascii=False, separators=(",", ":")).encode(),
     ).hexdigest()
-    yield (
-        Path(str(config["ABXPKG_LIB_DIR"])).expanduser()
-        / f"chrome-user-agent-{key}.json"
+    # Match chromeRuntimeRoot in utils.js. Never trust another user's cache
+    # or a symlink under a shared system temp directory.
+    uid = os.getuid() if hasattr(os, "getuid") else "user"
+    # The hook's HOME and TMPDIR can differ from the orchestrator's.
+    tmp = str(
+        config.get("TMP_DIR")
+        or environ.get("TMPDIR")
+        or environ.get("TMP")
+        or environ.get("TEMP")
+        or tempfile.gettempdir(),
     )
+    if tmp == "~" or tmp.startswith("~/"):
+        tmp = str(Path(environ.get("HOME") or Path.home()) / tmp[2:])
+    root = Path(tmp) / f"abx-chrome-{uid}"
+    try:
+        if root.is_symlink() or (uid != "user" and root.stat().st_uid != uid):
+            return
+    except OSError:
+        return
+    yield root / f"chrome-user-agent-{key}.json"
 
 
 def resolve_user_agent(
@@ -1273,6 +1407,68 @@ TEXT_SOURCE_MIME_TYPES = {
 }
 
 
+def captured_document_path(base: Path, url: str | None = None) -> Path | None:
+    """Find the raw document for this navigation, retaining HTTP for unrelated URLs."""
+    # HTML deliberately has no staticfile result. Reuse the exact raw response,
+    # not DOM/SingleFile (which can transform feeds or bookmark exports). The
+    # response index is reset for each capture and records only completed bodies.
+    try:
+        navigation = json.loads((base / "chrome/navigation.json").read_text())
+        if (
+            isinstance(navigation, dict)
+            and (
+                url is None
+                or (navigation.get("url") == url and not navigation.get("error"))
+            )
+            and isinstance(navigation.get("finalUrl"), str)
+            and 200 <= navigation.get("status", 0) < 300
+        ):
+            final_url = urldefrag(navigation["finalUrl"])[0]
+            response_dir = base / "responses"
+            document_paths: set[Path] = set()
+            with (response_dir / "index.jsonl").open() as index:
+                for line in index:
+                    try:
+                        entry = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(entry, dict):
+                        continue
+                    mime_type = str(entry.get("mimeType", "")).split(";", 1)[0].lower()
+                    if (
+                        entry.get("resourceType") == "document"
+                        and entry.get("method") == "GET"
+                        and entry.get("status") == 200
+                        and isinstance(entry.get("url"), str)
+                        and urldefrag(entry.get("url", ""))[0] == final_url
+                        and (
+                            mime_type.startswith("text/")
+                            or mime_type in TEXT_SOURCE_MIME_TYPES
+                        )
+                        and isinstance(entry.get("path"), str)
+                    ):
+                        path = (response_dir / entry["path"]).resolve()
+                        if (
+                            path.is_relative_to(base / "responses" / "all")
+                            and path.is_file()
+                            and path.stat().st_size > 0
+                        ):
+                            # Responses records completed requests in order.
+                            # Use the original top-level document even when a
+                            # viewport change later reloads the same URL.
+                            if entry.get("isMainNavigationResponse") is True:
+                                return path
+                            document_paths.add(path)
+            # Older indexes do not identify frames. Multiple same-URL
+            # documents can include an iframe, so retain HTTP if ambiguous.
+            if len(document_paths) == 1:
+                return document_paths.pop()
+    except (OSError, ValueError, TypeError, KeyError):
+        # Missing/malformed optional capture artifacts retain HTTP fallback.
+        pass
+    return None
+
+
 def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Path, ...]:
     """Return imported text and the captured main document's raw text body."""
     base = Path(snap_dir or os.environ.get("SNAP_DIR") or ".").expanduser().resolve()
@@ -1306,53 +1502,9 @@ def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Pat
             path = (base / output).resolve()
             if path.is_relative_to(base):
                 paths.add(path)
-    # HTML deliberately has no staticfile result. Reuse the exact raw response,
-    # not DOM/SingleFile (which can transform feeds or bookmark exports). The
-    # response index is reset for each capture and records only completed bodies.
-    try:
-        navigation = json.loads((base / "chrome/navigation.json").read_text())
-        if (
-            isinstance(navigation, dict)
-            and isinstance(navigation.get("finalUrl"), str)
-            and 200 <= navigation.get("status", 0) < 300
-        ):
-            final_url = urldefrag(navigation["finalUrl"])[0]
-            response_dir = base / "responses"
-            document_paths: set[Path] = set()
-            for line in (response_dir / "index.jsonl").read_text().split("\n"):
-                try:
-                    entry = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(entry, dict):
-                    continue
-                mime_type = str(entry.get("mimeType", "")).split(";", 1)[0].lower()
-                if (
-                    entry.get("resourceType") == "document"
-                    and entry.get("method") == "GET"
-                    and 200 <= entry.get("status", 0) < 300
-                    and isinstance(entry.get("url"), str)
-                    and urldefrag(entry.get("url", ""))[0] == final_url
-                    and (
-                        mime_type.startswith("text/")
-                        or mime_type in TEXT_SOURCE_MIME_TYPES
-                    )
-                    and isinstance(entry.get("path"), str)
-                ):
-                    path = (response_dir / entry["path"]).resolve()
-                    if (
-                        path.is_relative_to(base)
-                        and path.is_file()
-                        and path.stat().st_size > 0
-                    ):
-                        document_paths.add(path)
-            # The index does not identify frames. Multiple same-URL documents
-            # can include an iframe, so retain HTTP fallback when ambiguous.
-            if len(document_paths) == 1:
-                paths.update(document_paths)
-    except (OSError, ValueError, TypeError, KeyError):
-        # Missing/malformed optional capture artifacts retain HTTP fallback.
-        pass
+    document = captured_document_path(base)
+    if document:
+        paths.add(document)
     return tuple(
         path
         for path in sorted(paths)
@@ -1362,7 +1514,12 @@ def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Pat
     )
 
 
-def has_failed_source_navigation(url: str, snap_dir: Path) -> bool:
+def has_failed_source_navigation(
+    url: str,
+    snap_dir: Path,
+    *,
+    connection_only: bool = False,
+) -> bool:
     """Whether this source already failed navigation or returned an HTTP error."""
     try:
         navigation = json.loads((snap_dir / "chrome/navigation.json").read_text())
@@ -1371,6 +1528,15 @@ def has_failed_source_navigation(url: str, snap_dir: Path) -> bool:
     if not isinstance(navigation, dict) or navigation.get("url") != url:
         return False
     status = navigation.get("status")
+    if connection_only:
+        # Browser policy failures, HTTP errors and download aborts can still
+        # leave a working origin for independent feed and icon requests.
+        return status is None and bool(
+            re.search(
+                r"\bnet::ERR_(?:TIMED_OUT|CONNECTION_TIMED_OUT|CONNECTION_REFUSED|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE)\b",
+                str(navigation.get("error", "")),
+            ),
+        )
     # Capture already tried this source. An HTTP error must not turn each
     # parser into another network retry; saved/imported text takes precedence.
     return (isinstance(status, int) and 400 <= status < 600) or (
@@ -1749,8 +1915,9 @@ def emit_installed_binary_record(
     print_and_flush(sys.stdout, json.dumps(merge_EXTRA_CONTEXT(record)))
 
 
-def emit_tag_record(name: str) -> None:
+def emit_tag_record(name: str, **extra: Any) -> None:
     record: dict[str, Any] = {
+        **extra,
         "type": "Tag",
         "name": name,
     }
@@ -1811,7 +1978,36 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
         *wget_patterns,
     ]
 
+    from concurrent.futures import ThreadPoolExecutor
+
+    def provider_export(directory: Path) -> Path | None:
+        # A literal */downloads.json glob repeats one remote lookup per missing
+        # manifest in every extractor. A mount can reuse a shallow listing across
+        # all of them, even when the directory contains no manifest.
+        try:
+            with os.scandir(directory) as entries:
+                if not any(entry.name.lower() == "downloads.json" for entry in entries):
+                    return None
+        except OSError:
+            # A directory may allow an exact lookup without allowing a listing.
+            pass
+        # Keep the original filesystem's case and symlink handling.
+        return directory if next(directory.glob("downloads.json"), None) else None
+
     for base in (Path.cwd(), Path.cwd().parent):
+        # Provider exports include virtualized content that the current DOM may
+        # omit (for example Notion tables), so prefer their published HTML.
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            exports = pool.map(provider_export, base.glob("*/"))
+            providers = sorted(path for path in exports if path is not None)
+        for provider in providers:
+            for match in sorted((provider / "files").rglob("*")):
+                if (
+                    match.suffix.lower() in {".html", ".htm"}
+                    and match.is_file()
+                    and match.stat().st_size
+                ):
+                    return str(match)
         for pattern in search_patterns:
             for match in base.glob(pattern):
                 if match.is_file() and match.stat().st_size > 0:

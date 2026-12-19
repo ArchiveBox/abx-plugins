@@ -96,7 +96,7 @@ def test_wget_without_valid_browser_metadata_stays_standalone(
         **os.environ,
         "SNAP_DIR": str(tmp_path),
         "WGET_WARC_ENABLED": "false",
-        "ABXPKG_LIB_DIR": str(tmp_path / "no-browser-cache"),
+        "TMP_DIR": str(tmp_path / "no-browser-cache"),
         "CRAWL_DIR": str(tmp_path / "no-crawl"),
     }
     env.pop("USER_AGENT", None)
@@ -113,3 +113,66 @@ def test_wget_without_valid_browser_metadata_stays_standalone(
     record = parse_jsonl_output(result.stdout)
     assert record and record["status"] == "succeeded", result.stdout
     assert (tmp_path / record["output_str"]).read_text().startswith("Wget/")
+
+
+@pytest.mark.usefixtures("ensure_chrome_test_prereqs")
+@pytest.mark.parametrize("trailers", [True, False])
+def test_wget_connection_reuse_with_response_trailers(tmp_path, httpserver, trailers):
+    from abx_plugins.plugins.headers.tests.test_headers import run_headers_capture
+
+    # Record the server's real Trailer header with Chrome. GNU Wget leaves
+    # the terminating CRLF unread after a trailer and misparses the next file.
+    url = httpserver.url_for("/article.html")
+    httpserver.expect_request("/article.html").respond_with_data(
+        '<html><head><link rel="stylesheet" href="/article.css"><link rel="icon" href="data:,"></head><body>Article</body></html>',
+        headers={"Trailer": "Server-Timing"} if trailers else {},
+        content_type="text/html",
+    )
+    httpserver.expect_request("/article.css").respond_with_data(
+        b"body {color: green}",
+        content_type="text/css",
+    )
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (
+        _,
+        _,
+        chrome_dir,
+        env,
+    ):
+        root = chrome_dir.parent
+        headers = root / "headers"
+        headers.mkdir(exist_ok=True)
+        code, _, stderr, navigation, saved = run_headers_capture(
+            headers,
+            chrome_dir,
+            env,
+            url,
+            "wget",
+        )
+        assert navigation.returncode == 0, navigation.stderr
+        assert code == 0, stderr
+        assert (
+            "trailer"
+            in {k.lower() for k in json.loads(saved.read_text())["response_headers"]}
+        ) == trailers
+
+    first = len(httpserver.log)
+    result = subprocess.run(
+        [str(WGET_HOOK), "--url", url],
+        cwd=root,
+        env={**env, "SNAP_DIR": str(root), "WGET_WARC_ENABLED": "true"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded", result.stderr
+    assert "Article" in (root / record["output_str"]).read_text()
+    (css,) = (root / "wget").rglob("article.css")
+    assert css.read_bytes() == b"body {color: green}"
+    requests = [request for request, _ in httpserver.log[first:]]
+    assert [request.path for request in requests] == ["/article.html", "/article.css"]
+    expected = "close" if trailers else "keep-alive"
+    assert all(
+        request.headers["Connection"].lower() == expected for request in requests
+    )

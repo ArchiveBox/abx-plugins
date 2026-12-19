@@ -1,9 +1,15 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Readability",
   "description": "Extract article HTML, text, and metadata using Mozilla Readability.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "6.4 s",
+    "output_size": "34 KB",
+    "error_rate": "77%"
+  },
   "required_plugins": [
     "dom"
   ],
@@ -32,6 +38,9 @@
     "text/html",
     "text/plain",
     "application/json"
+  ],
+  "crawler_output_paths": [
+    "content.html"
   ],
   "properties": {
     "READABILITY_ENABLED": {

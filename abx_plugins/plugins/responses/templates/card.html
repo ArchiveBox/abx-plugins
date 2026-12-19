@@ -12,13 +12,13 @@
 </style>
 <noscript style="display:contents">
 <div class="responses-thumbnail" aria-label="Captured documents and images" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:3px;width:100%;height:100%;overflow:hidden;background:#f5f6f8;">
-{% for path, info in result.output_files.items %}
-    {% if info.mimetype == 'application/pdf' or info.extension == 'pdf' or 'officedocument' in info.mimetype or 'opendocument' in info.mimetype or info.mimetype == 'application/epub+zip' or info.mimetype == 'application/msword' or info.mimetype == 'application/vnd.ms-excel' or info.mimetype == 'application/vnd.ms-powerpoint' or info.mimetype == 'text/markdown' or info.mimetype == 'text/x-markdown' or info.extension == 'epub' or info.extension == 'doc' or info.extension == 'docx' or info.extension == 'ppt' or info.extension == 'pptx' or info.extension == 'xls' or info.extension == 'xlsx' or info.extension == 'odt' or info.extension == 'ods' or info.extension == 'odp' or info.extension == 'rtf' or info.extension == 'md' or info.extension == 'markdown' %}
+{% with types='application/pdf,application/epub+zip,application/msword,application/vnd.ms-excel,application/vnd.ms-powerpoint,text/markdown,text/x-markdown'|split extensions='pdf,epub,doc,docx,ppt,pptx,xls,xlsx,odt,ods,odp,rtf,md,markdown'|split %}{% for path, info in result.output_files.items %}
+    {% if info.mimetype in types or info.extension in extensions or 'officedocument' in info.mimetype or 'opendocument' in info.mimetype %}
         {% if path|slice:':4' == 'all/' or path|slice:':14' == 'responses/all/' %}
             <span title="{{ path }}" aria-label="Document: {{ path }}" data-name="{{ path }}" data-size="{{ info.size|default:0 }}"><span style="font-size:24px;">📄</span>{{ info.extension|upper }}</span>
         {% endif %}
     {% endif %}
-{% endfor %}
+{% endfor %}{% endwith %}
 {% for path, info in result.output_files.items %}
     {% if info.mimetype|slice:':6' == 'image/' %}
         {% if path|slice:':4' == 'all/' or path|slice:':14' == 'responses/all/' %}
@@ -143,7 +143,7 @@
         const parts = path.split('/').filter(part => part && part !== '.');
         return parts.length && !parts.includes('..') ? new URL(parts.map(encodeURIComponent).join('/'), root) : null;
     };
-    const sources = [{% for capture in captures %}{% if capture.plugin == 'responses' or capture.plugin == 'staticfile' or capture.plugin == 'wget' %}{% for path, info in capture.output_files.items %}{path:'{{ path|escapejs }}',plugin:'{{ capture.plugin|escapejs }}',root:{{ info.root_relative|yesno:'true,false' }},mime:'{{ info.mimetype|escapejs }}',size:{{ info.size|default:0 }}},{% endfor %}{% endif %}{% endfor %}];
+    const sources = [{% manifest_sources captures 'responses,staticfile,wget' %}];
     const originals = new Map();
     for (const source of sources) {
         const path = source.path.replace(/^\.\//, '');

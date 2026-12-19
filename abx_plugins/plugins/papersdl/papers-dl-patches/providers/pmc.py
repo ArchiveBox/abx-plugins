@@ -11,11 +11,10 @@ from bs4 import BeautifulSoup
 from loguru import logger
 
 from parse.parse import parse_ids_from_text
-from providers import publisher
+from providers import TIMEOUT, publisher
 
 SEARCH = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
 DATASET = "https://pmc-oa-opendata.s3.amazonaws.com/"
-TIMEOUT = aiohttp.ClientTimeout(total=30)
 USER_AGENT = (
     "Mozilla/5.0 (compatible; papers-dl/0.0.25; +https://github.com/benmuth/papers-dl)"
 )

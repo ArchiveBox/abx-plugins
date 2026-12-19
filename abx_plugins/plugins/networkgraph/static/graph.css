@@ -1,0 +1,423 @@
+@scope (#networkgraph-ui) {
+  :scope {
+    color-scheme: light;
+    --graph-canvas: #f5f8fc;
+    --graph-rule: #d6e0eb;
+    --graph-muted: #53657a;
+    --graph-hover: #e5effb;
+    font: 12px ui-monospace, SFMono-Regular, monospace;
+    color: #24364b;
+    background: var(--graph-canvas);
+  }
+  * {
+    box-sizing: border-box;
+  }
+  :scope {
+    margin: 0;
+    overflow: hidden;
+  }
+  #graph {
+    position: absolute;
+    inset: 0;
+  }
+  .batched-edge-tooltip {
+    position: absolute;
+    inset: 0 auto auto 0;
+    pointer-events: none;
+    z-index: 1;
+  }
+  nav,
+  aside,
+  #selection {
+    position: absolute;
+    z-index: 2;
+    background: #fffffff5;
+    border: 1px solid var(--graph-rule);
+    box-shadow: 0 12px 60px #233f591c;
+    border-radius: 8px;
+  }
+  nav {
+    top: 16px;
+    left: 16px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px;
+  }
+  a,
+  button {
+    font: inherit;
+    color: inherit;
+    text-decoration: none;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    padding: 9px;
+    border-radius: 4px;
+    font-size: 17px;
+  }
+  button:hover,
+  a:hover,
+  button.active {
+    background: var(--graph-hover);
+    color: #123557;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 1px solid #255f9d;
+  }
+  input {
+    width: 180px;
+    color: #24364b;
+    background: var(--graph-canvas);
+    border: 1px solid #c0ccda;
+    border-radius: 4px;
+    padding: 9px;
+    font: inherit;
+  }
+  #connection {
+    font-size: 9px;
+    color: #08784d;
+    margin: 0 9px;
+  }
+  #connection.error {
+    color: #b52e46;
+  }
+  #connection.loading {
+    animation: blink 1s infinite;
+  }
+  aside {
+    right: 16px;
+    top: 16px;
+    width: 240px;
+    max-height: calc(100% - 32px);
+    overflow: hidden;
+  }
+  .meter {
+    display: flex;
+    justify-content: space-between;
+    padding: 14px 12px;
+    border-bottom: 1px solid var(--graph-rule);
+    font-size: 10px;
+    color: #225b73;
+  }
+  .meter span {
+    white-space: nowrap;
+  }
+  #domains {
+    overflow: auto;
+    max-height: calc(100% - 100px);
+    scrollbar-width: thin;
+  }
+  .domain {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    text-align: left;
+    font-size: 11px;
+    border-radius: 0;
+    padding: 9px 12px;
+    position: relative;
+  }
+  .domain span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .domain output {
+    font-size: 10px;
+    color: var(--graph-muted);
+  }
+  .domain:before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--weight);
+    background: linear-gradient(90deg, #3084aa22, transparent);
+    pointer-events: none;
+  }
+  .domain.selected {
+    background: var(--graph-hover);
+  }
+  #selection {
+    bottom: 20px;
+    left: 20px;
+    padding: 18px;
+    min-width: 260px;
+    max-width: calc(100% - 40px);
+  }
+  #selection strong {
+    font-size: 14px;
+    color: #162b42;
+    font-weight: 500;
+    display: block;
+    margin-right: 30px;
+  }
+  #selection output {
+    display: block;
+    color: #225b73;
+    margin: 10px 0;
+  }
+  #selection #close {
+    float: right;
+    margin: -10px;
+  }
+  #axis {
+    position: absolute;
+    bottom: 30px;
+    right: 40px;
+    width: 40px;
+    height: 40px;
+    pointer-events: none;
+  }
+  #axis i {
+    position: absolute;
+    width: 30px;
+    height: 1px;
+    background: #197782;
+    top: 20px;
+    transform-origin: left;
+  }
+  #axis i:nth-child(2) {
+    background: #b72e73;
+    transform: rotate(-90deg);
+  }
+  #axis i:nth-child(3) {
+    background: #3157ba;
+    transform: rotate(135deg);
+  }
+  .scene-tooltip {
+    background: #fffffff7 !important;
+    color: #24364b !important;
+    border: 1px solid var(--graph-rule);
+    padding: 8px !important;
+    font: 12px ui-monospace, monospace !important;
+    border-radius: 4px !important;
+  }
+  @keyframes blink {
+    50% {
+      opacity: 0.35;
+    }
+  }
+  @media (max-width: 760px) {
+    nav {
+      right: 12px;
+      left: 12px;
+      top: 12px;
+      gap: 0;
+    }
+    input {
+      min-width: 50px;
+      width: 100%;
+      flex: 1;
+    }
+    aside {
+      top: 75px;
+      right: 12px;
+      width: 165px;
+      max-height: 45vh;
+    }
+    #domains {
+      max-height: 34vh;
+    }
+    .meter {
+      font-size: 9px;
+      padding: 10px 6px;
+      gap: 4px;
+    }
+    #selection {
+      left: 12px;
+      bottom: 12px;
+    }
+    nav button,
+    nav a {
+      padding: 8px;
+      font-size: 15px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #connection.loading {
+      animation: none;
+    }
+  }
+  #labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .node-label {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: auto;
+    white-space: nowrap;
+    font-size: 10px;
+    padding: 2px 5px;
+    background: #ffffffd9;
+    border-radius: 3px;
+    will-change: transform;
+  }
+  .node-label:hover {
+    background: var(--graph-hover);
+  }
+  #distribution {
+    display: block;
+    width: 100%;
+    height: 45px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--graph-rule);
+  }
+  .domain {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+  }
+  .domain small {
+    grid-column: 1/-1;
+    font-size: 9px;
+    color: var(--graph-muted);
+    letter-spacing: 1px;
+  }
+  #selection {
+    width: 340px;
+    max-height: 55vh;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  #node-metrics {
+    font-size: 10px;
+    color: var(--graph-muted);
+    margin-bottom: 10px;
+  }
+  #neighbors {
+    border-top: 1px solid var(--graph-rule);
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  #neighbors button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    font-size: 10px;
+    padding: 5px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #captures {
+    border-top: 1px solid var(--graph-rule);
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+  #captures a {
+    display: block;
+    font-size: 10px;
+    padding: 6px 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--graph-muted);
+  }
+  button:disabled {
+    opacity: 0.25;
+    cursor: default;
+  }
+  @media (max-width: 760px) {
+    nav {
+      gap: 0;
+    }
+    nav input {
+      width: 60px;
+    }
+    aside {
+      width: 150px;
+    }
+    #distribution {
+      height: 30px;
+    }
+    #domains {
+      max-height: 30vh;
+    }
+    .domain {
+      padding: 7px 8px;
+    }
+    #selection {
+      width: calc(100% - 24px);
+      max-height: 40vh;
+    }
+    .node-label {
+      font-size: 8px;
+    }
+  }
+
+  :scope {
+    display: block;
+    position: relative;
+    height: calc(100vh - 210px);
+    min-height: 540px;
+    border: 1px solid var(--graph-rule);
+    border-radius: 8px;
+    isolation: isolate;
+    line-height: normal;
+  }
+  #graph {
+    inset: 0;
+  }
+  #labels {
+    z-index: 1;
+  }
+  aside {
+    max-height: calc(100% - 32px);
+  }
+  #domains {
+    max-height: calc(100vh - 340px);
+  }
+  nav {
+    margin: 0;
+  }
+  button,
+  input {
+    line-height: normal;
+  }
+  #selection[hidden] {
+    display: none;
+  }
+  .node-label[hidden] {
+    display: none;
+  }
+}
+
+#networkgraph-ui .community-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font: 600 15px system-ui, sans-serif;
+  background: #fffffff0;
+  box-shadow: 0 1px 4px #233f591a;
+  padding: 5px 9px;
+  border-radius: 5px;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+#networkgraph-ui .meter {
+  font-size: 13px;
+}
+#networkgraph-ui .domain img {
+  flex: 0 0 18px;
+  object-fit: contain;
+}
+
+#networkgraph-ui[data-snapshot] .node-label {
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#networkgraph-ui[data-snapshot] #selected-domain {
+  overflow-wrap: anywhere;
+}

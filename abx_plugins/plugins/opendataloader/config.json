@@ -5,6 +5,10 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "2.5 s",
+    "error_rate": "0%"
+  },
   "required_plugins": [],
   "wait_for_background_cleanup": true,
   "required_binaries": [
@@ -12,13 +16,12 @@
       "name": "{OPENDATALOADER_BINARY}",
       "binproviders": "env,uv",
       "min_version": "2.5.20",
-      "max_version": "2.5.20",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "opendataloader-pdf==2.5.20",
-            "--exclude-newer-package=opendataloader-pdf=2026-11-07T00:00:00Z"
+            "opendataloader-pdf==2.6.0",
+            "--exclude-newer-package=opendataloader-pdf=2026-12-11T00:00:00Z"
           ],
           "min_release_age": 0
         }

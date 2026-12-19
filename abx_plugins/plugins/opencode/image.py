@@ -8,15 +8,22 @@ from pathlib import Path
 
 
 def installed_binary() -> Path:
-    return (
-        Path(os.environ["ABXPKG_LIB_DIR"])
-        / "pnpm/packages/opencode/node_modules/.bin/opencode"
+    from abx_plugins.plugins.base.utils import load_required_binary_from_config
+
+    binary = load_required_binary_from_config(
+        "opencode",
+        Path(__file__).with_name("config.json"),
+        install=False,
     )
+    path = Path(binary.loaded_abspath)
+    if not path.resolve().is_relative_to(Path(os.environ["ABXPKG_LIB_DIR"]).resolve()):
+        raise ValueError(f"OpenCode is not installed in the managed image: {path}")
+    return path
 
 
 def prune_incompatible_image_files() -> None:
     """Remove unused musl variants and duplicate native payloads from images."""
-    modules = installed_binary().parent.parent
+    modules = Path(os.environ["ABXPKG_LIB_DIR"]) / "pnpm/packages/opencode/node_modules"
     for path in modules.rglob("opencode-linux-*-musl"):
         if path.is_symlink():
             path.unlink()

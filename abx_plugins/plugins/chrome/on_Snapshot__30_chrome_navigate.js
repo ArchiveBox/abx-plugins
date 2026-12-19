@@ -99,23 +99,24 @@ function retryDelayMs(headers) {
 // that, keep the challenge page as this snapshot's (visible) result.
 const CHALLENGE_WAIT_MS = 90000;
 
-// Each poll asks the current main document for its own HTTP status over this
-// hook's raw CDP session. The challenge document is the cf-mitigated 403; the
-// cleared site is whatever replaces it, including a form POST back to the URL.
-// (window._cf_chl_opt is no signal: protected pages define it too.)
-async function waitForChallenge(session, deadline, waitUntil) {
-  // The cleared document must load as far as goto() would have waited.
+// The origin may return an error after the interstitial, even another 403.
+// Only a committed main document without the challenge header ends the wait.
+// Keep its actual status for the normal navigation failure handling below.
+async function waitForChallenge(session, deadline, waitUntil, currentDocument) {
   const readyStates = waitUntil === "domcontentloaded" ? ["interactive", "complete"] : ["complete"];
   while (Date.now() < deadline) {
     await sleep(1000);
+    const response = currentDocument();
+    if (!response || response.headers["cf-mitigated"] === "challenge") continue;
+    // Headers may arrive before the old document is replaced. Don't read
+    // readiness from that document or from a subsequent reload.
+    const { frameTree } = await session.send("Page.getFrameTree");
+    if (frameTree.frame.loaderId !== response.loaderId) continue;
     const state = await session.send("Runtime.evaluate", {
-      expression: `({
-        readyState: document.readyState,
-        status: performance.getEntriesByType("navigation")[0]?.responseStatus || null,
-      })`,
+      expression: "document.readyState",
       returnByValue: true,
     }).then(({ result }) => result.value, () => null);
-    if (state?.status && state.status < 400 && readyStates.includes(state.readyState)) return state;
+    if (response === currentDocument() && readyStates.includes(state)) return response;
   }
   return null;
 }
@@ -182,7 +183,9 @@ async function navigateMainDocument(session, page, url, timeout, mainFrameId, re
   // Page.navigate returns its loader ID. That ID excludes the previous document.
   session.send(reloadLoaderId ? "Page.reload" : "Page.navigate", reloadLoaderId ? { loaderId: reloadLoaderId } : { url }).then((result) => {
     if (result.errorText || result.isDownload) {
-      rejectReady(new Error(result.errorText || "net::ERR_ABORTED"));
+      const error = new Error(result.errorText || "net::ERR_ABORTED");
+      if (typeof result.isDownload === "boolean") error.isDownload = result.isDownload;
+      rejectReady(error);
       return;
     }
     navigation = result;
@@ -221,6 +224,7 @@ async function navigate(url) {
 
   let browser = null;
   let page = null;
+  let network = null;
   let observedResponse = null;
   let attempts = 0;
   let retryAfterMs = null;
@@ -231,11 +235,14 @@ async function navigate(url) {
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs: hookBudget,
       requireTargetId: true,
+      // navigateMainDocument tracks the main loader on our own CDP session.
+      // Only the other wait modes use Puppeteer's navigation and network events.
+      networkEnabled: waitUntil !== "domcontentloaded",
       puppeteer,
     });
     browser = conn.browser;
     page = conn.page;
-    const network = await page.createCDPSession();
+    network = await page.createCDPSession();
     // Chrome takes navigator.platform for each new document from the newest
     // DevTools session, which is this one: carry the persona identity that
     // hydration applies to every other session (UA, client hints, platform).
@@ -245,7 +252,8 @@ async function navigate(url) {
     let mainRequestId = null;
     let mainRequestMethod = null;
     let mainDocumentResponse = null;
-    let mainDocumentLoaderId = null;
+    let lastDocument = null;
+    let mainRequestAborted = false;
     const earlyResponses = new Map();
     const rememberResponse = (requestId, status, headers, mimeType = null) => {
       if (status < 200) return;
@@ -262,8 +270,8 @@ async function navigate(url) {
       if (event.type !== "Document" || event.frameId !== frameTree.frame.id) return;
       mainRequestId = event.requestId;
       mainRequestMethod = event.request.method;
+      mainRequestAborted = false;
       mainDocumentResponse = null;
-      mainDocumentLoaderId = null;
       observedResponse = earlyResponses.get(mainRequestId) || null;
       earlyResponses.clear();
     });
@@ -272,9 +280,17 @@ async function navigate(url) {
       // ExtraInfo exposes wire-level 304/redirect statuses; responseReceived
       // owns the final document's effective status and challenge headers.
       if (requestId === mainRequestId) {
-        mainDocumentResponse = response;
-        mainDocumentLoaderId = loaderId;
+        mainDocumentResponse = {
+          loaderId,
+          status: response.status,
+          headers: Object.fromEntries(Object.entries(response.headers || {}).map(([name, value]) => [name.toLowerCase(), value])),
+        };
+        lastDocument = mainDocumentResponse;
       }
+    });
+    network.on("Network.loadingFailed", ({ requestId, errorText }) => {
+      if (requestId === mainRequestId && errorText === "net::ERR_ABORTED")
+        mainRequestAborted = true;
     });
     // Downloads abort page navigation and may never become Puppeteer Response
     // objects. ExtraInfo still carries their actual HTTP status and headers.
@@ -285,7 +301,9 @@ async function navigate(url) {
     network.on("Network.responseReceivedExtraInfo", (event) => {
       rememberResponse(event.requestId, event.statusCode, event.headers);
     });
-    await network.send("Network.enable");
+    // This session consumes metadata only. Opt out of Chrome's per-session
+    // response body cache while responses records the bytes independently.
+    await network.send("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
 
     let navigationUrl = url;
     let reloadLoaderId = null;
@@ -324,14 +342,14 @@ async function navigate(url) {
         await page.goto(navigationUrl, { waitUntil, timeout });
       }
       status = mainDocumentResponse?.status || null;
-      const responseHeaders = Object.fromEntries(Object.entries(mainDocumentResponse?.headers || {}).map(([name, value]) => [name.toLowerCase(), value]));
+      const responseHeaders = mainDocumentResponse?.headers || {};
       if (responseHeaders["cf-mitigated"] === "challenge") {
         const deadline = Math.min(
           Date.now() + CHALLENGE_WAIT_MS,
           navStartTime + hookBudget - 5000
         );
         console.log(`Waiting up to ${Math.max(0, deadline - Date.now())}ms for Cloudflare challenge to clear...`);
-        const cleared = await waitForChallenge(network, deadline, waitUntil);
+        const cleared = await waitForChallenge(network, deadline, waitUntil, () => mainDocumentResponse);
         challenge = cleared ? "cleared" : "unsolved";
         status = cleared?.status || status;
         console.log(`Cloudflare challenge ${challenge} after ${Date.now() - navStartTime}ms`);
@@ -351,7 +369,7 @@ async function navigate(url) {
       console.log(`HTTP ${status}: waiting ${retryAfterMs}ms before one retry`);
       const refusedRequestId = mainRequestId;
       const refusedUrl = page.url();
-      const refusedLoaderId = mainDocumentLoaderId;
+      const refusedLoaderId = mainDocumentResponse?.loaderId;
       await sleep(retryAfterMs);
       // A page may submit a form or redirect itself during the cooldown. Do not
       // turn that new document into another GET or repeat its side effects.
@@ -383,17 +401,30 @@ async function navigate(url) {
     const finalDocument = await withTimeout(async () => {
       while (true) {
         const requestId = mainRequestId;
-        const response = mainDocumentResponse;
-        const loaderId = mainDocumentLoaderId;
+        // An app link (e.g. whatsapp://) starts a Document request that Chrome
+        // aborts without committing a new page. Only reuse the HTTP status if
+        // the frame still has that response's loader. A pending replacement
+        // must still settle, and an initial download still fails navigation.
+        const documentResponse = (mainDocumentResponse || mainRequestAborted) ? lastDocument : null;
         const { frameTree: currentTree } = await network.send("Page.getFrameTree");
         const state = await page.evaluate(() => ({
           url: location.href,
           readyState: document.readyState,
           contentType: document.contentType,
         })).catch(() => null);
+        // history.back() can restore this tab's initial about:blank after
+        // the HTTP document loads. That committed loader has no network
+        // response to wait for. A pending HTTP replacement clears
+        // mainDocumentResponse, so keep waiting for that case.
+        if (requestId === mainRequestId && mainDocumentResponse &&
+            currentTree.frame.loaderId !== mainDocumentResponse.loaderId &&
+            currentTree.frame.url === "about:blank" && state?.url === "about:blank" &&
+            state.readyState === "complete") {
+          throw new Error("Navigation returned to about:blank");
+        }
         if (requestId === mainRequestId && readyStates.includes(state?.readyState) &&
-            (!requestId || (response && loaderId === currentTree.frame.loaderId))) {
-          return { ...state, status: response?.status || null };
+            (!requestId || (documentResponse && documentResponse.loaderId === currentTree.frame.loaderId))) {
+          return { ...state, status: documentResponse?.status || null };
         }
         await sleep(50);
       }
@@ -408,12 +439,24 @@ async function navigate(url) {
 
     return { success: !error, error, finalUrl, status, waitUntil, elapsed, challenge, contentType, attempts, retryAfterMs };
   } catch (e) {
-    const pageUrl = page && !page.isClosed() ? page.url() : null;
+    // Chrome can abort Page.navigate before Puppeteer receives the close
+    // event. Check the original session before reporting a surviving page:
+    // a download can also abort navigation while leaving its tab intact.
+    let error = `${e.name}: ${e.message}`;
+    if (network && /\bnet::ERR_ABORTED\b/.test(e.message) && !e.isDownload) {
+      try {
+        await network.send("Page.getFrameTree");
+      } catch (cause) {
+        error += `; ${cause.message}`;
+      }
+    }
+    const pageUrl = page && !page.isClosed() && !network?.detached ? page.url() : null;
     if (browser) browser.disconnect();
     const elapsed = Date.now() - navStartTime;
     return {
       success: false,
-      error: `${e.name}: ${e.message}`,
+      error,
+      isDownload: e.isDownload,
       pageUrl,
       status: observedResponse?.status || null,
       contentType: observedResponse?.contentType || null,
@@ -474,7 +517,11 @@ async function main() {
 
   const endTs = new Date();
 
-  if (error) console.error(`ERROR: ${error}`);
+  if (error) {
+    const download = result.isDownload === true ? "yes" : result.isDownload === false ? "no" : "unknown";
+    const detail = /\bnet::ERR_ABORTED\b/.test(error) ? ` (isDownload=${download})` : "";
+    console.error(`ERROR: ${error}${detail}`);
+  }
 
   // Output clean JSONL (no RESULT_JSON= prefix)
   emitArchiveResultRecord(status, output || error || "");

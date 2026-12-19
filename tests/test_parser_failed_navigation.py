@@ -67,6 +67,7 @@ def test_parser_http_request_completes_with_idle_browser_connection(
 @pytest.mark.parametrize(
     ("plugin", "body", "content_type"),
     [
+        ("parse_txt_urls", "https://archivebox.io/tests/\n", "text/plain"),
         (
             "parse_html_urls",
             '<html><body><a href="https://archivebox.io/tests/">Saved</a></body></html>',

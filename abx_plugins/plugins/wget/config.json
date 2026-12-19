@@ -1,9 +1,17 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "wget",
   "description": "Archive pages and their requisites with wget, optionally writing WARC captures.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "output_size": "810 KB",
+    "error_rate": "10%"
+  },
+  "hook_output_groups": {
+    "on_Snapshot__35_wget.finite.bg": ["saved-documents"]
+  },
   "required_plugins": [],
   "required_binaries": [
     {
@@ -86,8 +94,9 @@
         "--span-hosts",
         "--no-parent",
         "--page-requisites",
-        "--restrict-file-names=windows",
+        "--restrict-file-names=windows,ascii",
         "--tries=2",
+        "--connect-timeout=15",
         "-e",
         "robots=off"
       ],

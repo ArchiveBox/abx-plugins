@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "OpenCode Provider Keys",
-  "description": "Provider credentials for capture and importer tools. The OpenCode Agent service has separate settings.",
+  "title": "LLM Provider API Keys",
+  "description": "Save a provider key and default model in System Settings to use them in OpenCode Agent, browser importers and capture plugins.",
   "type": "object",
   "hidden": true,
   "x-auto-run": false,
@@ -10,8 +10,35 @@
   "output_mimetypes": [],
   "additionalProperties": false,
   "properties": {
+    "OPENCODE_MODEL": {
+      "type": "string",
+      "title": "Default model",
+      "default": "",
+      "x-scope": "crawl_execution",
+      "pattern": "^(?:[^/\\s]+/[^\\s]+)?$",
+      "examples": ["openai-compatible/Qwen3-8B"],
+      "description": "Provider/model for AutoTag, AutoSummary and browser importer learning."
+    },
+    "OPENAI_COMPATIBLE_BASE_URL": {
+      "type": "string",
+      "title": "OpenAI-compatible API URL",
+      "default": "",
+      "x-scope": "crawl_execution",
+      "pattern": "^(?:https?://[^\\s/?#@]+(?:/[^\\s?#]*)?)?$",
+      "examples": ["http://localhost:8080/v1"],
+      "description": "Base URL for a local model server. Use openai-compatible/<model ID>."
+    },
+    "OPENAI_COMPATIBLE_API_KEY": {
+      "type": "string",
+      "title": "OpenAI-compatible API key",
+      "default": "",
+      "x-sensitive": true,
+      "x-scope": "crawl_execution",
+      "description": "API key for the OpenAI-compatible URL above."
+    },
     "OPENAI_API_KEY": {
       "type": "string",
+      "title": "OpenAI API key",
       "default": "",
       "x-sensitive": true,
       "x-scope": "crawl_execution",
@@ -19,6 +46,7 @@
     },
     "ANTHROPIC_API_KEY": {
       "type": "string",
+      "title": "Anthropic API key",
       "default": "",
       "x-sensitive": true,
       "x-scope": "crawl_execution",

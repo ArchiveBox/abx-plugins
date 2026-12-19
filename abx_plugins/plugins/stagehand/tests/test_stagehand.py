@@ -28,7 +28,7 @@ def test_browser_environment_uses_official_package(ensure_chrome_test_prereqs):
     module = Path(browser_environment(binary)["ARCHIVEBOX_STAGEHAND_MODULE"])
     metadata = json.loads((module.parent.parent / "package.json").read_text())
     assert metadata["name"] == "@browserbasehq/stagehand"
-    assert metadata["version"] == "4.4.0"
+    assert metadata["version"] == "4.5.0"
     assert module.name == "index.mjs"
 
 

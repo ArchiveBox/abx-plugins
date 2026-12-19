@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_NAVIGATE_HOOK,
     CHROME_TAB_HOOK,
     CHROME_UTILS,
@@ -74,10 +75,12 @@ const {{connectToPage,openTabInChromeSession,getTargetIdFromTarget,resolvePuppet
         "provider-chrome-stopped",
         "deadline",
         "snapshot-stopped",
+        "snapshot-stopped-after-navigation",
         "snapshot-killed",
     ],
 )
 def test_provider_export_tab_lifecycle(tmp_path, ensure_chrome_test_prereqs, cleanup):
+    stop_snapshot = cleanup in {"snapshot-stopped", "snapshot-stopped-after-navigation"}
     with chrome_session(
         tmp_path,
         test_url="https://archivebox.io/tests/",
@@ -129,7 +132,7 @@ def test_provider_export_tab_lifecycle(tmp_path, ensure_chrome_test_prereqs, cle
                 second_chrome / "cdp_url.txt"
             ).read_bytes()
             inspect = f"""
-const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_UTILS))});
+const {{connectToPage,getTargetIdFromTarget,sendBrowserCommand}} = require({json.dumps(str(CHROME_UTILS))});
 (async () => {{
   const {{browser,page}} = await connectToPage({{chromeSessionDir:process.argv[1],timeoutMs:30000,waitForNavigationComplete:true}});
   try {{
@@ -138,7 +141,8 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
       await unrelated.goto('https://archivebox.io/tests/', {{waitUntil:'domcontentloaded',timeout:30000}});
     }}
     const targets = browser.targets().filter(target => target.type() === 'page').map(target => ({{id:getTargetIdFromTarget(target),url:target.url()}}));
-    console.log(JSON.stringify({{url:page.url(),text:await page.evaluate(() => document.body.innerText),targets}}));
+    const {{targetInfo}} = await sendBrowserCommand(browser, "Target.getTargetInfo", {{targetId:getTargetIdFromTarget(page.target())}});
+    console.log(JSON.stringify({{url:page.url(),text:await page.evaluate(() => document.body.innerText),context:targetInfo.browserContextId,targets}}));
   }} finally {{ await browser.disconnect(); }}
 }})().catch(error => {{console.error(error);process.exitCode=1}});
 """
@@ -180,7 +184,9 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
             lease_path = None
             lease = None
             while time.monotonic() - observed_at < 15:
-                for candidate in (second_chrome / "export-tabs").glob("*.json"):
+                for candidate in (
+                    chrome_runtime_dir(second_chrome, second_env) / "export-tabs"
+                ).glob("*.json"):
                     current = json.loads(candidate.read_text())
                     if current.get("targetId"):
                         lease_path, lease = candidate, current
@@ -206,6 +212,14 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
                 assert lifetime == 60 * 60 * 1000
             else:
                 assert 0 < lifetime <= 20_000
+            if cleanup == "snapshot-stopped-after-navigation":
+                # This phase is emitted only after the export tab observed
+                # DOMContentLoaded in the actual shared draw.io diagram.
+                log = tmp_path / "provider.log"
+                while "Waiting for loaded diagram" not in log.read_text():
+                    assert provider.poll() is None, log.read_text()
+                    assert time.monotonic() - observed_at < 15, log.read_text()
+                    time.sleep(0.02)
             # Suspend a genuine exporter to exercise a live but hung owner;
             # never replace its hooks, timers, or browser behavior.
             if cleanup == "provider-chrome-stopped":
@@ -226,9 +240,14 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
                     chrome_stopped = False
             else:
                 os.kill(owner_pid, signal.SIGSTOP)
-            if cleanup == "snapshot-stopped":
+            if stop_snapshot:
+                started_shutdown = time.monotonic()
                 tab.terminate()
                 tab.wait(timeout=15)
+                stopped_after = time.monotonic() - started_shutdown
+                assert not lease_path.exists(), (
+                    f"Snapshot daemon exited after {stopped_after:.3f}s with its export lease still active"
+                )
             if cleanup == "snapshot-killed":
                 # Kill the actual Node daemon, including when abxpkg supervises
                 # it as a child. Killing only the wrapper would leave it alive.
@@ -271,7 +290,7 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
             ids = {target["id"] for target in after["targets"]}
             assert lease["targetId"] not in ids
             expected = {target["id"] for target in before["targets"]}
-            if cleanup == "snapshot-stopped":
+            if stop_snapshot:
                 expected.remove(second_id)
                 assert second_id not in ids
             assert expected <= ids, (
@@ -279,6 +298,7 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
             )
             assert after["url"] == before["url"]
             assert after["text"] == before["text"]
+            assert after["context"] == before["context"]
         finally:
             if chrome_stopped:
                 os.kill(chrome_pid, signal.SIGCONT)

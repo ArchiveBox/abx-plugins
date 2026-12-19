@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from abxpkg import SemVer
 
 from abx_plugins.plugins.base.utils import load_required_binary
 
@@ -29,15 +30,25 @@ def test_sandbox_matches_installed_browser(tmp_path, binary):
         environ={**os.environ, "ABXPKG_LIB_DIR": lib},
         install=True,
     )
-    assert installed.loaded_binprovider.name in record["binproviders"].split(",")
-    assert str(installed.loaded_version) == record["min_version"].rsplit(".", 1)[0]
+    provider = installed.loaded_binprovider.name
+    assert provider in record["binproviders"].split(",")
+    assert installed.loaded_version >= SemVer(record["min_version"])
     browser = Path(installed.loaded_abspath)
     resolve = runpy.run_path(str(root / ".github/ci_chrome_sandbox.py"))[
         "sandbox_for_browser"
     ]
     helper = resolve(browser)
     assert helper.read_bytes().startswith(b"\x7fELF")
-    assert helper.parent.joinpath("chrome").is_file()
+    bundled_browser = helper.with_name("chrome")
+    assert bundled_browser.is_file()
+    version = subprocess.check_output([browser, "--version"], text=True, timeout=10)
+    assert (
+        subprocess.check_output([bundled_browser, "--version"], text=True, timeout=10)
+        == version
+    )
+    if provider == "puppeteer":
+        download = record["overrides"]["puppeteer"]["install_args"][0]
+        assert version.split()[-1] == download.removeprefix("chrome@")
     result = subprocess.run(
         [str(helper), "--get-api"],
         capture_output=True,

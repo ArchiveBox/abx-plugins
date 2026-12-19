@@ -70,16 +70,6 @@ function readChromeNavigationState() {
   }
 }
 
-async function moveAcrossMounts(src, dest) {
-  try {
-    await fs.promises.rename(src, dest);
-  } catch (error) {
-    if (error?.code !== "EXDEV") throw error;
-    await fs.promises.copyFile(src, dest);
-    await fs.promises.unlink(src);
-  }
-}
-
 function readRecordingState() {
   const statePath = path.join(outputDir, RECORDING_STATE_FILENAME);
   const state = JSON.parse(fs.readFileSync(statePath, "utf8"));
@@ -112,26 +102,50 @@ async function stopExactRecording(helperPage, state, timeoutMs) {
             resolve(queuedMessages.splice(queuedIndex, 1)[0]);
             return;
           }
-          const onMessage = (message) => {
-            if (!predicate(message)) return;
+          const cleanup = () => {
             clearTimeout(timer);
             port.onMessage.removeListener(onMessage);
+            port.onDisconnect.removeListener(onDisconnect);
+          };
+          const onMessage = (message) => {
+            if (!predicate(message)) return;
+            cleanup();
             resolve(message);
           };
+          // A restarted MV3 worker cannot reply on its predecessor's port.
+          // Release the crawl export lock without treating an interrupted
+          // recording as committed or deleting its collection.
+          const onDisconnect = () => {
+            cleanup();
+            const reason = chrome.runtime.lastError?.message;
+            reject(new Error(`ArchiveWeb.page disconnected while waiting for ${label}${reason ? `: ${reason}` : ""}`));
+          };
           const timer = setTimeout(() => {
-            port.onMessage.removeListener(onMessage);
+            cleanup();
             reject(new Error(`timed out waiting for ${label}`));
           }, timeoutMs);
           port.onMessage.addListener(onMessage);
+          port.onDisconnect.addListener(onDisconnect);
         });
       }
 
       try {
-        port.postMessage({ type: "startUpdates", tabId });
-        await waitFor(
-          (message) => message?.type === "collections",
+        // A lost in-memory recorder cannot send a stop acknowledgment. Only
+        // the exact stop request requires it; ordinary popups still list collections.
+        const recorderMissing = (message) =>
+          message?.type === "status" &&
+          message.recording === false &&
+          !message.collId &&
+          typeof message.failureMsg === "string";
+        port.postMessage({ type: "startUpdates", tabId, requireRecorder: true });
+        const initialUpdate = await waitFor(
+          (message) => message?.type === "collections" || recorderMissing(message),
           "collections"
         );
+        if (recorderMissing(initialUpdate)) {
+          port.disconnect();
+          throw new Error(initialUpdate.failureMsg);
+        }
         const initialStatus = await waitFor(
           (message) => message?.type === "status" && Boolean(message.collId),
           "active recorder status"
@@ -242,12 +256,12 @@ async function downloadExactWacz(
     await completed;
     reportExport("move-started");
     // cwd already pins this hook's output directory. Absolute publication/stat
-    // walks expired rclone ancestors and can list thousands of sibling snapshots
+    // walks expired directory entries and can list thousands of sibling snapshots
     // before rename even returns EXDEV. Keep both move and validation relative;
     // Chrome's download directory and our external output-path contract stay absolute.
     const localDestPath = path.relative(process.cwd(), path.resolve(destPath));
     if (path.resolve(downloadedPath) !== path.resolve(destPath)) {
-      await moveAcrossMounts(downloadedPath, localDestPath);
+      await chromeUtils.moveBrowserDownload(downloadedPath, localDestPath);
     }
     const size = (await fs.promises.stat(localDestPath)).size;
     reportExport("move-completed");
@@ -276,6 +290,9 @@ async function main() {
     budgetMs * 3,
     getEnvInt("ARCHIVEWEBPAGE_TIMEOUT", getEnvInt("TIMEOUT", 60)) * 1000
   );
+  // A dead recorder must not hold the shared export lock for the whole
+  // WACZ download timeout. Match start's local popup and CDP budgets.
+  const handshakeMs = budgetMs * 3;
   console.log("stopping archiveweb.page recording...");
 
   let browser = null;
@@ -323,14 +340,20 @@ async function main() {
     const helperPage = await openAwpHelperTab(
       browser,
       state.extensionId,
-      timeoutMs
+      handshakeMs,
+      // stopExactRecording opens its own port for the recorded tab.
+      { requirePopupPort: false }
     );
     endPhase("helper");
     let outputSize;
     let finalStatus;
     try {
       beginPhase("stop");
-      finalStatus = await stopExactRecording(helperPage, state, timeoutMs);
+      finalStatus = await chromeUtils.withTimeout(
+        () => stopExactRecording(helperPage, state, budgetMs * 2),
+        handshakeMs,
+        "ArchiveWeb.page stop handshake timed out"
+      );
       endPhase("stop");
       if (finalStatus?.alreadyStopped) {
         console.error(
@@ -363,7 +386,7 @@ async function main() {
       // deadline that could prevent an already-saved capture reporting success.
       beginPhase("cleanup");
       try {
-        await helperPage.evaluate(
+        await chromeUtils.withTimeout(() => helperPage.evaluate(
           async ({ collId, timeoutMs }) => {
             const response = await fetch(`/w/api/c/${encodeURIComponent(collId)}`, {
               method: "DELETE",
@@ -374,7 +397,7 @@ async function main() {
             }
           },
           { collId: state.collId, timeoutMs: budgetMs }
-        );
+        ), budgetMs, "Recording cleanup timed out");
       } catch (error) {
         console.error(
           `[archivewebpage] WARN: exported recording cleanup failed: ${error.message || error}`
@@ -382,7 +405,7 @@ async function main() {
       }
       endPhase("cleanup");
     } finally {
-      await helperPage.close({ runBeforeUnload: false }).catch(() => {});
+      await chromeUtils.closeExtensionPage(helperPage).catch(() => {});
     }
     const destPath = path.join(outputDir, OUTPUT_FILENAME);
     const numUrls = finalStatus?.numUrls;

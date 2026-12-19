@@ -102,3 +102,11 @@ def test_persisted_config_used_without_env() -> None:
 def test_default_is_empty_list_without_env_or_config() -> None:
     result = _resolve({})
     assert result.get("YTDLP_ARGS_EXTRA") == []
+
+
+def test_fragment_downloads_use_overridable_native_concurrency() -> None:
+    # Serial HLS downloads incur a round trip per fragment for both audio and
+    # video. Keep the default in YTDLP_ARGS so explicit user settings win.
+    assert "--concurrent-fragments=4" in _resolve({})["YTDLP_ARGS"]
+    custom = ["--concurrent-fragments=1", "--no-playlist"]
+    assert _resolve({"YTDLP_ARGS": json.dumps(custom)})["YTDLP_ARGS"] == custom

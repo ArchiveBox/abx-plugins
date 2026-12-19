@@ -1,10 +1,14 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "LiteParse",
+  "title": "Liteparse OCR",
   "description": "Extract text and metadata from PDFs and images using LiteParse, and native Office/CSV/RTF text using sharepoint-to-text. Performs spatial PDF parsing via PDFium and optional OCR via Tesseract.",
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "7.7 s",
+    "error_rate": "0%"
+  },
   "required_plugins": [],
   "wait_for_background_cleanup": true,
   "required_binaries": [
@@ -16,13 +20,12 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/liteparse",
           "install_args": [
-            "@llamaindex/liteparse@2.18.0"
+            "@llamaindex/liteparse@2.26.0"
           ],
           "min_release_age": 0
         }
       },
-      "min_release_age": 0,
-      "max_version": "2.18.0"
+      "min_release_age": 0
     },
     {
       "name": "{LITEPARSE_TESSERACT_BINARY}",
@@ -80,12 +83,12 @@
       "name": "{LITEPARSE_OFFICE_BINARY}",
       "binproviders": "env,uv",
       "min_version": "2.0.1",
-      "max_version": "2.0.1",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "sharepoint-to-text==2.0.1"
+            "--exclude-newer-package=sharepoint-to-text=2026-12-14T00:00:00Z",
+            "sharepoint-to-text==3.0.0"
           ]
         }
       }
@@ -241,5 +244,6 @@
   },
   "category": "text",
   "display_order": 70,
+  "snapshot_display_name": "Liteparse OCR",
   "snapshot_output_group": "images"
 }

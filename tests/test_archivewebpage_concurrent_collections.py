@@ -21,6 +21,7 @@ from abx_plugins.plugins.base.testing import (
     wait_for_file,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_UTILS,
     kill_chromium_session,
     launch_chromium_session,
@@ -103,9 +104,31 @@ def _run_start_hook(
             if isinstance(error.stderr, bytes)
             else error.stderr
         )
+        # The original start has already timed out. Ask the existing AWP
+        # popup protocol once whether it can now see this exact recording.
+        observation = "unavailable"
+        try:
+            status = _read_awp_status(snapshot_dir / "chrome", env, process_timeout=3)
+            if status["recording"]:
+                title = status["collectionTitle"].rsplit(" [", 1)[-1]
+                observation = (
+                    "expected-recording"
+                    if title.startswith(f"model-{snapshot_dir.name}/")
+                    else "different-recording"
+                )
+        except (
+            AssertionError,
+            OSError,
+            subprocess.TimeoutExpired,
+            ValueError,
+            KeyError,
+            TypeError,
+        ):
+            pass  # Never replace the original timeout or print probe output.
         raise AssertionError(
             f"ArchiveWebPage start timed out for {snapshot_dir.name}:\n"
-            f"stdout={stdout or ''}\nstderr={stderr or ''}",
+            f"stdout={stdout or ''}\nstderr={stderr or ''}\n"
+            f"AWP post-timeout status: {observation}",
         ) from error
 
 
@@ -249,10 +272,176 @@ const watchDir = process.argv[2];
     assert result.stdout == "observer behavior verified"
 
 
+def test_crawl_setup_clears_only_archivewebpage_recording_storage(
+    archivewebpage_crawl,
+    httpserver_ipv4,
+    tmp_path,
+):
+    import hashlib
+    import psutil
+
+    env, chrome_dir, tab_processes = archivewebpage_crawl
+    httpserver_ipv4.expect_request("/profile-state").respond_with_data(
+        "<title>Profile state</title>",
+    )
+    httpserver_ipv4.expect_request("/favicon.ico").respond_with_data("", status=204)
+    url = httpserver_ipv4.url_for("/profile-state")
+    snapshot_dir, snapshot_env = _start_snapshot_recording(
+        tmp_path,
+        env,
+        tab_processes,
+        snapshot_id="profile-cleanup",
+        url=url,
+    )
+    stopped = _run_stop_hook(snapshot_dir, snapshot_env, url)
+    assert stopped.returncode == 0, stopped.stdout + stopped.stderr
+    assert (snapshot_dir / "archivewebpage" / "archivewebpage.wacz").is_file()
+    script = r"""
+const fs = require('fs');
+const c = require(process.argv[1]), awp = require(process.argv[2]);
+(async () => {
+  const dir = process.argv[3], url = process.argv[4];
+  const browser = await c.resolvePuppeteerModule().connect({browserWSEndpoint: fs.readFileSync(dir + '/cdp_url.txt', 'utf8').trim()});
+  try {
+    const {id} = awp.resolveAwpExtension(dir);
+    const extension = await awp.openAwpHelperTab(browser, id);
+    const website = await browser.newPage();
+    await website.goto(url);
+    for (const page of [extension, website]) {
+      await page.evaluate(() => new Promise((resolve, reject) => {
+        const request = indexedDB.open('crawl-setup-storage-test', 1);
+        request.onupgradeneeded = () => request.result.createObjectStore('records');
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result, tx = db.transaction('records', 'readwrite');
+          tx.objectStore('records').put(new Uint8Array(1024 * 1024), 'capture');
+          tx.oncomplete = () => { db.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+      }));
+    }
+    await browser.setCookie({name:'preserve_login', value:'profile-test', url, expires:Date.now()/1000+3600});
+    await extension.close(); await website.close();
+    process.stdout.write(JSON.stringify({id}));
+  } finally { await browser.disconnect(); }
+})().catch(error => { console.error(error); process.exitCode=1; });
+"""
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            script,
+            str(CHROME_UTILS),
+            str(AWP_INTERNAL),
+            str(chrome_dir),
+            url,
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    extension_id = json.loads(result.stdout)["id"]
+    profile = Path(env["PERSONAS_DIR"]) / env["ACTIVE_PERSONA"] / "chrome_profile"
+
+    # Setup must not remove a database still owned by a running browser.
+    live = subprocess.run(
+        [str(AWP_PREPARE_HOOK)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert live.returncode != 0 and "Stop Chrome" in live.stderr
+    chrome_process = psutil.Process(
+        int((chrome_runtime_dir(chrome_dir, env) / "chrome.pid").read_text()),
+    )
+    closed = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            "const fs=require('fs'), c=require(process.argv[1]); "
+            "c.resolvePuppeteerModule().connect({browserWSEndpoint:fs.readFileSync(process.argv[2], 'utf8').trim()})"
+            ".then(browser=>browser.close()).catch(error=>{console.error(error);process.exitCode=1});",
+            str(CHROME_UTILS),
+            str(chrome_dir / "cdp_url.txt"),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert closed.returncode == 0, closed.stderr
+    # Browser.close acknowledges before Chrome finishes flushing its databases.
+    # Compare stable bytes only after the real browser process has exited.
+    chrome_process.wait(timeout=10)
+
+    indexed_db = profile / "Default" / "IndexedDB"
+    owned = list(indexed_db.glob(f"chrome-extension_{extension_id}_0*"))
+    assert owned, list(indexed_db.iterdir())
+    kept = [
+        p
+        for p in indexed_db.rglob("*")
+        if p.is_file() and not any(p.is_relative_to(root) for root in owned)
+    ]
+    assert kept, "Website IndexedDB must survive recording cleanup"
+    kept.extend(
+        p
+        for p in (profile / "Default" / "Local Extension Settings").rglob("*")
+        if p.is_file()
+    )
+    cookies = profile / "Default" / "Cookies"
+    if not cookies.exists():
+        cookies = profile / "Default" / "Network" / "Cookies"
+    assert cookies.is_file()
+    kept.append(cookies)
+    assert len(kept) > 1
+    before = {p: hashlib.sha256(p.read_bytes()).digest() for p in kept}
+    # Preparing another persona must leave this recording intact, even
+    # when both use the same version of the extension and personas root.
+    other = tmp_path / "other-crawl"
+    other.mkdir()
+    other_env = env | {"ACTIVE_PERSONA": "Other", "CRAWL_DIR": str(other)}
+    other_env.pop("CHROME_USER_DATA_DIR", None)
+    recordings = {
+        p: hashlib.sha256(p.read_bytes()).digest()
+        for root in owned
+        for p in root.rglob("*")
+        if p.is_file()
+    }
+    assert recordings
+    subprocess.run(
+        [str(AWP_PREPARE_HOOK)],
+        env=other_env,
+        cwd=other,
+        check=True,
+        timeout=30,
+    )
+    for path, digest in recordings.items():
+        assert hashlib.sha256(path.read_bytes()).digest() == digest
+
+    prepared = subprocess.run(
+        [str(AWP_PREPARE_HOOK)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert prepared.returncode == 0, prepared.stderr
+    assert not [path for path in owned if path.exists()]
+    assert not [
+        path
+        for path, digest in before.items()
+        if hashlib.sha256(path.read_bytes()).digest() != digest
+    ]
+
+
 @pytest.fixture
 def archivewebpage_crawl(
     request,
     tmp_path,
+    tmp_path_factory,
 ) -> Iterator[tuple[dict[str, str], Path, list[subprocess.Popen[str]]]]:
     """Run the real shared-browser topology used by an ArchiveBox crawl.
 
@@ -270,6 +459,12 @@ def archivewebpage_crawl(
     plugins = ["archivewebpage", "ublock"]
     if env.get("SINGLEFILE_ENABLED") == "true":
         plugins.append("singlefile")
+    # Each worker runs these crawls serially. Reuse the pinned downloads
+    # within a worker, keeping SingleFile out of cases that do not request it.
+    # Profiles, recordings and the patched worker remain private to each crawl.
+    root = tmp_path_factory.getbasetemp() / "-".join(plugins) / "chromewebstore"
+    env["ABXPKG_CHROMEWEBSTORE_ROOT"] = str(root)
+    env["CHROMEWEBSTORE_EXTENSIONS_DIR"] = str(root / "extensions")
     for plugin_name in plugins:
         plugin_dir = CHROME_UTILS.parent.parent / plugin_name
         installed = install_required_binary_from_config(
@@ -280,6 +475,22 @@ def archivewebpage_crawl(
         assert installed.loaded_abspath is not None
 
     crawl_chrome_dir = Path(env["CRAWL_DIR"]) / "chrome"
+    original_id = None
+    if env.pop("SEED_UNPATCHED_AWP", None):
+        # Reuse a real persona that Chrome has already populated with the
+        # stock worker. Checking the prepared files alone misses ScriptCache.
+        first = tmp_path / "original" / "chrome"
+        launch, _ = launch_chromium_session(env.copy(), first, "original")
+        try:
+            original = json.loads((first / "browser.json").read_text())
+            original_id = next(
+                item["id"]
+                for item in original["extensions"]
+                if item["name"] == "archivewebpage"
+            )
+            assert original_id
+        finally:
+            kill_chromium_session(launch, first)
     prepare = subprocess.run(
         [str(AWP_PREPARE_HOOK)],
         cwd=crawl_chrome_dir.parent,
@@ -304,6 +515,12 @@ def archivewebpage_crawl(
     )
     tab_processes: list[subprocess.Popen[str]] = []
     try:
+        if original_id:
+            current = json.loads((crawl_chrome_dir / "browser.json").read_text())
+            assert any(
+                item["id"] == original_id and item["name"] == "archivewebpage"
+                for item in current["extensions"]
+            )
         yield env, crawl_chrome_dir, tab_processes
     finally:
         for tab_process in tab_processes:
@@ -452,6 +669,16 @@ const awp = require(process.argv[2]);
         return json.loads(result.stdout)
 
     before = inspect(first, first_env, restart=True)
+    lost = _run_stop_hook(first, first_env, url)
+    lost_result = parse_jsonl_output(lost.stdout)
+    assert lost.returncode != 0, lost.stderr
+    assert lost_result is not None and lost_result["status"] == "failed", lost.stdout
+    assert (
+        f"recorder no longer exists for tab {first_state['chromeTabId']}" in lost.stderr
+    )
+    assert "phase=export started" not in lost.stderr
+    assert not (first / "archivewebpage/archivewebpage.wacz").exists()
+
     second = tmp_path / "after-worker-restart"
     (second / "chrome").mkdir(parents=True)
     second_env = env | {"SNAP_DIR": str(second)}
@@ -547,7 +774,12 @@ const chromeSessionDir = process.argv[2];
     return result.stdout.strip()
 
 
-def _read_awp_status(snapshot_chrome_dir: Path, env: dict[str, str]) -> AwpStatus:
+def _read_awp_status(
+    snapshot_chrome_dir: Path,
+    env: dict[str, str],
+    *,
+    process_timeout: int = 30,
+) -> AwpStatus:
     script = r"""
 const chromeUtils = require(process.argv[1]);
 const awpInternal = require(process.argv[2]);
@@ -623,7 +855,7 @@ const chromeSessionDir = process.argv[3];
         ],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=process_timeout,
         env=env,
     )
     assert result.returncode == 0, result.stderr
@@ -804,7 +1036,12 @@ def _publish_child_snapshot_session(
     env: dict[str, str],
 ) -> None:
     child_chrome_dir.mkdir(parents=True)
-    for file_name in ("browser.json", "cdp_url.txt", "chrome.pid"):
+    chrome_runtime_dir(child_chrome_dir, env).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(
+        chrome_runtime_dir(crawl_chrome_dir, env) / "chrome.pid",
+        chrome_runtime_dir(child_chrome_dir, env) / "chrome.pid",
+    )
+    for file_name in ("browser.json", "cdp_url.txt"):
         shutil.copy2(crawl_chrome_dir / file_name, child_chrome_dir / file_name)
     (child_chrome_dir / "target_id.txt").write_text(f"{child_target_id}\n")
     (child_chrome_dir / "url.txt").write_text("about:blank\n")
@@ -887,6 +1124,11 @@ const chromeSessionDir = process.argv[3];
 
 
 @pytest.mark.parametrize("close_newer", [False, True])
+@pytest.mark.parametrize(
+    "archivewebpage_crawl",
+    [{}, {"SEED_UNPATCHED_AWP": "true"}],
+    indirect=True,
+)
 def test_closing_popup_keeps_other_recorder_status_port(
     archivewebpage_crawl,
     chrome_test_url,
@@ -2048,17 +2290,64 @@ const chrome = require(process.argv[1]);
 
 def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
     archivewebpage_crawl,
+    httpserver_ipv4,
     tmp_path,
 ):
     """Keep ReplayWeb.page's service-worker response usable during recording.
 
-    WHY: ArchiveWeb.page's recorder enables CDP service-worker bypass for its
-    own capture bookkeeping. ReplayWeb.page also relies on a service worker to
-    serve its embedded ``/replay/`` application, so recording must not turn that
-    route into recursive copies of the marketing page or omit its response.
+    WHY: ArchiveWeb.page's recorder normally enables CDP service-worker bypass
+    for its own capture bookkeeping. Recording the viewer must still preserve
+    both ReplayWeb.page's worker-served shell and the nested archived page.
     """
+    from types import SimpleNamespace
+
+    from jinja2 import Environment
+
+    from abx_plugins.plugins.archivewebpage.presentation import serve_replay_asset
+
     env, _crawl_chrome_dir, tab_processes = archivewebpage_crawl
-    url = "https://webrecorder.net/replaywebpage/"
+    # Use ArchiveBox's actual replay viewer to capture Webrecorder's published
+    # tweet archive. The public demo's first iframe can instead stay on its
+    # origin 404 page while its unrelated service worker is activating.
+    source = "https://dh-preserve.sfo2.cdn.digitaloceanspaces.com/webarchives/misc/tweet-embed.wacz"
+    config = SimpleNamespace(
+        ABXPKG_LIB_DIR=Path(env["CHROMEWEBSTORE_EXTENSIONS_DIR"]).parent.parent,
+    )
+    replay_base = "/replay/"
+    for file in ("ui.js", "sw-index.js", "replay.html"):
+        path = f"{replay_base}{file}"
+        asset = serve_replay_asset(path.lstrip("/"), config)
+        assert asset is not None, path
+        body, mime_type, headers = asset
+        httpserver_ipv4.expect_request(path).respond_with_data(
+            body,
+            content_type=mime_type,
+            headers=headers,
+        )
+    viewer = (
+        Environment(autoescape=True)
+        .from_string(
+            (ARCHIVEWEBPAGE_PLUGIN_DIR / "templates" / "full.html").read_text(),
+        )
+        .render(
+            output_path=source,
+            output_path_raw="Webrecorder's tweet archive",
+            archived_url="page:0",
+            replay_base=replay_base,
+            replay_index={},
+        )
+    )
+    httpserver_ipv4.expect_request("/viewer/").respond_with_data(
+        viewer,
+        content_type="text/html",
+    )
+    httpserver_ipv4.expect_request("/").respond_with_data(
+        "<!doctype html><title>Webrecorder tweet archive</title>"
+        '<iframe title="Public tweet archive" src="/viewer/" style="width: 100%; height: 2400px"></iframe>',
+        content_type="text/html",
+    )
+    httpserver_ipv4.expect_request("/favicon.ico").respond_with_data("", status=204)
+    url = httpserver_ipv4.url_for("/")
     snapshot_dir = tmp_path / "webrecorder-replaywebpage"
     chrome_dir = snapshot_dir / "chrome"
     chrome_dir.mkdir(parents=True)
@@ -2103,6 +2392,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     puppeteer,
   });
   try {
+    const shellPath = "/replay/replay.html";
     const replayResponses = [];
     // buffer() waits for Puppeteer's completion event before sending its
     // separately bounded CDP body command. Keep both event streams so a hang
@@ -2111,15 +2401,15 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     const observedClients = new WeakSet();
     for (const event of ["requestfinished", "requestfailed"]) {
       page.on(event, (request) => {
-        if (replayRequestIds.has(request.id)) {
-          progress(event, { id: request.id, failure: request.failure() });
+        if (replayRequestIds.has(request.id) || event === "requestfailed") {
+          progress(event, { id: request.id, url: request.url().split("?")[0], failure: request.failure() });
         }
       });
     }
     page.on("response", (response) => {
       let pathname;
       try { pathname = new URL(response.url()).pathname; } catch { return; }
-      if (pathname !== "/replay/") return;
+      if (pathname !== shellPath) return;
       const request = response.request();
       replayRequestIds.add(request.id);
       progress("replay response", { id: request.id, status: response.status(), worker: response.fromServiceWorker() });
@@ -2131,15 +2421,24 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         });
       }
     });
-    const workerResponse = page.waitForResponse(
-      (response) => {
-        let pathname = "";
-        try { pathname = new URL(response.url()).pathname; } catch {}
-        return pathname === "/replay/" &&
-          response.status() === 200 && response.fromServiceWorker();
-      },
-      { timeout: 30000 }
-    ).then(
+    // Several frames request the same replay shell. Chrome can replace one
+    // after headers arrive and never finish its body. Observe a completed
+    // worker response before asking CDP for the bytes of that exact request.
+    const workerResponse = new Promise((resolve, reject) => {
+      const finished = (request) => {
+        const response = request.response();
+        if (new URL(request.url()).pathname !== shellPath ||
+            response?.status() !== 200 || !response.fromServiceWorker()) return;
+        clearTimeout(timer);
+        page.off("requestfinished", finished);
+        resolve(response);
+      };
+      const timer = setTimeout(() => {
+        page.off("requestfinished", finished);
+        reject(new Error("No completed replay shell response from the service worker"));
+      }, 30000);
+      page.on("requestfinished", finished);
+    }).then(
       async (response) => {
         progress("service-worker response received; reading body");
         return {
@@ -2154,7 +2453,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     page.on("response", (response) => {
       let parsed;
       try { parsed = new URL(response.url()); } catch { return; }
-      if (parsed.pathname === "/replay/") {
+      if (parsed.pathname === shellPath) {
         replayResponses.push({
           path: parsed.pathname,
           status: response.status(),
@@ -2203,6 +2502,23 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
       });
     });
     progress("scrolling finished", scrollExit);
+    // DOMContentLoaded and scrolling do not finish an asynchronously loaded
+    // archive. Wait for the same document state asserted below, including
+    // replay frames attached after scrolling, inside the existing probe budget.
+    await page.waitForFrame(async (frame) => {
+      try {
+        if (!new URL(frame.url()).pathname.startsWith("/replay/w/")) return false;
+        const ready = await frame.waitForFunction(() =>
+          document.readyState === "complete" &&
+          new TextEncoder().encode(document.body?.innerText || "").length > 1000 &&
+          document.body?.childElementCount > 0,
+          { timeout: Math.max(1, 180000 - (Date.now() - started)) }
+        );
+        await ready.dispose();
+        return true;
+      } catch { return false; }
+    }, { timeout: Math.max(1, 180000 - (Date.now() - started)) });
+    progress("archived document finished loading");
     const frames = await Promise.all(page.frames().map(async (frame) => {
       try {
         const parsed = new URL(frame.url());
@@ -2216,7 +2532,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         })).catch(() => null);
         return {
           url: frame.url(),
-          pathKind: parsed.pathname === "/replay/"
+          pathKind: parsed.pathname === shellPath
             ? "replay-shell"
             : parsed.pathname.startsWith("/replay/w/")
               ? "archived-replay"
@@ -2229,7 +2545,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     }));
     progress("frames inspected");
     const widgets = await page.evaluate(() => Array.from(
-      document.querySelectorAll("replay-web-page")
+      document.querySelector("iframe").contentDocument.querySelectorAll("replay-web-page")
     ).map((widget) => {
       const rect = widget.getBoundingClientRect();
       const frame = widget.shadowRoot?.querySelector("iframe");
@@ -2362,7 +2678,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
                 response_headers = payload[:http_header_end].lower()
                 response_body = payload[http_header_end + 4 :]
                 if status_line.startswith(b"HTTP/") and b" 200 " in status_line:
-                    if target.path == "/replay/":
+                    if target.path == "/replay/replay.html":
                         replay_shell_bodies.append(response_body)
                     elif (
                         target.path.startswith("/replay/w/")
@@ -2821,3 +3137,231 @@ source.addEventListener('sourceopen', async () => {{
     # Replay slices bytestart/byteend requests out of this one full response.
     assert clip_rows[0]["status"] == 200, clip_rows
     assert record.rstrip(b"\r\n").endswith(clip), "WACZ lacks the full video file"
+
+
+@pytest.mark.parametrize(
+    ("starting", "stall"),
+    [(False, False), (True, False), (True, True), (False, True)],
+    ids=["stop", "start", "stalled-start", "stalled-stop"],
+)
+def test_recording_worker_exits_during_detach(
+    starting,
+    stall,
+    archivewebpage_crawl,
+    chrome_test_url,
+    tmp_path,
+):
+    """A dead port cannot acknowledge either a final stop or an inherited recorder handoff."""
+    env, _, tab_processes = archivewebpage_crawl
+    snapshot, snapshot_env = _start_snapshot_recording(
+        tmp_path,
+        env,
+        tab_processes,
+        snapshot_id="worker-exits-during-stop",
+        url=chrome_test_url,
+    )
+    directory = snapshot / "archivewebpage"
+    script = r"""
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const utils = require(process.argv[1]);
+const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
+(async () => {
+  const { browser, page } = await utils.connectToPage({chromeSessionDir: process.argv[2]});
+  const control = await page.target().createCDPSession();
+  let child;
+  try {
+    // Stop the real worker as it receives stopRecording. Pausing detach
+    // avoids racing a normal acknowledgement on small local captures.
+    await control.send("ServiceWorker.enable");
+    const target = browser.targets().find(t => t.url() === `chrome-extension://${state.extensionId}/bg.js`);
+    const worker = await target.createCDPSession();
+    await worker.send("Debugger.enable");
+    const {result} = await worker.send("Runtime.evaluate", {
+      expression: `self.recorders[${state.chromeTabId}].detach`
+    });
+    await worker.send("Debugger.setBreakpointOnFunctionCall", {objectId: result.objectId});
+    const paused = once(worker, "Debugger.paused");
+    // Starting on a tab with an existing recording must detach it before
+    // switching to the new collection. Neither hook may wait on a lost port.
+    child = spawn(process.argv[3], ["--url=" + process.argv[4]], {stdio: ["ignore", "inherit", "inherit"]});
+    const exit = once(child, "exit");
+    await paused;
+    // A live but unresponsive worker keeps its port connected. Keep the
+    // debugger paused until the hook's own handshake deadline expires.
+    if (process.argv[5] === "stall") {
+      console.error("paused test worker");
+      const guard = setTimeout(() => child.kill(), 10000);
+      const [code] = await exit;
+      clearTimeout(guard);
+      await worker.send("Debugger.resume");
+      if (code === null) throw new Error("Hook still blocked after ten seconds");
+      process.exitCode = code;
+      return;
+    }
+    console.error("stopping test worker");
+    await control.send("ServiceWorker.stopAllWorkers");
+    const [code] = await exit;
+    process.exitCode = code;
+  } finally {
+    child?.kill();
+    await control.detach();
+    await browser.disconnect();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            script,
+            str(CHROME_UTILS),
+            str(snapshot / "chrome"),
+            str(ARCHIVEWEBPAGE_START_HOOK if starting else ARCHIVEWEBPAGE_STOP_HOOK),
+            chrome_test_url,
+            "stall" if stall else "stop",
+        ],
+        cwd=directory,
+        capture_output=True,
+        env=snapshot_env
+        | {
+            "ARCHIVEWEBPAGE_TIMEOUT": "600" if stall else "10",
+            "CHROME_TIMEOUT": "600" if stall else "10",
+            "ARCHIVEWEBPAGE_HOOK_BUDGET_MS": "2000",
+        },
+        text=True,
+        timeout=30,
+    )
+    if stall:
+        assert "paused test worker" in result.stderr, result.stderr
+        expected = (
+            "AWP popup-port handshake (inherited recorder stop"
+            if starting
+            else "timed out waiting for recording stop"
+        )
+        assert expected in result.stderr, result.stderr
+        assert "Hook still blocked" not in result.stderr, result.stderr
+    else:
+        assert "stopping test worker" in result.stderr, result.stderr
+    assert result.returncode == 1, result.stderr
+    if starting and not stall:
+        assert (
+            "disconnected while waiting for inherited recorder stop" in result.stderr
+        ), result.stderr
+    elif not starting and not stall:
+        assert "disconnected while waiting for recording stop" in result.stderr, (
+            result.stderr
+        )
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "failed", result.stdout
+    assert "phase=export started" not in result.stderr
+    if starting:
+        assert not (directory / "recording.json").exists()
+    else:
+        assert (directory / "recording.json").is_file()
+    assert not (directory / "archivewebpage.wacz").exists()
+    assert not (Path(env["CRAWL_DIR"]) / "archivewebpage/.stop_export.lock").exists()
+
+
+def test_inactive_status_cannot_acknowledge_inherited_recorder_stop(
+    archivewebpage_crawl,
+    chrome_test_url,
+    tmp_path,
+):
+    """Another popup starts recording while the hook is creating its collection."""
+    env, _, tab_processes = archivewebpage_crawl
+    snapshot, snapshot_env = _start_snapshot_recording(
+        tmp_path,
+        env,
+        tab_processes,
+        snapshot_id="intervening-popup",
+        url=chrome_test_url,
+    )
+    directory = snapshot / "archivewebpage"
+    previous = json.loads((directory / "recording.json").read_text())
+    script = r"""
+const {spawn} = require("node:child_process");
+const {once} = require("node:events");
+const utils = require(process.argv[1]);
+const awp = require(process.argv[2]);
+const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
+(async () => {
+  const {browser, page} = await utils.connectToPage({chromeSessionDir: process.argv[3]});
+  let child, popup;
+  try {
+    popup = await awp.openAwpHelperTab(browser, state.extensionId, 10000);
+    await popup.bringToFront();
+    const send = (type, recording) => popup.evaluate(({state, type, recording}) => {
+      const port = window.otherPopupPort ??= chrome.runtime.connect({name: "popup-port"});
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`No status after ${type}`)), 10000);
+        const onMessage = message => {
+          if (message.type !== "status" || message.recording !== recording) return;
+          clearTimeout(timer);
+          port.onMessage.removeListener(onMessage);
+          resolve(message.collId);
+        };
+        port.onMessage.addListener(onMessage);
+        port.postMessage({type, tabId:state.chromeTabId, collId:state.collId});
+      });
+    }, {state, type, recording});
+    await send("startUpdates", true);
+    await send("stopRecording", false);
+    const target = browser.targets().find(t => t.url() === `chrome-extension://${state.extensionId}/bg.js`);
+    const worker = await target.createCDPSession();
+    await worker.send("Debugger.enable");
+    const {result} = await worker.send("Runtime.evaluate", {
+      expression: `self.recorders[${state.chromeTabId}].doUpdateStatus`
+    });
+    await worker.send("Debugger.setBreakpointOnFunctionCall", {objectId:result.objectId});
+    const paused = once(worker, "Debugger.paused");
+    child = spawn(process.execPath, [process.argv[4], "--url=" + process.argv[5]], {
+      stdio: ["ignore", "inherit", "inherit"]
+    });
+    const exit = once(child, "exit");
+    await paused;
+    // The hook has subscribed to the idle recorder. Hold its Node collection
+    // lookup until the second popup has started the original recorder again.
+    if (!child.kill("SIGSTOP")) throw new Error("Could not pause collection lookup");
+    await worker.send("Debugger.disable");
+    try {
+      const other = await send("startRecording", true);
+      if (other !== state.collId) throw new Error("Wrong intervening recorder");
+      console.error("intervening recording started");
+    } finally {
+      child.kill("SIGCONT");
+    }
+    const [code] = await exit;
+    process.exitCode = code;
+  } finally {
+    child?.kill("SIGCONT");
+    child?.kill();
+    await popup?.close();
+    await browser.disconnect();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            script,
+            str(CHROME_UTILS),
+            str(AWP_INTERNAL),
+            str(snapshot / "chrome"),
+            str(ARCHIVEWEBPAGE_START_HOOK),
+            chrome_test_url,
+        ],
+        cwd=directory,
+        capture_output=True,
+        env=snapshot_env | {"CHROME_TIMEOUT": "10"},
+        text=True,
+        timeout=35,
+    )
+    assert "intervening recording started" in result.stderr, result.stderr
+    assert result.returncode == 0, result.stderr
+    current = json.loads((directory / "recording.json").read_text())
+    assert current["chromeTabId"] == previous["chromeTabId"]
+    assert current["collId"] != previous["collId"]
+    status = _read_awp_status(snapshot / "chrome", snapshot_env)
+    assert status["recording"] and status["collId"] == current["collId"]

@@ -3,14 +3,15 @@ import asyncio
 import os
 import sys
 
-import aiohttp
-import fitz
 from loguru import logger
-from fetch import fetch
 from parse.parse import format_output, id_patterns, parse_file, parse_ids_from_text
 
 
 async def fetch_paper(args) -> str:
+    # Parsing article citations only needs the identifier patterns.
+    import aiohttp
+    from fetch import fetch
+
     providers = args.providers
     id = args.query
     out = args.output
@@ -21,7 +22,9 @@ async def fetch_paper(args) -> str:
             "User-Agent": args.user_agent,
         }
 
-    async with aiohttp.ClientSession(headers=headers) as sess:
+    # Honor the same HTTP(S)_PROXY / NO_PROXY routing as the parent hook.
+    # aiohttp otherwise silently makes direct requests even on proxied hosts.
+    async with aiohttp.ClientSession(headers=headers, trust_env=True) as sess:
         result = await fetch.fetch(sess, id, providers)
 
     if result is None:
@@ -37,6 +40,8 @@ async def fetch_paper(args) -> str:
     if len(requested_dois) == 1:
         # Provider locations can point to a correction or another paper. Use
         # document metadata, not body citations which may mention the query DOI.
+        import fitz
+
         with fitz.open(stream=pdf_content, filetype="pdf") as document:
             subject = (document.metadata or {}).get("subject", "")
         declared_dois = {

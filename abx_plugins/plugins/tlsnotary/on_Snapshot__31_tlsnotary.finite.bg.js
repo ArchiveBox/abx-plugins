@@ -28,7 +28,7 @@ const {
   memoryHeadroomBytes,
   PROOF_START_HEADROOM_BYTES: PROOF_START_HEADROOM,
   PROOF_STOP_HEADROOM_BYTES: PROOF_STOP_HEADROOM,
-} = require("./server/memory.cjs");
+} = require("./hub/memory.cjs");
 const config = loadConfig();
 const output = path.join(path.resolve(config.SNAP_DIR), "tlsnotary");
 let browser, caller, callerTargetId, server, extensionId, releaseLock;
@@ -424,8 +424,12 @@ async function capture() {
   // Use the pinned extension's own approval RPC, without selectors or clicks.
   // Send from its offscreen document: approval closes the popup, while this
   // execution context stays alive to receive the background worker's reply.
+  // Puppeteer also exposes a tab with this URL. Only the document target
+  // has a JavaScript execution context.
   const offscreen = await browser.waitForTarget(
-    (target) => target.url() === `chrome-extension://${extensionId}/offscreen.html`,
+    (target) =>
+      target.type() === "background_page" &&
+      target.url() === `chrome-extension://${extensionId}/offscreen.html`,
     { timeout: 10000 }
   );
   const approvalSession = await offscreen.createCDPSession();
@@ -499,7 +503,9 @@ async function capture() {
       if (!substituted) throw new Error("Managed window response was not intercepted");
     } finally {
       await session.send("Fetch.disable").catch(() => {});
-      await session.detach();
+      // The extension can close its managed page while Fetch.disable is in
+      // flight. Chrome already detached that session when it closed the page.
+      if (!session.detached) await session.detach();
     }
   } else throw new Error("Extension-managed window did not open");
   console.error("[tlsnotary] request headers captured; proof in progress");
@@ -533,7 +539,7 @@ async function capture() {
   logPhase("receipt");
   receipt.blinder = Buffer.from(opening.blinder).toString("base64");
   const { verifyReceipt, TRUSTED_PUBLIC_KEY } = await import(
-    "./server/web/verify.mjs"
+    "./hub/web/verify.mjs"
   );
   const trustedKey = config.TLSNOTARY_TRUSTED_KEY || TRUSTED_PUBLIC_KEY;
   const verified = await verifyReceipt(receipt, response, trustedKey);

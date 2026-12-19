@@ -1,0 +1,63 @@
+{% block title %}{% if not embedded %}OpenCode Agent{% endif %}{% endblock %}
+{% load core_tags %}
+{% block footer %}{% if not embedded %}{{ block.super }}{% endif %}{% if disabled %}{% plugin_ui "opencode" "importers/providers" %}{% endif %}{% endblock %}
+{% block content %}
+{% if embedded %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OpenCode Agent</title>
+</head>
+<body>
+{% endif %}
+<style>
+    .opencode-setup {
+        max-width: 34rem;
+        margin: clamp(1rem, 6vh, 5rem) auto;
+        padding: clamp(1rem, 4vw, 2rem);
+        border: 1px solid var(--border-color, #d0d5dd);
+        border-radius: 12px;
+        background: var(--body-bg, Canvas);
+        color: var(--body-fg, CanvasText);
+        font: 15px/1.55 var(--font-family-primary, system-ui, sans-serif);
+        overflow-wrap: anywhere;
+    }
+    .opencode-setup h1 { color: inherit; font-size: 1.5rem; font-weight: 650; line-height: 1.25; margin: 0 0 1rem; }
+    .opencode-setup p { font: inherit; margin: .75rem 0; padding: 0; }
+    .opencode-setup code { color: inherit; font: .92em ui-monospace, monospace; }
+    .opencode-setup .install-command { display: block; padding: .75rem; background: var(--darkened-bg, #f3f5f7); border-radius: 6px; }
+    .opencode-setup a { color: var(--link-fg, #24637b); text-decoration: underline; text-underline-offset: 3px; }
+    .opencode-setup footer { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1rem; margin-top: 1.25rem; }
+    .opencode-setup .retry { border: 1px solid var(--border-color, #d0d5dd); border-radius: 6px; padding: .4rem .85rem; color: inherit; text-decoration: none; }
+    @media (max-width: 480px) {
+        .opencode-setup { margin: .5rem auto; font-size: 14px; }
+        .opencode-setup h1 { font-size: 1.25rem; margin-bottom: .5rem; }
+        .opencode-setup footer { gap: .75rem; margin-top: 1rem; }
+    }
+</style>
+<section class="opencode-setup" aria-labelledby="opencode-setup-title">
+    <h1 id="opencode-setup-title">{% if disabled %}OpenCode is disabled{% elif missing %}Install Opencode to use the ArchiveBox Agent{% else %}OpenCode is unavailable{% endif %}</h1>
+    {% url 'admin:machine_machine_change' current_machine.pk as settings_url %}
+    {% if disabled %}
+        <p><a data-opencode-providers href="{{ settings_url }}#id_plugin_config__opencode__OPENCODE_ENABLED">Set up OpenCode Agent and LLM Provider API Keys</a> in System Settings.</p>
+        <code>OPENCODE_ENABLED=True</code>
+    {% else %}
+        {% if missing %}
+            <p>ArchiveBox couldn’t find a compatible version of OpenCode or one of its dependencies.</p>
+            <p>Run this command in your ArchiveBox data directory.</p>
+            <code class="install-command">archivebox install opencode</code>
+        {% else %}
+            <p>ArchiveBox couldn’t load OpenCode. Check the ArchiveBox server logs for errors.</p>
+        {% endif %}
+        <p>Review <a target="_top" href="{{ settings_url }}#id_plugin_config__opencode__OPENCODE_ENABLED">OpenCode in System Settings</a> and try again.</p>
+    {% endif %}
+    <footer>
+        <a class="retry" target="_top" href="{% url 'opencode-agent' %}">Try again</a>
+        <a href="https://plugins.archivebox.io#opencode" target="_blank" rel="noopener noreferrer">OpenCode plugin ↗</a>
+        <a href="https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/opencode/README.md" target="_blank" rel="noopener noreferrer">README ↗</a>
+    </footer>
+</section>
+{% if embedded %}</body></html>{% endif %}
+{% endblock %}

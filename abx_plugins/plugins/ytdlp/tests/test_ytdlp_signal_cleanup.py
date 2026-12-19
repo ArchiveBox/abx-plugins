@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The merger must open its output before the hook deadline. Cold yt-dlp
+# startup and fragment reads on a busy shared disk can consume that window.
 """Real ffmpeg children must survive polite cleanup and remain owned at deadlines."""
 
 import json

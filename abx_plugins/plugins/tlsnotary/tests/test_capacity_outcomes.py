@@ -51,16 +51,19 @@ def _prepare(env: dict[str, str], _chrome_dir: Path) -> None:
 
 
 @pytest.fixture
-def unavailable_gateway(tmp_path, request):
+def unavailable_gateway(tmp_path, request, pnpm_binary):
     """Use the shipped gateway and real refused sockets, never a substitute server."""
-    node = Path(resolve_node_with_abxpkg(os.environ.copy()))
+    env = os.environ.copy()
+    node = Path(resolve_node_with_abxpkg(env))
+    env["PATH"] = f"{node.parent}{os.pathsep}{env.get('PATH', '')}"
     server_dir = tmp_path / "gateway"
     server_dir.mkdir()
-    for name in ("server.mjs", "memory.cjs", "package.json", "package-lock.json"):
-        shutil.copy2(PLUGIN_DIR / "server" / name, server_dir / name)
+    for name in ("server.mjs", "memory.cjs", "package.json", "pnpm-lock.yaml"):
+        shutil.copy2(PLUGIN_DIR / "hub" / name, server_dir / name)
     installed = subprocess.run(
-        [str(node.with_name("npm")), "ci", "--omit=dev", "--no-audit", "--no-fund"],
+        [str(pnpm_binary), "install", "--prod", "--frozen-lockfile"],
         cwd=server_dir,
+        env=env,
         capture_output=True,
         text=True,
         timeout=120,
@@ -83,7 +86,7 @@ def unavailable_gateway(tmp_path, request):
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
         env = {
-            **os.environ,
+            **env,
             "SIGNING_KEY": str(key),
             "PORT": str(port),
             "WEBHOOK_PORT": "0",
@@ -347,7 +350,7 @@ def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier)
                 "const m = require(process.argv[1]); console.log(JSON.stringify({"
                 "start: m.PROOF_START_HEADROOM_BYTES, stop: m.PROOF_STOP_HEADROOM_BYTES,"
                 "ram: m.memoryHeadroomBytes({includeSwap: false})}))",
-                str(PLUGIN_DIR / "server" / "memory.cjs"),
+                str(PLUGIN_DIR / "hub" / "memory.cjs"),
             ],
             text=True,
             timeout=30,

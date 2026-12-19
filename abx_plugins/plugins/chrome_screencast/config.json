@@ -1,13 +1,18 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Chrome Screencast",
   "description": "Stream low-resolution Chrome screencast JPEG frames for the admin live progress UI.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "error_rate": "0%"
+  },
   "required_plugins": [
     "chrome"
   ],
   "required_binaries": [],
+  "snapshot_output_group": "images",
   "output_mimetypes": [
     "image/jpeg"
   ],

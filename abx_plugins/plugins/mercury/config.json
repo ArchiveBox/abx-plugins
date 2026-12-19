@@ -1,9 +1,15 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Mercury",
   "description": "Extract article HTML, text, and metadata using the maintained Mercury parser.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "12 s",
+    "output_size": "24 KB",
+    "error_rate": "9.2%"
+  },
   "required_plugins": [
     "dom"
   ],
@@ -13,12 +19,22 @@
   "wait_for_background_cleanup": true,
   "required_binaries": [
     {
+      "name": "{NODE_BINARY}",
+      "binproviders": "env,node",
+      "min_version": "22.12.0"
+    },
+    {
+      "name": "git",
+      "binproviders": "env,apt,brew",
+      "min_version": null
+    },
+    {
       "name": "{MERCURY_BINARY}",
-      "binproviders": "env,npm",
+      "binproviders": "env,pnpm",
       "min_version": "3.1.2",
       "overrides": {
-        "npm": {
-          "install_root": "{ABXPKG_LIB_DIR}/npm/packages/mercury",
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/mercury",
           "install_args": [
             "@jocmp/mercury-parser@3.1.2"
           ],
@@ -26,8 +42,7 @@
           "min_release_age": 0
         }
       },
-      "min_release_age": 0,
-      "max_version": "3.1.2"
+      "min_release_age": 0
     }
   ],
   "output_mimetypes": [
@@ -36,6 +51,11 @@
     "application/json"
   ],
   "properties": {
+    "NODE_BINARY": {
+      "type": "string",
+      "default": "node",
+      "description": "Path to Node.js binary"
+    },
     "MERCURY_ENABLED": {
       "type": "boolean",
       "default": true,

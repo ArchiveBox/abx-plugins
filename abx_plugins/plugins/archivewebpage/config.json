@@ -1,9 +1,14 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "ArchiveWeb.page",
   "description": "Record a high-fidelity WACZ web archive of the page using the Webrecorder ArchiveWeb.page Chrome extension.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "9.6 s",
+    "error_rate": "3.2%"
+  },
   "required_plugins": [
     "chrome"
   ],
@@ -11,7 +16,8 @@
     {
       "name": "archivewebpage",
       "binproviders": "env,chromewebstore",
-      "min_version": null,
+      "min_version": "0.17.0",
+      "max_version": "0.17.0",
       "overrides": {
         "chromewebstore": {
           "install_args": [

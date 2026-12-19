@@ -1,8 +1,10 @@
+{% load core_tags %}
+{% snapshot_role_output_url snapshot 'primary_preview' as screenshot_url %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden}
 body{position:relative;display:grid;place-items:center;background:#f3f4f6;color:#475569;font:12px/1.4 var(--font-family-primary, system-ui, sans-serif)}
-img{display:none;width:100%;height:100%;object-fit:contain;object-position:top center;background:#fff}
+img{display:none;min-width:0;min-height:0;width:100%;height:100%;object-fit:contain;object-position:top center;background:#fff}
 #fallback{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px;text-align:center}
 #fallback[hidden]{display:none}
 #fallback .icon{font-size:30px;line-height:1}
@@ -12,8 +14,13 @@ img{display:none;width:100%;height:100%;object-fit:contain;object-position:top c
 const output=new URL(document.body.dataset.output,document.baseURI);
 const image=document.getElementById('preview'),fallback=document.getElementById('fallback');
 const sources=[
+  new URL('../pdftoppm/pdf/output.pdf.png',output),
   new URL('preview.png',output),
+  {% if screenshot_url %}new URL('{{ screenshot_url|escapejs }}',document.baseURI),{% endif %}
+  // Older exports may include the screenshot directory without a result manifest.
   new URL('../screenshot/screenshot.png',output),
+  new URL('../screenshot/screenshot.jpg',output),
+  new URL('../screenshot/screenshot-1.png',output),
 ];
 let index=0;
 image.onload=()=>{image.style.display='block';fallback.hidden=true};

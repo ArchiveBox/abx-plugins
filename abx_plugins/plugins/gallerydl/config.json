@@ -5,22 +5,24 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "error_rate": "0%"
+  },
   "required_plugins": [],
   "required_binaries": [
     {
       "name": "{GALLERYDL_BINARY}",
-      "binproviders": "env,uv,apt,brew",
+      "binproviders": "env,uv",
       "min_version": "1.32.19",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "gallery-dl==1.32.19"
+            "gallery-dl==1.32.22"
           ],
           "min_release_age": 0
         }
       },
-      "max_version": "1.32.19",
       "min_release_age": 0
     }
   ],
@@ -45,6 +47,12 @@
       "type": "string",
       "default": "gallery-dl",
       "description": "Path to gallery-dl binary"
+    },
+    "GALLERYDL_CACHE_TTL": {
+      "type": "integer",
+      "minimum": -1,
+      "default": 7776000,
+      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
     },
     "GALLERYDL_TIMEOUT": {
       "type": "integer",

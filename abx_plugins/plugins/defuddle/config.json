@@ -1,9 +1,15 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Defuddle",
   "description": "Extract cleaned article HTML, text, and metadata from archived HTML using Defuddle.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "2.7 s",
+    "output_size": "47 KB",
+    "error_rate": "0%"
+  },
   "required_plugins": [
     "dom"
   ],
@@ -20,17 +26,17 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/defuddle",
           "install_args": [
-            "defuddle@0.19.6"
+            "defuddle@0.19.13"
           ],
-          "version": "0.19.6"
+          "version": "0.19.13"
         }
-      },
-      "max_version": "0.19.6"
+      }
     }
   ],
   "output_mimetypes": [
     "text/html",
     "text/plain",
+    "text/markdown",
     "application/json"
   ],
   "properties": {

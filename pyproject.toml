@@ -1,6 +1,6 @@
 [project]
 name = "abx-plugins"
-version = "1.13.799"
+version = "1.14.211"
 description = "ArchiveBox-compatible plugin suite (hooks, configs, binaries manifests)"
 authors = [{name = "Nick Sweeting"}, {name = "ArchiveBox"}]
 requires-python = ">=3.12,<3.15"
@@ -19,8 +19,8 @@ classifiers = [
     "Environment :: Console",
 ]
 dependencies = [
-    "abxbus==2.5.91",
-    "abxpkg==1.13.101",
+    "abxbus==2.5.109",
+    "abxpkg==1.13.234",
     "certifi>=2026.10.19",
     "imagesize>=2.0.0",
     "psutil>=7.2.1,!=7.2.2",
@@ -53,6 +53,7 @@ dev = [
     "ty>=0.0.18",
     "ruff>=0.15.2",
     "playwright>=1.62.0",
+    "django-stubs>=6.0",
 ]
 
 
@@ -132,20 +133,23 @@ executionEnvironments = [
     { root = "abx_plugins/plugins/importers_browser/archivebox", reportMissingImports = false },
     { root = "abx_plugins/plugins/chrome/app.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/chrome_screencast/app.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/sentry/app.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/opencode/app.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/networkgraph/app.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/bandwidth/app.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/base/django.py", reportMissingImports = false },
     { root = "." },
 ]
 
 [[tool.ty.overrides]]
-include = ["abx_plugins/plugins/opencode/archivebox/**", "abx_plugins/plugins/importers_browser/archivebox/**", "abx_plugins/plugins/base/django.py", "abx_plugins/plugins/chrome/app.py", "abx_plugins/plugins/chrome_screencast/app.py", "abx_plugins/plugins/opencode/app.py"]
+include = ["abx_plugins/plugins/opencode/archivebox/**", "abx_plugins/plugins/importers_browser/archivebox/**", "abx_plugins/plugins/base/django.py", "abx_plugins/plugins/chrome/app.py", "abx_plugins/plugins/chrome_screencast/app.py", "abx_plugins/plugins/sentry/app.py", "abx_plugins/plugins/opencode/app.py", "abx_plugins/plugins/networkgraph/app.py", "abx_plugins/plugins/bandwidth/app.py"]
 rules = { unresolved-import = "ignore" }
 
 [tool.codespell]
 # OT is oblivious transfer in the vendored TLSNotary cryptographic code.
 ignore-words-list = "abx,bu,wit,dont,cant,wont,re-use,re-used,re-using,re-usable,thats,doesnt,fith,FitH,doubleclick,administrar,te,fo,ot,cros"
-# Preserve exact upstream identifiers in the corresponding-source patch.
-skip = "*.json,abx_plugins/plugins/singlefile/patches/font-serialization.patch"
+# Generated lockfiles and corresponding-source patches preserve exact dependency identifiers.
+skip = "*.json,*/pnpm-lock.yaml,abx_plugins/plugins/singlefile/patches/font-serialization.patch"
 
 [tool.ty.src]
 exclude = ["abx_plugins/plugins/papersdl/papers-dl-patches/**"]

@@ -109,6 +109,44 @@ def require_opendataloader_hybrid_binary() -> str:
     return _opendataloader_hybrid_binary_path
 
 
+def prefetch_hybrid_models(binary: str) -> None:
+    """Stage the provider's cold Hub downloads outside the backend readiness check."""
+    # Use the same Docling installation and default Hub cache as the server.
+    subprocess.run(
+        [
+            str(Path(binary).resolve().with_name("python")),
+            "-c",
+            """
+import os
+from docling.datamodel.pipeline_options import LayoutObjectDetectionOptions
+from docling.models.stages.table_structure.table_structure_model import (
+    TableStructureModel,
+)
+from docling.models.utils.hf_model_download import download_hf_model
+
+if os.environ.get("ARCHIVEBOX_PROXY_CA_CERT"):
+    from huggingface_hub import get_session
+
+    # The CI proxy keys on all headers. Drop the Hub's per-request UUID
+    # after its offline check so other runners can reuse these public files.
+    def omit_trace_id(request):
+        request.headers.pop("X-Amzn-Trace-Id", None)
+
+    get_session().event_hooks["request"].append(omit_trace_id)
+
+layout = LayoutObjectDetectionOptions().model_spec
+download_hf_model(repo_id=layout.repo_id, revision=layout.revision, progress=True)
+TableStructureModel.download_models(progress=True)
+""",
+        ],
+        check=True,
+        timeout=180,
+        # Use complete HTTPS objects the CI proxy can reuse across cold test
+        # runs, rather than Xet's per-session signed byte ranges.
+        env={**os.environ, "HF_HUB_DISABLE_XET": "1"},
+    )
+
+
 @contextmanager
 def running_hybrid_server(binary: str):
     """Run the real OCR backend and gate on Uvicorn's startup event."""
@@ -869,6 +907,7 @@ def test_force_ocr_adds_hybrid_flag():
     binary_path = require_opendataloader_binary()
     hybrid_binary = require_opendataloader_hybrid_binary()
     java_binary = require_java_binary()
+    prefetch_hybrid_models(hybrid_binary)
     pdf_content = _download_test_pdf()
 
     with tempfile.TemporaryDirectory() as tmpdir:

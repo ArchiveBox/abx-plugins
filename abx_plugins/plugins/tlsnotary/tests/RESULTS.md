@@ -3,7 +3,7 @@
 These are measured runs, not synthetic fixtures. Images were built from this PR,
 abx-dl 1.12.274, abxpkg 1.12.117 and ArchiveBox 0.9.35rc449. The official extension
 is 0.1.0.1501 with the version-checked local-export/window-position patch described
-in the README. The upstream verifier image is pinned in `server/docker-compose.yml`.
+in the README. The upstream verifier image is pinned in `hub/docker-compose.yml`.
 
 ## Successful captures
 

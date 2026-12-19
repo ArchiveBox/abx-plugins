@@ -1,0 +1,31 @@
+{% load core_tags static i18n %}
+{% snapshot_files page filetype="video" order_by="-size" per_snapshot=1 as videos %}
+{% if not streaming %}
+  <link rel="stylesheet" href="{% static "vidgrid/vidgrid.css" %}">
+  <script type="module" src="{% static "vidgrid/vidgrid.js" %}"></script>
+  <div class="results">
+    <abx-vidgrid>
+      <div class="vidgrid-controls">
+        <button type="button" id="play-pause-btn" data-play="{% translate 'Play' %}" data-pause="{% translate 'Pause' %}">{% translate "Pause" %}</button>
+        <button type="button" id="randomize-btn">{% translate "Randomize" %}</button>
+        <label>{% translate "Max Videos" %} <input type="number" id="limit-input" min="10" max="200" value="80"></label>
+        <label>{% translate "Columns" %} <input type="range" id="columns-slider" min="1" max="20" value="4"><output for="columns-slider">4</output></label>
+        <label>{% translate "Seek" %} <input type="range" id="seek-slider" min="0" max="100" value="0"><output for="seek-slider">0%</output></label>
+      </div>
+{% endif %}
+<div class="vidgrid" data-snapshot-rows>
+  {% for video in videos %}
+    <div data-snapshot-id="{{ video.snapshot_id }}" data-video-url="{{ video.raw_url }}" aria-label="{{ video.snapshot.title|default:video.snapshot.url }}">
+      <a href="{{ video.preview_url }}" target="_blank" rel="noopener" aria-label="{% translate 'Open video' %}" title="{{ video.snapshot.title|default:video.name }}">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>
+        </svg>
+      </a>
+    </div>
+  {% endfor %}
+</div>
+{% if not streaming %}
+      <p class="library-empty" hidden>{% translate "No playable videos on this page." %}</p>
+    </abx-vidgrid>
+  </div>
+{% endif %}

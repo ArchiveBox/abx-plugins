@@ -38,9 +38,7 @@
     },
     {
       "name": "{NODE_BINARY}",
-      "binproviders": "env,node,brew,apt",
-      "min_version": "24.22.1",
-      "max_version": "24.22.1"
+      "binproviders": "env"
     },
     {
       "name": "{PRETTIER_BINARY}",

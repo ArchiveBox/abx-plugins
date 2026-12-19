@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Download a published tldraw board through the real browser menu."""
 
 import base64

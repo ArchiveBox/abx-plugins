@@ -166,6 +166,7 @@ async function setupListener(targetUrl) {
 
   // Connect to Chrome page using shared utility
   const { browser, page, cdpSession: client } = await connectToPage({
+    networkEnabled: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
     puppeteer,
@@ -268,7 +269,9 @@ async function setupListener(targetUrl) {
 
   // Enable events only after every listener is attached, then publish the
   // output file as the pre-navigation readiness marker.
-  await client.send("Network.enable");
+  // This session consumes metadata only. Opt out of Chrome's per-session
+  // response body cache while responses records the bytes independently.
+  await client.send("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
   fs.writeFileSync(outputPath, "");
 
   return { browser, page, client, seenResolutions };

@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import signal
+import socket
 import subprocess
 
 import pytest
@@ -153,6 +154,18 @@ def test_opencode_state_dir_is_separate_from_workdir(tmp_path):
     )
     assert "model" not in opencode_config
     assert opencode_config["snapshot"] is False
+    assert (settings["config_home"] / "opencode/.npmrc").read_text() == "audit=false\n"
+    assert not (workdir / ".npmrc").exists()
+
+
+def test_opencode_ignores_chrome_google_api_key_placeholder(tmp_path):
+    from abx_plugins.plugins.opencode import runtime
+
+    settings = runtime._settings({}, tmp_path)
+    env = runtime.process_environment(settings, {"GOOGLE_API_KEY": "no"})
+    assert "GOOGLE_API_KEY" not in env
+    env = runtime.process_environment(settings, {"GOOGLE_API_KEY": "configured"})
+    assert env["GOOGLE_API_KEY"] == "configured"
 
 
 @pytest.mark.parametrize(
@@ -170,6 +183,8 @@ def test_opencode_preserves_existing_config(tmp_path, existing_config):
     config_path = state_dir / "config" / "opencode" / "opencode.jsonc"
     config_path.parent.mkdir(parents=True)
     config_path.write_text(existing_config)
+    npmrc = config_path.with_name(".npmrc")
+    npmrc.write_text("audit=true\n")
 
     runtime._ensure_project_files(
         runtime._settings(
@@ -181,6 +196,7 @@ def test_opencode_preserves_existing_config(tmp_path, existing_config):
     )
 
     assert config_path.read_text() == existing_config
+    assert npmrc.read_text() == "audit=true\n"
 
 
 def test_opencode_defaults_to_the_archivebox_collection():
@@ -245,3 +261,63 @@ def test_standalone_runtime_does_not_load_host_integration():
         text=True,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_gallery_cli_reports_configuration_error(tmp_path):
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "-m", "abx_plugins.plugins.opencode.runtime"],
+        input=json.dumps(
+            {
+                "model": "openai/example",
+                "config": {"OPENCODE_ENABLED": True, "OPENCODE_HOST": "0.0.0.0"},
+                "data_dir": str(tmp_path),
+            },
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr.strip() == (
+        "AI gallery authentication requires a local OpenCode server scoped to its screenshot collection."
+    )
+
+
+@pytest.mark.parametrize("listening", [False, True], ids=["refused", "timed-out"])
+def test_opencode_starts_only_when_listener_refuses_connections(
+    listening,
+    tmp_path,
+    monkeypatch,
+):
+    from abx_plugins.plugins.opencode import runtime
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        if listening:
+            listener.listen()
+
+        settings = runtime._settings(
+            {"OPENCODE_PORT": listener.getsockname()[1]},
+            tmp_path,
+        )
+        # A bound socket that has never listened can time out on macOS.
+        # Release it so this case exercises a genuinely closed port.
+        if not listening:
+            listener.close()
+        monkeypatch.setattr(runtime, "_PROCESS", None)
+        monkeypatch.setattr(runtime, "_PROCESS_READY", None)
+
+        def resolve_binary(*_args):
+            raise RuntimeError("binary resolution reached")
+
+        monkeypatch.setattr(runtime, "_resolve_binary", resolve_binary)
+        ready, error = runtime._ensure_opencode(settings)
+
+        assert not ready
+        if listening:
+            assert "did not pass the authenticated readiness check" in error
+        else:
+            assert error == "binary resolution reached"

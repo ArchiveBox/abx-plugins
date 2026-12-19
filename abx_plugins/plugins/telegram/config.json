@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Telegram",
+  "description": "Read public Telegram posts, link previews and comments from archived pages.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_telegram": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "t.me",
+        "telegram.me",
+        "telegram.dog"
+      ],
+      "noresults": "No matching telegram URL"
+    }
+  },
+  "required_plugins": [
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "TELEGRAM_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Read public Telegram posts, link previews and comments from archived pages."
+    }
+  },
+  "category": "text",
+  "display_order": 234,
+  "required_binaries": [],
+  "snapshot_display_name": "Telegram",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "telegram.json"
+}

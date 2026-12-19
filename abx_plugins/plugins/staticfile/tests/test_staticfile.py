@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The local download must finish in ten seconds, including Chrome's file
+# writes. Concurrent captures on shared storage can exhaust that budget.
 """
 Tests for the staticfile plugin.
 
@@ -61,6 +64,10 @@ def staticfile_test_urls(httpserver):
         JSON_FIXTURE_BYTES,
         content_type="application/json",
     )
+    httpserver.expect_request("/document/").respond_with_data(
+        JSON_FIXTURE_BYTES,
+        content_type="application/json",
+    )
     httpserver.expect_request("/extensionless").respond_with_data(
         JSON_FIXTURE_BYTES,
         content_type="application/json",
@@ -78,6 +85,7 @@ def staticfile_test_urls(httpserver):
     return {
         "html_url": httpserver.url_for("/html"),
         "json_url": httpserver.url_for("/test.json"),
+        "directory_url": httpserver.url_for("/document/"),
         "extensionless_url": httpserver.url_for("/extensionless"),
         "redirect_json_url": httpserver.url_for("/redirect-json"),
         "redirect_html_url": httpserver.url_for("/redirect-html"),
@@ -87,7 +95,7 @@ def staticfile_test_urls(httpserver):
 def expected_responses_output(url: str) -> str:
     parsed_url = urlparse(url)
     pathname = parsed_url.path or "/"
-    filename = posixpath.basename(pathname) or "index"
+    filename = posixpath.basename(pathname) or "index.json"
     dir_path_raw = posixpath.dirname(pathname)
     dir_path = "" if dir_path_raw == "." else dir_path_raw.lstrip("/")
     return posixpath.join("responses", parsed_url.hostname or "", dir_path, filename)
@@ -539,7 +547,10 @@ const chrome = require(process.argv[1]);
             staticfile_dir.iterdir(),
         )
 
-    @pytest.mark.parametrize("url_key", ["json_url", "extensionless_url"])
+    @pytest.mark.parametrize(
+        "url_key",
+        ["json_url", "extensionless_url", "directory_url"],
+    )
     def test_staticfile_downloads_static_file_pages(
         self,
         staticfile_test_urls,
@@ -763,6 +774,63 @@ const chrome = require(process.argv[1]);
             f"Expected downloaded fallback file at {output_file}"
         )
         assert output_file.read_bytes() == JSON_FIXTURE_BYTES
+
+
+def test_feed_and_icon_checks_reuse_chrome_responses(tmp_path, httpserver):
+    """A second client can stall even when Chrome already got both bodies."""
+    url = httpserver.url_for("/news")
+    httpserver.expect_request("/news").respond_with_data(
+        '<html><head><link rel="icon" href="/icon.svg"></head>'
+        '<body><img src="/icon.svg"></body></html>',
+        content_type="text/html",
+    )
+    icon = b'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle r="8"/></svg>'
+    httpserver.expect_request("/icon.svg").respond_with_data(
+        icon,
+        content_type="image/svg+xml",
+    )
+    snapshot_id = "test-captured-document"
+    with chrome_session(
+        tmp_path,
+        snapshot_id=snapshot_id,
+        test_url=url,
+        navigate=False,
+    ) as (_, _, chrome_dir, env):
+        snap_dir = chrome_dir.parent
+        staticfile_dir = snap_dir / "staticfile"
+        staticfile_dir.mkdir(exist_ok=True)
+        code, stdout, stderr, nav, *_ = run_staticfile_capture(
+            staticfile_dir,
+            chrome_dir,
+            env,
+            url,
+            snapshot_id,
+        )
+        assert nav.returncode == 0, nav.stderr
+        assert code == 0, (stdout, stderr)
+
+    requests = [request.path for request, _ in httpserver.log]
+    assert {"/news", "/icon.svg"} <= set(requests)
+    for plugin, status, output in (
+        ("podcast_archiver", "noresults", "Not a podcast feed"),
+        ("favicon", "succeeded", "favicon/favicon.ico"),
+    ):
+        hook = get_hook_script(PLUGIN_DIR.parent / plugin, f"on_Snapshot__*_{plugin}.*")
+        assert hook is not None
+        process = subprocess.run(
+            [str(hook), f"--url={url}"],
+            cwd=snap_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert process.returncode == 0, process.stderr
+        result = parse_jsonl_output(process.stdout)
+        assert result and result["status"] == status, process.stdout
+        assert result["output_str"] == output
+    assert (snap_dir / "favicon/favicon.ico").read_bytes() == icon
+    assert [request.path for request, _ in httpserver.log] == requests
 
 
 if __name__ == "__main__":

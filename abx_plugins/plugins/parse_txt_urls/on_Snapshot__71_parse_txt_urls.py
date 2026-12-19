@@ -35,6 +35,7 @@ from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     emit_snapshot_record,
     build_request,
+    has_failed_source_navigation,
     load_config,
     read_file_url_text,
     write_text_atomic,
@@ -44,6 +45,11 @@ from abx_plugins.plugins.parse_txt_urls.document_sources import (
     iter_delimited_content,
     iter_document_content,
     iter_document_sources,
+)
+from abx_plugins.plugins.parse_jsonl_urls.bookmarks import (
+    bookmark_input_format,
+    iter_json_records,
+    json_object_to_entry,
 )
 
 import rich_click as click
@@ -219,6 +225,7 @@ def main(
     """Parse plain text and extract URLs."""
     urls_file = get_output_file()
     urls_found = set()
+    bookmarks = {}
     source_paths = tuple(iter_document_sources(urls_file.parent.parent))
     input_path = (
         Path(unquote(urlparse(url).path)).resolve()
@@ -264,10 +271,40 @@ def main(
         # already saved text. Saved titles/documents must not hide its URLs.
         if (file_content := read_file_url_text(url)) is not None:
             assert input_path is not None
-            input_format = load_config().PARSER.lower()
+            parser = load_config().PARSER.lower()
+            input_format = parser
             if input_format not in {"csv", "tsv"}:
                 input_format = input_path.suffix.lower().lstrip(".")
-            if input_format in {"csv", "tsv"}:
+            structured_format = bookmark_input_format(file_content)
+            if structured_format:
+                for record in iter_json_records(file_content):
+                    if not isinstance(record, dict) or not (
+                        entry := json_object_to_entry(record)
+                    ):
+                        continue
+                    bookmarks[entry["url"]] = entry
+                    if (
+                        structured_format == "json"
+                        and parser in {"auto", "txt"}
+                        and "://" in entry["url"].partition("://")[2]
+                        and input_format
+                        not in {"csv", "tsv", "json", "jsonl", "ndjson"}
+                        and not (
+                            record.get("type") == "Snapshot"
+                            and record.get("schema_version")
+                        )
+                    ):
+                        # Pasted loose URL records still support wrapper links.
+                        # Scan only the URL field, never bookmark metadata.
+                        extract_urls_from_reader(
+                            io.StringIO(entry["url"]),
+                            source_url=url,
+                            urls_found=urls_found,
+                        )
+            if structured_format == "csv" or bookmarks:
+                urls_found.update(bookmarks)
+                readers = []
+            elif input_format in {"csv", "tsv"}:
                 extract_urls_from_document(
                     iter_delimited_content(
                         io.StringIO(file_content),
@@ -279,7 +316,13 @@ def main(
                 readers = []
             else:
                 readers = [io.StringIO(file_content)]
-        elif not source_paths and url.startswith(("http://", "https://")):
+        elif (
+            not source_paths
+            and url.startswith(("http://", "https://"))
+            # Like the other importers, use saved documents first and avoid
+            # repeating a failed capture's request just to find more links.
+            and not has_failed_source_navigation(url, urls_file.parent.parent)
+        ):
             config = load_config()
             timeout = config.TIMEOUT
             user_agent = config.USER_AGENT
@@ -318,6 +361,14 @@ def main(
             "plugin": PLUGIN_NAME,
             "depth": depth + 1,
         }
+        if found_url in bookmarks:
+            record.update(
+                {
+                    key: value
+                    for key, value in bookmarks[found_url].items()
+                    if key in {"title", "tags", "bookmarked_at"}
+                },
+            )
         records.append(record)
         emit_snapshot_record(record)
 

@@ -2,13 +2,18 @@ import base64
 import hashlib
 import html
 import json
+import os
 import posixpath
 import re
+import stat
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
+from itertools import batched
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, urljoin, urlsplit
 
 from abx_plugins.plugins.base.html import Resources
+from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from typing import Any
 
 
@@ -56,12 +61,28 @@ def _encoded_responses_image_url(image_url: str, page_url: str | None) -> str | 
     if not absolute_url.startswith(("http://", "https://")):
         return None
 
+    # GitHub serves README uploads from signed CDN URLs without a redirect
+    # or data-canonical-src. Both paths retain the uploader and attachment ID.
+    if "/assets/" in absolute_url or "githubusercontent.com/" in absolute_url:
+        attachment = re.fullmatch(
+            r"https://(?:github\.com/[^/?#]+/[^/?#]+/assets/|(?:private-)?user-images\.githubusercontent\.com/)"
+            r"(\d+)/(?:\d+-)?([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})(?:\.\w+)?(?:[?#].*)?",
+            absolute_url,
+            flags=re.IGNORECASE,
+        )
+        if attachment:
+            absolute_url = f"https://github.com/assets/{attachment[1]}/{attachment[2]}"
+
     return quote(absolute_url, safe="").replace("%", "_")
 
 
-def _saved_response_records(index: Path) -> list[dict]:
+def _saved_response_records(index: Path) -> list[dict] | None:
     records = []
-    with index.open(errors="replace") as lines:
+    try:
+        lines = index.open(errors="replace")
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    with lines:
         for line in lines:
             try:
                 record = json.loads(line)
@@ -72,6 +93,11 @@ def _saved_response_records(index: Path) -> list[dict]:
     return records
 
 
+# A cold FUSE lookup can cost a network round trip per body. Share the
+# worker budget across concurrent replays instead of spawning a pool per page.
+_response_lookups = ThreadPoolExecutor(max_workers=16)
+
+
 def _index_responses_paths_for_html_images(
     snapshot_root: Path,
     html_rel_path: str,
@@ -79,7 +105,7 @@ def _index_responses_paths_for_html_images(
     records: list[dict] | None = None,
 ) -> dict[str, str]:
     responses_root = snapshot_root / "responses"
-    if not encoded_urls or not responses_root.is_dir():
+    if not encoded_urls:
         return {}
 
     best_matches: dict[str, str] = {}
@@ -89,10 +115,10 @@ def _index_responses_paths_for_html_images(
     # Legacy captures without an index still use the filename lookup below.
     # The index retains complete URLs even when response filenames are shortened.
     index = responses_root / "index.jsonl"
-    if index.is_file():
-        resolved_root = responses_root.resolve()
-        if records is None:
-            records = _saved_response_records(index)
+    if records is None:
+        records = _saved_response_records(index)
+    if records is not None:
+        requested: list[tuple[set[str], str]] = []
         for record in records:
             try:
                 if record.get("method") != "GET" or record.get("status") != 200:
@@ -108,28 +134,93 @@ def _index_responses_paths_for_html_images(
                         ),
                     )
                 matches = encoded_urls & urls
-                if not matches:
-                    continue
-                candidate = (responses_root / record.get("path", "")).resolve()
-                if (
-                    not candidate.is_relative_to(resolved_root)
-                    or not candidate.is_file()
-                ):
-                    continue
-                for encoded in matches:
-                    best_matches[encoded] = posixpath.relpath(
-                        candidate,
-                        start=snapshot_root / posixpath.dirname(html_rel_path),
-                    )
-                    image_matches.add(encoded)
+                relative = record.get("path")
+                if matches and isinstance(relative, str) and relative:
+                    requested.append((matches, relative))
             except (ValueError, TypeError, AttributeError):
                 continue
+
+        if not requested:
+            return {}
+        # A snapshot may be reached through a timestamp or date symlink.
+        # Compare targets against the physical directory, but emit URLs in
+        # the snapshot's namespace. A filesystem path would send the browser
+        # looking for the storage hierarchy inside the snapshot itself.
+        if hasattr(os, "O_PATH"):
+            fd = os.open(responses_root, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                resolved_root = Path(os.readlink(f"/proc/self/fd/{fd}"))
+            finally:
+                os.close(fd)
+        else:
+            resolved_root = responses_root.resolve()
+        resolved_parents = {responses_root: resolved_root}
+
+        def resolve_body(relative: str) -> str | None:
+            try:
+                if hasattr(os, "O_PATH"):
+                    with resolve_contained_file(
+                        responses_root,
+                        relative,
+                        resolved_root=resolved_root,
+                    ) as (source, _info):
+                        candidate = Path(os.readlink(source))
+                else:
+                    # Portable systems share resolved parents within this view.
+                    path = responses_root / relative
+                    parent = resolved_parents.get(path.parent)
+                    if parent is None:
+                        parent = resolved_parents[path.parent] = path.parent.resolve()
+                    candidate = parent / path.name
+                    if not candidate.is_relative_to(resolved_root):
+                        return None
+                    mode = candidate.lstat().st_mode
+                    if stat.S_ISLNK(mode):
+                        candidate = candidate.resolve()
+                        if (
+                            not candidate.is_relative_to(resolved_root)
+                            or not candidate.is_file()
+                        ):
+                            return None
+                    elif not stat.S_ISREG(mode):
+                        return None
+                return posixpath.relpath(
+                    (
+                        Path("responses") / candidate.relative_to(resolved_root)
+                    ).as_posix(),
+                    start=posixpath.dirname(html_rel_path) or ".",
+                )
+            except (OSError, ValueError, RuntimeError):
+                return None
+
+        # Check each distinct saved body once in this document, never across
+        # requests. Bound queued work even for a very large response index.
+        paths = dict.fromkeys(relative for _, relative in requested)
+        resolved: dict[str, str | None] = {}
+        for batch in batched(paths, 32):
+            if hasattr(os, "O_PATH") and len(batch) > 1:
+                results = _response_lookups.map(resolve_body, batch)
+            else:
+                results = map(resolve_body, batch)
+            resolved.update(zip(batch, results, strict=True))
+
+        # Apply index order, independent of completion order. The last valid
+        # response wins even when several URLs or redirects share one body.
+        for matches, relative in requested:
+            if target := resolved[relative]:
+                for encoded in matches:
+                    best_matches[encoded] = target
         # The index lists every saved response, so walking responses/ (thousands
         # of files on possibly-remote archive storage, on every HTML page view)
         # is only for legacy captures that predate it.
         return best_matches
     image_suffixes = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico"}
     for candidate in responses_root.rglob("*"):
+        if not any(
+            f"__GET__{encoded}" in candidate.name
+            for encoded in encoded_urls - image_matches
+        ):
+            continue
         if not candidate.is_file():
             continue
         try:
@@ -156,6 +247,25 @@ def _index_responses_paths_for_html_images(
     return best_matches
 
 
+class _ResponseResources(Resources):
+    """Collect canonical image aliases while finding rewritable resources."""
+
+    def __init__(self, html_text):
+        super().__init__(html_text)
+        self.image_aliases: list[tuple[str, str]] = []
+
+    def handle_starttag(self, tag, attrs):
+        super().handle_starttag(tag, attrs)
+        if tag == "img":
+            values = dict(attrs)
+            if (original := values.get("data-canonical-src")) and (
+                proxy := values.get("src")
+            ):
+                self.image_aliases.append((original, proxy))
+
+    handle_startendtag = handle_starttag
+
+
 def _rewrite_html_image_sources_to_responses(
     html_text: str,
     snapshot_root: Path,
@@ -165,7 +275,10 @@ def _rewrite_html_image_sources_to_responses(
     source_html: str | None = None,
 ) -> tuple[str, int]:
     # Parse real start tags, preserving script/comment data and untouched bytes.
-    resources = Resources(html_text)
+    same_dom_source = html_rel_path == "dom/output.html" and source_html == html_text
+    resources = (
+        _ResponseResources(html_text) if same_dom_source else Resources(html_text)
+    )
     resources.feed(html_text)
     spans = resources.spans
     inserted_sources = resources.inserted_sources
@@ -196,10 +309,9 @@ def _rewrite_html_image_sources_to_responses(
         except (OSError, ValueError):
             pass
 
-    records = None
     index = snapshot_root / "responses" / "index.jsonl"
-    if index.is_file():
-        records = _saved_response_records(index)
+    records = _saved_response_records(index)
+    if records is not None:
         for record in records:
             # Response HTML can be a different page from the snapshot URL.
             if (
@@ -220,28 +332,42 @@ def _rewrite_html_image_sources_to_responses(
     # Absence of this artifact simply disables proxy-to-original aliases.
     aliases: dict[str, str] = {}
 
+    def record_alias(original, proxy):
+        original_key = _encoded_responses_image_url(original, page_url)
+        proxy_key = _encoded_responses_image_url(proxy, page_url)
+        if original_key and proxy_key:
+            aliases[original_key] = proxy_key
+
     class ImageAliases(HTMLParser):
         def handle_starttag(self, tag, attrs):
-            attrs = dict(attrs)
-            original = attrs.get("data-canonical-src")
-            proxy = attrs.get("src")
-            if tag == "img" and original and proxy:
-                original_key = _encoded_responses_image_url(original, page_url)
-                proxy_key = _encoded_responses_image_url(proxy, page_url)
-                if original_key and proxy_key:
-                    aliases[original_key] = proxy_key
+            if tag == "img":
+                values = dict(attrs)
+                if (original := values.get("data-canonical-src")) and (
+                    proxy := values.get("src")
+                ):
+                    record_alias(original, proxy)
 
-    dom = snapshot_root / "dom" / "output.html"
-    if dom.is_file() and dom.stat().st_size <= 10 * 1024 * 1024:
-        # Reuse the original decoded DOM when serving that very file. Large DOMs
-        # otherwise get read/decoded twice per request. Display text may already
-        # be HTML-unescaped or rendered Markdown, so it is not an alias source.
-        dom_html = (
-            source_html
-            if html_rel_path == "dom/output.html" and source_html is not None
-            else dom.read_text(errors="replace")
-        )
-        ImageAliases().feed(dom_html)
+    def record_dom_aliases(document: str) -> None:
+        # Canonical aliases are optional; parsing a DOM without the required
+        # attribute cannot change the replay.
+        if re.search("data-canonical-src", document, re.IGNORECASE):
+            ImageAliases().feed(document)
+
+    if isinstance(resources, _ResponseResources):
+        for original, proxy in resources.image_aliases:
+            record_alias(original, proxy)
+    elif html_rel_path == "dom/output.html" and source_html is not None:
+        record_dom_aliases(source_html)
+    else:
+        # Read the optional artifact directly. A bounded read preserves the
+        # size limit without separate is_file/stat round trips to remote storage.
+        try:
+            with (snapshot_root / "dom" / "output.html").open("rb") as stream:
+                dom_bytes = stream.read(10 * 1024 * 1024 + 1)
+            if len(dom_bytes) <= 10 * 1024 * 1024:
+                record_dom_aliases(dom_bytes.decode("utf-8", errors="replace"))
+        except (FileNotFoundError, NotADirectoryError):
+            pass
     response_paths = _index_responses_paths_for_html_images(
         snapshot_root,
         html_rel_path,
@@ -263,13 +389,16 @@ def _rewrite_html_image_sources_to_responses(
             stylesheet = snapshot_root / posixpath.normpath(
                 posixpath.join(posixpath.dirname(html_rel_path), local_path),
             )
-            if stylesheet.stat().st_size <= 10 * 1024 * 1024:
+            with stylesheet.open("rb") as stream:
+                stylesheet_bytes = stream.read(10 * 1024 * 1024 + 1)
+            if len(stylesheet_bytes) <= 10 * 1024 * 1024:
                 stylesheet_body, changed_stylesheet = _rewrite_css_sources_to_responses(
-                    stylesheet.read_text(errors="replace"),
+                    stylesheet_bytes.decode("utf-8", errors="replace"),
                     snapshot_root,
                     posixpath.normpath(
                         posixpath.join(posixpath.dirname(html_rel_path), local_path),
                     ),
+                    records=records,
                 )
         if base_href:
             # An external <base> must never send a rewritten local asset live.
@@ -309,11 +438,14 @@ def _rewrite_css_sources_to_responses(
     css_text: str,
     snapshot_root: Path,
     rel_path: str,
+    *,
+    records: list[dict] | None = None,
 ) -> tuple[str, int]:
-    index = snapshot_root / "responses" / "index.jsonl"
-    if not index.is_file():
+    if records is None:
+        index = snapshot_root / "responses" / "index.jsonl"
+        records = _saved_response_records(index)
+    if records is None:
         return css_text, 0
-    records = _saved_response_records(index)
     page_url = next(
         (
             record.get("url")
@@ -404,3 +536,68 @@ def replay_roots(snapshot_root: Path, url: str) -> tuple[str, ...]:
     """Locate this capture's original-host URL aliases."""
     host = urlsplit(url).hostname
     return (f"responses/{host.lower()}",) if host else ()
+
+
+def replay_asset_path(snapshot_root: Path, rel_path: str) -> str | None:
+    """Recover relative module imports from this capture's successful GETs."""
+    path = PurePosixPath(rel_path)
+    # Older replay documents can resolve ./all/ against the snapshot URL
+    # instead of responses/. The capture filename already identifies the body.
+    if path.parent == PurePosixPath("all") and re.match(
+        r"^\d{8}T\d{6}__GET__[0-9a-fA-F-]{36}__",
+        path.name,
+    ):
+        return f"responses/{path}"
+    if path.suffix not in {".js", ".mjs"} or len(path.parts) < 3:
+        return None
+    # A mirrored script retains its original host and directory. Under all/,
+    # the browser has lost both. Only accept an unambiguous fingerprinted
+    # filename there, never an arbitrary main.js from a different origin.
+    mirrored = path.parts[0] == "wget"
+    if not mirrored and not (
+        path.parent == PurePosixPath("responses/all")
+        and re.search(r"[.-][0-9a-fA-F]{8,}\.m?js$", path.name)
+    ):
+        return None
+    target = path.name.encode()
+    match = None
+    try:
+        # The actual filename can be truncated. Match the original URL and
+        # stream the index without materializing every response for one import.
+        with (
+            resolve_contained_file(snapshot_root, "responses/index.jsonl") as (
+                source,
+                _info,
+            ),
+            source.open("rb") as lines,
+        ):
+            for line in lines:
+                if target not in line:
+                    continue
+                try:
+                    record = json.loads(line)
+                    if (
+                        not isinstance(record, dict)
+                        or record.get("method") != "GET"
+                        or record.get("status") != 200
+                    ):
+                        continue
+                    url = urlsplit(str(record.get("url", "")))
+                except ValueError:
+                    continue
+                if (
+                    url.scheme not in {"https", "http"}
+                    or posixpath.basename(url.path) != path.name
+                ):
+                    continue
+                if mirrored and f"wget/{url.netloc}{url.path}" != rel_path:
+                    continue
+                saved = PurePosixPath(str(record.get("path", "")))
+                if saved.parent != PurePosixPath("all") or saved.suffix != path.suffix:
+                    continue
+                if match and match != saved:
+                    return None
+                match = saved
+    except (OSError, ValueError, RuntimeError):
+        return None
+    return f"responses/{match}" if match else None

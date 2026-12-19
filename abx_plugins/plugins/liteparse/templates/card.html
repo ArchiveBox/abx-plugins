@@ -12,7 +12,7 @@
     for (let i = 1; i < (index >= 0 ? parts.length - index - 1 : 1); i++) pluginRoot = new URL('../', pluginRoot);
     const snapshotRoot = new URL('../', pluginRoot);
     const files = [{% for path, info in result.output_files.items %}'{{ path|escapejs }}',{% endfor %}];
-    const sources = [{% for capture in captures %}{% if capture.plugin == 'responses' or capture.plugin == 'staticfile' or capture.plugin == 'wget' or capture.plugin == 'papersdl' %}{% for path, info in capture.output_files.items %}{path:'{{ path|escapejs }}',plugin:'{{ capture.plugin|escapejs }}',root:{{ info.root_relative|yesno:'true,false' }},mime:'{{ info.mimetype|escapejs }}',size:{{ info.size|default:0 }}},{% endfor %}{% endif %}{% endfor %}];
+    const sources = [{% manifest_sources captures 'responses,staticfile,wget,papersdl' %}];
     const raw = url => { const value = new URL(url); value.searchParams.set('raw', '1'); return value.href; };
     const safeFile = (path, root) => {
         if (!path || path.startsWith('/') || path.includes('\\') || /^[a-z]+:/i.test(path)) return null;
@@ -75,8 +75,11 @@
             } else {
                 const source = value.match(/^\uFEFF?<!-- source: ([^\r\n]+) -->\r?\n/);
                 if (source) { value = value.slice(source[0].length); showOriginal(source[1]); }
+                // Older captures saved LiteParse's headers even for empty pages.
+                // Match its complete serialization so literal headers in OCR text survive.
+                if (/^\n--- Page [0-9]+ ---\n(?:\n\n\n--- Page [0-9]+ ---\n)*$/.test(value)) value = '';
             }
-            text.textContent = value.trim() ? value.slice(0, 2000) : 'No text detected';
+            text.textContent = value.trim() ? value.slice(0, 2000) : '';
         }).catch(() => { text.textContent = 'Text unavailable'; });
     }
     if (!documents.size) grid.textContent = 'No parsed files';

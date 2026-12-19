@@ -1,9 +1,18 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Parse Text URLs",
   "description": "Discover URLs in saved text, CSV, Markdown and Office documents from any plugin, including embedded hyperlinks, and emit JSONL snapshot records.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "2.8 s",
+    "output_size": "6.9 KB",
+    "error_rate": "0%"
+  },
+  "hook_wait_for_output_groups": {
+    "on_Snapshot__71_parse_txt_urls": ["saved-documents"]
+  },
   "required_plugins": [],
   "required_binaries": [],
   "output_mimetypes": [

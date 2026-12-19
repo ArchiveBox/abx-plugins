@@ -156,25 +156,34 @@ def assert_loaders(env, cwd, expected):
 
 
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")
-def test_native_cache_never_persists_persona_override(tmp_path, httpserver):
+def test_native_cache_never_persists_persona_override(
+    tmp_path,
+    httpserver,
+):
     httpserver.expect_request("/").respond_with_data(
         "<h1>Persona identity</h1>",
         content_type="text/html",
     )
     httpserver.expect_request("/favicon.ico").respond_with_data(b"", status=204)
+    # Chrome and Node are resolved by the normal plugin install fixture.
+    # A capture must never need to write to the installed library directory.
     lib = tmp_path / "lib"
-    lib.mkdir()
+    lib.mkdir(mode=0o555)
+    scratch = tmp_path / "runtime"
     with chrome_session(
         tmp_path,
         test_url=httpserver.url_for("/"),
         env_overrides={
             "ABXPKG_LIB_DIR": str(lib),
+            "ABXPKG_ENV_ROOT": str(scratch / "env"),
+            "TMP_DIR": str(scratch),
             "CHROME_USER_AGENT": "ExplicitPersona/1.0",
         },
     ) as (_process, _pid, chrome, env):
         metadata = json.loads((chrome / "browser.json").read_text())
         assert metadata["userAgentOverride"]["userAgent"] == "ExplicitPersona/1.0"
-        (cache,) = lib.glob("chrome-user-agent-*.json")
+        assert metadata["pid"] == _pid
+        (cache,) = scratch.glob("abx-chrome-*/chrome-user-agent-*.json")
         native = json.loads(cache.read_text())["userAgent"]
         assert "Chrome/" in native and "HeadlessChrome/" not in native
         assert "ExplicitPersona" not in native
@@ -195,7 +204,25 @@ def test_native_cache_never_persists_persona_override(tmp_path, httpserver):
     env["SNAP_DIR"] = str(tmp_path / "next-snapshot")
     env["CRAWL_DIR"] = str(tmp_path / "next-crawl")
     assert_loaders(env, tmp_path, [native] * 2)
-    assert resolve_user_agent({"ABXPKG_LIB_DIR": str(lib)}) == ""
+    assert resolve_user_agent({"TMP_DIR": str(scratch)}) == ""
+    assert Path(env["ABXPKG_LIB_DIR"]) == lib
+    assert not any(lib.iterdir())
+    assert_loaders(
+        {**env, "HOME": str(tmp_path), "TMP_DIR": "~/runtime"},
+        tmp_path,
+        [native] * 2,
+    )
+    # Without a configured scratch path, readers use the subprocess temp
+    # directory and must ignore caches owned by a different launch root.
+    fallback = {**env, "TMPDIR": str(scratch)}
+    fallback.pop("TMP_DIR")
+    assert_loaders(fallback, tmp_path, [native] * 2)
+    other = tmp_path / "other-tmp"
+    other.mkdir()
+    assert_loaders({**fallback, "TMPDIR": str(other)}, tmp_path, [""] * 2)
+    assert not (other / cache.parent.name).exists()
+    (other / cache.parent.name).symlink_to(cache.parent, target_is_directory=True)
+    assert_loaders({**env, "TMP_DIR": str(other)}, tmp_path, [""] * 2)
     # Reusing the crawl directory must not seed the next browser from the old
     # persona metadata. Frozen historical generated defaults are automatic too.
     legacy = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 ArchiveBox/0.9.0rc260 (+https://github.com/ArchiveBox/ArchiveBox/)"
@@ -203,7 +230,7 @@ def test_native_cache_never_persists_persona_override(tmp_path, httpserver):
         tmp_path,
         test_url=httpserver.url_for("/"),
         env_overrides={
-            "ABXPKG_LIB_DIR": str(lib),
+            "TMP_DIR": str(scratch),
             "USER_AGENT": legacy,
             "CHROME_USER_AGENT": "",
         },
@@ -225,7 +252,7 @@ def test_native_cache_never_persists_persona_override(tmp_path, httpserver):
     assert_loaders(env, tmp_path, [""] * 2)
     assert (
         resolve_user_agent(
-            {"USER_AGENT": "ExplicitGlobal/1.0", "ABXPKG_LIB_DIR": str(lib)},
+            {"USER_AGENT": "ExplicitGlobal/1.0", "TMP_DIR": str(scratch)},
         )
         == "ExplicitGlobal/1.0"
     )
@@ -304,11 +331,13 @@ def test_frozen_persona_chrome_version_matches_browser_and_http(tmp_path, httpse
 
 
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")
-def test_native_cache_is_scoped_to_chrome_launch_args(tmp_path, httpserver):
+def test_native_cache_is_scoped_to_chrome_launch_args(
+    tmp_path,
+    httpserver,
+):
     httpserver.expect_request("/").respond_with_data("<h1>Launch identity</h1>")
     httpserver.expect_request("/favicon.ico").respond_with_data(b"", status=204)
-    lib = tmp_path / "lib"
-    lib.mkdir()
+    scratch = tmp_path / "runtime"
     previous = {}
     for index, custom in enumerate(
         ("ArchiveBox-Capture/1", "ArchiveBox-Capture/2", ""),
@@ -318,7 +347,7 @@ def test_native_cache_is_scoped_to_chrome_launch_args(tmp_path, httpserver):
             tmp_path / str(index),
             test_url=httpserver.url_for("/"),
             env_overrides={
-                "ABXPKG_LIB_DIR": str(lib),
+                "TMP_DIR": str(scratch),
                 "USER_AGENT": "",
                 "CHROME_USER_AGENT": "",
                 "CHROME_ARGS_EXTRA": args,
@@ -357,7 +386,7 @@ def test_unscoped_cache_is_ignored(tmp_path):
     )
     env = {
         **os.environ,
-        "ABXPKG_LIB_DIR": str(tmp_path),
+        "TMP_DIR": str(tmp_path),
         "SNAP_DIR": "",
         "CRAWL_DIR": "",
         "USER_AGENT": "",

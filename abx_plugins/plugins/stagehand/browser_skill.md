@@ -1,5 +1,5 @@
 For official Stagehand v4, write an `.mts` script and run with the same prefix followed by
-`-- tsx /absolute/path/task.mts`. The installed package is `@browserbasehq/stagehand@4.4.0`:
+`-- tsx /absolute/path/task.mts`. The installed package is `@browserbasehq/stagehand@4.5.0`:
 
 ```ts
 const { Stagehand, localBrowser } = await import(process.env.ARCHIVEBOX_STAGEHAND_MODULE!);

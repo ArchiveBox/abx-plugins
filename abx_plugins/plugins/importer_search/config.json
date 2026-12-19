@@ -1,6 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Search",
+  "screenshot": "screenshot.json",
+  "title": "Web Search",
   "description": "Periodically discover result URLs and add newly seen documents through native importers.",
   "type": "object",
   "additionalProperties": false,
@@ -20,7 +21,7 @@
   "importers": {
     "kagi": {
       "title": "Kagi Search Results",
-      "provider": "Search",
+      "provider": "Web Search",
       "auth": "none",
       "config_fields": [
         "SEARCH_QUERY"
@@ -32,7 +33,7 @@
     },
     "brave": {
       "title": "Brave Search Results",
-      "provider": "Search",
+      "provider": "Web Search",
       "auth": "none",
       "config_fields": [
         "SEARCH_QUERY"
@@ -44,7 +45,7 @@
     },
     "duckduckgo": {
       "title": "DuckDuckGo Search Results",
-      "provider": "Search",
+      "provider": "Web Search",
       "auth": "none",
       "config_fields": [
         "SEARCH_QUERY"
@@ -53,7 +54,7 @@
     },
     "exa": {
       "title": "Exa Search Results",
-      "provider": "Search",
+      "provider": "Web Search",
       "auth": "none",
       "config_fields": [
         "SEARCH_QUERY"

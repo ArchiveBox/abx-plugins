@@ -11,12 +11,19 @@ from __future__ import annotations
 
 import json
 import base64
+import gzip
 import hashlib
 import mimetypes
+import os
+import stat
 import struct
 from email.utils import formatdate
 from functools import lru_cache
+from importlib.metadata import version
 from html import escape as html_escape
+from os import stat_result
+from tempfile import NamedTemporaryFile
+from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import zipfile
 from pathlib import Path
@@ -143,11 +150,16 @@ def serve_replay_asset(rel_path: str, config) -> ReplayAssetResponse | None:
         return None
 
     body = file_path.read_bytes()
+    modified = file_path.stat().st_mtime
     if target == "sw.js":
-        body = (
-            _replay_worker_body(body)
-            + b"\n"
-            + (_PLUGIN_DIR / "replay_index.js").read_bytes()
+        index_path = _PLUGIN_DIR / "replay_index.js"
+        body = _replay_worker_body(body) + b"\n" + index_path.read_bytes()
+        # The installed extension can stay unchanged when our served worker
+        # changes. Its HTTP validator must include the transformation sources.
+        modified = max(
+            modified,
+            index_path.stat().st_mtime,
+            Path(__file__).stat().st_mtime,
         )
     content_type = (
         "application/javascript; charset=utf-8"
@@ -156,13 +168,14 @@ def serve_replay_asset(rel_path: str, config) -> ReplayAssetResponse | None:
     )
     headers = {
         "Cache-Control": "public, max-age=31536000, immutable",
-        "Last-Modified": formatdate(file_path.stat().st_mtime, usegmt=True),
+        "Last-Modified": formatdate(modified, usegmt=True),
     }
     if file_path.name == "sw.js":
         # Allow the SW to claim the whole snapshot host scope rather than
         # only ``/replay/``; replayweb.page intercepts arbitrary in-archive
         # URLs once the worker activates.
         headers["Service-Worker-Allowed"] = "/"
+        headers["Cache-Control"] = "public, no-cache"
     return body, content_type, headers
 
 
@@ -176,7 +189,141 @@ def serve_replay_asset_response(rel_path: str, config, response_factory):
     response = response_factory(body, content_type=content_type)
     for key, value in headers.items():
         response.headers[key] = value
-    return _add_replay_archive_fallbacks(response)
+    response = _add_replay_archive_fallbacks(response)
+    if "text/html" not in content_type:
+        # The final worker includes local repairs absent from the installed
+        # bundle. Validate these exact bytes without downloading them again.
+        # The host may still transform HTML bootstrap documents afterward.
+        response.headers["ETag"] = f'"{hashlib.sha256(response.content).hexdigest()}"'
+    return response
+
+
+# ReplayWeb.page registers its installed script again from the embed. Keep its
+# URL and scope stable while distinguishing worker requests from arbitrary queries.
+INSTALLED_REPLAY_ASSET_ROUTES = (
+    ("replay/ui.js", b""),
+    ("replay/sw-index.js", b"serveIndex=1"),
+)
+
+
+def _prepared_replay_directory(lib_dir):
+    return Path(lib_dir) / "cache" / "archivewebpage" / "replay"
+
+
+@lru_cache(maxsize=1)
+def _prepared_replay_version():
+    return version("abx-plugins")
+
+
+def _installed_replay_generation(lib_dir):
+    lib_dir = Path(lib_dir).resolve()
+    extension = find_extension_dir(SimpleNamespace(ABXPKG_LIB_DIR=lib_dir))
+    if extension is None:
+        return None
+    try:
+        # The optimized bytes must come from the installed extension,
+        # never from links to files in a user's saved capture.
+        if extension.resolve(strict=True) != extension:
+            return None
+        files = [extension / name for name in ("ui.js", "sw.js")]
+        stamps = [entry.stat(follow_symlinks=False) for entry in files]
+        if any(not stat.S_ISREG(info.st_mode) for info in stamps):
+            return None
+        return [
+            _prepared_replay_version(),
+            [[info.st_size, info.st_mtime_ns] for info in stamps],
+        ]
+    except OSError:
+        return None
+
+
+def prepare_installed_replay_assets(config, response_factory, *, max_asset_bytes):
+    """Prepare reusable local files after the ArchiveWeb.page binary is installed."""
+    from abx_plugins.plugins.base.utils import write_text_atomic
+
+    lib_dir = Path(config["ABXPKG_LIB_DIR"]).resolve()
+    generation = _installed_replay_generation(lib_dir)
+    if generation is None:
+        return
+    directory = _prepared_replay_directory(lib_dir)
+    directory.mkdir(parents=True, exist_ok=True)
+    if directory.resolve(strict=True) != directory:
+        return
+    metadata_path = directory / "assets.json"
+    existing = _read_installed_replay_metadata(lib_dir)
+    if existing and all(
+        record["size"] <= max_asset_bytes and (directory / record["filename"]).is_file()
+        for record in existing["assets"].values()
+    ):
+        return
+    assets = {}
+    for path, _ in INSTALLED_REPLAY_ASSET_ROUTES:
+        response = serve_replay_asset_response(
+            path,
+            SimpleNamespace(ABXPKG_LIB_DIR=lib_dir),
+            response_factory,
+        )
+        if response is None:
+            return
+        compressed = gzip.compress(response.content, compresslevel=6, mtime=0)
+        if len(compressed) > max_asset_bytes:
+            continue
+        # Identity and gzip are different representations. A content-named file
+        # also lets an in-flight response finish while a new install publishes.
+        validator = hashlib.sha256(compressed).hexdigest()
+        filename = f"{validator}.js.gz"
+        final = directory / filename
+        if not final.is_file():
+            with NamedTemporaryFile(dir=directory, delete=False) as temporary:
+                try:
+                    temporary.write(compressed)
+                    temporary.flush()
+                    os.fchmod(temporary.fileno(), 0o644)
+                    Path(temporary.name).replace(final)
+                finally:
+                    Path(temporary.name).unlink(missing_ok=True)
+        headers = dict(response.headers)
+        headers.update(
+            {
+                "ETag": f'"{validator}"',
+                "Content-Encoding": "gzip",
+                "Vary": "Accept-Encoding",
+            },
+        )
+        assets[path] = {
+            "filename": filename,
+            "size": len(compressed),
+            "headers": headers,
+        }
+    if generation == _installed_replay_generation(lib_dir):
+        write_text_atomic(
+            metadata_path,
+            json.dumps({"generation": generation, "assets": assets}),
+        )
+
+
+def _read_installed_replay_metadata(lib_dir):
+    try:
+        with (_prepared_replay_directory(lib_dir) / "assets.json").open("rb") as source:
+            raw = source.read(4097)
+        if len(raw) > 4096:
+            return None
+        metadata = json.loads(raw)
+        if metadata["generation"] == _installed_replay_generation(lib_dir):
+            return metadata
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def installed_replay_asset(config, path):
+    """Describe one already-prepared representation without loading its body."""
+    lib_dir = config.ABXPKG_LIB_DIR
+    metadata = _read_installed_replay_metadata(lib_dir)
+    if metadata and (record := metadata["assets"].get(path)):
+        return _prepared_replay_directory(lib_dir) / record["filename"], record[
+            "headers"
+        ]
 
 
 def _page_request_url(url: str) -> str:
@@ -267,6 +414,15 @@ def _first_archived_url(wacz_path: Path, preferred_url: str = "") -> str:
     return next((latest[url][1] for url in preferred_urls if url in latest), first_url)
 
 
+def _replay_file_version(file_stat: stat_result) -> str:
+    # Replacing a file can preserve its size and mtime and land in the same
+    # filesystem clock tick, so timestamps alone do not identify the file.
+    return (
+        f"{file_stat.st_mtime_ns}-{file_stat.st_ctime_ns}-{file_stat.st_size}-"
+        f"{file_stat.st_dev}-{file_stat.st_ino}"
+    )
+
+
 def _replay_index(wacz_path: Path) -> dict:
     """Inline bounded ZIP headers and indexes, never archived response bytes.
 
@@ -282,17 +438,23 @@ def _replay_index(wacz_path: Path) -> dict:
             for entry in archive.infolist():
                 if limit < 30:
                     break  # No local header fits; do not read the remaining entries.
+                is_index = entry.filename in {
+                    "datapackage.json",
+                    "datapackage-digest.json",
+                } or entry.filename.startswith(("pages/", "indexes/"))
+                # A remote seek can fetch a whole VFS chunk just to read this
+                # 30-byte header. WARC members are not needed to bootstrap the
+                # viewer: the central directory locates them and wabac reads
+                # their local headers on demand with the response payload.
+                if not is_index:
+                    continue
                 source.seek(entry.header_offset)
                 header = source.read(30)
                 if len(header) != 30 or header[:4] != b"PK\x03\x04":
                     return {}
                 name_size, extra_size = struct.unpack_from("<HH", header, 26)
                 length = 30 + name_size + extra_size
-                is_index = entry.filename in {
-                    "datapackage.json",
-                    "datapackage-digest.json",
-                } or entry.filename.startswith(("pages/", "indexes/"))
-                if is_index and length + entry.compress_size <= limit:
+                if length + entry.compress_size <= limit:
                     length += entry.compress_size
                 if length > limit:
                     break
@@ -305,18 +467,19 @@ def _replay_index(wacz_path: Path) -> dict:
             directory_size = before.st_size - archive.start_dir
             if 0 < directory_size <= limit:
                 source.seek(archive.start_dir)
+                # Reject growth below without first reading an unbounded append.
                 ranges.append(
                     [
                         archive.start_dir,
-                        base64.b64encode(source.read()).decode("ascii"),
+                        base64.b64encode(source.read(directory_size)).decode("ascii"),
                     ],
                 )
-        after = wacz_path.stat()
-        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+        version = _replay_file_version(before)
+        if version != _replay_file_version(wacz_path.stat()):
             return {}
         return {
             "size": before.st_size,
-            "version": f"{before.st_mtime_ns}-{before.st_size}",
+            "version": version,
             "ranges": ranges,
         }
     except (OSError, ValueError, zipfile.BadZipFile):
@@ -328,9 +491,26 @@ def _hashed_replay_metadata(
     source_path: Path,
     source_revision: str,
     fallback_url: str,
+    source_version: str,
+    navigation_version: str | None,
 ) -> tuple[str, dict]:
-    """Read each completed hash generation once, not on every viewer reload."""
-    return _first_archived_url(source_path, fallback_url), _replay_index(source_path)
+    """Reuse metadata while the archive, navigation, and hash generation match."""
+    archived_url = _first_archived_url(source_path, fallback_url)
+    replay_index = _replay_index(source_path)
+    # Page selection and ZIP inspection must describe the same file version,
+    # including a replacement between the initial stat and either ZIP read.
+    # Exceptions leave no LRU entry, so transient failures can recover even
+    # when the next viewer sees the same file identity.
+    if not replay_index or replay_index["version"] != source_version:
+        raise OSError("WACZ metadata is unavailable or changed during replay")
+    try:
+        navigation = (source_path.parent.parent / "chrome/navigation.json").stat()
+        current_navigation = _replay_file_version(navigation)
+    except OSError:
+        current_navigation = None
+    if current_navigation != navigation_version:
+        raise OSError("Navigation metadata changed during replay")
+    return archived_url, replay_index
 
 
 def render_replay_html(
@@ -358,26 +538,47 @@ def render_replay_html(
     archived_url = ""
     replay_index = {}
     if source_path is not None and source_path.suffix.lower() == ".wacz":
-        if source_revision:
+        try:
+            current = source_path.stat()
+            try:
+                navigation = (
+                    source_path.parent.parent / "chrome/navigation.json"
+                ).stat()
+                navigation_version = _replay_file_version(navigation)
+            except OSError:
+                navigation_version = None
+            # The ZIP stat also versions captures without a hashes result.
+            # Warm viewers only stat these files instead of reopening a remote
+            # ZIP and scanning its page/index members on every navigation.
             archived_url, replay_index = _hashed_replay_metadata(
                 source_path,
                 source_revision,
                 fallback_url,
+                _replay_file_version(current),
+                navigation_version,
             )
-        else:
-            archived_url = _first_archived_url(source_path, fallback_url)
-            replay_index = _replay_index(source_path)
+        except OSError:
+            pass
     if not archived_url:
         archived_url = fallback_url or ""
 
-    if source_revision or replay_index:
+    # A completed ZIP has its own version even when the optional hashes plugin
+    # is disabled. Reuse wabac's payload cache for that version; checking the
+    # stat above still detects replacement on every viewer load, including
+    # manual edits which did not regenerate a completed hashes result.
+    replay_revision = "-".join(
+        filter(None, (source_revision, replay_index.get("version", ""))),
+    )
+    if filename.lower().endswith(".wacz") and not replay_index.get("version"):
+        # An incomplete replacement must not reopen an older hash-only browser
+        # collection. A saved hashes row cannot validate an unreadable ZIP.
+        replay_revision = ""
+    if replay_revision:
         # A distinct collection enables payload caching for viewers previously
         # opened with noCache. Replacing the archive also creates a new identity.
         source = urlsplit(output_path)
         query = dict(parse_qsl(source.query))
-        query["replay-cache" if source_revision else "replay-index"] = (
-            source_revision or replay_index["version"]
-        )
+        query["replay-cache"] = replay_revision
         output_path = urlunsplit(source._replace(query=urlencode(query)))
     archived_url_attr = (
         f'url="{html_escape(archived_url, quote=True)}"' if archived_url else ""
@@ -394,7 +595,7 @@ def render_replay_html(
         .replace("{{ archived_url }}", html_escape(archived_url, quote=True))
         .replace("{{ replay_base }}", html_escape(replay_base, quote=True))
         .replace("{{ replay_index }}", json.dumps(replay_index, separators=(",", ":")))
-        .replace("{{ replay_cache_attribute }}", "" if source_revision else "noCache")
+        .replace("{{ replay_cache_attribute }}", "" if replay_revision else "noCache")
     )
 
 
@@ -421,8 +622,11 @@ def render_full_response(
         headers["Last-Modified"] = last_modified
     # The supplied ETag identifies saved bytes, not this generated viewer.
     # Use it for replay persistence without freezing the HTML across deploys.
-    if cache_control:
-        headers["Cache-Control"] = cache_control
+    # Revalidate the viewer on navigation so file replacements select a fresh
+    # collection. Cached archived payloads remain available inside that version.
+    headers["Cache-Control"] = (
+        f"{cache_control}, no-cache" if cache_control else "no-cache"
+    )
     if content_encoding:
         headers["Content-Encoding"] = content_encoding
     return (

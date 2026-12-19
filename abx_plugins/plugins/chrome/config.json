@@ -1,10 +1,14 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "app_module": "abx_plugins.plugins.chrome.app",
+  "screenshot": "screenshot.json",
   "title": "Chrome",
   "description": "Needed by many other plugins to save high-fidelity archives within a real browser (does not save anything itself).",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "error_rate": "6.2%"
+  },
   "required_plugins": [],
   "commands": {
     "browser-profile": [
@@ -28,49 +32,61 @@
     {
       "name": "{NODE_BINARY}",
       "binproviders": "env,node,apt,brew",
-      "min_version": "24.22.2",
+      "min_version": "22.12.0",
       "overrides": {
         "apt": {
           "install_args": [
             "nodejs"
           ]
         }
-      },
-      "max_version": "24.22.2"
+      }
     },
     {
       "name": "abxbus",
-      "binproviders": "pnpm",
-      "min_version": "2.5.91",
+      "binproviders": "env,pnpm",
+      "min_version": "2.5.109",
       "min_release_age": 0,
       "overrides": {
+        "env": {
+          "library_names": [
+            "abxbus"
+          ]
+        },
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/abxbus",
           "min_release_age": 0,
           "install_args": [
-            "abxbus@2.5.91"
+            "abxbus@2.5.109"
           ],
           "postinstall_scripts": true,
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/abxbus/node_modules/abxbus/dist/cjs/index.js",
-          "version": "2.5.91"
+          "version": "2.5.109"
         }
       }
     },
     {
       "name": "browsers",
-      "binproviders": "pnpm",
+      "binproviders": "env,pnpm",
       "min_version": "3.2.6",
       "postinstall_scripts": false,
       "overrides": {
+        "env": {
+          "library_names": [
+            "@puppeteer/browsers",
+            "puppeteer",
+            "dexie",
+            "dexie-export-import"
+          ]
+        },
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/chrome",
           "install_args": [
-            "@puppeteer/browsers@3.2.6",
-            "puppeteer@25.16.0",
+            "@puppeteer/browsers@3.3.3",
+            "puppeteer@26.2.0",
             "dexie@4.4.7",
             "dexie-export-import@4.4.2"
           ],
-          "version": "3.2.6",
+          "version": "3.3.3",
           "min_release_age": 0
         }
       },
@@ -78,15 +94,14 @@
     },
     {
       "name": "{CHROME_BINARY}",
-      "binproviders": "puppeteer",
+      "binproviders": "env,puppeteer",
       "min_version": "157.0.8103.38",
-      "max_version": "157.0.8103.38",
       "min_release_age": 0,
       "postinstall_scripts": true,
       "overrides": {
         "puppeteer": {
           "install_args": [
-            "chrome@157.0.8103.38",
+            "chrome@159.0.8154.107",
             "--install-deps"
           ]
         },
@@ -225,7 +240,7 @@
         "--no-first-run",
         "--no-default-browser-check",
         "--disable-default-apps",
-        "--disable-features=HttpsFirstBalancedModeAutoEnable,IdbSqliteBackingStore",
+        "--disable-features=HttpsFirstBalancedModeAutoEnable,IdbSqliteBackingStore,NetworkTimeServiceQuerying,AimEnabled,AutofillServerCommunication",
         "--disable-sync",
         "--disable-infobars",
         "--disable-blink-features=AutomationControlled,FileSystemAccessLocal",

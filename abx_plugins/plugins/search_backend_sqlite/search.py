@@ -8,16 +8,26 @@ SQLite FTS5 search backend - search and flush operations.
 This module provides the search interface for the SQLite FTS backend.
 """
 
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 from collections.abc import Mapping
 from functools import lru_cache
 from pathlib import Path
+from subprocess import TimeoutExpired
 from types import SimpleNamespace
 from typing import Any
 import json
 import os
 import sqlite3
+import time
+from contextlib import closing
 
+from abx_plugins.plugins.base.search_candidates import (
+    Candidate,
+    Evidence,
+    SearchBudget,
+    SearchTerm,
+    id_spellings,
+)
 from abx_plugins.plugins.base.search_command import run_search_command
 
 
@@ -103,29 +113,225 @@ def delete_snapshot(conn: sqlite3.Connection, snapshot_id: str) -> None:
     )
 
 
+CONTENT_SEARCH_SQL = (
+    "SELECT DISTINCT snapshot_id FROM search_index WHERE search_index MATCH ?"
+)
+
+
+def search_content_ids(
+    query: str,
+    search_mode: str = "contents",
+    *,
+    environ: Mapping[str, str] | None = None,
+    timeout: float | None = None,
+    stop_event=None,
+) -> Generator[str, None, None]:
+    """Stream the raw FTS matches used by both the app and command."""
+    del search_mode
+    path = get_db_path(environ)
+    if not path.is_file():
+        return
+    deadline = None if timeout is None else time.monotonic() + timeout
+
+    def cancelled():
+        return stop_event is not None and stop_event.is_set()
+
+    def expired():
+        return deadline is not None and time.monotonic() >= deadline
+
+    def checkpoint():
+        if cancelled():
+            return True
+        if timeout is not None and expired():
+            raise TimeoutExpired("SQLite content search", timeout)
+        return False
+
+    if checkpoint():
+        return
+    try:
+        with closing(
+            sqlite3.connect(
+                path.as_uri() + "?mode=ro",
+                uri=True,
+                timeout=5 if timeout is None else min(5, timeout),
+            ),
+        ) as connection:
+            connection.set_progress_handler(lambda: cancelled() or expired(), 1000)
+            for row in connection.execute(CONTENT_SEARCH_SQL, (query,)):
+                if checkpoint():
+                    return
+                yield row[0]
+    except sqlite3.OperationalError:
+        # SQLite also raises this after the progress handler interrupts a read.
+        pass
+    checkpoint()
+
+
 def search(
     query: str,
     search_mode: str = "contents",
     *,
     environ: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Search for snapshots matching the query."""
-    del search_mode
-    db_path = get_db_path(environ)
-    if not db_path.exists():
-        return []
+    return list(search_content_ids(query, search_mode, environ=environ))
 
-    conn = sqlite3.connect(str(db_path))
-    try:
-        cursor = conn.execute(
-            "SELECT DISTINCT snapshot_id FROM search_index WHERE search_index MATCH ?",
-            (query,),
+
+def _document_ids(conn, snapshot_id, has_lookup):
+    identities = id_spellings(snapshot_id)
+    slots = ",".join("?" for _ in identities)
+    if has_lookup:
+        return conn.execute(
+            f"SELECT document_rowid FROM search_index_lookup WHERE snapshot_id IN ({slots}) LIMIT 65",
+            identities,
         )
-        return [row[0] for row in cursor.fetchall()]
+    # Older indexes lack the identity B-tree. Restrict the search to the
+    # existing FTS postings and verify stored IDs; never backfill on a read.
+    words = " OR ".join(
+        'snapshot_id:"' + key.replace('"', '""') + '"' for key in identities
+    )
+    return conn.execute(
+        f"SELECT rowid FROM search_index WHERE search_index MATCH ? AND snapshot_id IN ({slots}) LIMIT 65",
+        (words, *identities),
+    )
+
+
+def _match_literals(conn, doc, terms, evidence, budget):
+    pending = [term for term in terms if term.key not in evidence.matches]
+    if not pending:
+        return True
+    # The existing FTS5 schema also indexes snapshot_id, URL and title. Read
+    # each available column as a bounded blob; NULL fields have no bytes.
+    columns = ("c3", "c0", "c1", "c2")
+    present = conn.execute(
+        "SELECT c3 IS NOT NULL,c0 IS NOT NULL,c1 IS NOT NULL,c2 IS NOT NULL "
+        "FROM search_index_content WHERE id=?",
+        (doc,),
+    ).fetchone()
+    if not present:
+        return False
+    complete = True
+    remaining = budget.per_file
+    for column, exists in zip(columns, present, strict=True):
+        if not exists:
+            continue
+        if not budget.remaining():
+            raise TimeoutError
+        if budget.streaming:
+            with conn.blobopen(
+                "search_index_content",
+                column,
+                doc,
+                readonly=True,
+            ) as blob:
+                length = len(blob)
+            offset = 0
+
+            def read(size):
+                # Release the SQLite read transaction before waiting for the
+                # next I/O window, so an index writer can commit between chunks.
+                nonlocal offset
+                with conn.blobopen(
+                    "search_index_content",
+                    column,
+                    doc,
+                    readonly=True,
+                ) as blob:
+                    blob.seek(offset)
+                    data = blob.read(size)
+                offset += len(data)
+                return data
+
+            complete &= budget.match_stream(read, length, pending, evidence.matches)
+            pending = [term for term in pending if term.key not in evidence.matches]
+            if not pending:
+                break
+            continue
+        with conn.blobopen("search_index_content", column, doc, readonly=True) as blob:
+            count = min(len(blob), budget.bytes, remaining)
+            text = blob.read(count).decode("utf-8", "surrogateescape")
+            complete &= count == len(blob)
+        remaining -= count
+        budget.bytes -= count
+        for term in pending:
+            if not budget.remaining():
+                raise TimeoutError
+            if term.pattern.search(text):
+                evidence.matches[term.key] = True
+        pending = [term for term in pending if term.key not in evidence.matches]
+        if not pending:
+            break
+    return complete
+
+
+def search_candidates(
+    candidates: list[Candidate],
+    terms: list[SearchTerm],
+    budget: SearchBudget,
+):
+    path = get_db_path()
+    if not path.is_file():
+        return
+    indexed = [
+        term for term in terms if term.mode == "word" and not term.case_sensitive
+    ]
+    literals = [term for term in terms if term.mode != "deep" and term not in indexed]
+    try:
+        connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0)
     except sqlite3.OperationalError:
-        return []
-    finally:
-        conn.close()
+        return
+    with closing(connection) as conn:
+        conn.set_progress_handler(lambda: int(not budget.remaining()), 1000)
+        try:
+            has_lookup = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='search_index_lookup'",
+            ).fetchone()
+        except sqlite3.OperationalError:
+            # A locked or unavailable schema cannot establish any predicates.
+            return
+        for candidate in candidates:
+            if not budget.remaining():
+                return
+            evidence = Evidence(candidate.id)
+            try:
+                docs = [row[0] for row in _document_ids(conn, candidate.id, has_lookup)]
+                covered = bool(docs) and len(docs) <= 64
+                complete_text = covered
+                for doc in docs[:64]:
+                    if not budget.remaining():
+                        raise TimeoutError
+                    for term in indexed:
+                        if not budget.remaining():
+                            raise TimeoutError
+                        # An operand is one quoted FTS phrase, never FTS syntax.
+                        expression = '"' + term.value.replace('"', '""') + '"'
+                        hit = conn.execute(
+                            "SELECT bm25(search_index) FROM search_index WHERE rowid=? AND search_index MATCH ?",
+                            (doc, expression),
+                        ).fetchone()
+                        if hit:
+                            evidence.matches[term.key] = True
+                            evidence.scores[term.key] = max(
+                                evidence.scores.get(term.key, 0),
+                                -hit[0],
+                            )
+                    complete_text &= _match_literals(
+                        conn,
+                        doc,
+                        literals,
+                        evidence,
+                        budget,
+                    )
+                if covered:
+                    for term in indexed:
+                        evidence.matches.setdefault(term.key, False)
+                if complete_text:
+                    for term in literals:
+                        evidence.matches.setdefault(term.key, False)
+            except (sqlite3.OperationalError, TimeoutError):
+                # Preserve any positives already established. An unavailable
+                # document leaves this candidate unknown; others may be readable.
+                pass
+            yield evidence
 
 
 def flush(
@@ -152,4 +358,10 @@ def flush(
 
 
 if __name__ == "__main__":
-    raise SystemExit(run_search_command(search, flush))
+    raise SystemExit(
+        run_search_command(
+            search_content_ids,
+            flush,
+            search_candidates=search_candidates,
+        ),
+    )

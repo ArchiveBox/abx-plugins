@@ -1,0 +1,9 @@
+{% load i18n %}
+{% if user.is_active and user.is_superuser and request.archivebox_config.STORAGE_ENABLED %}
+<article class="abx-admin-card abx-admin-card--environment">
+    <a class="abx-admin-card__main abx-admin-card__main--link" href="{% url 'storage-index' %}">
+        <span class="abx-admin-card__icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="presentation" focusable="false"><path d="M4 3h16v18H4z M4 14h16 M8 18h1 M12 18h4" /></svg></span>
+        <span class="abx-admin-card__copy"><strong class="abx-admin-card__title">{% translate "Storage" %}</strong><span class="abx-admin-card__text">{% translate "Explore disk usage and find the largest files in your collection." %}</span></span>
+    </a>
+</article>
+{% endif %}

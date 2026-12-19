@@ -5,6 +5,17 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_googledocs": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "docs.google.com",
+        "drive.google.com"
+      ],
+      "noresults": "Not a supported Google document URL"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

@@ -47,6 +47,7 @@ Usage:
 
 import json
 import logging
+import hashlib
 import os
 import signal
 import fcntl
@@ -59,6 +60,7 @@ import threading
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Any, TextIO
 from collections.abc import Callable
 from contextlib import contextmanager
@@ -170,6 +172,7 @@ class LoggedPopen(subprocess.Popen[str]):
     _stdout_log: Path
     _stderr_log: Path
     _chrome_pid: int | None
+    _chrome_pid_file: Path
 
 
 def _configure_chrome_httpserver(httpserver) -> dict[str, str]:
@@ -498,6 +501,57 @@ def ensure_chromium_and_puppeteer_installed_impl(tmp_path_factory) -> str:
     if not chrome_binary:
         raise RuntimeError("Chrome not found after install")
 
+    if os.environ.get("RUNNER_OS") == "Linux":
+        # The provider may return a shell launcher. Reading it leaves the
+        # browser itself cold (folio_wait_bit_common on hosted runners).
+        # Verify the installed browser can render once before timing hook
+        # startup, with a disposable profile never used by any test.
+        # --dump-dom can hang without returning any output. Exercise the
+        # installed Puppeteer/Chrome pair and close Chrome on the same CDP
+        # connection that confirms the renderer executed the document script.
+        profile = tmp_path_factory.mktemp("chrome_install")
+        command = [
+            env["NODE_BINARY"],
+            "-e",
+            """
+console.error("Loading Puppeteer");
+const puppeteer = require("puppeteer");
+(async () => {
+  console.error("Launching Chrome");
+  const browser = await puppeteer.launch({
+    executablePath: process.argv[1], userDataDir: process.argv[2],
+    // Only this process needs CDP. Use the inherited pipe so startup
+    // doesn't depend on reading a WebSocket endpoint from Chrome's logs.
+    pipe: true,
+    headless: true, args: ["--no-sandbox", "--disable-background-networking"],
+  });
+  try {
+    // Launch already waits for a page. Use it instead of starting a second renderer.
+    console.error("Opening the initial tab");
+    const [page] = await browser.pages();
+    console.error("Rendering the test document");
+    await page.goto("data:text/html,<body><script>document.body.textContent=document.contentType</script>");
+    console.log(await page.content());
+  } finally {
+    console.error("Closing Chrome");
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+""",
+            chrome_binary,
+            str(profile),
+        ]
+        try:
+            probe = _run_chrome_bootstrap(command, env, timeout=60)
+        except subprocess.TimeoutExpired as error:
+            # TimeoutExpired omits stderr, including the last completed step.
+            print(error.stderr, file=sys.stderr, flush=True)
+            raise
+        probe.check_returncode()
+        assert "<html" in probe.stdout and "<body>text/html</body>" in probe.stdout, (
+            probe.stderr
+        )
+
     os.environ["CHROME_BINARY"] = chrome_binary
     for key in (
         "NODE_BINARY",
@@ -632,6 +686,7 @@ def _run_chrome_required_binary_env(
     env: dict,
     *,
     timeout: int = 300,
+    config_path: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Resolve the provider-built env, installing missing dependencies through abxpkg."""
     # A hosted job can reach this shared browser helper through a transitive
@@ -685,9 +740,23 @@ def _run_chrome_required_binary_env(
         "env",
         "--install",
         "--json",
-        "--deps-from=./config.json:required_binaries",
+        f"--deps-from={config_path or './config.json'}:required_binaries",
         "browsers",
     ]
+    return _run_chrome_bootstrap(command, payload, timeout=timeout)
+
+
+def _run_chrome_bootstrap(
+    command: list[str],
+    payload: dict,
+    *,
+    timeout: int,
+) -> subprocess.CompletedProcess[str]:
+    """Both the installer and Puppeteer can start children in separate sessions.
+
+    Killing only the launcher leaves a stalled Chrome holding its profile after
+    the fixture fails. Inspect its descendants before the launcher disappears.
+    """
     finished = threading.Event()
 
     def report_slow_processes() -> None:
@@ -1477,7 +1546,12 @@ def _required_binary_record(
     )
 
 
-def _ensure_puppeteer_with_abxpkg(env: dict, timeout: int) -> None:
+def _ensure_puppeteer_with_abxpkg(
+    env: dict,
+    timeout: int,
+    *,
+    config_path: Path | None = None,
+) -> None:
     """Install Chrome JS dependencies through plugin required_binaries.
 
     The Chrome JS hooks resolve their module paths from the provider-built env
@@ -1488,6 +1562,7 @@ def _ensure_puppeteer_with_abxpkg(env: dict, timeout: int) -> None:
     env_result = _run_chrome_required_binary_env(
         env,
         timeout=timeout,
+        config_path=config_path,
     )
     if env_result.returncode != 0:
         raise RuntimeError(
@@ -1529,10 +1604,15 @@ def resolve_node_with_abxpkg(env: dict) -> str:
     return node_path
 
 
-def install_chromium_with_abxpkg(env: dict, timeout: int = 300) -> str:
+def install_chromium_with_abxpkg(
+    env: dict,
+    timeout: int = 300,
+    *,
+    config_path: Path | None = None,
+) -> str:
     """Resolve/install Chrome and its runtime dependencies through abxpkg."""
     with _chromium_install_lock(env):
-        _ensure_puppeteer_with_abxpkg(env, timeout=timeout)
+        _ensure_puppeteer_with_abxpkg(env, timeout=timeout, config_path=config_path)
 
         chrome_path = str(env.get("CHROME_BINARY") or "")
         if (
@@ -1645,6 +1725,14 @@ def setup_test_env(tmpdir: Path) -> dict:
     return env
 
 
+def chrome_runtime_dir(chrome_dir: Path, env: Mapping[str, str] | None = None) -> Path:
+    """Mirror chromeRuntimeDir for direct filesystem assertions."""
+    tmp = Path((env or os.environ).get("TMP_DIR") or tempfile.gettempdir())
+    user = os.getuid() if hasattr(os, "getuid") else "user"
+    key = hashlib.sha256(str(chrome_dir.resolve()).encode()).hexdigest()
+    return tmp / f"abx-chrome-{user}" / key
+
+
 def launch_chromium_session(
     env: dict,
     chrome_dir: Path,
@@ -1678,6 +1766,34 @@ def launch_chromium_session(
     launch_env = env.copy()
     launch_env["CRAWL_DIR"] = str(crawl_dir)
     env["CRAWL_DIR"] = str(crawl_dir)
+    proxy_ca = launch_env.get("ARCHIVEBOX_PROXY_CA_CERT")
+    if not proxy_ca:
+        proxy_ca = launch_env.get("SQUID_CA_CERT")
+    if sys.platform == "linux" and proxy_ca:
+        # Chrome reads NSS trust from the test's isolated HOME, separate from the runner's NSS database.
+        nss_dir = Path(launch_env["HOME"]) / ".pki" / "nssdb"
+        nss_dir.mkdir(parents=True, exist_ok=True)
+        database = f"sql:{nss_dir}"
+        if not (nss_dir / "cert9.db").is_file():
+            subprocess.run(
+                ["certutil", "-N", "--empty-password", "-d", database],
+                check=True,
+            )
+        subprocess.run(
+            [
+                "certutil",
+                "-A",
+                "-d",
+                database,
+                "-n",
+                "ugNAS archivebox-proxy CA",
+                "-t",
+                "C,,",
+                "-i",
+                proxy_ca,
+            ],
+            check=True,
+        )
     stdout_log = chrome_dir / "chrome_launch.stdout.log"
     stderr_log = chrome_dir / "chrome_launch.stderr.log"
     stdout_handle = open(stdout_log, "w+", encoding="utf-8")
@@ -1690,6 +1806,9 @@ def launch_chromium_session(
         stderr=stderr_handle,
         text=True,
         env=launch_env,
+    )
+    chrome_launch_process._chrome_pid_file = (
+        chrome_runtime_dir(chrome_dir, launch_env) / "chrome.pid"
     )
     chrome_launch_process._stdout_handle = stdout_handle
     chrome_launch_process._stderr_handle = stderr_handle
@@ -1736,7 +1855,10 @@ def kill_chromium_session(
     """
     chrome_pid = getattr(chrome_launch_process, "_chrome_pid", None)
     if chrome_pid is None:
-        chrome_pid_file = chrome_dir / "chrome.pid"
+        chrome_pid_file = (
+            getattr(chrome_launch_process, "_chrome_pid_file", None)
+            or chrome_runtime_dir(chrome_dir) / "chrome.pid"
+        )
         if chrome_pid_file.exists():
             try:
                 chrome_pid = int(chrome_pid_file.read_text().strip())
@@ -1834,7 +1956,9 @@ def launch_snapshot_tab(
             require_connectable=True,
         )
         if require_pid:
-            assert (snapshot_chrome_dir / "chrome.pid").is_file()
+            assert (
+                chrome_runtime_dir(snapshot_chrome_dir, tab_env) / "chrome.pid"
+            ).is_file()
         assert tab_process.poll() is None
         return tab_process
     except (AssertionError, subprocess.TimeoutExpired) as exc:
@@ -1849,6 +1973,27 @@ def launch_snapshot_tab(
         raise RuntimeError(
             f"Tab creation failed:\nStdout: {stdout}\nStderr: {stderr}",
         ) from exc
+
+
+def _navigation_metadata(chrome_dir: Path) -> str:
+    # Share only navigation outcomes. Provider URLs can contain signing keys.
+    try:
+        navigation = json.loads((chrome_dir / "navigation.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    if not isinstance(navigation, dict):
+        return ""
+    metadata = {
+        key: navigation[key]
+        for key in ("status", "attempts", "elapsed", "retry_after_ms")
+        if isinstance(navigation.get(key), (int, float))
+    }
+    metadata["challenge_detected"] = navigation.get("challenge") in (
+        "cleared",
+        "unsolved",
+    )
+    metadata["challenge_cleared"] = navigation.get("challenge") == "cleared"
+    return f"Navigation metadata: {json.dumps(metadata)}"
 
 
 @contextmanager
@@ -1977,7 +2122,9 @@ def chrome_session(
             crawl_id=crawl_id,
             timeout=startup_timeout,
         )
-        chrome_pid = int((chrome_dir / "chrome.pid").read_text().strip())
+        chrome_pid = int(
+            (chrome_runtime_dir(chrome_dir, env) / "chrome.pid").read_text().strip(),
+        )
 
         if crawl_setup is not None:
             crawl_setup(env, chrome_dir)
@@ -2021,42 +2168,20 @@ def chrome_session(
                     env=tab_env,
                 )
                 if result.returncode != 0:
-                    navigation_metadata = ""
-                    try:
-                        navigation = json.loads(
-                            (snapshot_chrome_dir / "navigation.json").read_text(),
-                        )
-                    except (OSError, ValueError):
-                        navigation = None
-                    if isinstance(navigation, dict):
-                        metadata = {
-                            key: navigation[key]
-                            for key in (
-                                "status",
-                                "attempts",
-                                "elapsed",
-                                "retry_after_ms",
-                            )
-                            if isinstance(navigation.get(key), (int, float))
-                        }
-                        metadata["challenge_detected"] = navigation.get(
-                            "challenge",
-                        ) in ("cleared", "unsolved")
-                        metadata["challenge_cleared"] = (
-                            navigation.get("challenge") == "cleared"
-                        )
-                        navigation_metadata = (
-                            f"\nNavigation metadata: {json.dumps(metadata)}"
-                        )
-                    kill_chromium_session(chrome_launch_process, chrome_dir)
                     raise RuntimeError(
-                        f"Navigation failed: {result.stderr}{navigation_metadata}",
+                        f"Navigation failed: {result.stderr}\n{_navigation_metadata(snapshot_chrome_dir)}",
                     )
             except subprocess.TimeoutExpired:
                 kill_chromium_session(chrome_launch_process, chrome_dir)
                 raise RuntimeError("Navigation timed out after 120s")
 
-        yield chrome_launch_process, chrome_pid, snapshot_chrome_dir, env
+        try:
+            yield chrome_launch_process, chrome_pid, snapshot_chrome_dir, env
+        except Exception as error:
+            # Export hooks can fail after navigation completed successfully.
+            if metadata := _navigation_metadata(snapshot_chrome_dir):
+                error.add_note(metadata)
+            raise
     finally:
         if tab_process:
             tab_process.send_signal(signal.SIGTERM)

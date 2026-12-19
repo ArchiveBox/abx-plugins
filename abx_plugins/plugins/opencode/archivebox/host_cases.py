@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from django.urls import reverse
 from archivebox.tests.conftest import cli_env, run_archivebox_cmd, ADMIN_TEST_HOST
+from abx_plugins.plugins.base.testing import get_hydrated_required_binaries
 
 
 def test_version_shared_git_stays_installed_when_opencode_disabled(tmp_path):
@@ -19,7 +20,9 @@ def test_version_shared_git_stays_installed_when_opencode_disabled(tmp_path):
     rows = [re.split(r"\s{2,}", line.strip()) for line in result.stdout.splitlines()]
     git_rows = [row for row in rows if len(row) == 6 and row[0] == "git"]
     assert len(git_rows) == 1, result.stdout
-    assert set(git_rows[0][1].split(", ")) == {"git", "opencode"}
+    assert set(git_rows[0][1].split(", ")) == {"git", "mercury", "opencode"}, (
+        result.stdout
+    )
     assert git_rows[0][2] == "✅"
     assert Path(git_rows[0][5]).is_file()
     assert "disabled by OPENCODE_ENABLED=False" not in result.stdout
@@ -38,32 +41,17 @@ def test_version_names_disabling_config_in_path_column(tmp_path):
     opencode_rows = [
         row for row in rows if len(row) == 6 and "opencode" in row[1].split(", ")
     ]
-    assert len(opencode_rows) == 6, result.stdout
-    assert {row[0] for row in opencode_rows} == {
-        "node",
-        "npm",
-        "git",
-        "jq",
-        "file",
-        "opencode",
-    }, result.stdout
+    required_binaries = {
+        record["name"]
+        for record in get_hydrated_required_binaries(Path(__file__).parents[1], env={})
+    }
+    assert "opencode" in required_binaries
+    assert len(opencode_rows) == len(required_binaries), result.stdout
+    assert {row[0] for row in opencode_rows} == required_binaries, result.stdout
     assert all(row[2] == "disabled" for row in opencode_rows)
     for row in opencode_rows:
-        if row[0] == "opencode":
-            assert set(row[1].split(", ")) == {
-                "browserharness",
-                "opencode",
-                "stagehand",
-            }
-            assert set(row[5].removeprefix("disabled by ").split(", ")) == {
-                "CHROME_ENABLED=False",
-                "BROWSERHARNESS_ENABLED=False",
-                "OPENCODE_ENABLED=False",
-                "STAGEHAND_ENABLED=False",
-            }
-        else:
-            assert row[1] == "opencode"
-            assert row[5] == "disabled by OPENCODE_ENABLED=False"
+        assert row[1] == "opencode"
+        assert row[5] == "disabled by OPENCODE_ENABLED=False"
     assert "Disabled plugins are dimmed" not in result.stdout
 
 

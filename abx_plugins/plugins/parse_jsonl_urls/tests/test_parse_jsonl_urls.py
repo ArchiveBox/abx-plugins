@@ -15,6 +15,121 @@ SCRIPT_PATH = next(PLUGIN_DIR.glob("on_Snapshot__*_parse_jsonl_urls.*"), None)
 class TestParseJsonlUrls:
     """Test the parse_jsonl_urls extractor CLI."""
 
+    @pytest.mark.parametrize("parser", ["parse_jsonl_urls", "parse_txt_urls"])
+    @pytest.mark.parametrize(
+        ("source", "expected_tags"),
+        [
+            (
+                json.dumps(
+                    {
+                        "url": "https://example.com/reading",
+                        "title": "Saved article",
+                        "savedId": "123",
+                        "_createdAt": 1609459200,
+                        "isFavorite": True,
+                        "tags": [
+                            {"id": "1", "name": "reading list"},
+                            {"id": "2", "name": "⭐️"},
+                        ],
+                    },
+                ),
+                "reading list,⭐️",
+            ),
+            (
+                json.dumps(
+                    {
+                        "url": "https://example.com/reading",
+                        "title": "Saved article",
+                        "savedId": "456",
+                        "_createdAt": 1609459200,
+                        "isFavorite": True,
+                        "tags": [],
+                    },
+                ),
+                "⭐️",
+            ),
+            (
+                "title,url,time_added,tags,status\n"
+                "Saved article,https://example.com/reading,1609459200,reading list|⭐️,unread\n",
+                "reading list,⭐️",
+            ),
+        ],
+    )
+    def test_pocket_export_metadata(self, tmp_path, parser, source, expected_tags):
+        input_file = tmp_path / "stdin.txt"
+        input_file.write_text(source)
+        script = next((PLUGIN_DIR.parent / parser).glob("on_Snapshot__*"))
+        result = subprocess.run(
+            [str(script), "--url", input_file.as_uri()],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        emitted = [
+            json.loads(line)
+            for line in result.stdout.splitlines()
+            if line.startswith("{")
+        ]
+        snapshots = [record for record in emitted if record.get("type") == "Snapshot"]
+        assert len(snapshots) == 1, result.stdout
+        assert snapshots[0]["url"] == "https://example.com/reading"
+        assert snapshots[0]["title"] == "Saved article"
+        assert snapshots[0]["tags"] == expected_tags
+        assert snapshots[0]["bookmarked_at"] == "2021-01-01T00:00:00+00:00"
+        if parser == "parse_jsonl_urls":
+            assert {r["name"] for r in emitted if r.get("type") == "Tag"} == set(
+                expected_tags.split(","),
+            )
+
+    @pytest.mark.parametrize("format", ["csv", "jsonl", "json"])
+    @pytest.mark.parametrize("parser", ["parse_jsonl_urls", "parse_txt_urls"])
+    @pytest.mark.parametrize("tags", ["research,reading list", "reading list"])
+    def test_archivebox_export_metadata_roundtrip(self, tmp_path, format, parser, tags):
+        import csv
+
+        record = {
+            "type": "Snapshot",
+            "schema_version": "0.9.78",
+            "url": "https://example.com/a,b?q=one,two&literal=amp;",
+            "title": 'Research, "quoted"\nsecond line',
+            "bookmarked_at": "2020-01-02T12:34:56.123456+00:00",
+            "tags": tags,
+        }
+        source = tmp_path / "stdin.txt"
+        with source.open("w", newline="") as output:
+            if format == "csv":
+                writer = csv.DictWriter(output, fieldnames=record)
+                writer.writeheader()
+                writer.writerow(record)
+            elif format == "json":
+                output.write(json.dumps([record], indent=2))
+            else:
+                output.write(json.dumps(record) + "\n")
+        script = next((PLUGIN_DIR.parent / parser).glob("on_Snapshot__*"))
+        result = subprocess.run(
+            [str(script), "--url", source.as_uri()],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        emitted = [
+            json.loads(line)
+            for line in result.stdout.splitlines()
+            if line.startswith("{")
+        ]
+        entries = [entry for entry in emitted if entry.get("type") == "Snapshot"]
+        assert len(entries) == 1, result.stdout
+        for field in ("url", "title", "bookmarked_at", "tags"):
+            assert entries[0][field] == record[field]
+        if parser == "parse_jsonl_urls":
+            tag_names = {
+                entry["name"] for entry in emitted if entry.get("type") == "Tag"
+            }
+            assert tag_names == set(tags.split(","))
+            assert all("," not in name for name in tag_names)
+
     @pytest.mark.parametrize("as_array", [False, True])
     def test_json_document_preserves_explicit_url_boundary(self, tmp_path, as_array):
         record = {

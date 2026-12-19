@@ -1,22 +1,93 @@
 {% load core_tags %}
 {% snapshot_results snapshot 'git,dom,wget,singlefile' as captures %}
 {% manifest_file_count captures 'git' exclude_parts='.git' exclude_prefixes='on_Snapshot__' exclude_names='git.jsonl' as file_count %}
-<iframe title="Archived repository" loading="lazy" sandbox="allow-scripts allow-same-origin"
-  style="width:100% !important;height:100% !important;transform:none !important;border:0;pointer-events:none"
-  srcdoc="{% filter force_escape %}<!doctype html><html><head><meta charset="utf-8"><style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{padding:8px 10px;background:#f8fafc;color:#243443;font:11px/1.5 var(--font-family-primary, system-ui, sans-serif)}.status{margin:0;padding:5px 8px;border-radius:7px;background:#edf1f5}.success{background:#e4f5e9;color:#176335}.failed{background:#ffe8e8;color:#8b2424}.hash{display:block;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:10px/1.6 ui-monospace,monospace}h1{font-size:13px;margin:0 0 4px;overflow-wrap:anywhere}p{margin:4px 0}#count{color:#59636e}#description{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#topics{display:flex;flex-wrap:wrap;gap:4px}.topic{background:#ddf4ff;color:#0969da;border-radius:12px;padding:1px 6px;font-size:10px}
-</style></head><body><h1 id="name">Git repository</h1><p id="count">{{ file_count }} captured files</p><p id="description">Archived Git repository</p><div id="topics"></div><div id="stars" hidden></div><script type="module">
+<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}body{padding:8px 10px;background:#f8fafc;color:#243443;font:11px/1.5 var(--font-family-primary, system-ui, sans-serif)}.status{margin:0;padding:5px 8px;border-radius:7px;background:#edf1f5}.success{background:#e4f5e9;color:#176335}.failed{background:#ffe8e8;color:#8b2424}.hash{display:block;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:10px/1.6 ui-monospace,monospace}h1{font-size:13px;margin:0 0 4px;overflow-wrap:anywhere}p{margin:4px 0}#count{color:#59636e}#repository{height:calc(100% - 20px);display:grid;grid-template-columns:minmax(0,1fr)}#repository.with-readme{grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}#repository[hidden],#description[hidden]{display:none}#repository iframe{width:100%;height:100%;min-height:0;min-width:0;border:0;display:block}#readme-excerpt{overflow:hidden;min-width:0}#readme-excerpt a{font-size:10px;color:#59636e}#readme-excerpt h2,#readme-excerpt p{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}#readme-excerpt h2{font-size:11px;line-height:1.2;margin:3px 0;-webkit-line-clamp:2}#readme-excerpt p{font-size:10px;line-height:1.35;margin:3px 0;-webkit-line-clamp:3}#description{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#topics{display:flex;flex-wrap:wrap;gap:4px}.topic{background:#ddf4ff;color:#0969da;border-radius:12px;padding:1px 6px;font-size:10px}
+</style></head><body><h1 id="name">Git repository</h1><p id="count">{% if file_count == 1 %}Repository archive{% else %}{{ file_count }} captured files{% endif %}</p><p id="description">Archived Git repository</p><div id="topics"></div><div id="stars" hidden></div><div id="repository" hidden><iframe id="repo" title="Repository files and README" sandbox="allow-scripts allow-same-origin"></iframe></div><script type="module">
 
 const output=new URL('{{ output_path|escapejs }}',document.baseURI);output.search='';output.hash='';
 const root=new URL(output),boundary=root.pathname.search(/\/git(?:\/|$)/);root.pathname=boundary>=0?root.pathname.slice(0,boundary+1):new URL('../',output).pathname;
 const byId=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
- const captures=[{% for capture in captures %}{% if capture.plugin == 'dom' or capture.plugin == 'wget' or capture.plugin == 'singlefile' %}{% for path, info in capture.output_files.items %}{path:'{{ path|escapejs }}',plugin:'{{ capture.plugin|escapejs }}',root:{{ info.root_relative|yesno:'true,false' }},size:{{ info.size|default:0 }}},{% endfor %}{% endif %}{% endfor %}];
+ const archives=[{% for capture in captures %}{% if capture.plugin == 'git' %}{% for path, info in capture.output_files.items %}{% if path == 'repository.zip' or path == 'git/repository.zip' %}{% snapshot_result_file_url snapshot capture path file_preview=STATIC_EXPORT as archive_url %}{% snapshot_result_file_url snapshot capture path as raw_url %}{preview:'{{ archive_url|escapejs }}',raw:'{{ raw_url|escapejs }}'},{% endif %}{% endfor %}{% endif %}{% endfor %}];
+ const repo=archives.find(archive=>archive.preview);
+ if(repo){
+   const pane=byId('repository'),frame=byId('repo');
+   const readme=[{% for capture in captures %}{% if capture.plugin == 'git' %}{% for path, info in capture.output_files.items %}{% if path == 'README.md' or path == 'git/README.md' %}{% snapshot_result_file_url snapshot capture path as readme_raw %}{% if STATIC_EXPORT %}{% snapshot_result_file_url snapshot capture path preview=True as readme_preview %}{% endif %}{raw:'{{ readme_raw|escapejs }}',preview:'{% if STATIC_EXPORT %}{{ readme_preview|escapejs }}{% else %}{{ readme_raw|escapejs }}{% endif %}'},{% endif %}{% endfor %}{% endif %}{% endfor %}].find(file=>file.raw);
+   const showExcerpt=async()=>{
+     const excerpt=el('section'),link=el('a','README.md');
+     excerpt.id='readme-excerpt';
+     link.href=readme.preview;
+     excerpt.append(link);
+     pane.classList.add('with-readme');
+     pane.append(excerpt);
+
+     // The saved README can be much larger than a card and may start with
+     // badge markup. Read only its beginning, independent of the ZIP member.
+     const limit=8*1024,url=new URL(readme.raw,document.baseURI);
+     url.searchParams.set('raw','1');
+     try{
+       const response=await fetch(url,{headers:{Range:`bytes=0-${limit-1}`}});
+       if(!response.body)return;
+       const length=response.headers.get('Content-Length');
+       const range=response.headers.get('Content-Range')?.match(/^bytes 0-(\d+)\/(?:\d+|\*)$/i);
+       const bounded=response.status===206
+         ? range&&Number(range[1])<limit
+         : response.status===200&&/^\d+$/.test(length||'')&&Number(length)<=limit;
+       if(!bounded){
+         await response.body.cancel();
+         return;
+       }
+       const reader=response.body.getReader(),decoder=new TextDecoder();
+       let left=limit,content='';
+       try{
+         while(left){
+           const {done,value}=await reader.read();
+           if(done)break;
+           const bytes=value.subarray(0,left);
+           content+=decoder.decode(bytes,{stream:true});
+           left-=bytes.length;
+         }
+       }finally{await reader.cancel()}
+       const blocks=content.split(/\r?\n\s*\r?\n/).map(block=>block.trim());
+       const heading=content.match(/^#\s+(.+)$/m)?.[1].replaceAll('`','').trim();
+       const intro=blocks.find(block=>/^\p{L}/u.test(block))?.replace(/\s+/g,' ');
+       if(heading)excerpt.append(el('h2',heading));
+       if(intro)excerpt.append(el('p',intro));
+     }catch{}
+   };
+   const show=url=>{
+     frame.src=url;
+     pane.hidden=false;
+     for(const id of ['count','description','topics','stars'])byId(id).hidden=true;
+   };
+   const showArchive=()=>{
+     const zip=new URL(repo.preview,document.baseURI);
+     {% if not STATIC_EXPORT %}zip.searchParams.set('preview','1');zip.searchParams.set('raw','1');{% endif %}
+     zip.searchParams.set('zip_view',readme?'repository-card-tree':'repository-card');
+     if(readme){
+       frame.title='Repository files';
+       showExcerpt();
+     }
+     show(zip.href);
+   };
+   {% if STATIC_EXPORT %}
+   const showReadme=()=>{if(readme?.preview)show(readme.preview)};
+   if(new URL(document.baseURI).protocol==='file:')showReadme();
+   else fetch(repo.raw,{method:'HEAD'}).then(response=>{
+     if(response.ok&&response.headers.get('Accept-Ranges')?.toLowerCase()==='bytes')showArchive();
+     else showReadme();
+   }).catch(showReadme);
+   {% else %}
+   showArchive();
+   {% endif %}
+ }
+ const captures=[{% manifest_sources captures 'dom,wget,singlefile' include_mime=False %}];
  const relative=file=>file.root?file.path:file.plugin+'/'+file.path;
  const valid=path=>!path.startsWith('/')&&!path.split('/').some(part=>part==='..'||part==='.'||part==='');
  const fileURL=path=>new URL(path.split('/').map(encodeURIComponent).join('/'),root);
 try{const url=new URL('{{ snapshot.url|escapejs }}');byId('name').textContent=url.pathname.split('/').filter(Boolean).slice(0,2).join(' / ').replace(/\.git$/,'')||url.hostname}catch{}
  // Parse one already-captured page inertly; never run its scripts or load its assets.
  const page=['dom','wget','singlefile'].map(plugin=>captures.find(f=>f.plugin===plugin&&/\.html?$/i.test(f.path)&&valid(relative(f)))).find(Boolean);
- if(page){const url=fileURL(relative(page));url.searchParams.set('raw','1');fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.text()}).then(text=>{const doc=new DOMParser().parseFromString(text,'text/html');const description=doc.querySelector('.f4.my-3')?.textContent.trim()||doc.querySelector('meta[name="description"]')?.content||doc.querySelector('meta[property="og:description"]')?.content;if(description)byId('description').textContent=description;const star=doc.querySelector('#repo-stars-counter-star, [href$="/stargazers"] .Counter, [href$="/stargazers"] strong');if(star){byId('stars').textContent='☆ '+(star.getAttribute('title')||star.textContent).trim()+' stars';byId('stars').hidden=false}const topics=new Set([...doc.querySelectorAll('a.topic-tag, a[data-octo-click="topic_click"]')].map(n=>n.textContent.trim()).filter(Boolean));for(const topic of [...topics].slice(0,20))byId('topics').append(el('span',topic,'topic'))}).catch(()=>{})}
+ if(page&&!repo){const url=fileURL(relative(page));url.searchParams.set('raw','1');fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.text()}).then(text=>{const template=el('template');template.innerHTML=text;const doc=template.content;const description=doc.querySelector('.f4.my-3')?.textContent.trim()||doc.querySelector('meta[name="description"]')?.content||doc.querySelector('meta[property="og:description"]')?.content;if(description)byId('description').textContent=description;const star=doc.querySelector('#repo-stars-counter-star, [href$="/stargazers"] .Counter, [href$="/stargazers"] strong');if(star){byId('stars').textContent='☆ '+(star.getAttribute('title')||star.textContent).trim()+' stars';if(!repo)byId('stars').hidden=false}const topics=new Set([...doc.querySelectorAll('a.topic-tag, a[data-octo-click="topic_click"]')].map(n=>n.textContent.trim()).filter(Boolean));for(const topic of [...topics].slice(0,20))byId('topics').append(el('span',topic,'topic'))}).catch(()=>{})}
 
-</script></body></html>{% endfilter %}"></iframe>
+</script></body></html>

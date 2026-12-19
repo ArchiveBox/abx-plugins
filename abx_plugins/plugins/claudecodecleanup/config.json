@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Claude Code Cleanup",
   "description": "Use Claude Code to deduplicate and clean up redundant snapshot extractor outputs.",
   "type": "object",
@@ -8,6 +9,7 @@
     "claudecode"
   ],
   "required_binaries": [],
+  "snapshot_output_group": "metadata",
   "output_mimetypes": [
     "text/plain"
   ],

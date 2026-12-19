@@ -478,3 +478,47 @@ def test_load_config_hydrates_chrome_node_binary_from_real_env_provider(
         timeout=10,
     )
     assert version.returncode == 0, version.stderr
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "error_type"),
+    [
+        ("CHROME_TIMEOUT", "4", "greater_than_equal"),
+        ("CHROME_HEADLESS", "maybe", "bool_parsing"),
+        ("CHROME_RESOLUTION", "1440x2000", "string_pattern_mismatch"),
+        ("CHROME_ISOLATION", "machine", "enum"),
+        ("CHROME_ARGS", "[1]", "string_type"),
+    ],
+)
+def test_chrome_config_rejects_invalid_typed_values(key, value, error_type):
+    from pydantic import ValidationError
+
+    schema = json.loads(CHROME_CONFIG.read_text())
+    with pytest.raises(ValidationError) as failure:
+        resolve_plugin_configs({"chrome": schema}, environ={key: value}, user_config={})
+    assert any(
+        error["loc"][0] == key and error["type"] == error_type
+        for error in failure.value.errors()
+    )
+
+
+def test_chrome_config_preserves_typed_values_and_independent_defaults():
+    schema = json.loads(CHROME_CONFIG.read_text())
+    resolved = resolve_plugin_configs(
+        {"chrome": schema},
+        environ={
+            "CHROME_TIMEOUT": "25",
+            "CHROME_HEADLESS": "false",
+            "CHROME_ISOLATION": "snapshot",
+        },
+        user_config={},
+    )["chrome"]
+    assert resolved["CHROME_TIMEOUT"] == 25
+    assert resolved["CHROME_HEADLESS"] is False
+    assert resolved["CHROME_ISOLATION"] == "snapshot"
+    resolved["CHROME_ARGS"].append("--disable-gpu")
+    fresh = resolve_plugin_configs({"chrome": schema}, environ={}, user_config={})[
+        "chrome"
+    ]
+    assert fresh["CHROME_ARGS"] == schema["properties"]["CHROME_ARGS"]["default"]
+    assert fresh["CHROME_ISOLATION"] == "crawl"

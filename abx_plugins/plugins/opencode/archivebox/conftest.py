@@ -19,6 +19,7 @@ def opencode_archive_config(initialized_archive):
         {
             "ARCHIVEBOX_ALLOW_NO_UNIX_SOCKETS": "true",
             "OPENCODE_ENABLED": "True",
+            "ARCHIVEBOX_OPENCODE_READINESS_TRACE": "1",
             "OPENCODE_HOST": "127.0.0.1",
             "OPENCODE_PORT": str(port),
             "OPENCODE_WORKDIR": str(initialized_archive),
@@ -122,10 +123,9 @@ def agent_server(installed_opencode, browser_runtime, request):
         config.data_dir,
         f"BASE_URL={base_url}",
         f"SERVER_SECURITY_MODE={mode}",
-        # Each parallel fixture starts a complete server, including Sonic. A
-        # shared default port caused its supervisor to respawn a failing worker
-        # throughout browser startup. Isolate it like the HTTP/OpenCode ports.
-        f"SEARCH_BACKEND_SONIC_PORT={get_free_port()}",
+        # These journeys exercise OpenCode, not snapshot indexing. Starting
+        # Sonic here spends a separate install and service per parallel fixture.
+        "SEARCH_BACKEND_SONIC_ENABLED=False",
     )
     user = run_archivebox_cmd(
         [

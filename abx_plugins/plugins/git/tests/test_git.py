@@ -12,6 +12,7 @@ import socket
 import subprocess
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 import pytest
 
@@ -20,6 +21,7 @@ from abx_plugins.plugins.base.testing import (
     parse_jsonl_output,
 )
 from abx_plugins.plugins.git.tests.test_git_timeout import (
+    restore_repository,
     stop_owned_process,
     unused_port,
     wait_for_listener,
@@ -204,15 +206,19 @@ def test_real_git_repo():
         assert result_json == {
             "type": "ArchiveResult",
             "status": "succeeded",
-            "output_str": "git",
+            "output_str": "git/repository.zip",
         }, result_json
 
         output_path = tmpdir / "git"
-        assert (output_path / ".git").is_dir(), (
-            f"Should have cloned a git repository. Output path: {output_path}"
-        )
-        assert (output_path / "README.md").is_file(), (
-            f"Expected repository file missing from cloned checkout: {output_path}"
+        checkout = restore_repository(output_path, tmpdir / "restored")
+        assert (output_path / "README.md").read_bytes() == (
+            checkout / "README.md"
+        ).read_bytes()
+        assert (checkout / ".git" / "HEAD").is_file()
+        subprocess.run(
+            [str(git_loaded.abspath), "-C", str(checkout), "fsck", "--full"],
+            check=True,
+            timeout=30,
         )
 
         print(f"Successfully cloned repository in {elapsed_time:.2f}s")
@@ -237,7 +243,8 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
 
     run("init", "--initial-branch=main")
     (source / "branch.txt").write_text("default branch content\n")
-    run("add", "branch.txt")
+    (source / "README.md").write_text("# Default branch documentation\n")
+    run("add", "branch.txt", "README.md")
     run(
         "-c",
         "user.name=ArchiveBox Test",
@@ -252,7 +259,9 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
     default_commit = run("rev-parse", "HEAD")
     run("checkout", "-b", "aaa-other")
     (source / "branch.txt").write_text("other branch content\n")
-    run("add", "branch.txt")
+    (source / "README.md").unlink()
+    (source / "README.md").symlink_to("branch.txt")
+    run("add", "branch.txt", "README.md")
     run(
         "-c",
         "user.name=ArchiveBox Test",
@@ -313,8 +322,18 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
             record = parse_jsonl_output(result.stdout)
             assert record is not None, result.stdout
             assert record["status"] == "succeeded", result.stdout + result.stderr
-            output = snapshot / "git"
+            output = restore_repository(
+                snapshot / "git",
+                snapshot / f"restored-{branch}",
+            )
             assert (output / "branch.txt").read_text() == contents
+            readme = snapshot / "git" / "README.md"
+            if branch == "main":
+                assert readme.read_text() == "# Default branch documentation\n"
+            else:
+                assert (output / "README.md").readlink() == Path("branch.txt")
+                assert not readme.exists()
+                assert not readme.is_symlink()
             for ref, expected in (
                 ("HEAD", expected_head),
                 ("refs/remotes/origin/main", default_commit),
@@ -334,3 +353,109 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
+    import json
+
+    url = "https://github.com/example/cache-test"
+    upstream = tmp_path / "upstream"
+    subprocess.run(["git", "init", "-q", upstream], check=True)
+    (upstream / "Readme.MD").write_text("archived bytes")
+    subprocess.run(["git", "-C", upstream, "add", "Readme.MD"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            upstream,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "seed",
+        ],
+        check=True,
+    )
+
+    def capture(name, previous, ttl, expected=b"archived bytes"):
+        snap = tmp_path / name
+        snap.mkdir(exist_ok=True)
+        result = subprocess.run(
+            [str(GIT_HOOK), "--url", url + "/blob/main/" + name],
+            cwd=snap,
+            env={
+                **os.environ,
+                "DATA_DIR": str(tmp_path),
+                "PLUGIN_CACHE_DIR": str(tmp_path / "cache/users/reader/plugins"),
+                "SNAP_DIR": str(snap),
+                "GIT_CACHE_TTL": str(ttl),
+                "CACHE_CANDIDATES": json.dumps(
+                    [
+                        {
+                            "snapdir": previous,
+                            "url": url + "/issues/1",
+                            "same_schedule": name == "scheduled",
+                        },
+                    ],
+                ),
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": f"url.{upstream.as_uri()}.insteadOf",
+                "GIT_CONFIG_VALUE_0": url,
+            },
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record is not None, result.stdout
+        assert record["status"] == "succeeded"
+        assert record and record["output_str"] == "git/repository.zip"
+        assert not (snap / "git/.git").exists()
+        with zipfile.ZipFile(snap / "git/repository.zip") as archive:
+            assert archive.read("Readme.MD") == expected
+            assert ".git/FETCH_HEAD" in archive.namelist()
+        readme = snap / "git" / "README.md"
+        assert readme.read_bytes() == expected
+        assert not readme.is_symlink()
+        return snap / "git"
+
+    source = capture("first", "absent", 60)
+    assert len(list((tmp_path / "cache/users/reader/plugins/git").glob("*.json"))) == 1
+    capture("scheduled", "first", 60)
+    source_zip = source / "repository.zip"
+    original_mtime = source_zip.stat().st_mtime_ns
+    (source / "git.jsonl").write_text("source sidecar")
+    (upstream / "Readme.MD").write_text("fresh bytes")
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            upstream,
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qam",
+            "Update README",
+        ],
+        check=True,
+    )
+    for name, previous in [("second", "first"), ("third", "second")]:
+        cached = capture(name, previous, 60) / "repository.zip"
+        assert not cached.is_symlink()
+        assert cached.read_bytes() == source_zip.read_bytes()
+        assert cached.stat().st_mtime_ns == original_mtime
+    capture("third", "first", 0, b"fresh bytes")
+    assert (source / "git.jsonl").read_text() == "source sidecar"
+    os.utime(source_zip, (1, 1))
+    capture("second", "first", 60, b"fresh bytes")
+    assert source_zip.stat().st_mtime == 1
+    capture("forever", "first", -1)

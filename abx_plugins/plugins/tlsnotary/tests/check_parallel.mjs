@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
-import { verifyReceipt, TRUSTED_PUBLIC_KEY } from "../server/web/verify.mjs";
+import { verifyReceipt, TRUSTED_PUBLIC_KEY } from "../hub/web/verify.mjs";
 
 const [service, image, output] = process.argv.slice(2);
 assert(

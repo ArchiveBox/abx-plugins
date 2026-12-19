@@ -1,9 +1,18 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "MEGA",
   "description": "Request MEGA file/folder downloads through Chrome.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_mega": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "mega.nz",
+      "noresults": "Not a MEGA public file or folder share"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

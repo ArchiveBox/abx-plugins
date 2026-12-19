@@ -10,6 +10,14 @@ on:
         type: choice
         options: [linux, macos]
         default: linux
+      replay_tests:
+        description: Run Linux tests with replayed responses and direct networking disabled
+        type: boolean
+        default: false
+      test_path:
+        description: Optional test file for a replay verification run
+        type: string
+        default: ''
   pull_request:
     branches: [main, 'codex/feature-*']
   push:
@@ -36,8 +44,8 @@ jobs:
       platform: ${{ steps.gate.outputs.platform }}
       scheduled_key: ${{ steps.changes.outputs.key }}
       test-matrix: ${{ steps.set-matrix.outputs.test-matrix }}
-      runner: ${{ steps.runner.outputs.use-runner || '["ubuntu-24.04"]' }}
-    runs-on: ubuntu-24.04
+      runner: ${{ steps.runner.outputs.use-runner || '["ubuntu-26.04"]' }}
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -64,7 +72,12 @@ jobs:
           MACOS: ${{ github.event_name == 'schedule' || inputs.platform == 'macos' }}
           CHANGED: ${{ steps.changes.outputs.changed }}
           VERSION_READY: ${{ github.event_name != 'push' || steps.version.outputs.action == 'ready' || steps.version.outputs.action == 'reserved' }}
+          REPLAY_TESTS: ${{ inputs.replay_tests }}
         run: |
+          if [[ "$MACOS" == true && "$REPLAY_TESTS" == true ]]; then
+            echo 'Replay test isolation currently requires Linux.' >&2
+            exit 1
+          fi
           if [[ "$MACOS" == true ]]; then
             echo 'platform=macos' >> "$GITHUB_OUTPUT"
             echo "run_tests=$CHANGED" >> "$GITHUB_OUTPUT"
@@ -75,9 +88,10 @@ jobs:
 
       - name: Select available CI capacity
         id: runner
-        if: steps.gate.outputs.run_tests == 'true' && steps.gate.outputs.platform == 'linux' && (vars.UGNAS_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')
+        if: steps.gate.outputs.run_tests == 'true' && steps.gate.outputs.platform == 'linux' && (vars.UGNAS_CI_ENABLED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main') && !inputs.replay_tests
         uses: ArchiveBox/monorepo/.github/actions/select-ci-runner@main
         with:
+          max-jobs: ${{ vars.UGNAS_CI_MAX_JOBS }}
           github-token: ${{ secrets.RUNNER_STATUS_TOKEN }}
 
       - name: Install uv
@@ -92,15 +106,28 @@ jobs:
         id: set-matrix
         env:
           CI_TEST_PLATFORM: ${{ steps.gate.outputs.platform }}
-          UGNAS_CI_MAX_JOBS: ${{ vars.UGNAS_CI_MAX_JOBS || 3 }}
+          LOCAL_CI_ONLINE_RUNNERS: ${{ steps.runner.outputs.online-runners || '0' }}
+          UGNAS_CI_MAX_JOBS: ${{ steps.runner.outputs.local-jobs || '0' }}
+          REPLAY_TESTS: ${{ inputs.replay_tests }}
+          TEST_PATH: ${{ inputs.test_path }}
         run: |
-          uv run --no-cache --no-project python .github/ci_test_matrix.py >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          matrix="$(uv run --no-cache --no-project python .github/ci_test_matrix.py)"
+          if [[ -n "$TEST_PATH" ]]; then
+            [[ "$REPLAY_TESTS" == true ]]
+            test_matrix="$(sed -n 's/^test-matrix=//p' <<<"$matrix")"
+            matrix="test-matrix=$(jq -ce --arg path "$TEST_PATH" '
+              map(select(.paths | index($path)) | .path = $path | .paths = [$path])
+              | if length == 1 then . else error("Expected one discovered job for this test file") end
+            ' <<<"$test_matrix")"
+          fi
+          printf '%s\n' "$matrix" >> "$GITHUB_OUTPUT"
 
   prek:
     needs: prepare
     if: needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.platform == 'linux'
     name: Pre-commit checks
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout repository
@@ -134,7 +161,7 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.run_tests == 'true'
     name: Build package artifacts
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -184,17 +211,34 @@ jobs:
           retention-days: 90
 
   compatibility:
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
     name: ${{ matrix.artifact }} / Python ${{ matrix.python }} / ${{ matrix.os }}
     needs: [prepare, build-package]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(needs.prepare.outputs.platform == 'macos' && '["macos-15"]' || '["ubuntu-24.04"]') }}
+        os: ${{ fromJSON(needs.prepare.outputs.platform == 'macos' && '["macos-15"]' || '["ubuntu-26.04"]') }}
         python: ["3.12", "3.13", "3.14"]
         artifact: [wheel, sdist]
 
     steps:
+      - name: Set up archivebox-proxy
+        if: >-
+          github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        with:
+          proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+          browser: 'true'
+
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -220,6 +264,7 @@ jobs:
           ARTIFACT_KIND: ${{ matrix.artifact }}
         run: |
           uv run --no-cache --no-project python - <<'PY'
+          import gzip
           import json
           import os
           import subprocess
@@ -254,24 +299,29 @@ jobs:
                   Path(urlsplit(item["url"]).path).name: item["hash"].removeprefix("sha256:")
                   for item in artifacts
               }
-          # The Simple API advertises max-age=600; a newly published pin can
-          # remain absent from a cached response for that full interval.
+          # Check only the pinned release. Downloading every historical file on
+          # each poll can stall the CI proxy while the Simple index is stale.
+          # The clean uv install below still requires public index visibility.
           for attempt in range(73):
               missing = []
               for name, artifacts in expected.items():
+                  version = locked[name]["version"]
                   request = Request(
-                      f"https://pypi.org/simple/{name}/",
-                      headers={"Accept": "application/vnd.pypi.simple.v1+json"},
+                      f"https://pypi.org/pypi/{name}/{version}/json",
+                      headers={"Accept-Encoding": "gzip"},
                   )
                   try:
                       with urlopen(request, timeout=15) as response:
-                          files = json.load(response)["files"]
+                          data = response.read()
+                          if response.headers.get("Content-Encoding") == "gzip":
+                              data = gzip.decompress(data)
+                          files = json.loads(data)["urls"]
                   except HTTPError as error:
                       if error.code != 404:
                           raise
                       files = []
                   published = {
-                      item["filename"]: item["hashes"].get("sha256")
+                      item["filename"]: item["digests"].get("sha256")
                       for item in files
                       if item["filename"] in artifacts
                   }
@@ -376,16 +426,86 @@ jobs:
           ], hashes
           PY
 
+  uv-wheel:
+    name: Prepare the locked uv wheel and shallow source
+    needs: [prepare]
+    if: >-
+      needs.prepare.outputs.run_tests == 'true' &&
+      github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      inputs.platform != 'macos' && !inputs.replay_tests
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      source_pack_id: ${{ steps.source-upload.outputs.artifact-id }}
+      source_pack_sha256: ${{ steps.source-pack.outputs.sha256 }}
+    steps:
+      - name: Set up archivebox-proxy
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        with:
+          proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Pack the exact shallow source for hosted tests
+        id: source-pack
+        run: |
+          set -Eeuo pipefail
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse --is-shallow-repository)" == true ]]
+          [[ "$(cat "$(git rev-parse --git-path shallow)")" == "$GITHUB_SHA" ]]
+          gitlinks="$(git ls-tree -r --format='%(objectmode)' "$GITHUB_SHA" | grep -c '^160000$' || [[ "$?" == 1 ]])"
+          lfs="$(git grep -l -F 'filter=lfs' "$GITHUB_SHA" -- .gitattributes ':(glob)**/.gitattributes' || [[ "$?" == 1 ]])"
+          [[ "$gitlinks" == 0 && -z "$lfs" && ! -e .gitmodules && ! -e .lfsconfig ]]
+          # Transfer only objects in this shallow checkout, not credentials or workspace files.
+          printf '%s\n' "$GITHUB_SHA" | git pack-objects --stdout --revs > "$RUNNER_TEMP/test-source.pack"
+          digest="$(sha256sum "$RUNNER_TEMP/test-source.pack")"
+          echo "sha256=${digest%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the shallow test source
+        id: source-upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: test-source-${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ runner.temp }}/test-source.pack
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Download and verify the locked uv wheel
+        run: python3 .github/ci_setup_locked_uv.py --download "$RUNNER_TEMP/uv-wheel/uv.whl"
+
+      - name: Publish the verified uv wheel for this run
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: uv-wheel
+          path: ${{ runner.temp }}/uv-wheel/uv.whl
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
   run-tests:
     name: ${{ matrix.test.path }} / Python ${{ matrix.test.python }} / ${{ matrix.test.os }}
     # Ordinary Linux tests are eligible; # ci-runner: hosted declares exceptions.
     # Hosted discovery selects GitHub when the NAS is offline or its API fails.
-    runs-on: ${{ matrix.test.ugnas && fromJSON(needs.prepare.outputs.runner) || matrix.test.os }}
-    needs: [prepare]
-    if: needs.prepare.outputs.run_tests == 'true'
+    runs-on: ${{ matrix.test.local && fromJSON(needs.prepare.outputs.runner) || matrix.test.os }}
+    needs: [prepare, uv-wheel]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.run_tests == 'true' &&
+      (needs.uv-wheel.result == 'success' || needs.uv-wheel.result == 'skipped')
     permissions:
       contents: read
       id-token: write
+      actions: read
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -397,21 +517,71 @@ jobs:
         test: ${{ fromJson(needs.prepare.outputs.test-matrix) }}
 
     steps:
+      - name: Set up archivebox-proxy
+        if: >-
+          github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        with:
+          proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+          browser: 'true'
+          replay-tests: ${{ inputs.replay_tests == true }}
+
       - name: Checkout repository
+        if: >-
+          needs.uv-wheel.result != 'success' || runner.environment != 'github-hosted' ||
+          runner.os != 'Linux' || runner.arch != 'X64'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 1
 
-      - name: Use the standard Ubuntu archive on hosted Linux
-        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
+      - name: Check the test source artifact reference
+        if: >-
+          needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' &&
+          runner.os == 'Linux' && runner.arch == 'X64'
+        env:
+          SOURCE_PACK_ID: ${{ needs.uv-wheel.outputs.source_pack_id }}
+          SOURCE_PACK_SHA256: ${{ needs.uv-wheel.outputs.source_pack_sha256 }}
+        run: '[[ "$SOURCE_PACK_ID" =~ ^[1-9][0-9]*$ && "$SOURCE_PACK_SHA256" =~ ^[0-9a-f]{64}$ ]]'
+
+      - name: Download the exact shallow test source
+        if: >-
+          needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' &&
+          runner.os == 'Linux' && runner.arch == 'X64'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.uv-wheel.outputs.source_pack_id }}
+          path: ${{ runner.temp }}/test-source
+          merge-multiple: true
+
+      - name: Restore the shallow Git checkout
+        if: >-
+          needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' &&
+          runner.os == 'Linux' && runner.arch == 'X64'
+        env:
+          SOURCE_PACK_SHA256: ${{ needs.uv-wheel.outputs.source_pack_sha256 }}
+          GIT_LFS_SKIP_SMUDGE: '1'
         run: |
-          # Prefer the public archive over the remaining cloud-local mirror.
-          # The Azure mirror can trickle bytes indefinitely without triggering
-          # APT's stall timeout: https://github.com/actions/runner-images/issues/14823
-          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
-            sudo sed -Ei '\|^http://azure\.archive\.ubuntu\.com/ubuntu/[[:space:]]+priority:1$|d' /etc/apt/apt-mirrors.txt
-            sudo sed -Ei 's|^(https://archive\.ubuntu\.com/ubuntu/[[:space:]]+)priority:2$|\1priority:0|' /etc/apt/apt-mirrors.txt
-          fi
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$GITHUB_REF" == refs/heads/main && ! -e .git ]]
+          pack="$RUNNER_TEMP/test-source/test-source.pack"
+          digest="$(sha256sum "$pack")"
+          [[ "${digest%% *}" == "$SOURCE_PACK_SHA256" ]] || exit 1
+          git init --quiet --template= --initial-branch=main
+          git config --local gc.auto 0
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          printf '%s\n' "$GITHUB_SHA" > .git/shallow
+          git index-pack --stdin --strict < "$pack"
+          git update-ref refs/remotes/origin/main "$GITHUB_SHA"
+          git checkout --quiet -B main refs/remotes/origin/main
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse --is-shallow-repository)" == true && "$(git rev-list --count HEAD)" == 1 ]]
+          status="$(git status --porcelain=v1 --untracked-files=all)"
+          [[ -z "$status" ]]
 
       - name: Set up Python ${{ matrix.test.python }}
         id: python
@@ -419,17 +589,45 @@ jobs:
         with:
           python-version: ${{ matrix.test.python }}
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
+      - name: Download the locked uv wheel from this run
+        if: >-
+          needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' &&
+          runner.os == 'Linux' && runner.arch == 'X64'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          version: "0.13.5"
-          enable-cache: false
+          name: uv-wheel
+          path: ${{ runner.temp }}/uv-wheel
+
+      - name: Install uv
+        env:
+          USE_SHARED_UV_WHEEL: ${{ needs.uv-wheel.result == 'success' && runner.environment == 'github-hosted' && runner.os == 'Linux' && runner.arch == 'X64' }}
+        run: |
+          if [[ "$USE_SHARED_UV_WHEEL" == true ]]; then
+            "$pythonLocation/bin/python" .github/ci_setup_locked_uv.py --wheel "$RUNNER_TEMP/uv-wheel/uv.whl"
+          else
+            "$pythonLocation/bin/python" .github/ci_setup_locked_uv.py
+          fi
 
       # Restored binaries still pass normal abxpkg resolution/version checks.
       # Installation and isolation tests explicitly choose fresh temporary libs.
       - name: Identify runtime dependency cache
         shell: bash
+        env:
+          REUSE_TOOLS: ${{ strategy.job-index != 0 && runner.environment == 'self-hosted' }}
         run: |
+          # Reuse Chrome and Node across Python versions in the same container.
+          # The mounted tool cache survives replacement of the container and
+          # its system libraries, so it cannot establish Chrome is runnable.
+          if [[ "$REUSE_TOOLS" == true ]]; then
+            echo "ABXPKG_LIB_DIR=$HOME/.cache/abxpkg/$GITHUB_REPOSITORY/$RUNNER_NAME" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          # A cancelled job may have left a partial install in runner temp.
+          if [[ "${{ strategy.job-index }}" == 0 ]]; then
+            echo "ABXPKG_LIB_DIR=$(mktemp -d "$RUNNER_TEMP/runtime-abx-lib.XXXXXXXX")" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "ABXPKG_LIB_DIR=$RUNNER_TEMP/runtime-abx-lib" >> "$GITHUB_ENV"
           uv run --no-project python - <<'PYTHON' >> "$GITHUB_ENV"
           import hashlib
           import json
@@ -442,127 +640,54 @@ jobs:
           PYTHON
 
       - name: Reuse validated runtime dependencies
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        if: strategy.job-index != 0 && runner.environment == 'github-hosted'
+        id: runtime-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ${{ runner.temp }}/runtime-abx-lib
           key: abxpkg-v1-${{ matrix.test.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ steps.python.outputs.python-version }}-${{ matrix.test.path }}-${{ env.ABXPKG_CACHE_DEPS }}-${{ hashFiles('abx_plugins/plugins/**/config.json') }}
           restore-keys: |
             abxpkg-v1-${{ matrix.test.os }}-${{ runner.arch }}-${{ runner.environment }}-${{ steps.python.outputs.python-version }}-${{ matrix.test.path }}-
 
+      # Run one clean install per matrix through the same CI proxy.
+      - name: Cache Python wheels
+        if: strategy.job-index != 0 && runner.environment == 'github-hosted'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/uv-cache
+          key: uv-sync-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('uv.lock') }}
+          restore-keys: uv-sync-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-
+
       - name: Install locked dependencies
-        run: |
-          uv sync --locked --dev --no-sources --no-cache
-
-      # These hosted Chrome lanes repeatedly timed out acquiring this 7.5 MB
-      # Noble universe package. Populate only APT's download cache: the native
-      # Puppeteer dependency installer still resolves and installs the fonts.
-      - name: Restore verified Noble font archive
-        if: >-
-          runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
-          matrix.test.os == 'ubuntu-24.04' &&
-          (contains(matrix.test.paths, 'abx_plugins/plugins/staticfile/tests/test_staticfile.py') ||
-           contains(matrix.test.paths, 'abx_plugins/plugins/drawio/tests/test_drawio.py') ||
-           contains(matrix.test.paths, 'abx_plugins/plugins/chrome/tests/test_chrome.py') ||
-           contains(matrix.test.paths, 'abx_plugins/plugins/chrome/tests/test_persona_cookie_sources.py') ||
-           contains(matrix.test.paths, 'abx_plugins/plugins/defuddle/tests/test_defuddle.py') ||
-           contains(matrix.test.paths, 'abx_plugins/plugins/caddl/tests/test_caddl.py') ||
-           contains(matrix.test.paths, 'abx_plugins/plugins/nextcloud/tests/test_nextcloud.py') ||
-           contains(matrix.test.paths, 'tests/test_js_node_module_resolution.py') ||
-           contains(matrix.test.paths, 'tests/test_archivewebpage_cookie_policy.py'))
-        id: noble-font-archive
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ runner.temp }}/noble-font-archive
-          key: noble-font-v1-0.9.45-8-496969d65dc5664a3291e678d5cbef6815dc308ee5bf37b656c00af2cb490410
-
-      - name: Verify and stage Noble font archive for APT
-        if: steps.noble-font-archive.outcome == 'success'
-        id: stage-noble-font
-        shell: bash
-        run: |
-          bash .github/ci_stage_noble_font.sh
-
-      - name: Save verified Noble font archive
-        if: >-
-          steps.stage-noble-font.outputs.verified == 'true' && steps.noble-font-archive.outputs.cache-hit != 'true' &&
-          matrix.test.path == 'tests/test_archivewebpage_cookie_policy.py'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ runner.temp }}/noble-font-archive
-          key: ${{ steps.noble-font-archive.outputs.cache-primary-key }}
-
-      # Download once without skipping the real unpack/setup/--install-deps path.
-      - name: Restore exact Chrome vendor archive for response bytes
-        if: runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' && (matrix.test.path == 'abx_plugins/plugins/responses/tests/test_response_bytes.py' || matrix.test.path == 'abx_plugins/plugins/mobilesize/tests/test_mobilesize.py')
-        id: chrome-archive
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ runner.temp }}/chrome-vendor-archive
-          key: chrome-vendor-v1-linux-x64-157.0.8103.38-8cdeb344e9b2cefe59f4aea8d1d93d5d93054c03cde217665c16fc1f62e72a66
-
-      - name: Verify and stage exact Chrome vendor archive
-        if: runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' && (matrix.test.path == 'abx_plugins/plugins/responses/tests/test_response_bytes.py' || matrix.test.path == 'abx_plugins/plugins/mobilesize/tests/test_mobilesize.py')
-        shell: bash
-        run: |
-          set -euo pipefail
-          uv run --no-sync --no-sources python - <<'PYTHON'
-          import json
-          from pathlib import Path
-
-          config = json.loads(Path("abx_plugins/plugins/chrome/config.json").read_text())
-          chrome = next(binary for binary in config["required_binaries"] if binary["name"] == "{CHROME_BINARY}")
-          assert chrome["min_version"] == chrome["max_version"] == "157.0.8103.38"
-          assert chrome["overrides"]["puppeteer"]["install_args"] == ["chrome@157.0.8103.38", "--install-deps"]
-          PYTHON
-          archive_dir="$RUNNER_TEMP/chrome-vendor-archive"
-          archive="$archive_dir/157.0.8103.38-chrome-linux64.zip"
-          checksum=8cdeb344e9b2cefe59f4aea8d1d93d5d93054c03cde217665c16fc1f62e72a66
-          mkdir -p "$archive_dir"
-          if [[ ! -f "$archive" ]]; then
-            temporary="$(mktemp "$archive_dir/download.XXXXXX")"
-            trap 'rm -f -- "$temporary"' EXIT
-            curl --fail --location --silent --show-error \
-              'https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.38/linux64/chrome-linux64.zip?generation=1793667047341974' \
-              --output "$temporary"
-            printf '%s  %s\n' "$checksum" "$temporary" | sha256sum --check --strict
-            mv "$temporary" "$archive"
-          fi
-          printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check --strict
-          cache="$RUNNER_TEMP/runtime-abx-lib/puppeteer/cache/chrome"
-          browser="$cache/linux-157.0.8103.38/chrome-linux64/chrome"
-          if [[ ! -x "$browser" ]] || ! [[ "$("$browser" --version)" =~ ^Google\ Chrome\ for\ Testing\ 157\.0\.8103\.38[[:space:]]*$ ]]; then
-            mkdir -p "$cache"
-            cp "$archive" "$cache/157.0.8103.38-chrome-linux64.zip"
-          fi
-
-      # Save before pytest so downstream failures do not discard verified bytes.
-      - name: Save verified Chrome vendor archive
-        if: runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' && (matrix.test.path == 'abx_plugins/plugins/responses/tests/test_response_bytes.py' || matrix.test.path == 'abx_plugins/plugins/mobilesize/tests/test_mobilesize.py') && steps.chrome-archive.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ${{ runner.temp }}/chrome-vendor-archive
-          key: ${{ steps.chrome-archive.outputs.cache-primary-key }}
-
-      - name: Install display for headed anonymous provider tests
-        if: >-
-          runner.os == 'Linux' &&
-          (contains(matrix.test.paths, 'abx_plugins/plugins/figma/tests/test_figma.py') ||
-           contains(matrix.test.paths, 'abx_plugins/plugins/canva/tests/test_canva.py'))
         env:
-          ABXPKG_LIB_DIR: ${{ runner.temp }}/runtime-abx-lib
+          UV_NO_CACHE: ${{ strategy.job-index == 0 && '1' || '0' }}
+          UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
+          CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          CI_PYTHON: ${{ steps.python.outputs.python-version }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth
-          if [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]; then
-            # The sandbox preflight resolves Chrome before pytest can stage the font.
-            bash .github/ci_stage_noble_font.sh --lazy
-            chrome_sandbox="$(uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py)"
-            sudo install -o root -g root -m 4755 "$chrome_sandbox" /usr/local/sbin/archivebox-chrome-sandbox
-            echo 'CHROME_DEVEL_SANDBOX=/usr/local/sbin/archivebox-chrome-sandbox' >> "$GITHUB_ENV"
-            # Use SwiftShader only for WebGL; routing 2D PDF export through the
-            # emulated GPU stalls Figma on CPU-limited runners.
-            echo 'CHROME_ARGS_EXTRA=["--use-gl=angle","--use-angle=swiftshader-webgl","--enable-unsafe-swiftshader"]' >> "$GITHUB_ENV"
+          # Checkout cleans .venv and the runner clears its temp directory. Keep
+          # one environment per worker and Python, and reconcile it on every job.
+          if [[ "$CI_RUNNER_ENVIRONMENT" == self-hosted && "$UV_NO_CACHE" == 0 ]]; then
+            root="${RUNNER_TOOL_CACHE:?}/uv/$GITHUB_REPOSITORY/$RUNNER_NAME"
+            export UV_CACHE_DIR="$root/cache"
+            export UV_PROJECT_ENVIRONMENT="$root/$CI_PYTHON"
           fi
+          uv sync --locked --dev --no-sources --python "$pythonLocation/bin/python"
+          # Keep the override out of nested uv projects launched by tests.
+          if [[ "$CI_RUNNER_ENVIRONMENT" == self-hosted && "$UV_NO_CACHE" == 0 ]]; then
+            ln -sT "$UV_PROJECT_ENVIRONMENT" .venv
+          fi
+
+
+      # Browser installation can require privileged APT dependencies. Resolve
+      # those before the test namespace disables privilege escalation; the
+      # browser tests themselves still use only the offline proxy.
+      - name: Install Chrome prerequisites before isolating tests
+        if: inputs.replay_tests && matrix.test.shared_chrome_runtime
+        run: |
+          uv run --no-cache --no-sync --no-sources abxpkg env --install --json \
+            --deps-from=abx_plugins/plugins/chrome/config.json:required_binaries browsers \
+            > "$RUNNER_TEMP/chrome-env.json"
 
       - name: Login to Docker Hub for verifier builds
         if: >-
@@ -579,29 +704,40 @@ jobs:
 
       - name: Run ${{ matrix.test.path }}
         env:
-          TWOCAPTCHA_API_KEY: ${{ secrets.TWOCAPTCHA_API_KEY }}
           CHROME_HEADLESS: "True"
-          ABX_CI_STAGE_NOBLE_FONT: ${{ runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' && matrix.test.os == 'ubuntu-24.04' }}
           TEST_PATHS: ${{ join(matrix.test.paths, ' ') }}
+          CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          REPLAY_TESTS: ${{ inputs.replay_tests }}
         run: |
           set -Eeuo pipefail
+          # pytest gives each test a fresh HOME. Keep Docling's model files
+          # with the runner's dependencies so OCR runs reuse the same weights.
+          export HF_HUB_CACHE="$ABXPKG_LIB_DIR/cache/huggingface/hub"
+          # Several plugins deliberately crash real renderers. A piped core
+          # collector ignores ulimit and delays process exit and CDP events.
+          # Restore the disposable VM's setting on exit. Never change shared hosts.
+          if [[ "$CI_RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux ]]; then
+            ulimit -c 0
+            core_pattern=$(cat /proc/sys/kernel/core_pattern)
+            if [[ "$core_pattern" == '|'* ]]; then
+              sudo sysctl -q -w kernel.core_pattern=core
+              trap 'sudo sysctl -q -w "kernel.core_pattern=$core_pattern"' EXIT
+            fi
+          fi
           read -r -a test_paths <<< "$TEST_PATHS"
           mkdir -p "$RUNNER_TEMP/pytest"
-          export ABXPKG_LIB_DIR="$RUNNER_TEMP/runtime-abx-lib"
+          test_prefix=()
+          if [[ "$REPLAY_TESTS" == true ]]; then
+            test -f "${CI_REPLAY_SANDBOX:?Replay-only test network was not configured}"
+            test_prefix=(node "$CI_REPLAY_SANDBOX")
+          fi
           test_status=0
           for test_path in "${test_paths[@]}"; do
             test -f "$test_path"
             test_slug="${test_path//[^A-Za-z0-9_.-]/_}"
-            display_command=(env)
-            if [[ "$RUNNER_OS" == Linux ]]; then
-              case "$test_path" in
-                abx_plugins/plugins/figma/tests/test_figma.py|abx_plugins/plugins/canva/tests/test_canva.py)
-                  display_command=(xvfb-run -a)
-                  ;;
-              esac
-            fi
             pytest_status=0
-            "${display_command[@]}" uv run --no-cache --no-sync --no-sources pytest -vs -rA -n ${{ matrix.test.workers }} "$test_path" --durations=20 \
+            # Bash 3.2 with nounset treats a declared empty array as unset.
+            ${test_prefix[@]+"${test_prefix[@]}"} uv run --no-cache --no-sync --no-sources pytest -vs -rA -n ${{ matrix.test.workers }} "$test_path" --durations=20 \
               --basetemp="$RUNNER_TEMP/pytest/$test_slug" \
               --junitxml="$RUNNER_TEMP/test-results/$test_slug.xml" || pytest_status=$?
             uv run --no-project python .github/ci_test_status.py \
@@ -648,10 +784,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Save validated runtime dependencies
+        if: steps.runtime-cache.outcome == 'success' && steps.runtime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/runtime-abx-lib
+          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
+
   scheduled-complete:
     name: 'Scheduled inputs: ${{ needs.prepare.outputs.scheduled_key }}'
     needs: [prepare, run-tests, compatibility]
     if: needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.platform == 'macos'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - run: echo 'Scheduled macOS coverage completed successfully.'

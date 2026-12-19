@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Automatic summaries",
   "description": "Generate a summary from saved capture text using the configured OpenCode provider.",
   "type": "object",
@@ -10,6 +11,7 @@
   ],
   "required_binaries": [],
   "wait_for_background_cleanup": true,
+  "snapshot_output_group": "article_text",
   "output_mimetypes": [
     "text/markdown",
     "application/json"
@@ -60,6 +62,6 @@
       "description": "Saved snapshot paths or glob patterns, in preference order. The first nonempty source is used. No pages are fetched."
     }
   },
-  "category": "postprocessing",
+  "category": "metadata",
   "display_order": 86
 }

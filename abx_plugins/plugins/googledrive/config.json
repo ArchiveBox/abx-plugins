@@ -4,6 +4,14 @@
   "description": "Save Google Drive shared folders with the built-in ZIP download using the existing Chrome session.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_googledrive": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "drive.google.com",
+      "noresults": "Not a Google Drive folder URL"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

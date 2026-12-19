@@ -21,18 +21,21 @@ import threading
 import time
 from pathlib import Path
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import urlsplit
+from weakref import WeakKeyDictionary
 
 import psutil
 
 if TYPE_CHECKING:
-    import requests
+    import httpx
 
 from abx_plugins.plugins.base.agents import agent_skills
 
 _PROCESS: subprocess.Popen | None = None
 _PROCESS_READY: subprocess.Popen | None = None
+_PROCESS_PROVIDERS: bytes | None = None
+_PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_COMPATIBLE_API_KEY")
 _PROCESS_LOCK = threading.Lock()
 _SESSION_LOCK = threading.Lock()
 _ASSETS: dict[tuple[str, str, bytes], tuple[bytes, str]] = {}
@@ -41,6 +44,12 @@ _SERVER_USERNAME = "opencode"
 _LOGGER = logging.getLogger(__name__)
 _PROXY_PREFIX = "/admin/agent/opencode"
 _CONFIG_PATH = Path(__file__).with_name("config.json")
+_ServerState = Literal["down", "ready", "unavailable", "unsecured"]
+_ReadinessKey = tuple[str, str, tuple[str, str]]
+_INFLIGHT_READINESS: WeakKeyDictionary[
+    asyncio.AbstractEventLoop,
+    dict[_ReadinessKey, asyncio.Task[_ServerState]],
+] = WeakKeyDictionary()
 # Collections can be huge: never create checkpoint repos. Let OpenCode choose
 # an available model instead of pinning a provider model that can be retired.
 _DEFAULT_CONFIG = """{
@@ -53,7 +62,9 @@ _COLLECTION_IGNORE = (
 )
 
 _TEXT_CONTENT_TYPES = (
-    "text/",
+    "text/html",
+    "text/css",
+    "text/javascript",
     "application/javascript",
     "application/x-javascript",
 )
@@ -118,10 +129,14 @@ def _signal_owned_process(process: subprocess.Popen, sig: signal.Signals) -> Non
 
 def _owned_process_group_running(process: subprocess.Popen) -> bool:
     for member in psutil.process_iter(["pid", "status"]):
-        if member.info["status"] == psutil.STATUS_ZOMBIE:
-            continue
         try:
-            if os.getpgid(member.pid) == process.pid:
+            if os.getpgid(member.pid) != process.pid:
+                continue
+            if member.info["status"] != psutil.STATUS_ZOMBIE:
+                return True
+            # On Linux the thread-group leader can exit before the other
+            # threads release shared descriptors, including the listener.
+            if sys.platform == "linux" and member.num_threads() > 1:
                 return True
         except (OSError, psutil.Error):
             continue
@@ -227,6 +242,8 @@ def _settings(config: dict, data_dir: Path | None = None) -> dict:
 
 
 def _resolve_binary(binary: str, config: dict) -> tuple[Any, dict[str, str]]:
+    from abxpkg.exceptions import BinaryLoadError
+
     try:
         from abxpkg import BinProvider
         from abx_plugins.plugins.base.utils import load_required_binary_from_config
@@ -249,6 +266,10 @@ def _resolve_binary(binary: str, config: dict) -> tuple[Any, dict[str, str]]:
                 binary,
             )
         ]
+    except BinaryLoadError:
+        # Preserve a missing or incompatible dependency as a distinct failure.
+        # The Agent can offer installation help without parsing provider logs.
+        raise
     except Exception as err:
         raise RuntimeError(
             f"OpenCode dependency is not installed from required_binaries: {err}",
@@ -319,6 +340,16 @@ def _ensure_project_files(settings: dict) -> None:
     opencode_config_path = settings["config_home"] / "opencode" / "opencode.jsonc"
     if not opencode_config_path.exists():
         opencode_config_path.write_text(_DEFAULT_CONFIG)
+
+    # OpenCode installs @opencode-ai/plugin on its server thread. npm's
+    # automatic audit can monopolize that thread and stall every request.
+    # Scope this to the managed install so terminal commands keep their own
+    # npm policy and existing administrator settings always win.
+    try:
+        with opencode_config_path.with_name(".npmrc").open("x") as npmrc:
+            npmrc.write("audit=false\n")
+    except FileExistsError:
+        pass
 
     if settings.get("browser_command"):
         browser_skill = (
@@ -459,8 +490,20 @@ def _owned_process_running() -> bool:
     return process is not None and process.poll() is None
 
 
-def _owned_process_ready() -> bool:
+def _provider_digest(settings: dict) -> bytes:
+    # OpenCode reads these at startup. Compare only provider inputs so unrelated
+    # Machine edits leave the Agent and its terminals running.
+    config = settings["config"]
+    keys = (*_PROVIDER_KEYS, "OPENCODE_MODEL", "OPENAI_COMPATIBLE_BASE_URL")
+    return hashlib.sha256(
+        json.dumps([config.get(key) or "" for key in keys]).encode(),
+    ).digest()
+
+
+def _owned_process_ready(settings: dict | None = None) -> bool:
     process = _PROCESS_READY
+    if settings and _PROCESS_PROVIDERS != _provider_digest(settings):
+        return False
     return process is not None and process is _PROCESS and process.poll() is None
 
 
@@ -502,22 +545,59 @@ def _auth_header(settings: dict) -> str:
     return "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
 
 
-def _server_state(settings: dict, timeout: float = 2) -> str:
-    """Return "ready", "unsecured" (answers without credentials), or "down"."""
+def _server_state(
+    settings: dict,
+    timeout: float = 2,
+    *,
+    auth: tuple[str, str] | None = None,
+) -> _ServerState:
+    """Distinguish a refused connection from an occupied endpoint we cannot verify."""
     import requests
+
+    started = time.monotonic()
+
+    def observed(
+        state: _ServerState,
+        stage: str,
+        detail: int | str | None = None,
+    ) -> _ServerState:
+        if os.environ.get("ARCHIVEBOX_OPENCODE_READINESS_TRACE") == "1":
+            _LOGGER.warning(
+                "OpenCode readiness state=%s stage=%s detail=%s elapsed_ms=%d owned=%s",
+                state,
+                stage,
+                detail,
+                round((time.monotonic() - started) * 1000),
+                _owned_process_running(),
+            )
+        return state
 
     try:
         response = requests.get(
             f"{settings['origin']}/global/health",
-            auth=_server_auth(settings),
+            auth=_server_auth(settings) if auth is None else auth,
             timeout=timeout,
         )
-        if response.status_code != 200:
-            return "down"
+    except requests.ConnectionError as error:
+        # A slow or unrelated listener is not a free port. requests/urllib3
+        # wrap the socket refusal; only that failure permits a new server.
+        cause = error.__cause__ or error.__context__
+        while cause is not None:
+            if isinstance(cause, ConnectionRefusedError):
+                return "down"
+            cause = cause.__cause__ or cause.__context__
+        return observed("unavailable", "authenticated", type(error).__name__)
+    except requests.RequestException as error:
+        return observed("unavailable", "authenticated", type(error).__name__)
+    if response.status_code != 200:
+        return observed("unavailable", "authenticated", response.status_code)
+    try:
         anonymous = requests.get(f"{settings['origin']}/session", timeout=timeout)
-        return "unsecured" if anonymous.status_code != 401 else "ready"
-    except requests.RequestException:
-        return "down"
+    except requests.RequestException as error:
+        return observed("unavailable", "anonymous", type(error).__name__)
+    if anonymous.status_code == 401:
+        return "ready"
+    return observed("unsecured", "anonymous", anonymous.status_code)
 
 
 def _health(settings: dict, timeout: float = 2) -> bool:
@@ -532,10 +612,33 @@ def _unsecured_error(settings: dict) -> str:
     )
 
 
+def configure_task_model(content, config, model):
+    """Apply the selected model to this OpenCode process only."""
+    provider, separator, model_id = model.partition("/")
+    if not separator or not provider or not model_id:
+        raise ValueError("Model must use provider/model format.")
+    content["model"] = model
+    url = config.get("OPENAI_COMPATIBLE_BASE_URL")
+    if provider == "openai-compatible" and url:
+        # OpenCode otherwise uses the collection's small model for titles,
+        # which can send part of a self-hosted task to a cloud provider.
+        content["small_model"] = model
+        # Register only the selected model for this request. Overriding OpenAI's
+        # own endpoint could send a saved cloud credential to a local server.
+        options = {"baseURL": url.rstrip("/")}
+        if config.get("OPENAI_COMPATIBLE_API_KEY"):
+            options["apiKey"] = "{env:OPENAI_COMPATIBLE_API_KEY}"
+        content.setdefault("provider", {})[provider] = {
+            "npm": "@ai-sdk/openai-compatible",
+            "options": options,
+            "models": {model_id: {"name": model_id}},
+        }
+
+
 def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str, str]:
     """Shared environment for the Agent server and background OpenCode CLI tasks."""
     workdir = settings["workdir"].resolve()
-    return {
+    env = {
         **os.environ,
         **binary_env,
         "ARCHIVEBOX_BASE_URL": str(settings.get("archivebox_base_url", "")),
@@ -579,23 +682,95 @@ def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str,
         "XDG_STATE_HOME": str(settings["state_home"]),
         "XDG_CACHE_HOME": str(settings["cache_home"]),
     }
+    # The Docker image sets this placeholder for Chrome. OpenCode treats
+    # any nonempty value as a connected Google provider and hides setup.
+    if env.get("GOOGLE_API_KEY") == "no":
+        del env["GOOGLE_API_KEY"]
+    return env
+
+
+def _await_owned_startup(settings: dict) -> bool:
+    # Only a process we launched may have an in-progress startup to join.
+    if not _owned_process_running():
+        return False
+    with _PROCESS_LOCK:
+        # Stop only our own stale server before probing the port. A successful
+        # health check alone cannot tell whether a saved key has changed.
+        if _owned_process_ready() and not _owned_process_ready(settings):
+            _stop_owned_process()
+        return _owned_process_ready(settings)
+
+
+async def _inflight_server_state(settings: dict, auth: tuple[str, str]) -> _ServerState:
+    loop = asyncio.get_running_loop()
+    pending = _INFLIGHT_READINESS.setdefault(loop, {})
+    key = (settings["origin"], os.fspath(settings["opencode_dir"]), auth)
+    task = pending.get(key)
+    # A finished check says nothing about the listener on the next request.
+    if task is None or task.done():
+        task = loop.create_task(asyncio.to_thread(_server_state, settings, auth=auth))
+        pending[key] = task
+
+        def discard(done: asyncio.Task[_ServerState]) -> None:
+            if pending.get(key) is done:
+                pending.pop(key)
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(discard)
+    # A disappearing browser must not leave other requests without validation.
+    return await asyncio.shield(task)
 
 
 def _ensure_opencode(settings: dict) -> tuple[bool, str]:
-    global _PROCESS, _PROCESS_READY
-    started_process: subprocess.Popen | None = None
-    workdir = settings["workdir"].resolve()
+    if _owned_process_ready(settings) or _await_owned_startup(settings):
+        return True, ""
+    process = _PROCESS
+    return _finish_opencode_check(settings, process, _server_state(settings))
 
+
+async def _ensure_opencode_async(settings: dict) -> tuple[bool, str]:
+    if _owned_process_ready(settings):
+        return True, ""
+    if _owned_process_running() and await asyncio.to_thread(
+        _await_owned_startup,
+        settings,
+    ):
+        return True, ""
+    process = _PROCESS
+    auth = await asyncio.to_thread(_server_auth, settings)
+    state = await _inflight_server_state(settings, auth)
+    if state == "ready":
+        return _finish_opencode_check(settings, process, state)
+    return await asyncio.to_thread(_finish_opencode_check, settings, process, state)
+
+
+def _finish_opencode_check(
+    settings: dict,
+    process: subprocess.Popen | None,
+    state: _ServerState,
+) -> tuple[bool, str]:
+    global _PROCESS, _PROCESS_READY, _PROCESS_PROVIDERS
+    if state == "ready":
+        if process is not None and process is _PROCESS and process.poll() is None:
+            _PROCESS_READY = process
+        return True, ""
+    if state == "unsecured":
+        return False, _unsecured_error(settings)
+    if state == "unavailable":
+        # A local starter may have claimed the port during this probe. Join
+        # only that owned startup; an external listener still fails closed.
+        if _PROCESS is not process and _await_owned_startup(settings):
+            return True, ""
+        return (
+            False,
+            "The OpenCode listener did not pass the authenticated readiness check.",
+        )
+
+    workdir = settings["workdir"].resolve()
     with _PROCESS_LOCK:
-        if _owned_process_ready():
+        if _owned_process_ready(settings):
             return True, ""
-        state = _server_state(settings)
-        if state == "ready":
-            if _owned_process_running():
-                _PROCESS_READY = _PROCESS
-            return True, ""
-        if state == "unsecured" and not _owned_process_running():
-            return False, _unsecured_error(settings)
         if _owned_process_running():
             _stop_owned_process(_PROCESS)
 
@@ -608,6 +783,16 @@ def _ensure_opencode(settings: dict) -> tuple[bool, str]:
             return False, str(err)
 
         env = process_environment(settings, binary_env)
+        # Use Machine settings for the shared Agent. A Persona's credentials
+        # belong to its individual jobs and must never enter the auth store.
+        config = settings["config"]
+        for key in _PROVIDER_KEYS:
+            if config.get(key):
+                env[key] = config[key]
+        if model := config.get("OPENCODE_MODEL"):
+            content = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+            configure_task_model(content, config, model)
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(content)
         # Server-only: `opencode run` CLI tasks share process_environment but
         # start their own in-process server and must not inherit this login.
         env["OPENCODE_SERVER_USERNAME"], env["OPENCODE_SERVER_PASSWORD"] = _server_auth(
@@ -627,6 +812,11 @@ def _ensure_opencode(settings: dict) -> tuple[bool, str]:
             return True, ""
         if state == "unsecured":
             return False, _unsecured_error(settings)
+        if state == "unavailable":
+            return (
+                False,
+                "The OpenCode listener did not pass the authenticated readiness check.",
+            )
 
         binary_abspath = binary.loaded_abspath
         if binary.loaded_binprovider is not None:
@@ -650,6 +840,7 @@ def _ensure_opencode(settings: dict) -> tuple[bool, str]:
                 stdout=subprocess.DEVNULL,
                 start_new_session=True,
             )
+            _PROCESS_PROVIDERS = _provider_digest(settings)
             _PROCESS_READY = None
             started_process = _PROCESS
         except FileNotFoundError:
@@ -760,7 +951,7 @@ def _rewrite_text(body: bytes, origin: str) -> bytes:
     return text.encode("utf-8")
 
 
-def _response_headers(upstream: requests.Response, settings: dict) -> dict[str, str]:
+def _response_headers(upstream: httpx.Response, settings: dict) -> dict[str, str]:
     headers = {}
     for key, value in upstream.headers.items():
         lower = key.lower()
@@ -779,14 +970,19 @@ def _response_headers(upstream: requests.Response, settings: dict) -> dict[str, 
                 value = value.replace(settings["origin"], _PROXY_PREFIX, 1)
             elif value.startswith("/"):
                 value = f"{_PROXY_PREFIX}{value}"
-        headers[key] = value
+        headers[key.title()] = value
     return headers
 
 
 atexit.register(_stop_owned_process)
 
 
-def agent_context(settings: dict, session_id: str = "") -> dict:
+def agent_context(
+    settings: dict,
+    session_id: str = "",
+    *,
+    workdir: Path | None = None,
+) -> dict:
     if session_id and not re.fullmatch(r"ses_[A-Za-z0-9]+", session_id):
         raise ValueError("Invalid agent session ID")
     _ensure_server_context(settings)
@@ -797,7 +993,7 @@ def agent_context(settings: dict, session_id: str = "") -> dict:
         "proxy_url": _session_route(settings)
         + (f"/{session_id}" if session_id else ""),
         "proxy_prefix": _PROXY_PREFIX,
-        "workdir": str(settings["workdir"].resolve()),
+        "workdir": str((workdir or settings["workdir"]).resolve()),
         "recent_session_id": session_id,
     }
 
@@ -807,7 +1003,7 @@ async def _event_chunks(settings, path, method, params, headers):
 
     # Stream failures happen after the host returns response headers.
     try:
-        if not _owned_process_ready():
+        if not _owned_process_ready(settings):
             ok, error = await asyncio.to_thread(_ensure_opencode, settings)
             if not ok:
                 raise RuntimeError(error)
@@ -885,10 +1081,79 @@ async def websocket_proxy(settings, path, query, protocols, receive, send):
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-def proxy(settings: dict, method: str, path: str, params, headers, body: bytes):
-    """Forward a request after the host authenticates it and checks its origin."""
-    import requests
+_PROXY_CHUNK = 64 * 1024
+_MAX_REWRITE_BYTES = 16 * 1024 * 1024
+_MAX_ASSET_CACHE_BYTES = 32 * 1024 * 1024
+_ASSETS_LOCK = threading.Lock()
 
+
+class ProxyBody:
+    """Raw upstream stream explicitly owned by the downstream response."""
+
+    def __init__(self, chunks, upstream, client):
+        self.chunks = chunks
+        self.upstream = upstream
+        self.client = client
+        self.closed = False
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            try:
+                self.upstream.close()
+            finally:
+                self.client.close()
+
+    def __iter__(self):
+        try:
+            yield from self.chunks
+        finally:
+            self.close()
+
+
+def _bounded_proxy_body(chunks, max_bytes):
+    content = bytearray()
+    for chunk in chunks:
+        if len(content) + len(chunk) > max_bytes:
+            raise RuntimeError("OpenCode response exceeded the buffering limit")
+        content.extend(chunk)
+    return bytes(content)
+
+
+def _remember_asset(key, cached):
+    if len(cached[0]) > _MAX_ASSET_CACHE_BYTES:
+        return
+    # Count and byte bounds are shared by all concurrent requests.
+    with _ASSETS_LOCK:
+        while _ASSETS and (
+            len(_ASSETS) >= 8
+            or sum(len(asset[0]) for asset in _ASSETS.values()) + len(cached[0])
+            > _MAX_ASSET_CACHE_BYTES
+        ):
+            _ASSETS.pop(next(iter(_ASSETS)), None)
+        _ASSETS[key] = cached
+
+
+def _proxy_route(
+    settings,
+    method,
+    path,
+) -> tuple[Literal["event", "session", "upstream"], str]:
+    if method == "GET" and (path == "event" or path.endswith("/event")):
+        return "event", ""
+    entry = _session_route(settings).removeprefix(_PROXY_PREFIX + "/")
+    return ("session" if method == "GET" and path == entry else "upstream"), entry
+
+
+def _proxy_needs_readiness(settings, route, path):
+    return route != "event" and (
+        route == "session"
+        or path == "global/health"
+        or not _owned_process_ready(settings)
+    )
+
+
+def _prepare_proxy(settings, method, path, params, headers, *, route, session_entry):
     forwarded = {
         key: value
         for key, value in headers.items()
@@ -896,7 +1161,7 @@ def proxy(settings: dict, method: str, path: str, params, headers, body: bytes):
         in {"accept", "accept-language", "content-type", "range", "user-agent"}
         or key.lower().startswith("x-opencode-")
     }
-    if method == "GET" and (path == "event" or path.endswith("/event")):
+    if route == "event":
         return (
             200,
             {
@@ -905,17 +1170,11 @@ def proxy(settings: dict, method: str, path: str, params, headers, body: bytes):
                 "X-Accel-Buffering": "no",
             },
             _event_chunks(settings, path, method, params, forwarded),
-        )
+        ), forwarded
 
     # This entry route belongs to the wrapper iframe. Resolve its collection
     # session here so the welcome panel and admin navigation load immediately.
-    session_entry = _session_route(settings).removeprefix(
-        _PROXY_PREFIX + "/",
-    )
-    if method == "GET" and path == session_entry:
-        ok, error = _ensure_opencode(settings)
-        if not ok:
-            raise RuntimeError(error)
+    if route == "session":
         with _SESSION_LOCK:
             session_id = _ensure_default_session(settings)
         return (
@@ -925,71 +1184,275 @@ def proxy(settings: dict, method: str, path: str, params, headers, body: bytes):
                 "Cache-Control": "no-store",
             },
             b"",
-        )
+        ), forwarded
 
-    if path == "global/health" or not _owned_process_ready():
-        ok, error = _ensure_opencode(settings)
-        if not ok:
-            raise RuntimeError(error)
+    return None, {
+        **forwarded,
+        "Authorization": _auth_header(settings),
+        "Accept-Encoding": "identity",
+    }
 
-    with requests.request(
+
+def _proxy_request(settings, method, path, params, forwarded, body):
+    import httpx
+
+    # OpenCode owns an OAuth user interaction and its expiry. Keep the old
+    # unbounded *read* wait there, but don't change the connection deadline.
+    human_login = method == "POST" and re.fullmatch(
+        r"provider/[^/]+/oauth/callback",
+        path,
+    )
+    timeout = httpx.Timeout(settings["timeout"])
+    if human_login:
+        timeout.read = None
+    return httpx.Request(
         method,
         _proxy_url(settings, path),
         params=params,
-        data=body if method not in {"GET", "HEAD"} else None,
-        headers={**forwarded, "Authorization": _auth_header(settings)},
-        # OAuth callbacks are long polls: OpenCode waits for the human to
-        # authorize or cancel, and owns that flow's expiry. Keep connection
-        # establishment bounded, but do not turn a pending login into a 503.
-        timeout=(settings["timeout"], None)
-        if method == "POST" and re.fullmatch(r"provider/[^/]+/oauth/callback", path)
-        else settings["timeout"],
-        allow_redirects=False,
-    ) as upstream:
-        content = upstream.content
-        response_headers = _response_headers(upstream, settings)
-        content_type = upstream.headers.get("Content-Type", "")
-        asset = (
-            method == "GET"
-            and path.startswith("assets/")
-            and upstream.status_code == 200
-        )
-        # Content identity handles new builds without a TTL or restart hook.
-        key = (
-            (
-                settings["origin"],
-                content_type,
-                hashlib.sha256(content).digest(),
-            )
-            if asset
-            else None
-        )
+        content=body if method not in {"GET", "HEAD"} else None,
+        headers=forwarded,
+        extensions={"timeout": timeout.as_dict()},
+    )
+
+
+def _body_plan(upstream, settings, method, path):
+    response_headers = _response_headers(upstream, settings)
+    response_headers["Cache-Control"] = "no-store"
+    content_type = upstream.headers.get("Content-Type", "")
+    encoding = upstream.headers.get("Content-Encoding", "identity").lower()
+    length = upstream.headers.get("Content-Length", "")
+    small = length.isdigit() and int(length) <= _PROXY_CHUNK
+    mime = content_type.split(";", 1)[0].lower()
+    # OpenCode resolves environment credentials into these JSON responses.
+    # The picker needs provider IDs and models, never the server-side keys.
+    providers = mime == "application/json" and path.strip("/") in {
+        "provider",
+        "config",
+        "config/providers",
+        "global/config",
+    }
+    if providers and upstream.status_code == 206:
+        raise RuntimeError("OpenCode returned a partial provider configuration")
+    rewrite = providers or (upstream.status_code != 206 and mime in _TEXT_CONTENT_TYPES)
+    cacheable = (
+        method == "GET"
+        and path.startswith("assets/")
+        and upstream.status_code == 200
+        and encoding == "identity"
+        and (rewrite or small)
+    )
+    max_bytes = (
+        _MAX_REWRITE_BYTES
+        if rewrite
+        else _PROXY_CHUNK
+        if small and encoding == "identity"
+        else None
+    )
+    if not rewrite:
+        if length:
+            response_headers["Content-Length"] = length
+        if encoding != "identity":
+            response_headers["Content-Encoding"] = upstream.headers["Content-Encoding"]
+    elif method != "HEAD" and encoding != "identity":
+        raise RuntimeError("OpenCode sent encoded text that requires rewriting")
+    return response_headers, content_type, rewrite, cacheable, max_bytes
+
+
+def _buffered_proxy_result(
+    settings,
+    headers,
+    status,
+    response_headers,
+    content_type,
+    rewrite,
+    cacheable,
+    content,
+):
+    key = (
+        (settings["origin"], content_type, hashlib.sha256(content).digest())
+        if cacheable
+        else None
+    )
+    with _ASSETS_LOCK:
         cached = _ASSETS.get(key) if key is not None else None
-        if cached is not None:
-            content = cached[0]
-        else:
-            if content_type.startswith(_TEXT_CONTENT_TYPES):
-                content = _rewrite_text(content, settings["origin"])
-            if key is not None:
-                # Upstream's ETag describes different bytes after rewriting.
-                cached = content, f'"{hashlib.sha256(content).hexdigest()}"'
-                # Keep only outputs, not a second copy of each multi-MB input.
-                if len(_ASSETS) >= 8:
-                    _ASSETS.pop(next(iter(_ASSETS), key), None)
-                _ASSETS[key] = cached
-        response_headers["Cache-Control"] = "no-store"
-        if cached is not None:
-            # Hashed build assets contain no session data. Cache only privately;
-            # API responses and the HTML entrypoint must always remain fresh.
-            response_headers["Cache-Control"] = "private, max-age=3600"
-            response_headers["ETag"] = cached[1]
-            validators = {
-                tag.strip().removeprefix("W/")
-                for tag in headers.get("If-None-Match", "").split(",")
-            }
-            if cached[1] in validators or "*" in validators:
-                return 304, response_headers, b""
-        return upstream.status_code, response_headers, content
+    if cached is not None:
+        content = cached[0]
+    else:
+        if rewrite and content_type.split(";", 1)[0].lower() == "application/json":
+            data = json.loads(content)
+            if isinstance(data, dict):
+                for provider in (
+                    *data.get("all", []),
+                    *data.get("providers", []),
+                    *data.get("provider", {}).values(),
+                ):
+                    provider.pop("key", None)
+                    provider.get("options", {}).pop("apiKey", None)
+                content = json.dumps(data, separators=(",", ":")).encode()
+        elif rewrite:
+            content = _rewrite_text(content, settings["origin"])
+        if key is not None:
+            cached = content, f'"{hashlib.sha256(content).hexdigest()}"'
+            _remember_asset(key, cached)
+    if cached is not None:
+        response_headers["Cache-Control"] = "private, max-age=3600"
+        response_headers["ETag"] = cached[1]
+        validators = {
+            tag.strip().removeprefix("W/")
+            for tag in headers.get("If-None-Match", "").split(",")
+        }
+        if cached[1] in validators or "*" in validators:
+            response_headers.pop("Content-Length", None)
+            return 304, response_headers, b""
+    return status, response_headers, content
+
+
+def proxy(
+    settings: dict,
+    method: str,
+    path: str,
+    params,
+    headers,
+    body: bytes,
+    *,
+    allow_stream=True,
+):
+    """WSGI transport, or bounded fallback for older Core ASGI hosts."""
+    import httpx
+
+    route, entry = _proxy_route(settings, method, path)
+    if _proxy_needs_readiness(settings, route, path):
+        ok, error = _ensure_opencode(settings)
+        if not ok:
+            raise RuntimeError(error)
+    immediate, forwarded = _prepare_proxy(
+        settings,
+        method,
+        path,
+        params,
+        headers,
+        route=route,
+        session_entry=entry,
+    )
+    if immediate is not None:
+        return immediate
+    # Use the public transport to retain streaming without HTTPX Client's
+    # request-URL INFO log. This is a configured OpenCode origin, no redirects.
+    client = httpx.HTTPTransport()
+    upstream = None
+    transferred = False
+    try:
+        upstream = client.handle_request(
+            _proxy_request(settings, method, path, params, forwarded, body),
+        )
+        response_headers, content_type, rewrite, cacheable, max_bytes = _body_plan(
+            upstream,
+            settings,
+            method,
+            path,
+        )
+        if method == "HEAD":
+            return upstream.status_code, response_headers, b""
+        chunks = upstream.iter_raw(chunk_size=_PROXY_CHUNK)
+        if max_bytes is None and allow_stream:
+            transferred = True
+            return (
+                upstream.status_code,
+                response_headers,
+                ProxyBody(chunks, upstream, client),
+            )
+        content = _bounded_proxy_body(chunks, max_bytes or _MAX_REWRITE_BYTES)
+        return _buffered_proxy_result(
+            settings,
+            headers,
+            upstream.status_code,
+            response_headers,
+            content_type,
+            rewrite,
+            cacheable,
+            content,
+        )
+    finally:
+        if not transferred:
+            try:
+                if upstream is not None:
+                    upstream.close()
+            finally:
+                client.close()
+
+
+async def proxy_async(settings, method, path, params, headers, body, *, own):
+    """Native ASGI transport; Core owns the connection through the last send."""
+    import httpx
+
+    route, entry = _proxy_route(settings, method, path)
+    if _proxy_needs_readiness(settings, route, path):
+        ok, error = await _ensure_opencode_async(settings)
+        if not ok:
+            raise RuntimeError(error)
+    immediate, forwarded = await asyncio.to_thread(
+        _prepare_proxy,
+        settings,
+        method,
+        path,
+        params,
+        headers,
+        route=route,
+        session_entry=entry,
+    )
+    if immediate is not None:
+        return immediate
+    client = httpx.AsyncHTTPTransport()
+
+    upstream = None
+    closed = False
+
+    async def close():
+        nonlocal closed
+        if not closed:
+            closed = True
+            try:
+                if upstream is not None:
+                    await upstream.aclose()
+            finally:
+                await client.aclose()
+
+    # Register before starting any I/O, so a pre-header disconnect has the
+    # same cleanup path as a never-iterated or partially sent response.
+    own(close)
+    upstream = await client.handle_async_request(
+        _proxy_request(settings, method, path, params, forwarded, body),
+    )
+    response_headers, content_type, rewrite, cacheable, max_bytes = _body_plan(
+        upstream,
+        settings,
+        method,
+        path,
+    )
+    if method == "HEAD":
+        return upstream.status_code, response_headers, b""
+    if max_bytes is None:
+        return (
+            upstream.status_code,
+            response_headers,
+            upstream.aiter_raw(chunk_size=_PROXY_CHUNK),
+        )
+    content = bytearray()
+    async for chunk in upstream.aiter_raw(chunk_size=_PROXY_CHUNK):
+        if len(content) + len(chunk) > max_bytes:
+            raise RuntimeError("OpenCode response exceeded the buffering limit")
+        content.extend(chunk)
+    return await asyncio.to_thread(
+        _buffered_proxy_result,
+        settings,
+        headers,
+        upstream.status_code,
+        response_headers,
+        content_type,
+        rewrite,
+        cacheable,
+        bytes(content),
+    )
 
 
 def _configure_gallery(model, config, data_dir):
@@ -1046,6 +1509,8 @@ def _configure_gallery(model, config, data_dir):
 if __name__ == "__main__":
     from contextlib import redirect_stdout
 
+    from requests import RequestException
+
     try:
         request = json.load(sys.stdin)
         with redirect_stdout(sys.stderr):
@@ -1060,7 +1525,7 @@ if __name__ == "__main__":
         KeyError,
         RuntimeError,
         OSError,
-        requests.RequestException,
+        RequestException,
     ) as error:
         print(str(error), file=sys.stderr)
         sys.exit(1)

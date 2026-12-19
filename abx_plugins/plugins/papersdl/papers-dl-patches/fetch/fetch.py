@@ -6,12 +6,12 @@ from typing import Iterable
 from urllib.parse import urlsplit
 
 import aiohttp
-import pdf2doi
 from bs4 import BeautifulSoup
 from loguru import logger
 from parse.parse import parse_ids_from_text
 
 from providers import (
+    TIMEOUT,
     arxiv,
     biorxiv,
     medrxiv,
@@ -23,27 +23,23 @@ from providers import (
     osti,
     pmc,
     publisher,
-    scidb,
     scihub,
     zenodo,
 )
 
-all_providers = [
-    "unpaywall",
-    "publisher",
-    "pmc",
-    "europepmc",
-    "biorxiv",
-    "medrxiv",
-    "zenodo",
-    "figshare",
-    "ntrs",
-    "osti",
-    "hal",
-    "scihub",
-    "scidb",
-    "arxiv",
+# Try the common sources individually. On a miss, overlap independent
+# metadata requests, but still prefer PDFs in provider order and keep
+# mirror discovery last. Four citation workers share the host with Chrome.
+provider_groups = [
+    ["unpaywall"],
+    ["publisher"],
+    ["pmc", "europepmc"],
+    ["biorxiv", "medrxiv", "zenodo", "figshare"],
+    ["ntrs", "osti", "hal"],
+    ["scihub"],
+    ["arxiv"],
 ]
+all_providers = [provider for group in provider_groups for provider in group]
 
 
 def match_available_providers(
@@ -65,7 +61,7 @@ def match_available_providers(
     return matching_providers
 
 
-async def get_urls(session, identifier, providers):
+async def get_urls(session, identifier, providers, *, downloaded=None):
     urls = []
     if providers == "all":
         providers = all_providers
@@ -85,7 +81,7 @@ async def get_urls(session, identifier, providers):
         if mp == "medrxiv":
             urls.extend(await medrxiv.get_urls(session, identifier))
         if mp == "publisher":
-            urls.extend(await publisher.get_urls(session, identifier))
+            urls.extend(await publisher.get_urls(session, identifier, downloaded=downloaded))
         if mp == "pmc":
             urls.extend(await pmc.get_urls(session, identifier))
         if mp == "zenodo":
@@ -100,15 +96,16 @@ async def get_urls(session, identifier, providers):
             urls.extend(await hal.get_urls(session, identifier))
         if mp == "scihub":
             urls.extend(await scihub.get_direct_urls(session, identifier))
-        if mp == "scidb":
-            urls.append(await scidb.get_url(session, identifier))
         if mp == "arxiv":
             urls.append(await arxiv.get_url(identifier))
 
     # if the catch-all "scihub" provider isn't given, we look for
     # specific Sci-Hub urls. if we find specific Sci-Hub URLs in the
     # user input, we only use those
-    specific_providers = [p for p in providers if p not in matching_providers]
+    # Retired provider names must never trigger a mirror directory request.
+    specific_providers = [
+        p for p in providers if p and p not in matching_providers and p.casefold() != "scidb"
+    ]
     if "scihub" not in providers and specific_providers:
         matching_scihub_urls = match_available_providers(
             specific_providers, await scihub.get_available_scihub_urls()
@@ -141,7 +138,7 @@ async def fetch(session, identifier, providers) -> tuple | None:
                     "User-Agent": session.headers.get("User-Agent", pmc.USER_AGENT)
                 }
             async with session.get(
-                url, timeout=aiohttp.ClientTimeout(total=30), headers=headers
+                url, timeout=TIMEOUT, headers=headers
             ) as response:
                 response.raise_for_status()
                 content = await response.read()
@@ -174,16 +171,14 @@ async def fetch(session, identifier, providers) -> tuple | None:
         if providers == "all"
         else [p.strip() for p in providers.split(",")]
     )
-    # Download before discovering the next provider, so a dead mirror or slow
-    # repository cannot delay a PDF already found by an earlier provider.
+    if any(p.casefold() == "scidb" for p in selected):
+        logger.warning("scidb is disabled")
+        selected = [p for p in selected if p and p.casefold() != "scidb"]
+        if not selected:
+            raise ValueError("scidb is disabled")
     seen = set()
-    for provider in selected:
-        try:
-            urls = await get_urls(session, identifier, provider)
-        except (aiohttp.ClientError, asyncio.TimeoutError) as error:
-            logger.error("{} discovery failed: {}: {}", provider, type(error).__name__, error)
-            errors.append(error)
-            continue
+
+    async def download(urls):
         urls = list(dict.fromkeys(url for url in urls if url and url not in seen))
         seen.update(urls)
         tasks = [asyncio.create_task(get_wrapper(url)) for url in urls]
@@ -197,6 +192,40 @@ async def fetch(session, identifier, providers) -> tuple | None:
                 if not task.done():
                     task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+        return None
+
+    # Explicit selections are strictly sequential, including custom mirrors.
+    groups = provider_groups if providers == "all" else [[p] for p in selected]
+    for group in groups:
+        downloaded = {}
+        lookups = {
+            provider: asyncio.create_task(
+                get_urls(session, identifier, provider, downloaded=downloaded)
+            )
+            for provider in group
+        }
+        try:
+            for provider, lookup in lookups.items():
+                try:
+                    urls = await lookup
+                except (aiohttp.ClientError, asyncio.TimeoutError) as error:
+                    logger.error("{} discovery failed: {}: {}", provider, type(error).__name__, error)
+                    errors.append(error)
+                    continue
+                # Publisher discovery can itself return a PDF. Reuse those
+                # bytes without bypassing the CLI's identity checks.
+                for url in urls:
+                    if url in downloaded:
+                        return downloaded[url], url
+                result = await download(urls)
+                if result is not None:
+                    return result
+        finally:
+            # A successful earlier provider owns the result. Do not leave
+            # sibling requests running after closing their shared session.
+            for lookup in lookups.values():
+                lookup.cancel()
+            await asyncio.gather(*lookups.values(), return_exceptions=True)
     if errors:
         kinds = ", ".join(dict.fromkeys(type(error).__name__ for error in errors))
         raise RuntimeError(f"No PDF downloaded; {len(errors)} provider request(s) failed ({kinds})") from errors[0]
@@ -230,6 +259,10 @@ def rename(out_dir, path, name=None, identifier=None) -> str:
     possible. Adds the PDF extension. Returns the new path if renaming was
     successful, or the original path if not.
     """
+
+    # Each citation runs in its own process. Failed searches have no PDF
+    # to name and should never load the metadata extraction libraries.
+    import pdf2doi
 
     logger.info("Finding paper title")
     pdf2doi.config.set("verbose", False)

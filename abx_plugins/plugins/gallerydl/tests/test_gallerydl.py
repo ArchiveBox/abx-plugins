@@ -11,10 +11,12 @@ Tests verify:
 7. Handles non-gallery URLs gracefully
 """
 
+import json
+import os
 import subprocess
+import sys
 import tempfile
 import time
-import os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -76,6 +78,53 @@ def test_verify_deps_with_abxpkg():
     )
 
 
+@pytest.mark.parametrize(
+    ("url", "subcategory"),
+    [
+        ("https://www.wikipedia.org/", None),
+        ("https://en.wikipedia.org", None),
+        ("https://en.wikipedia.org/", "article"),
+        ("https://en.wikipedia.org/wiki/ArchiveBox", "article"),
+    ],
+)
+def test_wikimedia_gallery_scope(tmp_path, url, subcategory):
+    if url == "https://en.wikipedia.org/":
+        # Chrome navigation fields from a real Wikipedia homepage capture.
+        (tmp_path / "chrome").mkdir()
+        (tmp_path / "chrome/navigation.json").write_text(
+            json.dumps(
+                {
+                    "url": url,
+                    "finalUrl": "https://en.wikipedia.org/wiki/Main_Page",
+                    "status": 200,
+                },
+            ),
+        )
+    # Ask the real extractor for its selection without requesting any files,
+    # even if the hook regresses and invokes the entire wiki extractor.
+    result = subprocess.run(
+        [str(GALLERYDL_HOOK), "--url", url],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "GALLERYDL_BINARY": require_gallerydl_binary(),
+            "GALLERYDL_ARGS_EXTRA": json.dumps(["--extractor-info"]),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert '"wiki" / "wikimedia"' not in result.stderr
+    if subcategory:
+        assert f'"{subcategory}" / "wikimedia"' in result.stderr
+    else:
+        assert "site-wide" in result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "noresults", record
+
+
 def test_handles_non_gallery_url():
     """Test that gallery-dl extractor handles non-gallery URLs gracefully via hook."""
     binary_path = require_gallerydl_binary()
@@ -115,40 +164,34 @@ def test_handles_non_gallery_url():
         assert result_json["output_str"] == "No gallery found", result_json
 
 
-def test_config_save_gallery_dl_false_skips():
-    """Test that GALLERYDL_ENABLED=False exits without emitting JSONL."""
-    import os
+def test_config_save_gallery_dl_false_skips(tmp_path):
+    """Report a skipped capture without installing gallery-dl."""
+    lib = tmp_path / "lib"
+    env = {
+        **os.environ,
+        "ABXPKG_LIB_DIR": str(lib),
+        "GALLERYDL_ENABLED": "False",
+        "PATH": os.pathsep.join((str(Path(sys.executable).parent), os.defpath)),
+        "SNAP_DIR": str(tmp_path),
+    }
+    env.pop("GALLERYDL_BINARY", None)
 
-    with tempfile.TemporaryDirectory() as tmpdir:
-        env = os.environ.copy()
-        env["GALLERYDL_ENABLED"] = "False"
+    result = subprocess.run(
+        [str(GALLERYDL_HOOK), "--url", TEST_URL],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+    )
 
-        result = subprocess.run(
-            [
-                str(GALLERYDL_HOOK),
-                "--url",
-                TEST_URL,
-            ],
-            cwd=tmpdir,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=30,
-        )
-
-        assert result.returncode == 0, (
-            f"Should exit 0 when feature disabled: {result.stderr}"
-        )
-
-        # Feature disabled should emit skipped JSONL
-        assert "Skipping" in result.stderr or "False" in result.stderr, (
-            "Should log skip reason to stderr"
-        )
-
-        result_json = parse_jsonl_output(result.stdout)
-        assert result_json, "Expected skipped JSONL output"
-        assert result_json["status"] == "skipped", result_json
-        assert result_json["output_str"] == "GALLERYDL_ENABLED=False", result_json
+    assert result.returncode == 0, result.stderr
+    assert not (lib / "uv" / "packages" / "gallery-dl").exists(), result.stderr
+    assert "Skipping" in result.stderr
+    result_json = parse_jsonl_output(result.stdout)
+    assert result_json and result_json["status"] == "skipped", result_json
+    assert result_json["output_str"] == "GALLERYDL_ENABLED=False", result_json
+    assert "download started" not in result.stdout
 
 
 def test_config_timeout():
@@ -266,6 +309,9 @@ def test_real_gallery_url(httpserver):
         env["GALLERYDL_TIMEOUT"] = "60"
         env["GALLERYDL_BINARY"] = binary_path
         env["SNAP_DIR"] = str(tmpdir)
+        env["DATA_DIR"] = str(tmpdir.parent)
+        cache = tmpdir / "cache/users/reader/plugins"
+        env["PLUGIN_CACHE_DIR"] = str(cache)
 
         start_time = time.time()
         result = subprocess.run(
@@ -309,6 +355,38 @@ def test_real_gallery_url(httpserver):
             in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
         ]
         assert image_files, tmpdir
+        entries = list((cache / "gallerydl").glob("*.json"))
+        assert len(entries) == 1
+        original = entries[0].read_bytes()
+        count = len(httpserver.log)
+        assert count > 0
+        env["CACHE_CANDIDATES"] = json.dumps(
+            [{"snapdir": tmpdir.name, "url": gallery_url}],
+        )
+        for name in ("recent", "forever", "expired"):
+            env["GALLERYDL_CACHE_TTL"] = "-1" if name == "forever" else "7776000"
+            if name == "forever":
+                os.utime(entries[0], (1, 1))
+            snap = tmpdir / name
+            snap.mkdir()
+            repeat = subprocess.run(
+                [str(GALLERYDL_HOOK), "--url", gallery_url],
+                cwd=snap,
+                capture_output=True,
+                text=True,
+                env={**env, "SNAP_DIR": str(snap)},
+                timeout=90,
+            )
+            assert repeat.returncode == 0, repeat.stderr
+            record = parse_jsonl_output(repeat.stdout)
+            assert record is not None, repeat.stdout
+            assert record["status"] == "succeeded"
+            assert (snap / record["output_str"]).read_bytes() == image_bytes
+            if name != "expired":
+                assert len(httpserver.log) == count
+                assert entries[0].read_bytes() == original
+            else:
+                assert len(httpserver.log) > count
         print(
             f"Successfully extracted {len(image_files)} image(s) in {elapsed_time:.2f}s",
         )

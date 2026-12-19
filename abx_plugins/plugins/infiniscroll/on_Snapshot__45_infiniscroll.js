@@ -389,17 +389,18 @@ async function scrollDown(page, options = {}) {
 
   // Page scripts can remove the body/root during updates. Measure whichever
   // elements exist; a missing body must not hide remaining root content.
-  const getPageHeight = () =>
+  const measurePage = () =>
     page.evaluate(() => {
-      return Math.max(
+      const height = Math.max(
         document.body?.scrollHeight || 0,
         document.body?.offsetHeight || 0,
         document.documentElement?.scrollHeight || 0,
         document.documentElement?.offsetHeight || 0,
       );
+      return { height, atBottom: scrollY + innerHeight >= height && document.readyState === "complete" };
     });
 
-  const startingHeight = await getPageHeight();
+  const { height: startingHeight } = await measurePage();
   let lastHeight = startingHeight;
   let scrollCount = 0;
   let scrollPosition = 0;
@@ -410,14 +411,23 @@ async function scrollDown(page, options = {}) {
   );
 
   // Instant scrolling also works in background tabs where animation frames pause.
-  // Scroll to top first
-  await page.evaluate(() => {
+  // An already aligned viewport dispatches no scroll event to settle.
+  const scrollToTop = () => page.evaluate(() => {
+    if (!scrollX && !scrollY) return false;
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    return true;
   });
-  await sleep(500);
+  if (await scrollToTop()) await sleep(500);
+
+  // A lazy loader may still be fetching the next batch at the bottom.
+  const pending = new Set();
+  page.on("request", request => pending.add(request));
+  page.on("requestfinished", request => pending.delete(request));
+  page.on("requestfailed", request => pending.delete(request));
 
   let needsExpansion = expandDetailsEnabled && !!article;
   while (true) {
+    let previousBottom = false;
     while (scrollCount < scrollLimit) {
       // Check timeout
       const elapsed = Date.now() - startTime;
@@ -486,13 +496,20 @@ async function scrollDown(page, options = {}) {
       }
 
       // Check if new content was added (infinite scroll detection)
-      const newHeight = await getPageHeight();
+      const { height: newHeight, atBottom } = await measurePage();
       const addedPx = newHeight - lastHeight;
 
+      const settledBottom = atBottom && addedPx === 0 && !pending.size && !initialArticle;
       if (addedPx > 0) {
         console.error(
           `Detected infini-scrolling: ${lastHeight}+${addedPx} => ${newHeight}`,
         );
+      } else if (settledBottom && previousBottom) {
+        // Chrome clamps scrollY to height minus the viewport. Once two
+        // rendered steps have settled at that same bottom, another request
+        // past it cannot dispatch a scroll. Growing feeds keep scrolling.
+        console.error(`Reached bottom of page at ${newHeight}px`);
+        break;
       } else if (scrollPosition >= newHeight + scrollDistance) {
         // Reached the bottom
         if (scrollCount > 2) {
@@ -501,6 +518,7 @@ async function scrollDown(page, options = {}) {
         }
       }
 
+      previousBottom = settledBottom;
       lastHeight = newHeight;
       console.log(
         `Scrolled ${lastHeight.toLocaleString()}px | expanded ${expandedTotal.toLocaleString()} sections`,
@@ -541,12 +559,14 @@ async function scrollDown(page, options = {}) {
     if (!expansion.total) break;
   }
 
-  // Scroll back to top
-  console.error(`Finished ${scrollCount} scrolls, scrolling back to top...`);
-  await page.evaluate(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  });
-  await sleep(scrollDelay);
+  // Chrome clamps every step to zero on a page that fits the viewport.
+  // Only a real return scroll can trigger lazy loading at the top.
+  if (await scrollToTop()) {
+    console.error(`Finished ${scrollCount} scrolls, scrolling back to top...`);
+    await sleep(scrollDelay);
+  } else {
+    console.error(`Finished ${scrollCount} scrolls, already at top`);
+  }
 
   const totalElapsed = Date.now() - startTime;
 
@@ -608,6 +628,7 @@ async function main() {
 
     const connectTimeoutMs = Math.min(timeout, getEnvInt("TIMEOUT", 30) * 1000);
     const connection = await connectToPage({
+      captureResponseBodies: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs: connectTimeoutMs,
       waitForNavigationComplete: true,

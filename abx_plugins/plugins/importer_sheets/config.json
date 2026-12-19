@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Spreadsheet",
   "description": "Read URL rows from a Google Sheet CSV export or another CSV URL. The sheet must allow CSV export with the selected access.",
   "type": "object",

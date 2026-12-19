@@ -6,6 +6,7 @@ from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 from loguru import logger
+from providers import TIMEOUT
 
 
 async def get_urls(session, identifier):
@@ -21,7 +22,7 @@ async def get_urls(session, identifier):
     try:
         async with session.get(
             f"https://ntrs.nasa.gov/api/citations/{citation.group(1)}",
-            timeout=aiohttp.ClientTimeout(total=30),
+            timeout=TIMEOUT,
         ) as response:
             response.raise_for_status()
             data = await response.json()

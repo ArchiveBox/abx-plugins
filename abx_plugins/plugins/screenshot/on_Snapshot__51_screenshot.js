@@ -8,7 +8,7 @@
  * Connects to the existing session via CDP and takes a screenshot.
  *
  * Usage: on_Snapshot__51_screenshot.js --url=<url>
- * Output: Writes screenshot/screenshot.png
+ * Output: Writes screenshot/screenshot.png and numbered PNGs for tall pages.
  *
  * Environment variables:
  *     SCREENSHOT_ENABLED: Enable screenshot capture (default: true)
@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 const {
   ensureNodeModuleResolution,
-    getEnvBool,
+  getEnvBool,
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
@@ -31,6 +31,7 @@ const {
   resolvePuppeteerModule,
   waitForNavigationComplete,
   waitForVisibleImages,
+  withTimeout,
 } = require("../chrome/chrome_utils.js");
 const hookConfig = loadConfig();
 
@@ -118,10 +119,93 @@ const OUTPUT_FILE = "screenshot.png";
 const METADATA_FILE = "screenshot.json";
 const CHROME_SESSION_DIR = "../chrome";
 
+async function capturePages(page, viewport, maxPages, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  const remaining = () => Math.max(1, deadline - Date.now());
+  const pending = new Set();
+  const parts = [];
+  const measure = () => page.evaluate(() => ({
+    x: window.scrollX,
+    y: Math.round(window.scrollY),
+    height: (document.scrollingElement || document.documentElement).scrollHeight,
+  }));
+  const capture = async (name, clip) => {
+    pending.add(name);
+    // Selecting the target activates the headless compositor even when another
+    // snapshot has taken focus while we waited for images.
+    await page.bringToFront();
+    const pixels = await withTimeout(
+      // Puppeteer enables captureBeyondViewport for clips, which can make
+      // Chrome rasterize a tall document and exhaust several GiB per tab.
+      // Each strip is already visible after scrolling, including the last crop.
+      () => page.screenshot({ type: "png", fullPage: false, captureBeyondViewport: false, clip }),
+      remaining(),
+      "Screenshot capture timed out"
+    );
+    await fs.promises.writeFile(tempPathFor(name), pixels);
+  };
+
+  // Keep the image-readiness error distinct from a compositor timeout.
+  // Both phases and all pages share the same capture deadline.
+  await waitForVisibleImages(page, remaining(), CHROME_SESSION_DIR);
+  const original = await measure();
+  let bottom = 0;
+  try {
+    await capture(OUTPUT_FILE);
+    if (maxPages > 1 && original.height > viewport.height) {
+      // Like the extension, keep the original viewport separate from the
+      // top-to-bottom sequence. Reuse its pixels when already at the top.
+      while (parts.length < maxPages) {
+        const name = `screenshot-${parts.length + 1}.png`;
+        let height = viewport.height;
+        let metrics = original;
+        if (bottom === 0 && original.x === 0 && original.y === 0) {
+          pending.add(name);
+          await fs.promises.copyFile(tempPathFor(OUTPUT_FILE), tempPathFor(name), fs.constants.COPYFILE_FICLONE);
+        } else {
+          await page.evaluate(async (top) => {
+            window.scrollTo({ top, left: 0, behavior: "instant" });
+            // Let scroll handlers and lazy loading run before checking images.
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          }, bottom);
+          await waitForVisibleImages(page, remaining(), CHROME_SESSION_DIR);
+          metrics = await measure();
+          // Chrome clamps the last scroll to the document bottom. Clip in
+          // document coordinates so the overlap is never saved twice.
+          height = Math.min(metrics.height, metrics.y + viewport.height) - bottom;
+          if (height <= 0 || metrics.y > bottom) break;
+          await capture(name, { x: 0, y: bottom, width: viewport.width, height });
+        }
+        parts.push({ path: name, x: 0, y: bottom, width: viewport.width, height });
+        bottom += height;
+        if (bottom >= metrics.height) break;
+      }
+    }
+
+    // Publish only after all the captures succeed. A shorter recapture must
+    // not leave old numbered PNGs in the next ArchiveResult's file list.
+    for (const name of pending) fs.renameSync(tempPathFor(name), name);
+    for (const name of fs.readdirSync(".")) {
+      if (/^screenshot-[1-9]\d*\.png$/.test(name) && !pending.has(name)) fs.unlinkSync(name);
+    }
+    return parts.length ? { height: bottom, parts } : { height: viewport.height };
+  } catch (error) {
+    for (const name of pending) fs.rmSync(tempPathFor(name), { force: true });
+    throw error;
+  } finally {
+    if (maxPages > 1 && original.height > viewport.height && !page.isClosed()) {
+      // Later plugins share this tab and should see the original position.
+      await page.evaluate(({ x, y }) => window.scrollTo({ left: x, top: y, behavior: "instant" }), original);
+    }
+  }
+}
+
 async function takeScreenshot(url) {
-  // Output directory is current directory (hook already runs in output dir)
-  const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
-  const tempOutputPath = tempPathFor(outputPath);
+  const pageLimit = process.env.SCREENSHOT_MAX_PAGES ?? hookConfig.SCREENSHOT_MAX_PAGES;
+  const maxPages = Number(pageLimit);
+  if (!Number.isSafeInteger(maxPages) || maxPages < 1) {
+    throw new Error(`Invalid SCREENSHOT_MAX_PAGES=${pageLimit}`);
+  }
 
   // Wait for chrome_navigate to complete (writes navigation.json)
   // Keep runtime default aligned with config.json (default: 60s).
@@ -141,7 +225,11 @@ async function takeScreenshot(url) {
   // before loading Puppeteer or opening a CDP connection so a missing/failed
   // chrome_navigate result fails on SCREENSHOT_TIMEOUT itself instead of paying
   // browser module startup cost first.
-  await waitForNavigationComplete(CHROME_SESSION_DIR, timeoutMs);
+  // Startup and configuration already consumed some of the hook's budget.
+  await waitForNavigationComplete(
+    CHROME_SESSION_DIR,
+    Math.max(0, timeoutMs - performance.now()),
+  );
 
   const puppeteer = resolvePuppeteerModule();
   const { browser, page } = await connectToPage({
@@ -181,30 +269,8 @@ async function takeScreenshot(url) {
       String(waitForFrameUrl || ""),
       captureTimeoutMs
     );
-    console.error(`[screenshot] waiting for visible images (${Date.now() - captureStartedAt}ms)`);
-    await waitForVisibleImages(page, captureTimeoutMs, CHROME_SESSION_DIR);
-    // Focus emulation alone does not activate the headless compositor. Select
-    // this target before requesting pixels, or captureScreenshot can stall.
-    console.error(`[screenshot] selecting target for pixels (${Date.now() - captureStartedAt}ms)`);
-    await page.bringToFront();
-    console.error(`[screenshot] capturing pixels (${Date.now() - captureStartedAt}ms)`);
-    await Promise.race([
-      (async () => {
-        // Separate compositor time from remote archive writes in phase logs.
-        const pixels = await page.screenshot({ type: "png", fullPage: false });
-        console.error(`[screenshot] pixels captured (${Date.now() - captureStartedAt}ms)`);
-        await fs.promises.writeFile(tempOutputPath, pixels);
-        console.error(`[screenshot] pixels written (${Date.now() - captureStartedAt}ms)`);
-      })(),
-      new Promise((_, reject) => {
-        setTimeout(
-          () => reject(new Error("Screenshot capture timed out")),
-          captureTimeoutMs
-        );
-      }),
-    ]);
-
-    fs.renameSync(tempOutputPath, outputPath);
+    await captureSession.send("Emulation.setScrollbarsHidden", { hidden: true });
+    const dimensions = await capturePages(page, viewport, maxPages, captureTimeoutMs);
     const navigationPath = path.resolve(CHROME_SESSION_DIR, "navigation.json");
     const navigation = fs.existsSync(navigationPath)
       ? JSON.parse(fs.readFileSync(navigationPath, "utf8"))
@@ -217,7 +283,7 @@ async function takeScreenshot(url) {
           finalUrl: page.url(),
           status: navigation.status ?? null,
           width: viewport.width,
-          height: viewport.height,
+          ...dimensions,
         },
         null,
         2

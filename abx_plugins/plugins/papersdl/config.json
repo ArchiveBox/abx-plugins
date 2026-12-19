@@ -5,12 +5,15 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "error_rate": "0%"
+  },
   "required_plugins": [],
   "required_binaries": [
     {
       "name": "{PAPERSDL_BINARY}",
-      "binproviders": "uv,env",
-      "min_version": null,
+      "binproviders": "env,uv",
+      "min_version": "0.0.25",
       "postinstall_scripts": true,
       "overrides": {
         "uv": {
@@ -85,6 +88,12 @@
       "type": "string",
       "default": "papers-dl",
       "description": "Path to papers-dl binary"
+    },
+    "PAPERSDL_CACHE_TTL": {
+      "type": "integer",
+      "minimum": -1,
+      "default": 7776000,
+      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
     },
     "PAPERSDL_TIMEOUT": {
       "type": "integer",

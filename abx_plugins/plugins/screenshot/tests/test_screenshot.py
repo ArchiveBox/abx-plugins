@@ -198,6 +198,87 @@ def test_screenshot_with_chrome_session(chrome_test_url):
             raise
 
 
+def test_screenshot_pages(tmp_path, screenshot_httpserver):
+    # The last scroll clamps at 1317px. Only its final 117 rows are new.
+    screenshot_httpserver.expect_request("/tall").respond_with_data(
+        '<!doctype html><body style="margin:0;height:1917px;background:linear-gradient(red,blue)">',
+        content_type="text/html",
+    )
+    url = screenshot_httpserver.url_for("/tall")
+    with chrome_session(
+        tmp_path,
+        crawl_id="screenshot-pages",
+        snapshot_id="tall",
+        test_url=url,
+        navigate=True,
+        timeout=CHROME_STARTUP_TIMEOUT_SECONDS,
+    ) as (_, _, chrome_dir, env):
+        output = chrome_dir.parent / "screenshot"
+        output.mkdir()
+        # Re-capture into the same directory to check that a shorter result
+        # cannot display old pages left over from the longer one.
+        for limit, heights in [
+            (None, [600, 600, 600]),
+            (5, [600, 600, 600, 117]),
+            (1, []),
+        ]:
+            settings = env | {
+                "SCREENSHOT_RESOLUTION": "800,600",
+                "NODE_DEBUG": "puppeteer:protocol:SEND*",
+            }
+            if limit is not None:
+                settings["SCREENSHOT_MAX_PAGES"] = str(limit)
+            result = subprocess.run(
+                [str(SCREENSHOT_HOOK), f"--url={url}", "--snapshot-id=tall"],
+                cwd=output,
+                env=settings,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            assert result.returncode == 0, result.stderr
+            record = parse_jsonl_output(result.stdout)
+            assert record is not None, result.stdout
+            assert record["status"] == "succeeded"
+            assert record["output_str"] == "screenshot/screenshot.png"
+            # A clip silently enables capture beyond the viewport in Puppeteer.
+            # Verify what Chrome actually received for every scrolled page.
+            captures = [
+                line
+                for line in result.stderr.splitlines()
+                if '"method":"Page.captureScreenshot"' in line
+            ]
+            assert len(captures) == max(1, len(heights)), result.stderr
+            assert all('"captureBeyondViewport":false' in line for line in captures), (
+                captures
+            )
+            expected = {"screenshot.png": (800, 600)}
+            expected.update(
+                {f"screenshot-{i}.png": (800, h) for i, h in enumerate(heights, 1)},
+            )
+            assert {
+                file.name: struct.unpack(">II", file.read_bytes()[16:24])
+                for file in output.glob("*.png")
+            } == expected
+            metadata = json.loads((output / "screenshot.json").read_text())
+            assert metadata["height"] == (sum(heights) or 600)
+            assert metadata.get("parts", []) == [
+                {
+                    "path": f"screenshot-{i + 1}.png",
+                    "x": 0,
+                    "y": i * 600,
+                    "width": 800,
+                    "height": h,
+                }
+                for i, h in enumerate(heights)
+            ]
+            if heights:
+                # The shared tab must return to the top between captures.
+                first = (output / "screenshot-1.png").read_bytes()
+                assert (output / "screenshot.png").read_bytes() == first
+                assert (output / "screenshot-2.png").read_bytes() != first
+
+
 def test_waits_for_text_in_delayed_child_frame(chrome_test_urls):
     test_url = chrome_test_urls["delayed_frame_url"]
     with tempfile.TemporaryDirectory() as tmpdir:

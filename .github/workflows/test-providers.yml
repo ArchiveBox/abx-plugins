@@ -1,18 +1,26 @@
 name: Live Provider Tests
 
-# External sessions and provider availability remain real failing checks, but
+# External sessions and provider availability remain real checks (exhausted
+# paid API credits produce warnings through the shared classifier), but
 # are independent of Parallel Tests and its release/cascade success gate.
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '47 4,12,20 * * *'
   workflow_dispatch:
+    inputs:
+      run_paid_captcha:
+        description: Run a real, potentially billed 2Captcha solve
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
   PYTHONIOENCODING: utf-8
@@ -23,7 +31,7 @@ env:
 jobs:
   prepare:
     if: github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       provider-matrix: ${{ steps.matrix.outputs.provider-matrix }}
       public-provider-matrix: ${{ steps.matrix.outputs.public-provider-matrix }}
@@ -31,12 +39,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
-        with:
-          version: "0.13.5"
-          enable-cache: false
       - id: matrix
-        run: uv run --no-cache --no-project python .github/ci_test_matrix.py >> "$GITHUB_OUTPUT"
+        env:
+          CI_TEST_EVENT: ${{ github.event_name }}
+          CI_RUN_PAID_CAPTCHA: ${{ github.event_name == 'workflow_dispatch' && inputs.run_paid_captcha == true }}
+        run: python3 .github/ci_test_matrix.py >> "$GITHUB_OUTPUT"
 
   provider-capture:
     name: Authenticated provider / ${{ matrix.test.path }}
@@ -55,12 +62,23 @@ jobs:
       CHROME_ARGS_EXTRA: '["--use-gl=angle","--use-angle=swiftshader-webgl","--enable-unsafe-swiftshader"]'
     permissions:
       contents: read
+      id-token: write
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         test: ${{ fromJSON(needs.prepare.outputs.provider-matrix) }}
     steps:
+      - name: Set up archivebox-proxy
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        with:
+          proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID_PROVIDER_CAPTURE }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE_PROVIDER_CAPTURE }}
+          browser: 'true'
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
@@ -71,20 +89,15 @@ jobs:
         with:
           version: "0.13.5"
           enable-cache: false
-      - name: Use the standard Ubuntu archive on hosted Linux
-        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
-        run: |
-          # Prefer the public archive over the remaining cloud-local mirror.
-          # The Azure mirror can trickle bytes indefinitely without triggering
-          # APT's stall timeout: https://github.com/actions/runner-images/issues/14823
-          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
-            sudo sed -Ei '\|^http://azure\.archive\.ubuntu\.com/ubuntu/[[:space:]]+priority:1$|d' /etc/apt/apt-mirrors.txt
-            sudo sed -Ei 's|^(https://archive\.ubuntu\.com/ubuntu/[[:space:]]+)priority:2$|\1priority:0|' /etc/apt/apt-mirrors.txt
-          fi
       - name: Install browser display and PDF inspection tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth poppler-utils
+          apt=(sudo -n "--preserve-env=APT_CONFIG,http_proxy,https_proxy,no_proxy" apt-get)
+          packages=(poppler-utils)
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            packages+=(xvfb xauth)
+          fi
+          "${apt[@]}" update
+          "${apt[@]}" install -y "${packages[@]}"
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
       - name: Install the matching Chrome sandbox helper
@@ -92,11 +105,9 @@ jobs:
         env:
           ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
         run: |
-          chrome_sandbox="$(uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py)"
-          sudo install -o root -g root -m 4755 "$chrome_sandbox" /usr/local/sbin/archivebox-chrome-sandbox
-          echo 'CHROME_DEVEL_SANDBOX=/usr/local/sbin/archivebox-chrome-sandbox' >> "$GITHUB_ENV"
+          uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
       - name: Prepare authorized provider persona
-        if: "!contains(matrix.test.path, '/ytdlp/')"
+        if: "!matrix.test.paid_captcha && !contains(matrix.test.path, '/ytdlp/')"
         env:
           # Refresh each provider independently without replacing other sessions.
           PROVIDER_AUTH_STORAGE_JSON: ${{ contains(matrix.test.path, '/figma/') && secrets.FIGMA_AUTH_STORAGE_JSON || contains(matrix.test.path, '/canva/') && secrets.CANVA_AUTH_STORAGE_JSON || secrets.PROVIDER_AUTH_STORAGE_JSON }}
@@ -129,6 +140,7 @@ jobs:
             echo "ABXPKG_LIB_DIR=$RUNNER_TEMP/provider-runtime"
           } >> "$GITHUB_ENV"
       - name: Run real authenticated provider acceptance
+        if: "!matrix.test.paid_captcha"
         env:
           TEST_PATH: ${{ matrix.test.path }}
           CHROME_HEADLESS: "false"
@@ -140,8 +152,22 @@ jobs:
             --basetemp="$RUNNER_TEMP/provider-pytest" \
             --junitxml="$RUNNER_TEMP/provider-pytest/results.xml" \
             -o cache_dir="$RUNNER_TEMP/provider-pytest-cache"
+      - name: Run explicitly approved paid 2Captcha solve
+        if: matrix.test.paid_captcha && github.event_name == 'workflow_dispatch' && inputs.run_paid_captcha == true
+        env:
+          TEST_PATH: ${{ matrix.test.path }}
+          TWOCAPTCHA_API_KEY: ${{ secrets.TWOCAPTCHA_API_KEY }}
+          CHROME_HEADLESS: "false"
+          ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
+          PERSONAS_DIR: ${{ runner.temp }}/provider-personas
+        run: |
+          set -Eeuo pipefail
+          test -f "$TEST_PATH"
+          xvfb-run -a uv run --no-cache --no-sync --no-sources pytest -q "$TEST_PATH" \
+            --basetemp="$RUNNER_TEMP/provider-pytest" \
+            -o cache_dir="$RUNNER_TEMP/provider-pytest-cache"
       - name: Save failed public export evidence
-        if: failure()
+        if: failure() && !matrix.test.paid_captcha
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: provider-exports-${{ strategy.job-index }}
@@ -170,16 +196,20 @@ jobs:
     name: ${{ matrix.test.api && 'API' || 'Public' }} provider / ${{ matrix.test.path }}
     needs: prepare
     if: needs.prepare.outputs.public-provider-matrix != '[]' && github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     env:
       # Public and model API fixtures never receive a browser persona.
       AUTH_STORAGE_FILE: ""
       COOKIES_FILE: ""
     permissions:
       contents: read
+      id-token: write
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      # These hosted browsers share one caching proxy with Parallel Tests.
+      # Starting the entire matrix at once stalls unrelated page loads on disk I/O.
+      max-parallel: 15
       matrix:
         test: ${{ fromJSON(needs.prepare.outputs.public-provider-matrix) }}
     steps:
@@ -199,44 +229,75 @@ jobs:
             echo "ABXPKG_LIB_DIR=$RUNNER_TEMP/provider-runtime"
             echo "PERSONAS_DIR=$RUNNER_TEMP/provider-personas"
           } >> "$GITHUB_ENV"
-      - name: Use the standard Ubuntu archive on hosted Linux
-        if: runner.os == 'Linux' && runner.environment == 'github-hosted'
-        run: |
-          # Prefer the public archive over the remaining cloud-local mirror.
-          # The Azure mirror can trickle bytes indefinitely without triggering
-          # APT's stall timeout: https://github.com/actions/runner-images/issues/14823
-          if [[ -f /etc/apt/apt-mirrors.txt ]]; then
-            sudo sed -Ei '\|^http://azure\.archive\.ubuntu\.com/ubuntu/[[:space:]]+priority:1$|d' /etc/apt/apt-mirrors.txt
-            sudo sed -Ei 's|^(https://archive\.ubuntu\.com/ubuntu/[[:space:]]+)priority:2$|\1priority:0|' /etc/apt/apt-mirrors.txt
-          fi
-      - name: Install browser display and PDF inspection tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth poppler-utils
       - name: Install locked test dependencies
         run: uv sync --locked --dev --no-sources --no-cache
+
+      # Fetch locked wheels directly from PyPI on hosted runners. Sending
+      # 15 copies of Playwright and the dev tools through the browser proxy
+      # can stall downloads and page loads for other jobs by several minutes.
+      - name: Set up archivebox-proxy
+        if: >-
+          github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        with:
+          proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+          browser: 'true'
+
+      # All public jobs install the same Chrome JS dependencies. Keep one clean
+      # install and reuse only pnpm tools, never profiles or provider outputs.
+      - name: Restore Chrome Node dependencies
+        id: chrome-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          lookup-only: ${{ strategy.job-index == 0 }}
+          path: ${{ runner.temp }}/provider-runtime/pnpm
+          key: provider-pnpm-${{ matrix.test.os }}-${{ runner.arch }}-${{ hashFiles('abx_plugins/plugins/chrome/config.json') }}
       - name: Install the matching Chrome sandbox helper
         if: runner.environment == 'github-hosted'
         env:
           ABXPKG_LIB_DIR: ${{ runner.temp }}/provider-runtime
+          TEST_PATH: ${{ matrix.test.path }}
         run: |
-          chrome_sandbox="$(uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py)"
-          sudo install -o root -g root -m 4755 "$chrome_sandbox" /usr/local/sbin/archivebox-chrome-sandbox
-          echo 'CHROME_DEVEL_SANDBOX=/usr/local/sbin/archivebox-chrome-sandbox' >> "$GITHUB_ENV"
+          uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
+          # Preserve the WebGL configuration these public tests used in Parallel
+          # Tests. Routing 2D PDF export through the emulated GPU stalls Figma.
+          case "$TEST_PATH" in
+            abx_plugins/plugins/figma/*|abx_plugins/plugins/canva/*)
+              args="$(jq -c '. + ["--use-gl=angle","--use-angle=swiftshader-webgl","--enable-unsafe-swiftshader"]' <<<"${CHROME_ARGS_EXTRA:-[]}")"
+              printf 'CHROME_ARGS_EXTRA=%s\n' "$args" >> "$GITHUB_ENV"
+              ;;
+          esac
+      - name: Save Chrome Node dependencies before running providers
+        if: strategy.job-index == 0 && steps.chrome-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/provider-runtime/pnpm
+          key: ${{ steps.chrome-cache.outputs.cache-primary-key }}
       - name: Run real hosted provider acceptance
         env:
-          # API credentials belong only to the billed tests, never setup or public fixtures.
-          OPENAI_API_KEY: ${{ matrix.test.api && secrets.OPENAI_API_KEY || '' }}
-          ANTHROPIC_API_KEY: ${{ matrix.test.api && secrets.ANTHROPIC_API_KEY || '' }}
+          # Supply only the relevant credential inside its external API test step.
+          OPENAI_API_KEY: ${{ matrix.test.api && !contains(matrix.test.path, '/twocaptcha/') && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ matrix.test.api && !contains(matrix.test.path, '/twocaptcha/') && secrets.ANTHROPIC_API_KEY || '' }}
+          TWOCAPTCHA_API_KEY: ${{ matrix.test.api && contains(matrix.test.path, '/twocaptcha/') && secrets.TWOCAPTCHA_API_KEY || '' }}
           TEST_PATH: ${{ matrix.test.path }}
           CHROME_HEADLESS: "false"
+          # The public Google Docs export timeout otherwise has no stage evidence.
+          ARCHIVEBOX_DEBUG_GOOGLEDOCS_STAGES: ${{ matrix.test.path == 'abx_plugins/plugins/googledocs/tests/test_googledocs_live.py' && '1' || '' }}
         run: |
           set -Eeuo pipefail
           test -f "$TEST_PATH"
+          pytest_status=0
           xvfb-run -a uv run --no-cache --no-sync --no-sources pytest -q "$TEST_PATH" \
             --basetemp="$RUNNER_TEMP/provider-pytest" \
             --junitxml="$RUNNER_TEMP/provider-pytest/results.xml" \
-            -o cache_dir="$RUNNER_TEMP/provider-pytest-cache"
+            -o cache_dir="$RUNNER_TEMP/provider-pytest-cache" || pytest_status=$?
+          uv run --no-project python .github/ci_test_status.py \
+            "$RUNNER_TEMP/provider-pytest/results.xml" "$pytest_status"
       - name: Save failed public export evidence
         if: failure() && !matrix.test.api
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -256,8 +317,8 @@ jobs:
             ${{ runner.temp }}/provider-pytest/**/exported-sticky-ocr.txt
           if-no-files-found: ignore
           retention-days: 14
-      - name: Save failed API test results
-        if: failure() && matrix.test.api
+      - name: Save API test results
+        if: always() && matrix.test.api && !contains(matrix.test.path, '/twocaptcha/')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: api-provider-results-${{ strategy.job-index }}

@@ -7,6 +7,9 @@
   "description": "Index archived snapshot content into a Sonic search backend.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "daemons": "1"
+  },
   "required_plugins": [],
   "required_binaries": [
     {
@@ -54,6 +57,21 @@
             "--version",
             "1.4.9"
           ]
+        }
+      }
+    }
+  ],
+  "x-python-dependencies": [
+    {
+      "name": "sonic-client",
+      "binproviders": "env,uv",
+      "overrides": {
+        "env": {"library_names": ["sonic"]},
+        "uv": {
+          "postinstall_scripts": true,
+          "library_names": ["sonic"],
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/sonic-client",
+          "install_args": ["sonic-client==1.0.0"]
         }
       }
     }
@@ -122,6 +140,7 @@
     }
   },
   "commands": {
+    "search_candidates": ["search.py", "search_candidates"],
     "search": ["search.py", "search"],
     "flush": ["search.py", "flush"]
   },
@@ -129,5 +148,6 @@
     "archivebox"
   ],
   "x-auto-run": false,
-  "hidden": true
+  "hidden": true,
+  "wait_for_background_cleanup": true
 }

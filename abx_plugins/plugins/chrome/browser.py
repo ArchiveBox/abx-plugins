@@ -7,12 +7,60 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import sys
 import tempfile
 
 from abxpkg import BinProvider
 from abx_plugins.plugins.base.utils import load_config, load_required_binary
+
+
+def local_crawl_profile_lock(profile, browser_cwd, roots, tmp_dir):
+    """Read the browser lock only for a verified crawl's local Persona."""
+    if (
+        os.name != "posix"
+        or not browser_cwd
+        or not isinstance(tmp_dir, str)
+        or not Path(tmp_dir).is_absolute()
+    ):
+        return None
+    cwd = Path(browser_cwd)
+    crawl_id = cwd.parent.name
+    if (
+        not cwd.is_absolute()
+        or len(cwd.parents) < 4
+        or cwd.name != "chrome"
+        or not re.fullmatch(r"[0-9a-f]{32}", crawl_id)
+        or not re.fullmatch(r"[0-9]{8}", cwd.parents[2].name)
+    ):
+        return None
+    if cwd.parents[3].name != "crawls" or cwd.parents[3] not in roots:
+        return None
+
+    # Core puts browser state on local storage and leaves this link in the
+    # crawl output directory. Inspect only that link, not the archive tree.
+    tmp_root = Path(os.path.abspath(tmp_dir))
+    target = tmp_root / "personas" / crawl_id / ".persona"
+    if profile.name != "chrome_profile" or profile.parent.parent != target:
+        return None
+    try:
+        if Path(os.readlink(cwd.parent / ".persona")) != target:
+            return None
+        # Do not follow a substituted directory link outside the declared
+        # local runtime subtree while reading the native SingletonLock.
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        fd = os.open(tmp_root, flags)
+        try:
+            for component in profile.relative_to(tmp_root).parts:
+                next_fd = os.open(component, flags, dir_fd=fd)
+                os.close(fd)
+                fd = next_fd
+            return os.readlink("SingletonLock", dir_fd=fd)
+        finally:
+            os.close(fd)
+    except OSError:
+        return None
 
 
 def main():
@@ -96,7 +144,10 @@ def main():
         if request.get("browser_binary"):
             payload["CHROME_BINARY"] = request["browser_binary"]
     binaries = {}
+    recovery_pids = None
     if operation == "recover":
+        import psutil
+
         from abxpkg.exceptions import BinaryLoadError
 
         paths = request.get("paths")
@@ -104,37 +155,129 @@ def main():
             not isinstance(path, str) or not Path(path).is_absolute() for path in paths
         ):
             raise ValueError("paths must be a list of absolute runtime roots")
+        # Start with real browsers, never historical PID files or archive trees.
+        # Chrome's native profile lock is published at process startup, before
+        # CDP hydration/optional observers, and stays on the local runtime volume.
+        roots = [Path(os.path.abspath(path)) for path in paths]
+        recovery_pids = set()
+        processes = list(psutil.process_iter(["cmdline", "cwd", "status"]))
+        hook_names = {
+            "on_CrawlSetup__90_chrome_launch.daemon.bg.js",
+            "on_Snapshot__00_chrome_launch.daemon.bg.js",
+            "on_Snapshot__01_chrome_tab.daemon.bg.js",
+        }
+        owners = [
+            process
+            for process in processes
+            if process.info["status"] != psutil.STATUS_ZOMBIE
+            and any(
+                Path(arg).name in hook_names for arg in process.info["cmdline"] or []
+            )
+        ]
+        for process in processes:
+            command = process.info["cmdline"] or []
+            if process.info["status"] == psutil.STATUS_ZOMBIE or not any(
+                arg.startswith("--remote-debugging-port=")
+                or arg == "--remote-debugging-pipe"
+                for arg in command
+            ):
+                continue
+            profile_arg = next(
+                (
+                    arg.split("=", 1)[1]
+                    for arg in command
+                    if arg.startswith("--user-data-dir=")
+                ),
+                "",
+            )
+            # Normalize ../ lexically without resolving archive-backed links.
+            profile = Path(os.path.abspath(profile_arg))
+            browser_cwd = process.info["cwd"]
+            if not Path(profile_arg).is_absolute():
+                continue
+            try:
+                lock = (
+                    os.readlink(profile / "SingletonLock")
+                    if any(profile.is_relative_to(root) for root in roots)
+                    else local_crawl_profile_lock(
+                        profile,
+                        browser_cwd,
+                        roots,
+                        request_config.get("TMP_DIR"),
+                    )
+                )
+                host, _, locked_pid = (lock or "").rpartition("-")
+                if not host or int(locked_pid) != process.pid:
+                    continue
+            except (OSError, ValueError):
+                continue  # An unrelated profile or an exited browser owns no session.
+            owned = False
+            for owner in owners:
+                try:
+                    if owner in process.parents() or (
+                        browser_cwd and owner.info["cwd"] == browser_cwd
+                    ):
+                        owned = True
+                        break
+                    # A tab daemon can outlive its launch hook and still own the
+                    # shared crawl browser. Compare its declared runtime identity
+                    # lexically; resolving archive paths would touch remote storage.
+                    env = owner.environ()
+                    owner_profile = env.get("CHROME_USER_DATA_DIR") or (
+                        str(
+                            Path(env["PERSONAS_DIR"])
+                            / (env.get("ACTIVE_PERSONA") or "Default")
+                            / "chrome_profile",
+                        )
+                        if env.get("PERSONAS_DIR")
+                        else ""
+                    )
+                    if (
+                        owner_profile
+                        and Path(os.path.abspath(owner_profile)) == profile
+                    ) or (
+                        browser_cwd
+                        and env.get("CRAWL_DIR")
+                        and str(Path(env["CRAWL_DIR"]) / "chrome") == browser_cwd
+                    ):
+                        owned = True
+                        break
+                except psutil.NoSuchProcess:
+                    continue
+                except psutil.AccessDenied:
+                    owned = True  # Ownership cannot safely be disproved.
+                    break
+            if not owned:
+                recovery_pids.add(process.pid)
+        if not recovery_pids:
+            print(json.dumps({"processes_orphaned": 0}))
+            return
         dependency = next(
             item
             for item in json.loads(config_path.read_text())["required_binaries"]
             if item["name"] == "{NODE_BINARY}"
         )
         try:
-            node = load_required_binary(dependency, config=payload, install=False)
+            binaries["{NODE_BINARY}"] = load_required_binary(
+                dependency,
+                config=payload,
+                install=False,
+            )
         except BinaryLoadError:
             print(json.dumps({"processes_orphaned": 0}))
             return
-        env = BinProvider.build_exec_env(
-            providers=[node.loaded_binprovider] if node.loaded_binprovider else [],
-            base_env=os.environ,
-        )
-        os.execvpe(
-            str(node.abspath),
-            [
-                str(node.abspath),
-                str(Path(__file__).with_name("chrome_utils.js")),
-                "recover",
-                *paths,
-            ],
-            env,
-        )
-    for dependency in json.loads(config_path.read_text())["required_binaries"]:
-        name = dependency["name"]
-        if operation == "export-state" and name == "{CHROME_BINARY}":
-            continue
-        binaries[name] = load_required_binary(dependency, config=payload, install=True)
-        if name.startswith("{") and name.endswith("}"):
-            payload[name[1:-1]] = str(binaries[name].abspath)
+    else:
+        for dependency in json.loads(config_path.read_text())["required_binaries"]:
+            name = dependency["name"]
+            if operation == "export-state" and name == "{CHROME_BINARY}":
+                continue
+            binaries[name] = load_required_binary(
+                dependency,
+                config=payload,
+                install=True,
+            )
+            if name.startswith("{") and name.endswith("}"):
+                payload[name[1:-1]] = str(binaries[name].abspath)
     env = BinProvider.build_exec_env(
         providers=[
             binary.loaded_binprovider
@@ -155,6 +298,19 @@ def main():
     env["NODE_MODULES_DIR"] = str(
         Path(payload["ABXPKG_LIB_DIR"]) / "pnpm/packages/chrome/node_modules",
     )
+    if recovery_pids is not None:
+        # Recovery uses the same JS helper as browser operations, so it needs
+        # the same resolved module environment even though it never installs.
+        os.execvpe(
+            node,
+            [
+                node,
+                str(Path(__file__).with_name("chrome_utils.js")),
+                "recover",
+                *(str(pid) for pid in sorted(recovery_pids)),
+            ],
+            env,
+        )
     if operation == "open":
         import psutil
 

@@ -1,0 +1,20 @@
+{% if directory == "responses/all/" %}
+          // Use the captured response index for original URLs, MIME types and
+          // duplicate bodies. Files without index records remain browsable.
+          try {
+            const index = await fetch("../index.jsonl?raw=1");
+            if (index.ok) {
+              const byName = new Map(entries.map(file => [file.name, file]));
+              for (const line of (await index.text()).split("\n")) {
+                let record;
+                try { record = JSON.parse(line); } catch { continue; }
+                const file = byName.get(record?.path?.split("/").pop());
+                if (!file) continue;
+                file.source = record.url;
+                file.type = record.mimeType || file.type;
+                file.hash = record.responseSha256;
+                file.xhr ||= /^(xhr|fetch)$/i.test(record.resourceType);
+              }
+            }
+          } catch { /* The index is optional on older snapshots. */ }
+{% endif %}

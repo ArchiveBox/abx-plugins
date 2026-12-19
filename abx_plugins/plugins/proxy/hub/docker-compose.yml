@@ -1,0 +1,99 @@
+services:
+  proxy: &proxy
+    # Includes shared-cache session isolation and transparent WireGuard TLS SNI.
+    build:
+      context: https://github.com/ArchiveBox/archivebox-proxy.git#4be20afea96a676996f092a812bc5f3859de75ca
+    init: true
+    restart: unless-stopped
+    # Both transports run in userspace; use the hub's storage owner for keys/cache.
+    user: "911:911"
+    labels:
+      org.opencontainers.image.title: ArchiveBox Proxy
+      org.opencontainers.image.source: https://github.com/ArchiveBox/archivebox-proxy
+    command:
+      - --http
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --worker-bind
+      - 127.0.0.1
+      - --data
+      - /data
+      - --no-record
+      - --no-replay
+      - --cache-ttl
+      - "86400"
+      - --cache-key-headers
+      - "*"
+      - --cache-respect-headers
+      - --public-only
+    volumes:
+      - ${HUB_DATA_DIR:-./data}/proxy:/data
+    ports:
+      # A forward proxy uses CONNECT, not HTTP reverse-proxy routing. Workers
+      # reach this loopback listener through an authenticated SSH/VPN tunnel.
+      - name: proxy
+        target: 8080
+        published: "5785"
+        host_ip: 127.0.0.1
+        app_protocol: tcp
+    cpus: 2
+    mem_limit: 1g
+    pids_limit: 128
+
+  proxy-wireguard:
+    <<: *proxy
+    labels:
+      org.opencontainers.image.title: ArchiveBox Proxy WireGuard
+      org.opencontainers.image.source: https://github.com/ArchiveBox/archivebox-proxy
+    environment:
+      HUB_BASE_URL: ${HUB_BASE_URL:-}
+      PROXY_WIREGUARD_ENDPOINT: ${PROXY_WIREGUARD_ENDPOINT:-}
+    # The proxy owns its listener and client configuration; the generic hub
+    # only discovers the standard Compose port below. Preserve explicit endpoints.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ -z "$${PROXY_WIREGUARD_ENDPOINT}" ]; then
+          case "$${HUB_BASE_URL}" in
+            http://*|https://*) proxy_host="$${HUB_BASE_URL#*://}"; proxy_host="$${proxy_host%/}" ;;
+            *) echo 'Set HUB_BASE_URL or PROXY_WIREGUARD_ENDPOINT' >&2; exit 1 ;;
+          esac
+          case "$${proxy_host}" in
+            ''|*[!a-zA-Z0-9.-]*) echo 'HUB_BASE_URL must contain a DNS hostname without a path or port' >&2; exit 1 ;;
+          esac
+          PROXY_WIREGUARD_ENDPOINT="$${proxy_host}:5787"
+        fi
+        exec archivebox-proxy --wireguard --wireguard-endpoint "$${PROXY_WIREGUARD_ENDPOINT}" "$$@"
+      - archivebox-proxy
+    command:
+      - --bind
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --worker-bind
+      - 127.0.0.1
+      - --data
+      - /data
+      - --no-record
+      - --no-replay
+      - --cache-ttl
+      - "86400"
+      - --cache-key-headers
+      - "*"
+      - --cache-respect-headers
+      - --public-only
+    # Each proxy instance generates one WireGuard peer. Separate its keys and
+    # cache from the HTTP service; workers on one host can share one sidecar.
+    volumes:
+      - ${HUB_DATA_DIR:-./data}/proxy/wireguard:/data
+    ports:
+      # WireGuard authenticates UDP peers itself and bypasses HTTP nginx ingress.
+      - name: proxy-wireguard
+        target: 8080
+        published: "5787"
+        host_ip: 0.0.0.0
+        protocol: udp
+        app_protocol: wireguard

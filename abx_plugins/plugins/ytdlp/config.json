@@ -5,19 +5,21 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "error_rate": "3.3%"
+  },
   "required_plugins": [],
   "required_binaries": [
     {
       "name": "{YTDLP_BINARY}",
-      "binproviders": "env,uv,apt,brew",
-      "min_version": "2026.10.26",
-      "max_version": "2026.10.26",
+      "binproviders": "env,uv",
+      "min_version": "2026.11.23",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "yt-dlp[default,curl-cffi]==2026.10.26",
-            "--exclude-newer-package=yt-dlp=2026-11-01T00:00:00Z"
+            "yt-dlp[default,curl-cffi]==2026.12.12",
+            "--exclude-newer-package=yt-dlp=2026-12-14T00:00:00Z"
           ],
           "min_release_age": 0
         }
@@ -27,15 +29,14 @@
     {
       "name": "{NODE_BINARY}",
       "binproviders": "env,node,apt,brew",
-      "min_version": "24.22.2",
+      "min_version": "22.0.0",
       "overrides": {
         "apt": {
           "install_args": [
             "nodejs"
           ]
         }
-      },
-      "max_version": "24.22.2"
+      }
     },
     {
       "name": "{FFMPEG_BINARY}",
@@ -85,6 +86,12 @@
       "default": "ffmpeg",
       "description": "Path to ffmpeg binary for yt-dlp media remuxing and downloads"
     },
+    "YTDLP_CACHE_TTL": {
+      "type": "integer",
+      "minimum": -1,
+      "default": 7776000,
+      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
+    },
     "YTDLP_TIMEOUT": {
       "type": "integer",
       "default": 120,
@@ -124,6 +131,7 @@
       "default": [
         "--socket-timeout=5",
         "--retries=0",
+        "--concurrent-fragments=4",
         "--fragment-retries=0",
         "--extractor-retries=0",
         "--file-access-retries=0",
@@ -168,14 +176,69 @@
   "display_order": 40,
   "snapshot_output_group": "embedded_media",
   "snapshot_display_name": "YouTube-DL",
-  "archive_result_aliases": ["yt-dlp", "youtube-dl"],
+  "archive_result_aliases": [
+    "yt-dlp",
+    "youtube-dl"
+  ],
   "card_interactive": true,
   "output_extension_preference": [
-    [".mp4", ".webm", ".m4v", ".ogv"],
-    [".mp3", ".m4a", ".aac", ".opus", ".ogg", ".wav", ".flac"],
-    [".mkv", ".mov", ".avi", ".flv", ".wmv", ".mpg", ".mpeg", ".ts", ".m2ts", ".mts", ".3gp", ".3g2"],
-    [".html", ".htm", ".mhtml", ".mht", ".pdf"],
-    [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico"],
-    [".json", ".jsonl", ".txt", ".md", ".csv", ".tsv", ".srt", ".vtt"]
+    [
+      ".mp4",
+      ".webm",
+      ".m4v",
+      ".ogv"
+    ],
+    [
+      ".mp3",
+      ".m4a",
+      ".aac",
+      ".opus",
+      ".ogg",
+      ".wav",
+      ".flac"
+    ],
+    [
+      ".mkv",
+      ".mov",
+      ".avi",
+      ".flv",
+      ".wmv",
+      ".mpg",
+      ".mpeg",
+      ".ts",
+      ".m2ts",
+      ".mts",
+      ".3gp",
+      ".3g2"
+    ],
+    [
+      ".mp4.part"
+    ],
+    [
+      ".html",
+      ".htm",
+      ".mhtml",
+      ".mht",
+      ".pdf"
+    ],
+    [
+      ".png",
+      ".jpg",
+      ".jpeg",
+      ".gif",
+      ".webp",
+      ".svg",
+      ".ico"
+    ],
+    [
+      ".json",
+      ".jsonl",
+      ".txt",
+      ".md",
+      ".csv",
+      ".tsv",
+      ".srt",
+      ".vtt"
+    ]
   ]
 }

@@ -1,5 +1,8 @@
 const {
+  closeExtensionPage,
   connectToBrowserEndpoint,
+  openExtensionPage,
+  withTimeout,
   findExtensionMetadataByName,
   resolvePuppeteerModule,
   waitForChromeSessionState,
@@ -29,13 +32,13 @@ async function disableStrictBlocking(chromeSessionDir, timeoutMs = 30000) {
   );
   let settingsPage = null;
   try {
-    settingsPage = await browser.newPage();
-    await settingsPage.goto(
+    settingsPage = await openExtensionPage(
+      browser,
       `chrome-extension://${extension.id}/dashboard.html`,
-      { waitUntil: "domcontentloaded", timeout: Math.min(timeoutMs, 10000) },
+      timeoutMs,
     );
 
-    const configured = await settingsPage.evaluate(async () => {
+    const configured = await withTimeout(() => settingsPage.evaluate(async () => {
       // Use the same public message consumed by uBlock's settings checkbox.
       // This updates both the live DNR session rules and persisted config;
       // writing chrome.storage alone would leave the running worker unchanged.
@@ -45,13 +48,13 @@ async function disableStrictBlocking(chromeSessionDir, timeoutMs = 30000) {
       });
       const { rulesetConfig } = await chrome.storage.local.get("rulesetConfig");
       return rulesetConfig?.strictBlockMode === false;
-    });
+    }), Math.min(timeoutMs, 10000), "uBlock settings update timed out");
     if (!configured) {
       throw new Error("uBlock did not persist strictBlockMode=false");
     }
   } finally {
     if (settingsPage) {
-      await settingsPage.close({ runBeforeUnload: false }).catch(() => {});
+      await closeExtensionPage(settingsPage).catch(() => {});
     }
     await browser.disconnect();
   }

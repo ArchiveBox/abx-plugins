@@ -17,12 +17,33 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 
 def test_opencode_disabled_via_cli_stays_disabled(admin_client, initialized_archive):
+    from archivebox.importers.catalog import get_importers
+
     _set_archivebox_config(initialized_archive, "OPENCODE_ENABLED=False")
 
     assert get_config().model_dump()["OPENCODE_ENABLED"] is False
-    assert (
-        admin_client.get("/admin/agent", HTTP_HOST=ADMIN_TEST_HOST).status_code == 404
-    )
+    for url in ("/admin/agent/", "/admin/agent"):
+        page = admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST)
+        assert page.status_code == 200
+        assert b"OpenCode is disabled" in page.content
+        assert b"OPENCODE_ENABLED=True" in page.content
+        assert b"archivebox install" not in page.content
+        assert b"#id_plugin_config__opencode__OPENCODE_ENABLED" in page.content
+        assert b"https://plugins.archivebox.io#opencode" in page.content
+        assert b"abx_plugins/plugins/opencode/README.md" in page.content
+        assert b"opencode-agent-frame" not in page.content
+        assert b'<dialog id="providers"' in page.content
+    feeds = get_importers()
+    assert ("importers_browser", "google_sheet_rows") in feeds
+    for plugin, feed in feeds:
+        url = f"/admin/importers/new/{plugin}/{feed}/"
+        page = admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST)
+        assert page.status_code == 200
+        browser = plugin == "importers_browser"
+        assert (b"data-opencode-providers href=" in page.content) == browser
+        assert (b'<dialog id="providers"' in page.content) == browser
+    for url in ("/admin/agent/opencode/global/health", "/admin/agent/browser/list"):
+        assert admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST).status_code == 404
     for path in ("/add/", "/admin/core/snapshot/"):
         response = admin_client.get(path, HTTP_HOST=ADMIN_TEST_HOST)
         assert response.status_code == 200
@@ -65,7 +86,24 @@ def test_opencode_proxy_waits_for_owned_process_readiness(admin_client, live_ope
 
 
 def test_opencode_proxy_preserves_protocol_headers(admin_client, live_opencode):
+    from abx_plugins.plugins.opencode import runtime
+
     headers = {"HTTP_HOST": ADMIN_TEST_HOST, "HTTP_SEC_FETCH_SITE": "same-origin"}
+    settings = live_opencode.settings
+    upstream = requests.get(
+        settings["origin"] + "/",
+        auth=runtime._server_auth(settings),
+        timeout=settings["timeout"],
+    )
+    assert upstream.status_code == 200
+    native_policy = upstream.headers["Content-Security-Policy"]
+    document = admin_client.get("/admin/agent/opencode/", **headers)
+    assert document.status_code == 200
+    assert document.headers["Content-Security-Policy"] == (
+        native_policy + ", frame-ancestors 'self'"
+    )
+    assert document.headers["X-Frame-Options"] == "SAMEORIGIN"
+
     created = admin_client.post(
         "/admin/agent/opencode/pty",
         data={"command": "/bin/sh", "args": []},
@@ -215,7 +253,11 @@ assert 'abx_plugins.plugins.opencode.runtime' not in sys.modules
 response = client.get('/admin/agent')
 assert response.status_code == {expected_status}, response.status_code
 if response.status_code == 503:
-    assert response.content == b'AI service unavailable. See server logs.'
+    assert b'OpenCode is unavailable' in response.content
+    assert b'ArchiveBox server logs' in response.content
+    assert b'archivebox install' not in response.content
+    assert b'#id_plugin_config__opencode__OPENCODE_ENABLED' in response.content
+    assert b'Traceback' not in response.content
 if {damaged_file != "runtime.py"!r}:
     from abx_plugins.plugins.opencode import runtime
     assert runtime._PROCESS is None

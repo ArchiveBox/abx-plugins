@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# Suspending the real helper requires observing its lock before the eight-second
+# deadline. On a busy shared disk the wrapper can still be starting at that point.
 """A real suspended helper must retain diagnostics at the hard deadline."""
 
 import json
@@ -12,7 +15,12 @@ from pathlib import Path
 import pytest
 import psutil
 
-from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
+from websockets.sync.client import connect
+
+from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_session,
+    fetch_devtools_targets,
+)
 from abx_plugins.plugins.singlefile.tests.test_singlefile import (
     CHROME_UTILS,
     SINGLEFILE_HELPER,
@@ -150,7 +158,10 @@ with subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.buffer.read(
 
 
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")
-@pytest.mark.parametrize("termination", ["helper-deadline", "outer-kill"])
+@pytest.mark.parametrize(
+    "termination",
+    ["helper-deadline", "outer-kill", "renderer-crash", "document-reload"],
+)
 def test_singlefile_outer_timeout_keeps_browser_diagnostics(
     tmp_path,
     httpserver,
@@ -217,7 +228,9 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
                 cwd=output,
                 env={
                     **env,
-                    "SINGLEFILE_TIMEOUT": "10",
+                    "SINGLEFILE_TIMEOUT": "30"
+                    if termination in {"renderer-crash", "document-reload"}
+                    else "10",
                     "SCREENSHOT_FAILURE_DIR": str(tmp_path / "failure"),
                 },
                 stdout=subprocess.PIPE,
@@ -227,6 +240,61 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
             ) as hook,
         ):
             deadline = time.monotonic() + 8
+            if termination in {"renderer-crash", "document-reload"}:
+                # Replace or crash the source document after the extension has
+                # accepted the task. Its separate download observer stays alive.
+                log = tmp_path / "hook.stderr.log"
+                while (
+                    "phase=profile-released" not in log.read_text()
+                    and hook.poll() is None
+                    and time.monotonic() < deadline
+                ):
+                    time.sleep(0.05)
+                assert "phase=profile-released" in log.read_text(), log.read_text()
+                # Page.crash never replies. The tab hook already monitors this
+                # exact target before navigation and closes it on crash, so a
+                # second Puppeteer observer can detach before seeing the error.
+                target_id = (chrome / "target_id.txt").read_text().strip()
+                cdp_url = (chrome / "cdp_url.txt").read_text().strip()
+                target = next(
+                    t for t in fetch_devtools_targets(cdp_url) if t["id"] == target_id
+                )
+                tab_log = chrome / "chrome_tab.stderr.log"
+                with connect(
+                    target["webSocketDebuggerUrl"],
+                    open_timeout=5,
+                    close_timeout=1,
+                ) as client:
+                    if termination == "document-reload":
+                        client.send(json.dumps({"id": 1, "method": "Page.reload"}))
+                        assert "result" in json.loads(client.recv(timeout=5))
+                    else:
+                        client.send(json.dumps({"id": 1, "method": "Page.crash"}))
+                        deadline = time.monotonic() + 5
+                        while (
+                            "target_crash status=crashed " not in tab_log.read_text()
+                            and time.monotonic() < deadline
+                        ):
+                            time.sleep(0.05)
+                        assert "target_crash status=crashed " in tab_log.read_text(), (
+                            tab_log.read_text()
+                        )
+                try:
+                    stdout, _ = hook.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(hook.pid, signal.SIGKILL)
+                    hook.communicate()
+                    pytest.fail(
+                        "SingleFile kept waiting for a download after losing the source document",
+                    )
+                assert hook.returncode == 1, stdout + log.read_text()
+                expected = (
+                    "crash" if termination == "renderer-crash" else "document replaced"
+                )
+                assert expected in log.read_text().lower(), log.read_text()
+                assert not lock.exists()
+                assert not (output / "singlefile.html").exists()
+                return
             acquired = "[singlefile] phase=singlefile-lock elapsed_ms="
             # Exclusive creation makes the lock visible before its PID JSON is
             # written. The helper publishes this phase only after acquisition
@@ -389,7 +457,10 @@ const cu=require({json.dumps(str(CHROME_UTILS))});
   browser, `chrome-extension://${{extension.id}}/src/ui/pages/options.html`,
  );
  const url=await page.url();
- const info=()=>helper.evaluate(()=>chrome.runtime.sendMessage({{method:'downloads.getInfo'}}));
+ const info=()=>helper.evaluate(async()=>{{
+  const response=await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
+  return Array.isArray(response)?response:response.tasks;
+ }});
  if(mode==='configure'||mode==='reset'){{
   await helper.evaluate(async({{url,delay}})=>{{
    const tab=(await chrome.tabs.query({{}})).find(tab=>tab.url===url);
@@ -430,7 +501,8 @@ const cu=require({json.dumps(str(CHROME_UTILS))});
  }}
  if(mode==='cancel-owned'){{
   await helper.evaluate(async(url)=>{{
-   const tasks=await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
+   const response=await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
+   const tasks=Array.isArray(response)?response:response.tasks;
    for(const task of tasks.filter(task=>task.url===url)){{
     await chrome.runtime.sendMessage({{method:'downloads.cancel',taskId:String(task.id)}});
    }}

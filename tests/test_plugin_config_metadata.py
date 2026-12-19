@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# This resolves every plugin's pnpm dependencies. Installing Claude Code
+# can exhaust a shared worker's 2 GiB limit before validation completes.
 from __future__ import annotations
 
 import json
@@ -22,11 +25,23 @@ REQUIRED_METADATA_FIELDS = (
 
 
 def _iter_plugin_dirs() -> list[Path]:
-    return sorted(
-        path
-        for path in PLUGINS_ROOT.iterdir()
-        if path.is_dir() and path.name != "__pycache__"
-    )
+    configured = []
+    for path in sorted(PLUGINS_ROOT.iterdir()):
+        if not path.is_dir() or path.name == "__pycache__":
+            continue
+        # A template-only collection view has no capture settings or hooks.
+        # Keep enforcing the metadata contract on every other plugin.
+        views = path / "templates" / "snapshot_list"
+        if views.is_dir() and not (path / "config.json").exists():
+            assert {entry.name for entry in path.iterdir()} <= {
+                "templates",
+                "static",
+                "__pycache__",
+            }, path
+            assert any(views.glob("*/index.html")), path
+        else:
+            configured.append(path)
+    return configured
 
 
 def _is_non_empty_string(value: object) -> bool:
@@ -167,6 +182,42 @@ def test_plugin_presentation_metadata_is_generic_and_well_formed() -> None:
     )
 
 
+def test_plugin_settings_categories() -> None:
+    for name, category in (
+        ("autotag", "metadata"),
+        ("autosummary", "metadata"),
+        ("opentimestamps", "metadata"),
+        ("pdftoppm", "postprocessing"),
+    ):
+        config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
+        assert config["category"] == category, name
+
+
+def test_liteparse_display_name() -> None:
+    plugin = PLUGINS_ROOT / "liteparse"
+    config = json.loads((plugin / "config.json").read_text())
+    assert config["title"] == config["snapshot_display_name"] == "Liteparse OCR"
+    icon = (plugin / "templates/icon.html").read_text()
+    assert 'title="Liteparse OCR"' in icon
+    assert 'aria-label="Liteparse OCR"' in icon
+
+
+def test_directory_cards_open_their_output_folders() -> None:
+    for plugin, folder, layout in (
+        ("liteparse", "liteparse/", "grid"),
+        ("responses", "responses/all/", "grid"),
+        ("gallerydl", "gallerydl/", "grid"),
+        ("caddl", "caddl/files/", "list"),
+        ("sourcemaps", "sourcemaps/", "list"),
+    ):
+        preview = (PLUGINS_ROOT / plugin / "templates/full.html").read_text()
+        assert '{% plugin_ui "base" "directory" %}' in preview
+        assert f'folder="{folder}" layout="{layout}"' in preview
+        assert "snapshot_results" not in preview
+        if plugin == "gallerydl":
+            assert 'file_type="Images"' in preview
+
+
 def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
     for plugin_dir in _iter_plugin_dirs():
         config = json.loads((plugin_dir / "config.json").read_text())
@@ -186,12 +237,20 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
             "source_config_overrides",
             "output_plugin",
             "importer",
+            "library",
+            "app_page",
+            "diagnostics",
+            "output_ready",
+            "public_lane",
+            "settings_example",
+            "wait_for_frame_text",
+            "profile",
         }, recipe_path
         assert not (recipe.get("url") and recipe.get("view")), recipe_path
         if "importer" in recipe:
             assert recipe["importer"] in config.get("importers", {}), recipe_path
         assert isinstance(recipe.get("enabled", True), bool), recipe_path
-        for key in ("url", "view", "wait_for_text"):
+        for key in ("url", "view", "wait_for_text", "wait_for_frame_text"):
             if key in recipe:
                 assert _is_non_empty_string(recipe[key]), recipe_path
                 assert not any(character in recipe[key] for character in "\n\r|"), (
@@ -219,6 +278,47 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
                 recipe_path,
                 key,
             )
+        if page := recipe.get("app_page"):
+            assert (
+                recipe["view"]
+                and page["path"].startswith("/")
+                and not page["path"].startswith("//")
+            ), recipe_path
+            assert (plugin_dir / page["source"]).is_file(), recipe_path
+            if "port_setting" in page:
+                assert (
+                    config["properties"][page["port_setting"]]["type"] == "integer"
+                ), recipe_path
+        library = recipe.get("library", {})
+        for key in ("config_overrides", "folder_config", "homepage_config"):
+            assert library.get(key, {}).keys() <= config["properties"].keys(), (
+                recipe_path
+            )
+        if "output_view" in library:
+            assert (
+                library["model_setting"] in config["properties"]
+                and config["default_output_path"]
+            ), recipe_path
+            assert library["verify"] in {"text", "snapshot_tags"}, recipe_path
+        if template := library.get("export_player_template"):
+            assert (plugin_dir / "templates" / f"{template}.html").is_file(), (
+                recipe_path
+            )
+        if example := recipe.get("settings_example"):
+            assert example["feed"] in config["importers"], recipe_path
+            assert example["settings"].keys() <= config["properties"].keys(), (
+                recipe_path
+            )
+        if "public_lane" in recipe:
+            assert recipe.get("url") and _is_non_empty_string(recipe["public_lane"]), (
+                recipe_path
+            )
+        for hook in recipe.get("diagnostics", {}).get("phases", {}).values():
+            assert any(plugin_dir.glob(f"{hook}.*")), (recipe_path, hook)
+        if ready := recipe.get("output_ready"):
+            assert _is_non_empty_string(ready["selector"]) and recipe["outputs"], (
+                recipe_path
+            )
         scoped = recipe.get("source_config_overrides", {})
         assert isinstance(scoped, dict), recipe_path
         sources = {
@@ -238,7 +338,7 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
         assert isinstance(outputs, list), recipe_path
         for output in outputs:
             assert isinstance(output, dict), recipe_path
-            assert output.keys() <= {"name", "path", "url", "model"}, recipe_path
+            assert output.keys() <= {"name", "path", "url", "ready"}, recipe_path
             assert _is_non_empty_string(output.get("name")), recipe_path
             assert _is_non_empty_string(output.get("path")), recipe_path
             assert not any(
@@ -253,7 +353,8 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
             assert ".." not in Path(path.path).parts, recipe_path
             if "url" in output:
                 assert output["url"].startswith(("http://", "https://")), recipe_path
-            assert isinstance(output.get("model", False), bool), recipe_path
+            if "ready" in output:
+                assert _is_non_empty_string(output["ready"]["selector"]), recipe_path
         assert isinstance(recipe.get("config", False), bool), recipe_path
         if recipe.get("config"):
             assert recipe.get("view"), recipe_path
@@ -284,16 +385,26 @@ def test_required_binary_configs_follow_provider_policy() -> None:
                 for provider in str(item.get("binproviders") or "").split(",")
                 if provider.strip()
             }
-            if "pip" in binproviders:
-                failures.append(f"{label}.binproviders must use uv instead of pip")
             raw_overrides = item.get("overrides")
             overrides = (
                 cast(dict[str, Any], raw_overrides)
                 if isinstance(raw_overrides, dict)
                 else {}
             )
-            if "pip" in overrides:
-                failures.append(f"{label}.overrides must use uv instead of pip")
+            for provider, required in (
+                ("pip", "uv"),
+                ("npm", "pnpm"),
+                ("yarn", "pnpm"),
+                ("bun", "pnpm"),
+            ):
+                if provider in binproviders:
+                    failures.append(
+                        f"{label}.binproviders must use {required} instead of {provider}",
+                    )
+                if provider in overrides:
+                    failures.append(
+                        f"{label}.overrides must use {required} instead of {provider}",
+                    )
             if any(
                 isinstance(value, dict) and "module_name" in value
                 for value in overrides.values()
@@ -607,11 +718,15 @@ def test_opencode_provider_schema_reaches_only_declared_hook_consumers() -> None
     from abx_plugins.plugins.base.utils import load_config
 
     provider_keys = {
+        "OPENAI_COMPATIBLE_BASE_URL": "http://localhost:8080/v1",
+        "OPENAI_COMPATIBLE_API_KEY": "local-marker",
+        "OPENCODE_MODEL": "openai-compatible/Qwen/Qwen3-8B",
         "OPENAI_API_KEY": "synthetic-openai-marker",
         "ANTHROPIC_API_KEY": "synthetic-anthropic-marker",
     }
     schema = PLUGINS_ROOT / "opencode_providers" / "config.json"
     manifest = json.loads(schema.read_text())
+    assert manifest["title"] == "LLM Provider API Keys"
     assert manifest["hidden"] and manifest["x-auto-run"] is False
     assert not manifest["required_binaries"] and not list(schema.parent.glob("on_*"))
     for plugin, expected in (
@@ -634,3 +749,37 @@ def test_opencode_provider_schema_reaches_only_declared_hook_consumers() -> None
         ).model_dump()
         assert expected == provider_keys.keys() & config.keys(), plugin
         assert all(config[key] == provider_keys[key] for key in expected), plugin
+
+
+def test_chrome_accepts_system_chromium_and_pins_puppeteer_download() -> None:
+    binaries = get_hydrated_required_binaries(PLUGINS_ROOT / "chrome", env={})
+    chrome = next(item for item in binaries if item["name"] == "chromium")
+    assert chrome["binproviders"] == "env,puppeteer"
+    assert chrome["min_version"] and not chrome.get("max_version")
+    assert chrome["overrides"]["puppeteer"]["install_args"] == [
+        "chrome@159.0.8154.107",
+        "--install-deps",
+    ]
+
+
+def test_plugins_prefer_compatible_host_binaries() -> None:
+    violations = []
+    for plugin in _iter_plugin_dirs():
+        config = plugin / "config.json"
+        if not config.exists():
+            continue
+        schema = json.loads(config.read_text())
+        for key in ("required_binaries", "x-python-dependencies"):
+            for binary in schema.get(key, []):
+                providers = binary["binproviders"].split(",")
+                label = f"{plugin.name}: {binary['name']}"
+                if providers[0] != "env":
+                    violations.append(f"{label} must check env first")
+                # ArchiveWeb.page has a hash-checked worker patch. OpenCode 2
+                # does not implement the authenticated 1.x server contract.
+                if binary.get("max_version") and binary["name"] not in (
+                    "archivewebpage",
+                    "{OPENCODE_BINARY}",
+                ):
+                    violations.append(f"{label} caps compatible host versions")
+    assert not violations, violations

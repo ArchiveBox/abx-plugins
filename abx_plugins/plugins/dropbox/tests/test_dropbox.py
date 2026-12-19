@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Real provider ZIP downloads using the existing Chrome tab."""
 
 import hashlib

@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The native cross-origin gesture needs Chrome's compositor within the
+# download deadline. Shared runners have delivered the click after 15s.
 """Real cookie-authenticated downloads, tab isolation, and archive preservation."""
 
 import json

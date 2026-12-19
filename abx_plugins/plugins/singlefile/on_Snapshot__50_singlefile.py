@@ -59,7 +59,7 @@ def save_singlefile_with_extension(
     timeout: int,
 ) -> tuple[bool, str | None, str]:
     # We already own OUTPUT_DIR as cwd. Keep publication relative to that inode:
-    # absolute paths revalidate expired rclone ancestors (potentially listing
+    # absolute paths revalidate expired directory entries (potentially listing
     # thousands of sibling snapshots) before even returning cross-device EXDEV.
     # The helper inherits this cwd; validation and atomic replacement must too.
     output_path = Path(OUTPUT_FILE)
@@ -76,7 +76,6 @@ def save_singlefile_with_extension(
             f"--url={url}",
             f"--output-path={temp_output_path}",
         ],
-        cwd=OUTPUT_DIR,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

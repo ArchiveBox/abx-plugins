@@ -63,14 +63,38 @@ class HTMLTextExtractor(HTMLParser):
         return " ".join(self.result)
 
 
-def html_to_text(html: str) -> str:
+def html_to_text(source: Path) -> str:
     """Convert HTML to plain text."""
     parser = HTMLTextExtractor()
     try:
-        parser.feed(html)
+        # One emoji can widen hundreds of MB of inline SingleFile CSS to
+        # four bytes per character. Feed the parser incrementally at tags:
+        # handle_data strips and joins text, so cutting a word adds a space.
+        pending = []
+        with source.open(errors="ignore") as page:
+            while chunk := page.read(1024**2):
+                # Finish the current tag, including any large inline style,
+                # before splitting. Otherwise HTMLParser retains its unfinished
+                # data while the next block is being decoded.
+                if pending and (end := chunk.rfind("><")) >= 0:
+                    pending.append(chunk[: end + 1])
+                    block = "".join(pending)
+                    pending.clear()
+                    parser.feed(block)
+                    del block
+                    chunk = chunk[end + 1 :]
+                pending.append(chunk)
+        block = "".join(pending)
+        pending.clear()
+        parser.feed(block)
+        # HTMLParser buffers a trailing character reference until EOF.
+        parser.close()
         return parser.get_text()
+    except OSError:
+        raise
     except Exception:
-        # Fallback: strip HTML tags with regex
+        # Only malformed markup needs the whole document for regex fallback.
+        html = source.read_text(errors="ignore")
         text = re.sub(
             r"<script[^>]*>.*?</script>",
             "",
@@ -105,12 +129,11 @@ def extract_htmltotext(url: str) -> tuple[str, str]:
         from abx_plugins.plugins.base.wacz import find_wacz_html_source
 
         source = find_wacz_html_source(url)
-    html_content = Path(source).read_text(errors="ignore") if source else None
-    if not html_content:
+    if not source or not Path(source).stat().st_size:
         return "noresults", "No HTML source found"
 
     # Convert HTML to text
-    text = html_to_text(html_content)
+    text = html_to_text(Path(source))
 
     if not text or len(text) < 10:
         return "noresults", "No meaningful text extracted"

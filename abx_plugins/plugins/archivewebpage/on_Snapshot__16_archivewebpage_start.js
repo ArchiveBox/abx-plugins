@@ -66,7 +66,11 @@ async function runStartHandshake(
 ) {
   const { autorun, archiveCookies, collectionTitle, timeoutMs } = options;
   console.error("[archivewebpage] start phase=opening popup");
-  const helperPage = await openAwpHelperTab(browser, extensionId, timeoutMs);
+  // The recording handshake uses its own port. The popup UI can be
+  // waiting for a different tab's recorder in a shared crawl browser.
+  const helperPage = await openAwpHelperTab(browser, extensionId, timeoutMs, {
+    requirePopupPort: false,
+  });
   try {
     // Puppeteer cannot serialize a Node closure into evaluate(). Expose the
     // shared selector as a page binding so production and the real-browser
@@ -114,6 +118,14 @@ async function runStartHandshake(
             const waiters = [];
             port.onDisconnect.addListener(() => {
               disconnectError = chrome.runtime.lastError?.message || "port disconnected";
+              // A replacement service worker cannot reply on this port. End
+              // the interrupted handshake without publishing recording.json.
+              for (const waiter of waiters.splice(0)) {
+                clearTimeout(waiter.timeout);
+                waiter.reject(new Error(
+                  `ArchiveWeb.page disconnected while waiting for ${handshakeStage} (${diagnostics()})`
+                ));
+              }
             });
             port.onMessage.addListener((message) => {
               receivedMessages.push({
@@ -125,7 +137,12 @@ async function runStartHandshake(
                 predicate(message)
               );
               if (waiterIndex === -1) {
-                recvQueue.push(message);
+                // Collection replies can arrive while the title lookup awaits
+                // Puppeteer. Status is different: AWP reports recording=false
+                // during attach, before the inherited recorder starts. Replaying
+                // that update as a stop acknowledgement restarts too early,
+                // while AWP still owns the old collection and ignores the start.
+                if (message?.type === "collections") recvQueue.push(message);
                 return;
               }
               const [waiter] = waiters.splice(waiterIndex, 1);
@@ -140,7 +157,7 @@ async function runStartHandshake(
                   resolve(recvQueue.splice(queuedIndex, 1)[0]);
                   return;
                 }
-                const waiter = { predicate, resolve, timeout: null };
+                const waiter = { predicate, resolve, reject, timeout: null };
                 waiter.timeout = setTimeout(() => {
                   const waiterIndex = waiters.indexOf(waiter);
                   if (waiterIndex !== -1) waiters.splice(waiterIndex, 1);
@@ -224,7 +241,9 @@ async function runStartHandshake(
               port.postMessage({ type: "stopRecording" });
               await waitFor(
                 (message) =>
-                  message?.type === "status" && message.recording === false,
+                  message?.type === "status" &&
+                  message.collId === status.collId &&
+                  message.recording === false,
                 "inherited recorder stop",
                 timeoutMs
               );
@@ -252,8 +271,10 @@ async function runStartHandshake(
   } finally {
     try {
       console.error("[archivewebpage] start phase=closing popup");
-      await helperPage.close({ runBeforeUnload: false });
-    } catch (error) {}
+      await chromeUtils.closeExtensionPage(helperPage);
+    } catch (error) {
+      console.error("[archivewebpage] popup cleanup:", error.message);
+    }
   }
 }
 
@@ -273,7 +294,11 @@ async function main() {
   }
 
   const budgetMs = getEnvInt("ARCHIVEWEBPAGE_HOOK_BUDGET_MS", 2000);
-  const overallTimeoutMs = Math.max(
+  // Attaching a recorder is a local exchange before navigation. A long
+  // page/download timeout must never turn a silent, still-connected port
+  // into a ten-minute foreground wait. Allow three startup budgets for
+  // collection creation, recorder handoff and confirmation.
+  const overallTimeoutMs = Math.min(
     budgetMs * 3,
     getEnvInt("CHROME_TIMEOUT", getEnvInt("TIMEOUT", 60)) * 1000
   );
@@ -343,7 +368,10 @@ async function main() {
         )} - ${url} [${
           args.snapshot_id || path.basename(path.dirname(outputDir))
         }/${crypto.randomUUID()}]`,
-        timeoutMs: overallTimeoutMs,
+        // connectToPage also sets Puppeteer's protocolTimeout. Leave a
+        // third of it for CDP to return the popup's stage diagnostics;
+        // that outer deadline still applies if the renderer is suspended.
+        timeoutMs: Math.ceil((overallTimeoutMs * 2) / 3),
       }
     );
     console.error("[archivewebpage] start phase=refocusing snapshot tab");

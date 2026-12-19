@@ -12,6 +12,7 @@
 
 import signal
 import sys
+import time
 
 # Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
 # shutdown signal before the hard SIGKILL deadline. This hook is finite work, so
@@ -20,23 +21,32 @@ import sys
 # cleanup from interrupting the result path; SIGKILL still enforces the hard
 # timeout if the hook does not finish.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
+# The caller budgets the whole hook. Imports and config resolution can
+# consume a meaningful part of that budget on cold or busy machines.
+STARTED_AT = time.monotonic()
 
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
     print("favicon extraction started", flush=True)
 
+import hashlib
+import json
 import os
 import re
 import tempfile
-import time
 
+from collections.abc import Iterator
+from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.parse import quote, urljoin, urlparse
-from urllib.request import urlopen
+from urllib.parse import quote, urldefrag, urljoin, urlparse
+from urllib.request import HTTPHandler, HTTPSHandler, Request, build_opener
 
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     build_request,
+    captured_document_path,
+    has_binary_source_navigation,
+    has_failed_source_navigation,
     get_config,
     iri_to_uri,
 )
@@ -60,11 +70,89 @@ class HttpDeadlineExceeded(TimeoutError):
     pass
 
 
-def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, bytes]:
+def open_request(request: Request, timeout: float):
+    # urllib uses one socket timeout for both connection setup and reads.
+    # Cap TCP/TLS setup for every candidate and redirect so a dead host
+    # cannot spend minutes on each favicon path. Restore the remaining
+    # read budget once connected, including for slow page downloads.
+    class FaviconHTTPConnection(HTTPConnection):
+        def connect(self) -> None:
+            super().connect()
+            if self.sock is not None:
+                self.sock.settimeout(timeout)
+
+    class FaviconHTTPSConnection(HTTPSConnection):
+        def connect(self) -> None:
+            super().connect()
+            if self.sock is not None:
+                self.sock.settimeout(timeout)
+
+    class FaviconHandler(HTTPSHandler, HTTPHandler):
+        def http_open(self, req):
+            return self.do_open(FaviconHTTPConnection, req)
+
+        def https_open(self, req):
+            return self.do_open(FaviconHTTPSConnection, req)
+
+    return build_opener(FaviconHandler).open(request, timeout=min(15, timeout))
+
+
+def captured_icon(url: str) -> Iterator[bytes | None]:
+    """Read newly completed Chrome responses while an icon request is in flight."""
+    directory = SNAP_DIR / "responses"
+    try:
+        target = urldefrag(iri_to_uri(url))[0]
+        with (directory / "index.jsonl").open("rb") as index:
+            while True:
+                position = index.tell()
+                line = index.readline()
+                # Chrome may publish the icon after this hook starts. Keep the
+                # cursor at a partial line so we only read newly appended data.
+                if not line.endswith(b"\n"):
+                    index.seek(position)
+                    yield None
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if (
+                    isinstance(entry, dict)
+                    and entry.get("url") == target
+                    and entry.get("method") == "GET"
+                    and entry.get("status") == 200
+                    and str(entry.get("mimeType")).startswith("image/")
+                    and isinstance(entry.get("path"), str)
+                ):
+                    path = (directory / entry["path"]).resolve()
+                    if path.is_relative_to(directory / "all") and path.is_file():
+                        body = path.read_bytes()
+                        if body and hashlib.sha256(body).hexdigest() == entry.get(
+                            "responseSha256",
+                        ):
+                            yield body
+                            return
+    except (OSError, ValueError):
+        # Standalone captures and incomplete optional output use HTTP.
+        return
+
+
+def http_get(
+    url: str,
+    headers: dict[str, str],
+    deadline: float,
+    *,
+    icon: bool = False,
+) -> tuple[int, bytes]:
     # urllib's socket timeout does not bound total response time after a peer
     # accepts the connection. Fork the already-loaded hook process so the
     # parent can enforce a wall-clock deadline without paying for another
     # Python interpreter and full plugin import on every candidate URL.
+    if time.monotonic() >= deadline:
+        raise HttpDeadlineExceeded("Favicon deadline reached")
+    captured = captured_icon(url) if icon else None
+    if captured and (body := next(captured, None)):
+        return 200, body
     with tempfile.TemporaryFile() as result_file:
         child_pid = os.fork()
         if child_pid == 0:
@@ -76,7 +164,7 @@ def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, by
             returncode = 0
             try:
                 try:
-                    with urlopen(request, timeout=timeout) as response:
+                    with open_request(request, deadline - time.monotonic()) as response:
                         status = int(response.getcode() or 0)
                         body = response.read()
                 except HTTPError as err:
@@ -90,17 +178,23 @@ def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, by
                 result_file.flush()
                 os._exit(returncode)
 
-        deadline = time.monotonic() + timeout
+        check_at = time.monotonic() + 0.25
         child_status = None
         while time.monotonic() < deadline:
             waited_pid, child_status = os.waitpid(child_pid, os.WNOHANG)
             if waited_pid == child_pid:
                 break
-            time.sleep(0.01)
+            if captured and time.monotonic() >= check_at:
+                check_at = time.monotonic() + 0.25
+                if body := next(captured, None):
+                    os.kill(child_pid, signal.SIGKILL)
+                    os.waitpid(child_pid, 0)
+                    return 200, body
+            time.sleep(max(0, min(0.01, deadline - time.monotonic())))
         else:
             os.kill(child_pid, signal.SIGKILL)
             os.waitpid(child_pid, 0)
-            raise HttpDeadlineExceeded(f"timed out after {timeout} seconds")
+            raise HttpDeadlineExceeded("Favicon deadline reached")
 
         result_file.seek(0)
         payload = result_file.read()
@@ -144,7 +238,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
     # FAVICON_TIMEOUT bounds the whole hook, not each request: with up to
     # five sequential fetches (page, link hrefs, defaults, provider) a
     # per-request budget let one snapshot's favicon run 242s against 120s.
-    hook_deadline = time.monotonic() + timeout
+    hook_deadline = STARTED_AT + timeout
 
     def remaining() -> float:
         return hook_deadline - time.monotonic()
@@ -166,9 +260,20 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
         urljoin(base_url, "/apple-touch-icon.png"),
     ]
 
+    # Four more connections to a dead origin can consume the entire hook
+    # budget before the independent favicon provider gets a chance.
+    unreachable = has_failed_source_navigation(url, SNAP_DIR, connection_only=True)
     # Try to extract favicon URL from HTML link tags
     try:
-        status_code, body = http_get(url, headers=headers, timeout=remaining())
+        document = captured_document_path(SNAP_DIR, url)
+        if document:
+            status_code, body = 200, document.read_bytes()
+        elif unreachable or has_binary_source_navigation(url, SNAP_DIR):
+            # A binary has no HTML icon links. Keep the independent origin
+            # icons and provider below without downloading the document again.
+            status_code, body = 0, b""
+        else:
+            status_code, body = http_get(url, headers=headers, deadline=hook_deadline)
         if 200 <= status_code < 300 and body:
             html = body.decode("utf-8", errors="replace")
             # Look for <link rel="icon" href="...">
@@ -191,13 +296,18 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
 
     # Try each URL until we find one that works
     for favicon_url in favicon_urls:
+        if unreachable and urlparse(favicon_url).netloc == parsed.netloc:
+            if body := next(captured_icon(favicon_url), None):
+                return True, save_favicon(body), ""
+            continue
         if remaining() <= 0:
             break
         try:
             status_code, body = http_get(
                 favicon_url,
+                icon=True,
                 headers=headers,
-                timeout=remaining(),
+                deadline=hook_deadline,
             )
             if 200 <= status_code < 300 and body:
                 return True, save_favicon(body), ""
@@ -213,7 +323,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
             status_code, body = http_get(
                 provider_url,
                 headers=headers,
-                timeout=remaining(),
+                deadline=hook_deadline,
             )
             if 200 <= status_code < 300 and body:
                 return True, save_favicon(body), ""

@@ -9,6 +9,7 @@ import pytest
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 from abx_plugins.plugins.singlefile.tests.test_singlefile import (
     CHROME_UTILS,
+    SINGLEFILE_HELPER,
     SNAPSHOT_HOOK,
 )
 
@@ -79,6 +80,24 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
       profiles = await configPage.evaluate(() => chrome.runtime.sendMessage({{method: 'config.getProfiles'}}));
     }} finally {{ await configPage.close(); }}
     if (process.argv[1] === 'prepare') {{
+      // A shared constructable sheet stays small in Chrome. Expanding it in
+      // each component would exceed V8's string limit before the file exists.
+      const {{ needsStylesheetGrouping }} = require({json.dumps(str(SINGLEFILE_HELPER))});
+      const assert = require('node:assert/strict');
+      assert.equal(await needsStylesheetGrouping(page), false);
+      await page.evaluate(() => {{
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(':host {{--text:"' + 'a'.repeat(512 * 1024) + '"}}');
+        const container = document.body.appendChild(document.createElement('div'));
+        container.id = 'components';
+        const outer = container.attachShadow({{mode:'open'}});
+        for (let i = 0; i < 1024; i++) {{
+          const host = outer.appendChild(document.createElement('div'));
+          host.attachShadow({{mode:'open'}}).adoptedStyleSheets = [sheet];
+        }}
+      }});
+      assert.equal(await needsStylesheetGrouping(page), true);
+      await page.evaluate(() => document.querySelector('#components').remove());
       await page.setViewport({{ width: 1280, height: 800 }});
       console.log(JSON.stringify({{profiles, display: await page.$eval('#mobile', e => getComputedStyle(e).display)}}));
     }} else {{

@@ -5,6 +5,11 @@
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "7 s",
+    "output_size": "2.8 KB",
+    "error_rate": "0%"
+  },
   "required_plugins": ["hashes"],
   "required_binaries": [
     {
@@ -13,14 +18,14 @@
       "min_version": null,
       "overrides": {
         "uv": {
-          "install_args": ["opentimestamps-client==0.7.2"],
+          "install_args": ["opentimestamps-client==0.8.0"],
           "postinstall_scripts": true
         }
       }
     }
   ],
   "output_mimetypes": ["application/vnd.opentimestamps.ots", "application/json"],
-  "category": "postprocessing",
+  "category": "metadata",
   "display_order": 110,
   "properties": {
     "OPENTIMESTAMPS_ENABLED": {

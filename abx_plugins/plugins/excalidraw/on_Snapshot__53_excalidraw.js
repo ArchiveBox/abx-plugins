@@ -166,8 +166,11 @@ async function main() {
       );
     // Wait for stable control layout instead of clicking a previously sampled
     // coordinate while the export dialog is still rendering its preview.
-    const click = async (selector) =>
-      page.locator(selector).setTimeout(remaining()).click();
+    const click = async (selector) => {
+      if (process.env.ARCHIVEBOX_PROVIDER_CAPTURE_TRACE === "1")
+        console.error("Excalidraw export control:", selector);
+      await page.locator(selector).setTimeout(remaining()).click();
+    };
     for (const format of ["excalidraw", "svg"]) {
       downloads.push(
         ...(await captureBrowserDownloads({
@@ -185,9 +188,19 @@ async function main() {
             if (format === "excalidraw")
               await click('button[aria-label="Save to file"]');
             else {
+              // Some dialogs expose separate PNG and SVG download buttons.
+              // Others default to PNG and render only the selected format's
+              // button. Wait for the dialog before deciding which is present.
+              const svgButton = 'button[aria-label="Export to SVG"]';
+              const svgChoice =
+                'input[name="exportFileType"][aria-label="SVG"]';
               const embed = await page.waitForSelector("#exportEmbedSwitch", {
                 timeout: remaining(),
               });
+              const readyToExport = Boolean(await page.$(svgButton));
+              if (process.env.ARCHIVEBOX_PROVIDER_CAPTURE_TRACE === "1")
+                console.error("Excalidraw SVG button present:", readyToExport);
+              if (!readyToExport) await click(svgChoice);
               if (!(await embed.evaluate((el) => el.checked)))
                 await click("#exportEmbedSwitch");
               await page.waitForFunction(
@@ -200,12 +213,19 @@ async function main() {
                 },
                 { timeout: remaining() },
               );
-              await click('button[aria-label="Export to SVG"]');
+              await click(svgButton);
             }
           },
         })),
       );
       await page.keyboard.press("Escape");
+      // The native download can complete before the dialog releases its
+      // backdrop. The menu button behind it still has a visible bounding box.
+      if (format === "excalidraw")
+        await page.waitForSelector(".Modal.Dialog", {
+          hidden: true,
+          timeout: remaining(),
+        });
     }
     for (const download of downloads) {
       const data = await fs.promises.readFile(download.filePath, "utf8");

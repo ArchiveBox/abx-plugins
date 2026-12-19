@@ -11,32 +11,14 @@
   "required_binaries": [
     {
       "name": "browser-harness",
-      "binproviders": "uv",
+      "binproviders": "env,uv",
       "min_version": "0.1.13",
       "overrides": {
         "uv": {
           "install_root": "{ABXPKG_LIB_DIR}/uv/packages/opencode-browser",
           "postinstall_scripts": true,
           "install_args": [
-            "browser-harness==0.1.13"
-          ]
-        }
-      }
-    },
-    {
-      "name": "opencode",
-      "binproviders": "env,pnpm",
-      "min_version": "1.19.5",
-      "min_release_age": 0,
-      "postinstall_scripts": true,
-      "overrides": {
-        "pnpm": {
-          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/opencode",
-          "min_release_age": 0,
-          "postinstall_scripts": true,
-          "install_args": [
-            "opencode-ai@1.19.5",
-            "--no-optional"
+            "browser-harness==0.1.16"
           ]
         }
       }

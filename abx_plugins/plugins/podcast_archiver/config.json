@@ -11,7 +11,6 @@
       "name": "{PODCAST_ARCHIVER_BINARY}",
       "binproviders": "env,uv",
       "min_version": "2.3.5",
-      "max_version": "2.3.5",
       "overrides": {"uv": {"install_args": ["podcast-archiver==2.3.5"], "min_release_age": 0, "postinstall_scripts": true}}
     }
   ],

@@ -3,8 +3,6 @@
 // ///
 const fs = require("fs");
 const path = require("path");
-const { execFile } = require("child_process");
-const { promisify } = require("util");
 const {
   loadConfig,
   getEnvBool,
@@ -124,16 +122,29 @@ async function main() {
           // Private document URLs can retain their page ID on the login wall.
           // Waiting for page content there spends the entire capture deadline.
           // Email-only matching misses later verification and password steps.
-          const login = document.querySelector(".notion-login");
-          return login?.getClientRects().length ? "login" : false;
+          if (document.querySelector(".notion-login")?.getClientRects().length)
+            return "login";
+          // An external redirect retains the original page ID. Notion renders
+          // a notice and an outbound link here instead of document blocks.
+          if (!document.querySelector(".notion-page-content")) {
+            const notice = [...document.querySelectorAll("p")].find(
+              (p) => p.innerText.trim() === "Continue to external site" && p.getClientRects().length,
+            );
+            const link = notice?.nextElementSibling?.querySelector("a[href]");
+            if (link?.getClientRects().length && link.origin !== location.origin)
+              return "redirect";
+          }
+          return false;
         },
         // Text-node updates do not trigger Puppeteer's mutation poller, and
         // hidden capture tabs can suspend its default animation-frame poller.
         { timeout: remaining(), polling: 100 },
       );
-      const needsLogin = (await ready.jsonValue()) === "login";
+      const state = await ready.jsonValue();
       await ready.dispose();
-      if (needsLogin) throw new Error("Notion page requires login");
+      if (state === "login") throw new Error("Notion page requires login");
+      if (state === "redirect")
+        return emitArchiveResultRecord("noresults", "Notion redirects to an external site");
       const waitForPageData = async () => {
         lastActivity = Date.now();
         while (pending.size || Date.now() - lastActivity < 500) {
@@ -241,48 +252,13 @@ async function main() {
     await fs.promises.mkdir(outputDir, { recursive: true });
     staging = await fs.promises.mkdtemp(path.join(outputDir, ".capture-"));
     const htmlPath = path.join(staging, "public-page.html");
-    const markdownPath = path.join(staging, "public-page.md");
+    // Publish the captured HTML; independent text hooks consume this export.
     writeFileAtomic(htmlPath, saved.html);
-    // Resolve the existing converter only when there is a page to convert.
-    // Unrelated captures must not install Defuddle or emit installer logs.
-    const { stdout: converterEnv } = await promisify(execFile)(
-      "abxpkg",
-      [
-        "env",
-        "--install",
-        "--json",
-        `--deps-from=${path.join(__dirname, "../defuddle/config.json")}:required_binaries`,
-      ],
-      { timeout: remaining(), maxBuffer: 1024 * 1024 },
-    );
-    const env = { ...process.env, ...JSON.parse(converterEnv) };
-    // Run the configured launcher through abxpkg: an env/bin projection of a
-    // pnpm shell shim changes its $0-based package path when executed directly.
-    const { stdout } = await promisify(execFile)(
-      "abxpkg",
-      [
-        "run",
-        "--binproviders=env",
-        process.env.DEFUDDLE_BINARY || env.DEFUDDLE_BINARY,
-        "parse",
-        htmlPath,
-        "--markdown",
-      ],
-      { env, timeout: remaining(), maxBuffer: 32 * 1024 * 1024 },
-    );
-    if (!stdout.trim())
-      throw new Error("Saved public page produced no Markdown");
-    // Defuddle omits the document's title from its article body.
-    writeFileAtomic(
-      markdownPath,
-      `# ${saved.title.replace(/\s+/g, " ")}\n\n${stdout}`,
-    );
     await saveDownloads(
       outputDir,
       saved.title,
       [
         { filePath: htmlPath, suggestedFilename: "public-page.html" },
-        { filePath: markdownPath, suggestedFilename: "public-page.md" },
       ],
       { timeoutMs: remaining() },
     );

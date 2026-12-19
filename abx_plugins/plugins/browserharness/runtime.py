@@ -4,10 +4,13 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from abx_plugins.plugins.base.importers import read_records
 
@@ -36,17 +39,32 @@ def task_tab(env, run_dir):
                 timeout=30,
                 check=True,
             )
-            env["IMPORTERS_TAB_ID"] = json.loads(process.stdout)
+            tab_id = json.loads(process.stdout)
+            env["IMPORTERS_TAB_ID"] = tab_id
             env["BH_REQUIRE_EXISTING_DAEMON"] = "1"
             try:
                 yield
             except BaseException:
                 # Cancellation and shutdown still need the last visible screen
-                # before browser-harness closes this run's dedicated tab.
+                # before we close this run's dedicated tab.
                 capture_failure(env, run_dir)
                 raise
+            finally:
+                # --reload stops the daemon but can leave its tab in external
+                # Chrome. Close the original task ID even if the importer has
+                # switched tabs or was interrupted before navigating.
+                subprocess.run(
+                    ["browser-harness"],
+                    input=f"close_tab({tab_id!r})\n",
+                    env=env,
+                    text=True,
+                    stdout=log,
+                    stderr=log,
+                    timeout=15,
+                    # Preserve an importer error when Chrome has already exited.
+                    check=sys.exception() is None,
+                )
         finally:
-            # browser-harness owns both its daemon and dedicated tab.
             subprocess.run(
                 ["browser-harness", "--reload"],
                 env=env,
@@ -85,12 +103,25 @@ def capture_failure(env, run_dir, attempt=0):
             pass  # The original failure still reaches the caller on a full disk.
 
 
+@dataclass(frozen=True)
+class ReplayFailure:
+    message: str
+    request_file: str
+    phase: Literal["batch", "continuation"] = "batch"
+
+
 def replay(workspace, request, env, run_dir, attempt, deadline):
+    phase = "continuation" if request.get("delivered_ids") else "batch"
+    request_file = env["IMPORTERS_REQUEST_FILE"]
     script = workspace / "importer.py"
     if not script.is_file():
         if attempt:
             capture_failure(env, run_dir, attempt)
-        return None, "No learned importer script exists yet."
+        return None, ReplayFailure(
+            "No learned importer script exists yet.",
+            request_file,
+            phase,
+        )
     succeeded = False
     try:
         process = subprocess.run(
@@ -135,6 +166,10 @@ def replay(workspace, request, env, run_dir, attempt, deadline):
                 continuation = {
                     **request,
                     "checkpoint": result.get("checkpoint", {}),
+                    # The first batch may not have a pinned account yet, but
+                    # both reads must validate the same account's checkpoint.
+                    "expected_account": request.get("expected_account")
+                    or {"id": result["account"]["id"]},
                     "delivered_ids": delivered,
                 }
                 continuation_file = run_dir / "continuation-request.json"
@@ -149,13 +184,11 @@ def replay(workspace, request, env, run_dir, attempt, deadline):
                     deadline,
                 )
                 if following is None:
-                    return None, error + " Continuation request: " + str(
-                        continuation_file,
-                    )
+                    return None, error
                 if following[-1]["status"] != "succeeded":
-                    return following, ""
+                    return following, None
         succeeded = result["status"] == "succeeded"
-        return records, ""
+        return records, None
     except (TypeError, ValueError, OSError, subprocess.TimeoutExpired) as error:
         message = f"{type(error).__name__}: {error}"
         try:
@@ -163,7 +196,7 @@ def replay(workspace, request, env, run_dir, attempt, deadline):
                 log.write("\nReplay rejected: " + message + "\n")
         except OSError:
             pass  # Preserve the actual replay error if evidence cannot be saved.
-        return None, message
+        return None, ReplayFailure(message, request_file, phase)
     finally:
         if not succeeded and not request.get("delivered_ids"):
             capture_failure(env, run_dir, attempt)

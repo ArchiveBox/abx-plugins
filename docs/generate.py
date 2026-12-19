@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from datetime import UTC, datetime
@@ -327,6 +328,7 @@ def build_commands(
     plugin_name: str,
     hooks: list[dict[str, Any]],
     config_fields: list[dict[str, Any]],
+    url: str,
 ) -> dict[str, str]:
     has_snapshot = any(hook["phase"] == "Snapshot" for hook in hooks)
     has_setup = any(hook["phase"] == "CrawlSetup" for hook in hooks)
@@ -335,17 +337,19 @@ def build_commands(
         None,
     )
     env_prefix = f"{enable_key}=true " if enable_key else ""
+    # Public share URLs can contain shell metacharacters, including apostrophes.
+    quoted_url = shlex.quote(url)
 
     if has_snapshot:
-        archivebox = f"{env_prefix}archivebox add 'https://example.com'"
-        abx_dl = f"abx-dl --plugins={plugin_name} 'https://example.com'"
+        archivebox = f"{env_prefix}archivebox add {quoted_url}"
+        abx_dl = f"abx-dl --plugins={plugin_name} {quoted_url}"
         note = ""
     elif has_setup:
         archivebox = f"archivebox init\n{env_prefix}archivebox install"
         abx_dl = f"abx-dl plugins --install {plugin_name}"
         note = "Setup plugins install dependencies or prepare shared runtime state."
     else:
-        archivebox = "archivebox add 'https://example.com'"
+        archivebox = f"archivebox add {quoted_url}"
         abx_dl = f"abx-dl plugins {plugin_name}"
         note = "Utility plugins are typically consumed indirectly, so the example shows the closest inspection workflow."
 
@@ -386,17 +390,59 @@ def highest_hook_order_for_phase(hooks: list[dict[str, Any]], phase: str) -> int
     return max(orders)
 
 
-def plugin_sort_metadata(
-    hooks: list[dict[str, Any]],
-) -> tuple[int, int | float, str, int | None]:
-    snapshot_order = highest_hook_order_for_phase(hooks, "Snapshot")
-    crawl_order = highest_hook_order_for_phase(hooks, "Crawl")
+def plugin_added_times(repo_root: Path, plugins_dir: Path) -> dict[str, int]:
+    """Read first catalog appearances from the published branch history."""
+    try:
+        # A shallow boundary looks like an initial addition for every tracked
+        # file. Don't mislabel old plugins with that commit's date.
+        if (
+            subprocess.check_output(
+                ["git", "rev-parse", "--is-shallow-repository"],
+                cwd=repo_root,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip()
+            != "false"
+        ):
+            return {}
+        scope = plugins_dir.relative_to(repo_root).as_posix()
+        log = subprocess.check_output(
+            [
+                "git",
+                "log",
+                "--first-parent",
+                "--diff-merges=first-parent",
+                "--topo-order",
+                "--reverse",
+                "--diff-filter=AR",
+                "--find-renames",
+                "--format=@%ct",
+                "--name-status",
+                "-z",
+                "--",
+                f":(glob){scope}/*/config.json",
+            ],
+            cwd=repo_root,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return {}
 
-    if snapshot_order is not None:
-        return (0, snapshot_order, "Snapshot", snapshot_order)
-    if crawl_order is not None:
-        return (1, crawl_order, "Crawl", crawl_order)
-    return (3, float("inf"), "", None)
+    added: dict[str, int] = {}
+    timestamp = 0
+    tokens = iter(log.split("\0"))
+    for token in tokens:
+        status = token.strip()
+        if status.startswith("@"):
+            timestamp = int(status[1:])
+        elif status == "A":
+            added.setdefault(next(tokens), timestamp)
+        elif status.startswith("R"):
+            previous, current = next(tokens), next(tokens)
+            added.setdefault(current, added.get(previous, timestamp))
+
+    return {Path(path).parent.name: stamp for path, stamp in added.items()}
 
 
 def template_badges(plugin_dir: Path) -> list[str]:
@@ -414,18 +460,39 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     config_schema = load_config(plugin_dir)
     hooks = collect_hooks(plugin_dir)
     config_fields = collect_config_fields(plugin_dir, config_schema)
-    commands = build_commands(plugin_dir.name, hooks, config_fields)
     phases = plugin_phases(hooks)
     primary_language = dominant_language(hooks)
-    sort_group, sort_order, sort_phase, display_order = plugin_sort_metadata(hooks)
+    display_order = highest_hook_order_for_phase(hooks, "Snapshot")
+    if display_order is None:
+        display_order = highest_hook_order_for_phase(hooks, "Crawl")
     template_labels = template_badges(plugin_dir)
     display_title = str(config_schema.get("title") or plugin_dir.name)
     description = str(config_schema.get("description") or "").strip()
     screenshot = {}
     if config_schema.get("screenshot"):
         screenshot = json.loads((plugin_dir / config_schema["screenshot"]).read_text())
-    screenshot_view = screenshot.get("view", f"Snapshot View ({plugin_dir.name})")
+    # Use the same real input as the plugin's published preview, especially for
+    # downloaders that only accept their provider's share links or a file format.
+    commands = build_commands(
+        plugin_dir.name,
+        hooks,
+        config_fields,
+        screenshot.get("url") or "https://news.ycombinator.com/",
+    )
+    # Library captures can give an output its own title (e.g. automatic tags).
+    # Use that published view name instead of guessing its image filename.
+    screenshot_view = screenshot.get("view") or screenshot.get("library", {}).get(
+        "output_view",
+        f"Snapshot View ({plugin_dir.name})",
+    )
     screenshot_slug = re.sub(r"[^a-z0-9]+", "-", screenshot_view.lower()).strip("-")
+    # A new plugin can ship before the central gallery has captured it.
+    # Publish complete screenshot sets from the same revision as the viewer.
+    screenshot_dir = Path("screenshots") / plugin_dir.name
+    bundled = all(
+        (SITE_DIR / screenshot_dir / f"{screenshot_slug}-{size}.png").is_file()
+        for size in ("desktop", "tablet", "mobile")
+    )
     required_plugins = as_string_list(config_schema.get("required_plugins"))
     required_binaries = as_required_binary_list(
         config_schema.get("required_binaries"),
@@ -442,8 +509,6 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         search_parts.append(description)
     if primary_language:
         search_parts.append(primary_language)
-    if sort_phase:
-        search_parts.append(sort_phase)
     search_parts.extend(template_labels)
     search_parts.extend(required_plugins)
     search_parts.extend(required_binary_names)
@@ -465,6 +530,8 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     return {
         "name": plugin_dir.name,
         "display_title": display_title,
+        "screenshot_profile": screenshot.get("profile", "desktop"),
+        "screenshot_dir": screenshot_dir.as_posix() if bundled else "",
         "screenshots": [(screenshot_slug, screenshot.get("view", "Snapshot view"))]
         if screenshot
         or "Fullscreen" in template_labels
@@ -488,8 +555,6 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         "required_binary_summaries": required_binary_summaries,
         "output_mimetypes": output_mimetypes,
         "display_order": display_order,
-        "sort_group": sort_group,
-        "sort_order": sort_order,
         "search_text": " ".join(search_parts).lower(),
     }
 
@@ -499,12 +564,16 @@ def collect_plugins() -> list[dict[str, Any]]:
     for plugin_dir in sorted(PLUGINS_DIR.iterdir(), key=lambda path: path.name.lower()):
         if not plugin_dir.is_dir() or plugin_dir.name in EXCLUDED_PLUGIN_DIRS:
             continue
+        if load_config(plugin_dir).get("hidden"):
+            continue
         plugins.append(build_plugin(plugin_dir))
+    added = plugin_added_times(REPO_ROOT, PLUGINS_DIR)
     plugins.sort(
         key=lambda plugin: (
-            plugin["sort_group"],
-            plugin["sort_order"],
-            plugin["name"].lower(),
+            plugin["name"] not in added,
+            -added.get(plugin["name"], 0),
+            plugin["name"].casefold(),
+            plugin["name"],
         ),
     )
     return plugins
@@ -548,6 +617,14 @@ def render_marketplace(output_dir: Path, template_name: str) -> Path:
     index_path = output_dir / "index.html"
     index_path.write_text(html + "\n", encoding="utf-8")
     copy_assets(output_dir)
+    for plugin in plugins:
+        if not (directory := plugin["screenshot_dir"]):
+            continue
+        (output_dir / directory).mkdir(parents=True, exist_ok=True)
+        for slug, _ in plugin["screenshots"]:
+            for size in ("desktop", "tablet", "mobile"):
+                image = Path(directory) / f"{slug}-{size}.png"
+                shutil.copyfile(SITE_DIR / image, output_dir / image)
     (output_dir / "CNAME").write_text(
         (SITE_DIR / "CNAME").read_text(),
         encoding="utf-8",

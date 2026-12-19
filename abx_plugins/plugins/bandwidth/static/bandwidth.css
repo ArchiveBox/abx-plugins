@@ -1,0 +1,373 @@
+#bandwidth-ui {
+  color: var(--body-fg, #334155);
+  font: 14px/1.4 system-ui, sans-serif;
+  width: 100%;
+}
+#content:has(> #bandwidth-ui) {
+  padding-inline: 8px;
+}
+#bandwidth-ui .range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+#bandwidth-ui .range-bar a {
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+#bandwidth-ui .range-bar a[aria-current] {
+  border-color: var(--hairline-color, #dbe2ea);
+  background: var(--darkened-bg, #f7f9fc);
+  color: var(--body-fg, #334155);
+  font-weight: 600;
+}
+#bandwidth-ui * {
+  box-sizing: border-box;
+}
+#bandwidth-ui .toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  background: var(--darkened-bg, #f7f9fc);
+  border: 1px solid var(--hairline-color, #dbe2ea);
+  border-radius: 8px;
+}
+#bandwidth-ui button,
+#bandwidth-ui select {
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid var(--hairline-color, #dbe2ea);
+  border-radius: 5px;
+  background: var(--body-bg, #fff);
+  color: inherit;
+  cursor: pointer;
+}
+#bandwidth-ui .total {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 0 10px;
+  border-left: 1px solid var(--hairline-color, #dbe2ea);
+}
+#bandwidth-ui .total output {
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+#bandwidth-ui #connection {
+  color: #15966b;
+}
+#bandwidth-ui #connection.error {
+  color: #dc2626;
+}
+#bandwidth-ui #dashboard {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+#bandwidth-ui .column {
+  min-width: 0;
+}
+#bandwidth-ui .column > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-bottom: 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+#bandwidth-ui .column > header select {
+  font-size: 13px;
+  max-width: 125px;
+}
+#bandwidth-ui .column > header output {
+  display: inline-block;
+  background: var(--darkened-bg, #f1f5f9);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 13px;
+}
+#bandwidth-ui .cards {
+  display: grid;
+  gap: 8px;
+}
+#bandwidth-ui .bandwidth-card {
+  --card-accent: #176b84;
+  --card-tint: color-mix(in srgb, var(--card-accent) 12%, var(--body-bg, #fff));
+  padding: 7px 9px;
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--hairline-color, #dbe2ea);
+  border-radius: 8px;
+  background: var(--body-bg, #fff);
+  box-shadow: 0 1px 3px #00000008;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 78px;
+}
+#bandwidth-ui .crawls-card {
+  --card-accent: #a04c4c;
+}
+#bandwidth-ui .plugins-card {
+  --card-accent: #6256a3;
+}
+#bandwidth-ui .interfaces-card {
+  --card-accent: #397857;
+}
+#bandwidth-ui .bandwidth-card > header,
+#bandwidth-ui .traffic-strip,
+#bandwidth-ui .traffic-values,
+#bandwidth-ui .detail-strip,
+#bandwidth-ui .window-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#bandwidth-ui .bandwidth-card > header > strong,
+#bandwidth-ui .bandwidth-card > header > a {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+#bandwidth-ui .metric-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#bandwidth-ui .card-icon {
+  display: inline-flex;
+  padding: 4px;
+  color: var(--card-accent);
+  background: var(--card-tint);
+  border-radius: 5px;
+}
+#bandwidth-ui .status-badge {
+  font-size: 13px;
+  font-weight: 550;
+  padding: 1px 6px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+#bandwidth-ui .status-badge.started {
+  background: #dbeafe;
+  color: #1e40af;
+}
+#bandwidth-ui .traffic-strip {
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: var(--card-tint);
+}
+#bandwidth-ui .traffic-values {
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+#bandwidth-ui .metric + .metric {
+  border-left: 1px solid var(--hairline-color, #dbe2ea);
+  padding-left: 8px;
+}
+#bandwidth-ui .metric dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#bandwidth-ui .metric dd {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#bandwidth-ui .sparkline {
+  flex: 0 1 72px;
+  min-width: 28px;
+  height: 28px;
+  margin-left: auto;
+  align-self: flex-end;
+  fill: var(--card-accent);
+  opacity: 0.8;
+}
+#bandwidth-ui .detail-strip,
+#bandwidth-ui .window-strip {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#bandwidth-ui .metric-chip,
+#bandwidth-ui .rate-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--darkened-bg, #f1f5f9);
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#bandwidth-ui .metric-chip svg,
+#bandwidth-ui .window-strip > svg {
+  color: var(--card-accent);
+}
+#bandwidth-ui .window-strip {
+  border-top: 1px solid var(--hairline-color, #dbe2ea);
+  padding-top: 4px;
+}
+#bandwidth-ui .rate-badge {
+  background: var(--card-tint);
+  white-space: nowrap;
+}
+#bandwidth-ui .rate-badge b {
+  color: var(--body-quiet-color, #64748b);
+  font-weight: 500;
+  padding-right: 4px;
+  border-right: 1px solid var(--hairline-color, #dbe2ea);
+}
+#bandwidth-ui .cards:empty::after {
+  content: "—";
+  text-align: center;
+  padding: 8px;
+  border: 1px dashed var(--hairline-color, #dbe2ea);
+  border-radius: 8px;
+  color: var(--body-quiet-color, #64748b);
+}
+@media (max-width: 1200px) {
+  #bandwidth-ui #dashboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  #bandwidth-ui #dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #bandwidth-ui .toolbar {
+    gap: 6px;
+  }
+  #bandwidth-ui .total {
+    padding: 0 5px;
+  }
+}
+
+#bandwidth-ui [hidden] {
+  display: none !important;
+}
+
+#bandwidth-ui .card-icon img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  border-radius: 2px;
+}
+#bandwidth-ui .day-chart {
+  padding: 2px 5px 0;
+  border-radius: 4px;
+  background: var(--darkened-bg, #f3f6fb);
+  color: var(--card-accent);
+}
+#bandwidth-ui .day-chart svg {
+  display: block;
+  width: 100%;
+  height: 24px;
+  background: linear-gradient(
+      to top,
+      var(--hairline-color, #dbe2ea) 1px,
+      transparent 1px
+    )
+    0 100% / 100% 50%;
+  fill: currentColor;
+}
+#bandwidth-ui .window-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+#bandwidth-ui .window-tiles .rate-badge {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: baseline;
+  gap: 0 3px;
+  padding: 2px 5px;
+}
+#bandwidth-ui .window-tiles .rate-badge b {
+  border: 0;
+  padding-right: 0;
+}
+#bandwidth-ui .window-tiles .rate-badge strong {
+  justify-self: end;
+  font-size: 15px;
+}
+#bandwidth-ui .hit-estimate {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--body-quiet-color, #64748b);
+}
+
+#bandwidth-ui .sites-card {
+  padding: 4px 6px;
+  gap: 3px;
+  line-height: 1.2;
+}
+#bandwidth-ui .sites-card .card-icon {
+  padding: 2px;
+}
+#bandwidth-ui .sites-card > header {
+  gap: 4px;
+}
+#bandwidth-ui .sites-card > header > :is(a, strong) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#bandwidth-ui .sites-card .rate-badge {
+  line-height: 1.2;
+}
+#bandwidth-ui .site-rate {
+  background: var(--card-tint);
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 650;
+}
+#bandwidth-ui .site-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 3px;
+  min-width: 0;
+}
+#bandwidth-ui .site-stats .metric-chip {
+  white-space: nowrap;
+}
+
+#bandwidth-ui .cards,
+#bandwidth-ui .bandwidth-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+#bandwidth-ui .traffic-values,
+#bandwidth-ui .window-tiles .rate-badge,
+#bandwidth-ui .window-tiles .rate-badge strong {
+  min-width: 0;
+}
+#bandwidth-ui .window-tiles .rate-badge strong,
+#bandwidth-ui .hit-estimate {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

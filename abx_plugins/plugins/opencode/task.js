@@ -2,7 +2,8 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
+const { promisify } = require("node:util");
 
 async function runTask({
   prompt,
@@ -11,9 +12,29 @@ async function runTask({
   env = process.env,
   cwd,
   outputDir,
+  signal,
 }) {
+  signal?.throwIfAborted();
   if (!model || !model.includes("/"))
     throw new Error("An agent model in provider/model format is required");
+  const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}");
+  const url = env.OPENAI_COMPATIBLE_BASE_URL;
+  const compatible = url && model.startsWith("openai-compatible/");
+  if (compatible) {
+    // As in runtime.py, isolate the local endpoint from OpenAI credentials.
+    const id = model.slice("openai-compatible/".length);
+    // Keep session titles on the same server as the prompt.
+    config.small_model = model;
+    const options = { baseURL: url.replace(/\/+$/, "") };
+    if (env.OPENAI_COMPATIBLE_API_KEY)
+      options.apiKey = "{env:OPENAI_COMPATIBLE_API_KEY}";
+    config.provider ??= {};
+    config.provider["openai-compatible"] = {
+      npm: "@ai-sdk/openai-compatible",
+      options,
+      models: { [id]: { name: id } },
+    };
+  }
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "abx-opencode-"));
   const toolsDir = path.join(workspace, ".opencode", "tools");
   fs.mkdirSync(toolsDir, { recursive: true });
@@ -21,7 +42,6 @@ async function runTask({
     path.join(__dirname, "done.js"),
     path.join(toolsDir, "done.js"),
   );
-  const config = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}");
   Object.assign(config, {
     snapshot: false,
     instructions: [],
@@ -37,7 +57,9 @@ async function runTask({
   // without it. Keep the shared web server's execution settings unchanged.
   const childEnv = {
     ...env,
-    BUN_JSC_useJIT: "false",
+    // Loading the compatible provider in interpreter-only mode can exhaust
+    // the whole task deadline before the first tool call.
+    ...(compatible ? {} : { BUN_JSC_useJIT: "false" }),
     BUN_OPTIONS: [env.BUN_OPTIONS, "--smol"].filter(Boolean).join(" "),
     OPENCODE_CONFIG_CONTENT: JSON.stringify(config),
   };
@@ -45,6 +67,13 @@ async function runTask({
     timer,
     forceTimer,
     stopping = false;
+  const signalGroup = (group, name) => {
+    try {
+      process.kill(-group, name);
+    } catch (error) {
+      if (error.code !== "ESRCH") throw error;
+    }
+  };
   const stop = () => {
     if (
       child &&
@@ -53,32 +82,37 @@ async function runTask({
       child.signalCode === null
     ) {
       stopping = true;
-      try {
-        process.kill(-child.pid, "SIGTERM");
-      } catch (error) {
-        if (error.code !== "ESRCH") throw error;
-      }
-      forceTimer = setTimeout(() => {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch (error) {
-          if (error.code !== "ESRCH") throw error;
-        }
-      }, 5000);
+      const group = child.pid;
+      signalGroup(group, "SIGTERM");
+      forceTimer = setTimeout(() => signalGroup(group, "SIGKILL"), 5000);
     }
   };
   process.once("SIGTERM", stop);
+  signal?.addEventListener("abort", stop, { once: true });
   const deadline = Date.now() + timeoutMs;
   const messages = [];
   let sessionId;
   let turns = 0;
   try {
+    if (!childEnv.OPENCODE_BINARY || childEnv.OPENCODE_BINARY === "opencode") {
+      // Standalone prompt hooks use the same manifest as ArchiveBox. Resolve
+      // it before spawning so tool descendants stay in the task's group.
+      const { stdout } = await promisify(execFile)(
+        "abxpkg",
+        ["env", "--install", "--json", `--deps-from=${path.join(__dirname, "config.json")}:required_binaries`],
+        { env: childEnv, signal, timeout: Math.max(1, deadline - Date.now()) },
+      );
+      Object.assign(childEnv, JSON.parse(stdout));
+      if (!path.isAbsolute(childEnv.OPENCODE_BINARY || ""))
+        throw new Error("OpenCode did not resolve through its dependency manifest");
+    }
     while (Date.now() < deadline) {
+      signal?.throwIfAborted();
       stopping = false;
       turns += 1;
       const finished = await new Promise((resolve, reject) => {
         child = spawn(
-          childEnv.OPENCODE_BINARY || "opencode",
+          childEnv.OPENCODE_BINARY,
           [
             "run",
             "--pure",
@@ -89,6 +123,10 @@ async function runTask({
           {
             cwd: cwd || workspace,
             env: {
+              // OpenCode installs @opencode-ai/plugin in its global config
+              // and our temporary tools directory. A cold npm audit in
+              // either can block the first turn until the task times out.
+              npm_config_audit: "false",
               ...childEnv,
               OPENCODE_CONFIG_DIR: path.join(workspace, ".opencode"),
             },
@@ -102,6 +140,9 @@ async function runTask({
           failure = null;
         child.stdout.setEncoding("utf8");
         child.stderr.setEncoding("utf8");
+        // Hook supervisors may terminate us at the shared deadline. Keep
+        // progress in stderr without exposing prompts, tool inputs, or pages.
+        console.error(`OpenCode started: ${model}, turn ${turns}`);
         child.stderr.on("data", (data) => {
           stderr = (stderr + data).slice(-4000);
         });
@@ -122,6 +163,8 @@ async function runTask({
                   { mode: 0o600 },
                 );
               if (event.type === "text") messages.push(event.part?.text || "");
+              if (event.type === "tool_use")
+                console.error(`OpenCode tool: ${event.part?.tool} ${event.part?.state?.status}`);
               if (event.type === "error") {
                 failure = new Error(
                   "OpenCode provider error: " +
@@ -147,7 +190,12 @@ async function runTask({
         });
         child.on("error", reject);
         child.on("close", (code) => {
-          if (failure) reject(failure);
+          if (signal?.aborted) {
+            // The leader can exit on TERM without its detached group's children.
+            // Do not clear the force timer while leaving an owned descendant.
+            if (child.pid) signalGroup(child.pid, "SIGKILL");
+            reject(signal.reason);
+          } else if (failure) reject(failure);
           else if (finished) resolve(true);
           else if (code === 0 && sessionId) resolve(false);
           else
@@ -182,6 +230,7 @@ async function runTask({
     clearTimeout(timer);
     clearTimeout(forceTimer);
     process.removeListener("SIGTERM", stop);
+    signal?.removeEventListener("abort", stop);
     stop();
     clearTimeout(forceTimer);
     fs.rmSync(workspace, { recursive: true, force: true });

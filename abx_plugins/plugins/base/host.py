@@ -1,9 +1,110 @@
 """Interfaces supplied by a host to optional plugin web integrations."""
 
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any, Protocol
 
 
 class Host(Protocol):
+    def domain_favicons(
+        self,
+        request: Any,
+        domains: list[str],
+        *,
+        preferred: dict[str, str] | None = None,
+    ) -> dict[str, str]: ...
+
+    def download_reporters(
+        self,
+        request: Any,
+        plugins: list[str],
+    ) -> dict[str, Callable[[str], list[tuple[str, int]]]]: ...
+
+    def process_log_tails(self, request: Any, ids: list[str]) -> dict[str, str]: ...
+
+    def process_history_records(
+        self,
+        request: Any,
+        *,
+        before: str | None = None,
+        since: datetime | None = None,
+        limit: int = 128,
+    ) -> dict[str, Any]: ...
+
+    def process_artifact_history_records(
+        self,
+        request: Any,
+        *,
+        plugin: str,
+        before: str | None = None,
+        since: datetime | None = None,
+        limit: int = 32,
+    ) -> dict[str, Any]: ...
+
+    def bandwidth_groups(
+        self,
+        request: Any,
+        *,
+        before: str | None = None,
+        limit: int = 256,
+    ) -> dict[str, Any]: ...
+
+    def group_domains(self, request: Any, hosts: list[str]) -> dict[str, str]: ...
+
+    def outlink_records(
+        self,
+        request: Any,
+        *,
+        after: str | None = None,
+        limit: int = 32,
+    ) -> dict[str, Any]: ...
+
+    def collection_records(
+        self,
+        request: Any,
+        *,
+        after: str | None = None,
+        limit: int = 512,
+    ) -> dict[str, Any]: ...
+
+    def domain_records(
+        self,
+        request: Any,
+        *,
+        cursor: Any = None,
+        limit: int = 16,
+    ) -> dict[str, Any]: ...
+
+    def snapshot_records(
+        self,
+        request: Any,
+        *,
+        domain: str,
+        after: str | None = None,
+        limit: int = 16,
+    ) -> dict[str, Any]: ...
+
+    def resolve_snapshot_urls(
+        self,
+        request: Any,
+        urls: list[str],
+    ) -> dict[str, str]: ...
+
+    def group_snapshot_urls(
+        self,
+        request: Any,
+        urls: list[str],
+    ) -> dict[str, str]: ...
+
+    def process_records(
+        self,
+        request: Any,
+        *,
+        after: str | None = None,
+        ids: tuple[str, ...] = (),
+        limit: int = 128,
+    ) -> dict[str, Any]: ...
+
     def request_config(self, request: Any = None) -> dict[str, Any]: ...
 
     def admin_context(self, request: Any) -> dict[str, Any]: ...

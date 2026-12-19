@@ -18,7 +18,7 @@ env:
 
 jobs:
   changes:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       changed: ${{ steps.check.outputs.changed }}
       key: ${{ steps.check.outputs.key }}
@@ -31,7 +31,7 @@ jobs:
     if: needs.changes.outputs.changed == 'true' && github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main'
     name: Documentation code blocks / ${{ matrix.ugnas && 'providers' || 'hosted' }}
     # Provider READMEs inherit the same required egress as their live tests.
-    runs-on: ${{ matrix.ugnas && fromJSON('["self-hosted","ugnas-linux"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.ugnas && fromJSON('["self-hosted","ugnas-linux"]') || 'ubuntu-26.04' }}
     environment: provider-capture
     permissions:
       contents: read
@@ -49,6 +49,16 @@ jobs:
       CHROME_ARGS_EXTRA: '["--use-gl=angle","--use-angle=swiftshader-webgl","--enable-unsafe-swiftshader"]'
 
     steps:
+      - name: Set up archivebox-proxy
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        with:
+          proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID_PROVIDER_CAPTURE }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE_PROVIDER_CAPTURE }}
+          browser: 'true'
+
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -86,9 +96,7 @@ jobs:
         env:
           ABXPKG_LIB_DIR: ${{ runner.temp }}/docs-abx-lib
         run: |
-          chrome_sandbox="$(uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py)"
-          sudo install -o root -g root -m 4755 "$chrome_sandbox" /usr/local/sbin/archivebox-chrome-sandbox
-          echo 'CHROME_DEVEL_SANDBOX=/usr/local/sbin/archivebox-chrome-sandbox' >> "$GITHUB_ENV"
+          uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
       - name: Prepare authorized provider persona
         env:
           PROVIDER_AUTH_STORAGE_JSON: ${{ secrets.PROVIDER_AUTH_STORAGE_JSON }}
@@ -166,35 +174,33 @@ jobs:
         if: '!matrix.ugnas'
         run: |
           umask 077
-          export TLSNOTARY_STATE_DIR="$RUNNER_TEMP/docs-tlsnotary"
-          TLSNOTARY_UID="$(id -u)"
-          TLSNOTARY_GID="$(id -g)"
-          export TLSNOTARY_UID TLSNOTARY_GID
-          export TLSNOTARY_PORT=0
+          export HUB_DATA_DIR="$RUNNER_TEMP/docs-tlsnotary"
           export TLSNOTARY_DOCS_PROJECT="tlsnotary-docs-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           export TLSNOTARY_GATEWAY_IMAGE="$TLSNOTARY_DOCS_PROJECT:latest"
-          mkdir -p "$TLSNOTARY_STATE_DIR"
-          openssl genpkey -algorithm ED25519 -out "$TLSNOTARY_STATE_DIR/signing.pem"
-          TLSNOTARY_TRUSTED_KEY="$(openssl pkey -in "$TLSNOTARY_STATE_DIR/signing.pem" -pubout -outform DER | openssl base64 -A)"
+          mkdir -p "$HUB_DATA_DIR/tlsnotary"
+          openssl genpkey -algorithm ED25519 -out "$HUB_DATA_DIR/tlsnotary/signing.pem"
+          TLSNOTARY_TRUSTED_KEY="$(openssl pkey -in "$HUB_DATA_DIR/tlsnotary/signing.pem" -pubout -outform DER | openssl base64 -A)"
           export TLSNOTARY_TRUSTED_KEY
           # Persist cleanup configuration before building or starting anything.
-          for name in TLSNOTARY_STATE_DIR TLSNOTARY_UID TLSNOTARY_GID TLSNOTARY_PORT TLSNOTARY_DOCS_PROJECT TLSNOTARY_GATEWAY_IMAGE TLSNOTARY_TRUSTED_KEY; do
+          for name in HUB_DATA_DIR TLSNOTARY_DOCS_PROJECT TLSNOTARY_GATEWAY_IMAGE TLSNOTARY_TRUSTED_KEY; do
             printf '%s=%s\n' "$name" "${!name}" >> "$GITHUB_ENV"
           done
-          docker build --platform linux/amd64 -t "$TLSNOTARY_GATEWAY_IMAGE" abx_plugins/plugins/tlsnotary/server
-          compose=(docker compose --env-file /dev/null --project-name "$TLSNOTARY_DOCS_PROJECT" --file abx_plugins/plugins/tlsnotary/server/docker-compose.yml)
+          docker build --platform linux/amd64 -t "$TLSNOTARY_GATEWAY_IMAGE" abx_plugins/plugins/tlsnotary/hub
+          # Keep documentation proof services isolated from examples using port 5781.
+          printf 'services:\n  gateway:\n    ports: !override ["127.0.0.1::7047"]\n' > "$HUB_DATA_DIR/compose.ports.yml"
+          compose=(docker compose --env-file /dev/null --project-name "$TLSNOTARY_DOCS_PROJECT" --file abx_plugins/plugins/tlsnotary/hub/docker-compose.yml --file "$HUB_DATA_DIR/compose.ports.yml")
           "${compose[@]}" up --detach --no-build --wait verifier gateway
           TLSNOTARY_VERIFIER_URL="http://$("${compose[@]}" port gateway 7047)"
           export TLSNOTARY_VERIFIER_URL
           deadline=$((SECONDS + 30))
-          until curl -fsS "$TLSNOTARY_VERIFIER_URL/key" > "$TLSNOTARY_STATE_DIR/public-key.json"; do
+          until curl -fsS "$TLSNOTARY_VERIFIER_URL/key" > "$HUB_DATA_DIR/public-key.json"; do
             (( SECONDS < deadline )) || exit 1
             sleep 0.2
           done
           uv run --no-project python - <<'PY'
           import json, os
           from pathlib import Path
-          actual = json.loads((Path(os.environ["TLSNOTARY_STATE_DIR"]) / "public-key.json").read_text())
+          actual = json.loads((Path(os.environ["HUB_DATA_DIR"]) / "public-key.json").read_text())
           assert actual["publicKey"] == os.environ["TLSNOTARY_TRUSTED_KEY"]
           PY
           echo "TLSNOTARY_VERIFIER_URL=$TLSNOTARY_VERIFIER_URL" >> "$GITHUB_ENV"
@@ -287,7 +293,7 @@ jobs:
         run: |
           if [[ -n "${TLSNOTARY_DOCS_PROJECT:-}" ]]; then
             docker compose --env-file /dev/null --project-name "$TLSNOTARY_DOCS_PROJECT" \
-              --file abx_plugins/plugins/tlsnotary/server/docker-compose.yml down --volumes --remove-orphans
+              --file abx_plugins/plugins/tlsnotary/hub/docker-compose.yml down --volumes --remove-orphans
           fi
           rm -rf "$RUNNER_TEMP/docs-tlsnotary"
 
@@ -301,6 +307,6 @@ jobs:
     name: 'Scheduled inputs: ${{ needs.changes.outputs.key }}'
     needs: [changes, documentation]
     if: needs.changes.outputs.changed == 'true' && github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - run: echo 'Scheduled work completed successfully.'

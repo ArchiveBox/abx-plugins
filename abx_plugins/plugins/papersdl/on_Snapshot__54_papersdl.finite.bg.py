@@ -43,12 +43,24 @@ import json
 import re
 import subprocess
 import threading
+import tempfile
+import hashlib
+import filecmp
+from concurrent.futures import ThreadPoolExecutor
 import time
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote
+
+from abx_plugins.plugins.papersdl import (
+    ARXIV_ID,
+    direct_paper_identifier,
+    is_acl_anthology_paper,
+    normalize_identifier,
+)
 from urllib.request import urlopen
 
+from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     find_article_html_source,
@@ -64,7 +76,6 @@ import rich_click as click
 # Extractor metadata
 PLUGIN_NAME = "papersdl"
 BIN_NAME = "papers-dl"
-BIN_PROVIDERS = "env,pip"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 PATCHES_DIR = Path(__file__).resolve().with_name("papers-dl-patches")
 PAPERSDL_ENV = {
@@ -81,41 +92,44 @@ SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 os.chdir(OUTPUT_DIR)
-ARXIV_ID = r"(?:\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]+)?/\d{7})(?:v\d+)?"
-
-
-def extract_doi_from_url(url: str) -> str | None:
-    """Extract DOI from common paper URLs."""
-    # Match DOI pattern in URL
-    doi_pattern = r"10\.\d{4,}/[^\s]+"
-    match = re.search(doi_pattern, unquote(urlsplit(url).path))
-    if match:
-        return match.group(0)
-    return None
-
-
-def extract_arxiv_id_from_doi(doi: str) -> str | None:
-    """Extract arXiv identifier from arXiv DOI format."""
-    match = re.fullmatch(rf"10\.48550/arXiv\.({ARXIV_ID})", doi, re.IGNORECASE)
-    if not match:
-        return None
-    return match.group(1)
-
-
-def extract_arxiv_id_from_url(url: str) -> str | None:
-    """Extract arXiv identifier from common arxiv.org URL paths."""
-    match = re.search(
-        rf"arxiv\.org/(?:abs|pdf|html)/({ARXIV_ID})",
-        unquote(url),
-        re.IGNORECASE,
-    )
-    if not match:
-        return None
-    return match.group(1)
 
 
 class PaperReferences(HTMLParser):
     """Collect article text and citation links without script/style contents."""
+
+    # NIST follows each DOI with an SVG accessibility label. ACM puts
+    # the DOI, volume, pages and publication date in adjacent spans.
+    # Separate citation fields but preserve inline emphasis within a DOI.
+    BLOCK_TAGS = {
+        "p",
+        "div",
+        "li",
+        "td",
+        "dt",
+        "dd",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "a",
+        "svg",
+        "title",
+        "desc",
+        "text",
+        "span",
+        "sup",
+        "sub",
+        "label",
+        "button",
+        "cite",
+        "pre",
+        "figcaption",
+        "section",
+        "article",
+        "th",
+    }
 
     def __init__(self):
         super().__init__()
@@ -144,13 +158,17 @@ class PaperReferences(HTMLParser):
                 "prism.doi",
             }:
                 self.references.append(value)
-        if tag in {"p", "div", "li", "br", "td", "h1", "h2", "h3"}:
+        # Split labels even in unstyled spans. A span immediately after
+        # the DOI prefix, however, can contain the suffix itself.
+        if tag == "span" and self.text and re.search(r"10\.\d{4,9}/$", self.text[-1]):
+            return
+        if tag == "br" or tag in self.BLOCK_TAGS:
             self.text.append("\n")
 
     def handle_endtag(self, tag):
         if tag == self.ignored_tag:
             self.ignored_tag = None
-        if not self.ignored_tag and tag in {"p", "div", "li", "td", "h1", "h2", "h3"}:
+        if not self.ignored_tag and tag in self.BLOCK_TAGS:
             self.text.append("\n")
 
     def handle_data(self, data):
@@ -158,30 +176,10 @@ class PaperReferences(HTMLParser):
             self.text.append(data)
 
 
-def normalize_identifier(identifier: str) -> str:
-    """Remove citation punctuation and unify arXiv DOI/URL/text references."""
-    identifier = identifier.strip().rstrip(".,;:")
-    while identifier.endswith(")") and identifier.count(")") > identifier.count("("):
-        identifier = identifier[:-1].rstrip(".,;:")
-    arxiv_id = extract_arxiv_id_from_doi(identifier)
-    if arxiv_id:
-        return f"arXiv:{arxiv_id.lower()}"
-    return identifier.lower()
-
-
 def find_paper_identifiers(url: str, binary: str, deadline: float) -> list[str]:
     """Keep direct paper URLs fast; otherwise discover citations in article HTML."""
-    # Preserve an explicitly requested bioRxiv/medRxiv version in its URL.
-    if (urlsplit(url).hostname or "").removeprefix("www.") in {
-        "biorxiv.org",
-        "medrxiv.org",
-    }:
-        if extract_doi_from_url(url):
-            return [url]
-    doi = extract_doi_from_url(url)
-    arxiv_id = extract_arxiv_id_from_url(url)
-    if doi or arxiv_id:
-        return [normalize_identifier(doi or f"arXiv:{arxiv_id}")]
+    if identifier := direct_paper_identifier(url):
+        return [identifier]
 
     source = find_article_html_source()
     if source:
@@ -216,6 +214,13 @@ def find_paper_identifiers(url: str, binary: str, deadline: float) -> list[str]:
         flags=re.IGNORECASE,
     )
     text = re.sub(r"arxiv:\s+", "arXiv:", text, flags=re.IGNORECASE)
+    # Only DOI and arXiv matches are requested below. After rewriting
+    # arxiv.org links, every pattern in papers-dl starts with one of
+    # these prefixes. Keep its permissive DOI separator and leave all
+    # candidate validation to the provider.
+    if not re.search(r"10.\d{4,9}/|arxiv:", text, re.IGNORECASE):
+        return []
+
     parsed = subprocess.run(
         [binary, "parse", "--match", "doi", "--match", "arxiv", "--format", "jsonl"],
         input=text,
@@ -240,85 +245,102 @@ def find_paper_identifiers(url: str, binary: str, deadline: float) -> list[str]:
     return list(identifiers.values())
 
 
-def pdf_file_versions(output_dir: Path) -> dict[Path, tuple[int, int]]:
-    """Record PDF writes, including replacements of a previous capture's files.
-
-    Scandir reuses directory-entry metadata and avoids repeatedly resolving
-    every archived path through a potentially remote filesystem.
-    """
-    versions = {}
-    with os.scandir(output_dir) as entries:
-        for entry in entries:
-            if not entry.name.lower().endswith(".pdf") or not entry.is_file():
-                continue
-            info = entry.stat()
-            if info.st_size:
-                versions[Path(entry.path)] = (info.st_mtime_ns, info.st_size)
-    return versions
+publish_lock = threading.Lock()
 
 
-def save_paper(identifier: str, binary: str, timeout: float) -> tuple[bool, int, str]:
+def publish_papers(directory: Path) -> list[Path]:
+    # Each fetch writes and renames files independently. A before/after scan
+    # of the shared output would mix up cache entries for overlapping papers
+    # and rescan an entire bibliography for every citation.
+    files = []
+    for path in directory.iterdir():
+        target = OUTPUT_DIR / path.name
+        # Different DOIs can have the same title. Keep both, using the
+        # downloader's content-based filename when the title is taken.
+        # Serialize only publication, never provider requests or PDF parsing.
+        with publish_lock:
+            if target.exists() and not filecmp.cmp(path, target, shallow=False):
+                with path.open("rb") as stream:
+                    digest = hashlib.file_digest(stream, "md5").hexdigest()
+                target = OUTPUT_DIR / f"{digest}{path.suffix}"
+            path.replace(target)
+        if target.suffix.lower() == ".pdf" and target.stat().st_size:
+            files.append(target)
+    directory.rmdir()
+    return files
+
+
+def save_paper(
+    identifier: str,
+    binary: str,
+    deadline: float,
+    cache: DownloadCache,
+) -> tuple[bool, int, str]:
     """
     Download paper using papers-dl.
 
     Returns: (success, downloaded_file_count, error_message)
     """
-    # Get config from env
-    config = load_config()
-    papersdl_args = config.PAPERSDL_ARGS
-    papersdl_args_extra = config.PAPERSDL_ARGS_EXTRA
+    papersdl_args = CONFIG.PAPERSDL_ARGS
+    papersdl_args_extra = CONFIG.PAPERSDL_ARGS_EXTRA
+    timed_out = (False, 0, f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
 
-    # Output directory is current directory (hook already runs in output dir)
-    output_dir = Path(OUTPUT_DIR)
-    files_before = pdf_file_versions(output_dir)
+    if time.monotonic() >= deadline:
+        return timed_out
+    output_dir = Path(tempfile.mkdtemp(dir=OUTPUT_DIR))
 
     # Build command - papers-dl <args> <identifier> -o <output_dir>
     cmd = [binary, *papersdl_args, identifier, "-o", str(output_dir)]
 
     if papersdl_args_extra:
         cmd.extend(papersdl_args_extra)
+    elif is_acl_anthology_paper(identifier) and not any(
+        arg == "--providers" or arg.startswith(("--providers=", "-p"))
+        for arg in papersdl_args
+    ):
+        # The Anthology hosts the authoritative PDF, even without a DOI.
+        cmd.extend(["--providers", "publisher"])
     elif identifier.lower().startswith("arxiv:"):
         cmd.extend(["--providers", "arxiv"])
 
     try:
-        print(f"Downloading paper: {identifier}", file=sys.stderr)
-        output_lines: list[str] = []
+        # One write keeps concurrent citation diagnostics on separate lines.
+        sys.stderr.write(f"Downloading paper: {identifier}\n")
+        output_tail = ""
         process = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
-            env={**PAPERSDL_ENV, "UNPAYWALL_EMAIL": config.PAPERSDL_UNPAYWALL_EMAIL},
+            env={**PAPERSDL_ENV, "UNPAYWALL_EMAIL": CONFIG.PAPERSDL_UNPAYWALL_EMAIL},
         )
 
         def _read_output() -> None:
+            nonlocal output_tail
             if not process.stdout:
                 return
             for line in process.stdout:
-                output_lines.append(line)
+                output_tail = (output_tail + line)[-300:]
                 sys.stderr.write(line)
 
         reader = threading.Thread(target=_read_output, daemon=True)
         reader.start()
 
         try:
-            process.wait(timeout=timeout)
+            # Every citation shares the original discovery and download deadline.
+            process.wait(timeout=max(0.0, deadline - time.monotonic()))
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
             reader.join(timeout=1)
+            publish_papers(output_dir)
             # Keep any bytes for inspection, but a killed writer may have left
             # only the beginning of a PDF. Never promote that to success.
-            return False, 0, f"Timed out after {timeout} seconds"
+            return timed_out
 
         reader.join(timeout=1)
-        combined_output = "".join(output_lines)
-        downloaded_files = [
-            path
-            for path, version in pdf_file_versions(output_dir).items()
-            if files_before.get(path) != version
-        ]
+        downloaded_files = publish_papers(output_dir)
 
         if downloaded_files:
             if process.returncode:
@@ -327,27 +349,23 @@ def save_paper(identifier: str, binary: str, timeout: float) -> tuple[bool, int,
                     0,
                     f"papers-dl exited with code {process.returncode}; "
                     f"retained {len(downloaded_files)} incomplete or unverified PDF file(s): "
-                    f"{combined_output[-300:]}",
+                    f"{output_tail}",
                 )
+            cache.remember(downloaded_files)
             return True, len(downloaded_files), ""
-        else:
-            stderr = combined_output
-            stdout = combined_output
 
-            # A clean empty search is noresults; text in a failed command must
-            # not hide its exit status (e.g. a DNS host "not found" error).
-            if process.returncode == 0:
-                return (
-                    True,
-                    0,
-                    "",
-                )  # papers-dl exited cleanly, just no paper - success
-
-            return False, 0, f"papers-dl error: {stderr[-300:] or stdout[-300:]}"
+        # A provider's "not found" error must not hide its nonzero exit.
+        if process.returncode:
+            return False, 0, f"papers-dl error: {output_tail}"
+        return True, 0, ""
 
     except subprocess.TimeoutExpired:
-        return False, 0, f"Timed out after {timeout} seconds"
+        return timed_out
     except Exception as e:
+        # A failed exec leaves an empty staging directory. Preserve any
+        # unpublished files if the underlying failure was a filesystem error.
+        if output_dir.exists() and not any(output_dir.iterdir()):
+            output_dir.rmdir()
         return False, 0, f"{type(e).__name__}: {e}"
 
 
@@ -362,27 +380,49 @@ def main(url: str):
 
     try:
         # Check if papers-dl is enabled
-        config = load_config()
 
-        if not config.PAPERSDL_ENABLED:
+        if not CONFIG.PAPERSDL_ENABLED:
             print("Skipping papers-dl (PAPERSDL_ENABLED=False)", file=sys.stderr)
             emit_archive_result_record("skipped", "PAPERSDL_ENABLED=False")
             sys.exit(0)
 
-        binary = config.PAPERSDL_BINARY
+        binary = CONFIG.PAPERSDL_BINARY
 
-        deadline = time.monotonic() + config.PAPERSDL_TIMEOUT
+        deadline = time.monotonic() + CONFIG.PAPERSDL_TIMEOUT
         identifiers = find_paper_identifiers(url, binary, deadline)
         errors = []
+        detach_shared_files(OUTPUT_DIR)
+        pending = {}
         for identifier in identifiers:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                errors.append(f"Timed out after {config.PAPERSDL_TIMEOUT} seconds")
+            if time.monotonic() >= deadline:
+                errors.append(f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
                 break
-            success, count, error = save_paper(identifier, binary, remaining)
-            downloaded_count += count
-            if not success:
-                errors.append(f"{identifier}: {error}")
+            # Re-scan citations on every visit. Only the individual paper is reusable.
+            cache = DownloadCache(
+                OUTPUT_DIR,
+                CONFIG.PAPERSDL_CACHE_TTL,
+                identifier,
+                CONFIG.PAPERSDL_ARGS,
+                CONFIG.PAPERSDL_ARGS_EXTRA,
+            )
+            if reused := cache.restore():
+                downloaded_count += len(reused)
+                continue
+            pending[identifier] = cache
+
+        # Large articles can cite dozens of papers. Overlap network waits,
+        # but avoid launching one full papers-dl interpreter per citation at
+        # once alongside Chrome. Restore cache hits before publishing files.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            jobs = {
+                identifier: pool.submit(save_paper, identifier, binary, deadline, cache)
+                for identifier, cache in pending.items()
+            }
+            for identifier, job in jobs.items():
+                success, count, error = job.result()
+                downloaded_count += count
+                if not success:
+                    errors.append(f"{identifier}: {error}")
 
         if not errors:
             # Success - emit ArchiveResult

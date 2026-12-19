@@ -17,10 +17,13 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { Transform } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
 const {
   buildUniqueFilename,
   getExtensionFromMimeType,
   getExtensionFromUrl,
+  getResponseAliasPath,
 } = require("./filename_utils.js");
 
 // Import generic helpers from base/utils.js
@@ -136,33 +139,96 @@ function emitResponseProgress(force = false) {
   emitProgress(line);
 }
 
-const symlinkDirectories = new Set();
+// Keep only paths and index records in flight. Body reads and writes remain
+// serial so slow archive storage cannot pile up whole response buffers.
+const pendingWrites = [];
+
+async function publishResponse(indexPath, entry, target, paths) {
+  // A parent URL can become a directory when a child arrives, and repeated
+  // requests replace aliases. Preserve arrival order for these operations,
+  // while unrelated paths can create their B2 directories concurrently.
+  const previous = pendingWrites.at(-1)?.done;
+  const dependencies = pendingWrites.filter(write => write.paths.some(a =>
+    paths.some(b => a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep))
+  ));
+  const aliases = Promise.all(dependencies.map(write => write.aliases)).then(() =>
+    Promise.allSettled(paths.map(link => createSymlink(target, link)))
+  );
+  // Index readers expect an ordered stream of already published responses.
+  // A failed write must be reported without poisoning the rest of the queue.
+  const done = Promise.all([previous, aliases]).then(async ([, results]) => {
+    for (const alias of results) {
+      if (alias.status === "rejected") {
+        captureFailureCount += 1;
+        const message = `${alias.reason.name}: ${alias.reason.message}`;
+        if (!firstCaptureError) firstCaptureError = message;
+        console.error(`ERROR: Cannot save response alias: ${message}`);
+      }
+    }
+    await fs.promises.appendFile(indexPath, JSON.stringify(entry) + "\n");
+    responseCount += 1;
+    emitResponseProgress();
+  }).catch(error => {
+    captureFailureCount += 1;
+    const message = `${error.name}: ${error.message}`;
+    if (!firstCaptureError) firstCaptureError = message;
+    console.error(`ERROR: Cannot save response: ${message}`);
+  });
+  pendingWrites.push({paths, aliases, done});
+  if (pendingWrites.length >= 8) await pendingWrites.shift().done;
+}
+
+// FUSE_SUPER_MAGIC on Linux. On an S3 mount an unlisted directory
+// makes every new filename pay a remote existence check. A single readdir
+// populates the VFS cache. A resumed capture may already have thousands of
+// files, so consume just the first entry and leave the listing in the mount cache.
+const fuse = process.platform === "linux" && fs.statfsSync(OUTPUT_DIR).type === 0x65735546;
+async function cacheDirectory(dir) {
+  if (!fuse) return;
+  const handle = await fs.promises.opendir(dir, { bufferSize: 1 });
+  try {
+    await handle.read();
+  } finally {
+    await handle.close();
+  }
+}
+
+const symlinkDirectories = new Map();
 
 async function ensureAliasDirectory(dir) {
-  if (symlinkDirectories.has(dir)) return;
-  try {
-    await fs.promises.mkdir(dir, { recursive: true });
-  } catch (error) {
-    if (!["EEXIST", "ENOTDIR"].includes(error.code)) throw error;
-    const parent = path.dirname(dir);
-    if (parent === dir) throw error;
-    await ensureAliasDirectory(parent);
-    try {
-      await fs.promises.mkdir(dir);
-    } catch (blocked) {
-      if (blocked.code !== "EEXIST") throw blocked;
-      const stat = await fs.promises.lstat(dir);
-      if (!stat.isSymbolicLink()) throw blocked;
-      const saved = path.resolve(parent, await fs.promises.readlink(dir));
-      // Only promote our response aliases; never move unrelated saved files.
-      if (path.dirname(saved) !== path.join(OUTPUT_DIR, "all")) throw blocked;
-      const indexPath = path.join(dir, "index" + path.extname(saved));
-      await fs.promises.unlink(dir);
-      await fs.promises.mkdir(dir);
-      await fs.promises.symlink(path.relative(dir, saved), indexPath);
-    }
+  // Siblings can need the same parent at once. In particular only one
+  // caller may promote a pre-existing alias to an index in a directory.
+  if (!symlinkDirectories.has(dir)) {
+    symlinkDirectories.set(dir, makeAliasDirectory(dir).catch(error => {
+      symlinkDirectories.delete(dir);
+      throw error;
+    }));
   }
-  symlinkDirectories.add(dir);
+  return symlinkDirectories.get(dir);
+}
+
+async function makeAliasDirectory(dir) {
+  // Create each parent once, top down. Concurrent recursive mkdir calls
+  // otherwise race on shared ancestors, particularly on object mounts.
+  const parent = path.dirname(dir);
+  if (dir === OUTPUT_DIR || parent === dir) return;
+  await ensureAliasDirectory(parent);
+  try {
+    await fs.promises.mkdir(dir);
+  } catch (blocked) {
+    if (blocked.code !== "EEXIST") throw blocked;
+    const stat = await fs.promises.lstat(dir);
+    if (stat.isDirectory()) return cacheDirectory(dir);
+    if (!stat.isSymbolicLink()) throw blocked;
+    const saved = path.resolve(parent, await fs.promises.readlink(dir));
+    // Only promote our response aliases; never move unrelated saved files.
+    if (path.dirname(saved) !== path.join(OUTPUT_DIR, "all")) throw blocked;
+    const indexPath = path.join(dir, "index" + path.extname(saved));
+    await fs.promises.unlink(dir);
+    await fs.promises.mkdir(dir);
+    await fs.promises.symlink(path.relative(dir, saved), indexPath);
+  }
+  await cacheDirectory(dir);
 }
 
 async function createSymlink(target, linkPath, isIndex = false) {
@@ -192,6 +258,30 @@ async function createSymlink(target, linkPath, isIndex = false) {
   return linkPath;
 }
 
+async function writeSpooledResponse(filename, outputPath) {
+  const sha256 = crypto.createHash("sha256");
+  const hashBody = new Transform({
+    transform(chunk, _encoding, done) {
+      sha256.update(chunk);
+      done(null, chunk);
+    },
+  });
+  // Do not use copyFile: preserving scratch timestamps can rewrite the full
+  // object on a remote mount. Hash the bytes in the one archive write pass.
+  const file = await fs.promises.open(outputPath, "wx");
+  try {
+    await pipeline(
+      fs.createReadStream(filename),
+      hashBody,
+      file.createWriteStream(),
+    );
+  } catch (error) {
+    await fs.promises.rm(outputPath, { force: true }).catch(() => {});
+    throw error;
+  }
+  return sha256.digest("hex");
+}
+
 async function setupListener() {
   const timeout = getEnvInt("RESPONSES_TIMEOUT", 30) * 1000;
   const typesStr = getEnv("RESPONSES_TYPES", DEFAULT_TYPES.join(","));
@@ -202,6 +292,8 @@ async function setupListener() {
   if (!fs.existsSync(allDir)) {
     fs.mkdirSync(allDir, { recursive: true });
   }
+
+  await Promise.all([cacheDirectory(OUTPUT_DIR), cacheDirectory(allDir)]);
 
   // Connect to Chrome page using shared utility
   const { browser, page } = await connectToPage({
@@ -231,25 +323,27 @@ async function setupListener() {
         return;
       }
 
-      // Get response body
-      let bodyBuffer = await originalResponses.read(response);
-      if (bodyBuffer === null) return;
-      try {
-        bodyBuffer ??= await response.buffer();
-      } catch (e) {
-        return;
+      const body = await originalResponses.read(response, { fileBacked: true });
+      if (body === null) return;
+      const spool = body && !Buffer.isBuffer(body) ? body : null;
+      let bodyBuffer = spool ? undefined : body;
+      if (!spool) {
+        try {
+          bodyBuffer ??= await response.buffer();
+        } catch (e) {
+          return;
+        }
       }
-
-      if (!bodyBuffer || bodyBuffer.length === 0) {
-        return;
-      }
+      const bodySize = spool?.size ?? bodyBuffer?.length;
+      if (!bodySize) return;
 
       const isMainNavigationResponse =
         request.isNavigationRequest?.() === true &&
         request.frame?.() === page.mainFrame();
 
       // Determine file extension
-      const mimeType = response.headers()["content-type"] || "";
+      const headers = response.headers();
+      const mimeType = headers["content-type"] || "";
       const mimeBase = mimeType.split(";")[0].trim().toLowerCase();
       let extension =
         getExtensionFromMimeType(mimeType) || getExtensionFromUrl(url);
@@ -268,8 +362,12 @@ async function setupListener() {
       const uniquePath = path.join(allDir, uniqueFilename);
 
       // Keep CDP interception responsive while the archive filesystem waits.
-      // The serialized response queue still retains only one body at a time.
-      await fs.promises.writeFile(uniquePath, bodyBuffer);
+      let sha256;
+      if (spool) {
+        sha256 = await writeSpooledResponse(spool.filename, uniquePath);
+      } else {
+        await fs.promises.writeFile(uniquePath, bodyBuffer);
+      }
 
       const relativeOutputPath = path.posix.join(
         PLUGIN_DIR,
@@ -279,7 +377,6 @@ async function setupListener() {
         mimeBase === "text/html" ||
         ["html", "htm"].includes((extension || "").toLowerCase());
       if (isHtmlResponse) {
-        const bodySize = bodyBuffer.length;
         if (
           bodySize > preferredOutputSize ||
           (bodySize === preferredOutputSize &&
@@ -290,53 +387,14 @@ async function setupListener() {
         }
       }
 
-      // Create URL-organized symlink
+      const aliasPaths = [];
       try {
-        const urlObj = new URL(url);
-        // Opaque data/blob URLs have no site path. Long HTTP paths also exceed
-        // local component limits or B2's 1024-byte object-key limit. Their
-        // complete bodies and original URLs remain in all/ and index.jsonl.
-        const aliasPath = urlObj.hostname + urlObj.pathname;
-        const canMirrorUrl =
-          ["http:", "https:"].includes(urlObj.protocol) &&
-          Buffer.byteLength(aliasPath, "utf8") <= 600 &&
-          aliasPath
-            .split("/")
-            .every((part) => Buffer.byteLength(part, "utf8") <= 200);
-        if (canMirrorUrl) {
-          const hostname = urlObj.hostname;
-          const pathname = urlObj.pathname || "/";
-          const filename = pathname.endsWith("/")
-            ? "index" + (extension ? "." + extension : "")
-            : path.basename(pathname);
-          const dirPathRaw = pathname.endsWith("/") ? pathname : path.dirname(pathname);
-          const dirPath =
-            dirPathRaw === "." ? "" : dirPathRaw.replace(/^\/+/, "");
-
-          const symlinkDir = path.join(
-            OUTPUT_DIR,
-            resourceType,
-            hostname,
-            dirPath
+        const alias = getResponseAliasPath(url, extension);
+        if (alias) {
+          aliasPaths.push(
+            path.join(OUTPUT_DIR, resourceType, alias),
+            path.join(OUTPUT_DIR, alias)
           );
-          const symlinkPath = path.join(symlinkDir, filename);
-          // Also create a site-style symlink without resource type for easy browsing
-          const siteDir = path.join(OUTPUT_DIR, hostname, dirPath);
-          const sitePath = path.join(siteDir, filename);
-          // These two independent aliases can overlap their filesystem waits.
-          // The response queue still retains only one body at a time.
-          const aliases = await Promise.allSettled([
-            createSymlink(uniquePath, symlinkPath),
-            createSymlink(uniquePath, sitePath),
-          ]);
-          for (const alias of aliases) {
-            if (alias.status === "rejected") {
-              captureFailureCount += 1;
-              const message = `${alias.reason.name}: ${alias.reason.message}`;
-              if (!firstCaptureError) firstCaptureError = message;
-              console.error(`ERROR: Cannot save response alias: ${message}`);
-            }
-          }
         }
       } catch (e) {
         // URL parsing or symlink creation failed, skip
@@ -348,11 +406,7 @@ async function setupListener() {
         mainOutputPath = relativeOutputPath;
       }
 
-      // Calculate SHA256
-      const sha256 = crypto
-        .createHash("sha256")
-        .update(bodyBuffer)
-        .digest("hex");
+      sha256 ??= crypto.createHash("sha256").update(bodyBuffer).digest("hex");
       const urlSha256 = crypto.createHash("sha256").update(url).digest("hex");
 
       // Write to index
@@ -370,15 +424,24 @@ async function setupListener() {
         urlSha256,
         status,
         resourceType,
+        // Parsers run before this daemon emits mainOutputPath. Preserve the
+        // frame identity even when a reload or iframe shares the page URL.
+        ...(isMainNavigationResponse ? { isMainNavigationResponse } : {}),
         mimeType: mimeBase,
         responseSha256: sha256,
         path: "./" + path.relative(OUTPUT_DIR, uniquePath),
         extension,
       };
 
-      await fs.promises.appendFile(indexPath, JSON.stringify(indexEntry) + "\n");
-      responseCount += 1;
-      emitResponseProgress();
+      if (resourceType === "script") {
+        // An empty object confirms Chrome saw no map header. Keep only these
+        // two fields so the consumer never has to re-request every script.
+        indexEntry.headers = {
+          sourcemap: headers.sourcemap,
+          "x-sourcemap": headers["x-sourcemap"],
+        };
+      }
+      await publishResponse(indexPath, indexEntry, uniquePath, aliasPaths);
     } catch (error) {
       // A body/index write failure is not an empty successful capture. Retain
       // other completed responses and surface the storage failure at shutdown.
@@ -450,6 +513,7 @@ async function handleShutdown(signal) {
   // alone cannot show which await prevented the terminal result from emitting.
   const writesStarted = Date.now();
   await pendingResponseWork;
+  await pendingWrites.at(-1)?.done;
   console.error(`Response writes finished after ${Date.now() - writesStarted}ms`);
   try {
     const closeStarted = Date.now();

@@ -1,5 +1,5 @@
-# Preserve the vendored upstream papers-dl source byte-for-byte.
-exclude: ^abx_plugins/plugins/papersdl/papers-dl-patches/
+# Preserve vendored upstream source byte-for-byte.
+exclude: ^abx_plugins/plugins/(papersdl/papers-dl-patches/|networkgraph/static/vendor/|caddl/static/model-viewer/three\.bundle\.js$)
 
 repos:
   - repo: https://github.com/asottile/yesqa
@@ -13,7 +13,8 @@ repos:
       - id: codespell # See pyproject.toml for args
         # Preserve the upstream calendar parser byte-for-byte, including minified identifiers.
         # SingleFile source patches and build anchors preserve upstream spellings.
-        exclude: ^abx_plugins/plugins/(calendar/vendor/ical\.cjs|singlefile/patches/font-serialization\.patch|singlefile/patches/css-tree/build\.js)$
+        # TLSNotary patches preserve upstream Rust dependency identifiers.
+        exclude: ^abx_plugins/plugins/(calendar/vendor/ical\.cjs|singlefile/patches/font-serialization\.patch|singlefile/patches/css-tree/build\.js|tlsnotary/vendor/extension-beta1\.patch)$
         additional_dependencies:
           - tomli
 
@@ -37,13 +38,13 @@ repos:
         types_or: [python, pyi]
       - id: ty-check
         name: ty-check
-        entry: bash -lc 'ARGS=""; [ -d ./abxpkg ] && ARGS="$ARGS --extra-search-path ./abxpkg"; [ -d ../abxpkg ] && ARGS="$ARGS --extra-search-path ../abxpkg"; uv run --active --no-sync --no-sources ty check $ARGS'
+        entry: bash -lc 'ARGS=""; [ -d ./abxpkg ] && ARGS="$ARGS --extra-search-path ./abxpkg"; [ -d ../abxpkg ] && ARGS="$ARGS --extra-search-path ../abxpkg"; uv run --locked --no-sources ty check $ARGS'
         language: system
         files: ^(abx_plugins/|tests/)
         pass_filenames: false
       - id: pyright
         name: pyright
-        entry: uv run --active --no-sync --no-sources pyright
+        entry: uv run --locked --no-sources pyright
         language: system
         files: ^(abx_plugins/|tests/)
         pass_filenames: false
@@ -52,9 +53,9 @@ repos:
         entry: >-
           uv run --no-sync --no-sources abxpkg
           --install
-          --binproviders=env,npm
+          --binproviders=env,pnpm
           --min-version=3.9.5
-          --overrides='{"npm":{"install_args":["prettier@3.9.5"],"postinstall_scripts":true}}'
+          --overrides='{"pnpm":{"install_args":["prettier@3.9.5"],"postinstall_scripts":true}}'
           run prettier
         language: system
         files: ^abx_plugins/plugins/.*\.js$
@@ -91,6 +92,8 @@ repos:
       - id: forbid-submodules
       - id: check-added-large-files
         args: ["--maxkb=600"]
+        # Vendored dfdu executables are verified against their pinned SHA-256 sums.
+        exclude: ^abx_plugins/plugins/storage/vendor/(linux|darwin)/(arm64|x86_64)/dfdu$
       - id: name-tests-test
         args: ["--pytest-test-first"]
         exclude: tests/.*_helpers\.py$

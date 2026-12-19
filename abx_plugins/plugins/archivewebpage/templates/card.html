@@ -1,11 +1,5 @@
 {% load core_tags %}
-{% snapshot_results snapshot 'screenshot,chrome_extension_screenshot,chrome_extension_viewport' as screenshots %}
-{% with screenshot=screenshots.0 %}
-{% snapshot_result_file_url snapshot screenshot 'screenshot.png' as screenshot_url %}
-{% if screenshot.plugin == 'chrome_extension_screenshot' %}
-    {% snapshot_result_file_url snapshot screenshot 'screenshot-1.png' as extension_first %}
-{% endif %}
-{% with thumbnail_url=extension_first|default:screenshot_url %}
+{% snapshot_role_output_url snapshot 'primary_preview' as thumbnail_url %}
 <!-- Reuse the screenshot card's crop/lazy loading, keeping the original WACZ
      information visible when the optional sibling screenshot is absent or fails.
      Clicking anywhere on the card
@@ -46,5 +40,3 @@
 })();
 </script>
 </div>
-{% endwith %}
-{% endwith %}

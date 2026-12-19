@@ -18,7 +18,7 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.conclusion == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: read
       contents: read
@@ -68,7 +68,7 @@ jobs:
   release-state:
     needs: candidate
     if: needs.candidate.outputs.ready == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     environment: pypi
     permissions:
       actions: read
@@ -192,7 +192,7 @@ jobs:
   gateway-image:
     needs: [candidate, release-state]
     if: needs.release-state.outputs.cascade_ready == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: write
@@ -217,11 +217,10 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # Build only the released, fully tested source and its committed npm lock.
       # The OCI source label links the package to this repository's permissions.
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: abx_plugins/plugins/tlsnotary/server
+          context: abx_plugins/plugins/tlsnotary/hub
           push: true
           platforms: linux/amd64
           tags: |

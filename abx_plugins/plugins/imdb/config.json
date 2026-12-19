@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "IMDb",
+  "description": "View movie and series ratings, credits and episodes from IMDb, Rotten Tomatoes, TheTVDB and Episode Calendar.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_imdb": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "imdb.com",
+        "rottentomatoes.com",
+        "thetvdb.com",
+        "episodecalendar.com"
+      ],
+      "noresults": "No matching imdb URL"
+    }
+  },
+  "required_plugins": [
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "IMDB_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "View movie and series ratings, credits and episodes from IMDb, Rotten Tomatoes, TheTVDB and Episode Calendar."
+    }
+  },
+  "category": "text",
+  "display_order": 230,
+  "required_binaries": [],
+  "snapshot_display_name": "IMDb",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "imdb.json"
+}

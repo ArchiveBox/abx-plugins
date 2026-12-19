@@ -1,10 +1,14 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Git",
-  "description": "Clone git repositories from supported repository URLs into the snapshot output directory.",
+  "description": "Save Git repositories as a ZIP containing the checkout and .git.",
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "output_size": "15 MB",
+    "error_rate": "3.3%"
+  },
   "required_plugins": [],
   "required_binaries": [
     {
@@ -35,6 +39,12 @@
       "type": "string",
       "default": "git",
       "description": "Path to git binary"
+    },
+    "GIT_CACHE_TTL": {
+      "type": "integer",
+      "minimum": -1,
+      "default": 7776000,
+      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
     },
     "GIT_TIMEOUT": {
       "type": "integer",

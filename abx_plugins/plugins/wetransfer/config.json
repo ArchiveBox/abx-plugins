@@ -4,6 +4,17 @@
   "description": "Save files or delivery ZIPs from WeTransfer download links.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_wetransfer": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "wetransfer.com",
+        "we.tl"
+      ],
+      "noresults": "Not a WeTransfer download"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

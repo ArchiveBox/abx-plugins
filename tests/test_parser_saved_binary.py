@@ -100,3 +100,62 @@ def test_parser_uses_portable_staticfile_result(
         user_agent="ArchiveBox test",
     ) == ("" if filename.endswith(".png") else text)
     assert saved.read_bytes() == (origin / filename).read_bytes()
+
+
+def test_pdf_navigation_preserves_favicon_without_refetching_document(
+    tmp_path,
+    httpserver_ipv4,
+    ensure_chrome_test_prereqs,
+):
+    import sys
+
+    from abx_plugins.plugins.base.testing import get_hook_script, parse_jsonl_output
+    from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
+    from abx_plugins.plugins.favicon.tests.test_favicon import TEST_ICON_BYTES
+    from tests.test_archivewebpage_concurrent_collections import MINIMAL_PDF
+
+    # A bookmark can redirect to a binary without any file extension in the URL.
+    httpserver_ipv4.expect_request("/article").respond_with_data(
+        "",
+        status=302,
+        headers={"Location": "/paper"},
+    )
+    httpserver_ipv4.expect_request("/paper").respond_with_data(
+        MINIMAL_PDF,
+        content_type="application/pdf",
+    )
+    httpserver_ipv4.expect_request("/favicon.ico").respond_with_data(
+        TEST_ICON_BYTES,
+        content_type="image/png",
+    )
+    url = httpserver_ipv4.url_for("/article")
+    with chrome_session(tmp_path, test_url=url) as (_, _, chrome, env):
+        state = json.loads((chrome / "navigation.json").read_text())
+        assert state["content_type"] == "application/pdf"
+        assert state["finalUrl"] == httpserver_ipv4.url_for("/paper")
+    start = len(httpserver_ipv4.log)
+    for plugin in ("podcast_archiver", "favicon"):
+        hook = get_hook_script(
+            Path(__file__).parents[1] / "abx_plugins/plugins" / plugin,
+            "on_Snapshot__*",
+        )
+        assert hook is not None
+        result = subprocess.run(
+            [sys.executable, str(hook), f"--url={url}"],
+            env=env,
+            cwd=chrome.parent,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == (
+            "noresults" if plugin == "podcast_archiver" else "succeeded"
+        )
+    assert (chrome.parent / "favicon/favicon.ico").read_bytes() == TEST_ICON_BYTES
+    assert not [
+        request.path
+        for request, _ in httpserver_ipv4.log[start:]
+        if request.path in ("/article", "/paper")
+    ]

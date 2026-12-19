@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# The 60-second Retry-After default leaves only a short interval for Chrome
+# to settle the second response. Shared disk stalls consume that interval.
 """Real Chrome navigation respects temporary server refusal and its cooldown."""
 
 import json
@@ -415,6 +418,37 @@ def test_fragment_url_retry_reloads_the_document(tmp_path, httpserver, wait_unti
         assert navigation["finalUrl"] == url
         assert navigation["attempts"] == len(requests) == 2
         assert requests[1] - requests[0] >= 1
+
+
+def test_app_link_keeps_the_committed_document(tmp_path, httpserver):
+    # Chrome reports an attempted external app launch as a new main document
+    # request, then aborts it without replacing the loaded HTML page.
+    httpserver.expect_request("/channel").respond_with_data(
+        "<!doctype html><title>Channel</title>"
+        '<script>window.addEventListener("load", () => setTimeout(() => {'
+        'location.href = "whatsapp://channel/0029Va4K0PZ5a245NkngBA2M/797";'
+        "}, 100))</script>",
+        content_type="text/html",
+    )
+    url = httpserver.url_for("/channel")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (
+        _,
+        _,
+        chrome_dir,
+        env,
+    ):
+        result, record, navigation = run_navigation(
+            url,
+            chrome_dir,
+            {**env, "CHROME_DELAY_AFTER_LOAD": "1"},
+        )
+        assert result.returncode == 0, result.stderr
+        assert record["status"] == "succeeded"
+        assert navigation["status"] == 200
+        assert navigation["finalUrl"] == url
+        assert navigation["content_type"] == "text/html"
+        assert navigation["attempts"] == 1
+        assert sum(request.path == "/channel" for request, _ in httpserver.log) == 1
 
 
 @pytest.mark.parametrize(

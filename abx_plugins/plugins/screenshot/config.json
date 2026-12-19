@@ -1,15 +1,22 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Screenshot",
-  "description": "Capture a PNG screenshot of the rendered page.",
+  "description": "Capture PNG screenshots of the rendered page.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "3.1 s",
+    "output_size": "440 KB",
+    "error_rate": "66%"
+  },
   "required_plugins": [
     "chrome"
   ],
   "required_binaries": [],
   "output_mimetypes": [
-    "image/png"
+    "image/png",
+    "image/jpeg"
   ],
   "properties": {
     "SCREENSHOT_ENABLED": {
@@ -38,6 +45,12 @@
       "default": "",
       "description": "When waiting for text, only inspect frames whose URL contains this value"
     },
+    "SCREENSHOT_MAX_PAGES": {
+      "type": "integer",
+      "default": 3,
+      "minimum": 1,
+      "description": "Maximum number of screenfuls to capture. Set to 1 for the visible area only."
+    },
     "SCREENSHOT_RESOLUTION": {
       "type": "string",
       "default": "1440,2000",
@@ -55,6 +68,7 @@
   "archive_result_aliases": ["chrome_extension_screenshot", "chrome_extension_viewport"],
   "snapshot_thumbnail_cards": [
     {"archive_result_name": "screenshot", "order": 0},
-    {"archive_result_name": "chrome_extension_screenshot", "order": 1}
+    {"archive_result_name": "chrome_extension_screenshot", "order": 1},
+    {"archive_result_name": "chrome_extension_viewport", "order": 2}
   ]
 }

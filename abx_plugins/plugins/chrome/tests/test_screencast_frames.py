@@ -288,7 +288,12 @@ def test_concurrent_snapshot_screencasts_keep_their_own_frames(tmp_path, httpser
     ) as (_, _, chrome_dir, env):
         second_dir = tmp_path / "snap" / "second"
         (second_dir / "chrome").mkdir(parents=True)
-        second_env = env | {"SNAP_DIR": str(second_dir)}
+        # Record only commands sent to our local test browser. These observers
+        # need Page events, but neither consumes the Network event stream.
+        second_env = env | {
+            "SNAP_DIR": str(second_dir),
+            "NODE_DEBUG": "puppeteer:protocol:SEND*",
+        }
         tab = launch_snapshot_tab(
             snapshot_chrome_dir=second_dir / "chrome",
             tab_env=second_env,
@@ -323,14 +328,16 @@ def test_concurrent_snapshot_screencasts_keep_their_own_frames(tmp_path, httpser
                 / "on_Snapshot__02_chrome_screencast.daemon.bg.js"
             )
             for cast_env, name in ((env, "red"), (second_env, "blue")):
-                cast = subprocess.Popen(
-                    [str(hook), f"--url={httpserver.url_for('/' + name)}"],
-                    cwd=cast_env["SNAP_DIR"],
-                    env=cast_env,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                )
+                # Protocol traces can fill an undrained subprocess pipe.
+                with (tmp_path / f"{name}.stderr").open("w") as errors:
+                    cast = subprocess.Popen(
+                        [str(hook), f"--url={httpserver.url_for('/' + name)}"],
+                        cwd=cast_env["SNAP_DIR"],
+                        env=cast_env,
+                        stdout=subprocess.PIPE,
+                        stderr=errors,
+                        text=True,
+                    )
                 casts.append(cast)
                 assert cast.stdout is not None
                 assert cast.stdout.readline().strip() == "chrome screencast attached"
@@ -392,7 +399,8 @@ const utils = require(process.argv[1]);
                 assert blue[2] > 240 and blue[0] < 15 and blue[1] < 15, blue
             before = frames[1].stat().st_mtime_ns
             casts[0].send_signal(signal.SIGTERM)
-            stdout, stderr = casts[0].communicate(timeout=10)
+            stdout, _ = casts[0].communicate(timeout=10)
+            stderr = (tmp_path / "red.stderr").read_text()
             assert casts[0].returncode == 0, stdout + stderr
             assert not frames[0].exists()
             assert frames[1].is_file(), (
@@ -417,3 +425,11 @@ const utils = require(process.argv[1]);
             )
             assert len(kept) == 1
             assert kept[0].read_bytes().startswith(b"\xff\xd8\xff")
+
+        for log in (
+            second_dir / "chrome/chrome_tab.stderr.log",
+            tmp_path / "blue.stderr",
+        ):
+            commands = log.read_text()
+            assert "Page.enable" in commands, log
+            assert "Network.enable" not in commands, log

@@ -1,3 +1,6 @@
+# ci-runner: hosted
+# Parsing the 16 MB GitHub releases DOM exhausts the 1 GiB Node heap
+# available inside the shared workers' 2 GiB containers.
 """
 Integration tests for mercury plugin
 
@@ -77,15 +80,19 @@ def test_hook_script_exists():
 
 def test_verify_deps_with_abxpkg():
     """Verify mercury-parser resolves through the real dependency preflight."""
-    binary_path = require_mercury_binary()
-    package = json.loads(
-        (Path(binary_path).resolve().parent / "package.json").read_text(),
+    from abxpkg import NpmProvider, PnpmProvider
+
+    binary_path = Path(require_mercury_binary())
+    entrypoint = (
+        PnpmProvider.host_projection_target(binary_path) or binary_path.resolve()
     )
+    installed = NpmProvider.package_bin(entrypoint)
+    assert installed is not None, entrypoint
+    package = json.loads(installed[2].read_text())
+    assert (installed[2].parent / package["main"]).is_file()
     assert package["name"] == "@jocmp/mercury-parser", package
     assert package["version"] == "3.1.2", package
-    assert Path(binary_path).is_file(), (
-        f"Binary path must be a valid file: {binary_path}"
-    )
+    assert binary_path.is_file(), f"Binary path must be a valid file: {binary_path}"
 
 
 def test_extracts_with_mercury_parser(httpserver, tmp_path):
@@ -688,7 +695,6 @@ def test_captured_original_article_keeps_complete_body(tmp_path):
         env={
             **os.environ,
             "SNAP_DIR": str(tmp_path),
-            "MERCURY_BINARY": require_mercury_binary(),
         },
         capture_output=True,
         text=True,

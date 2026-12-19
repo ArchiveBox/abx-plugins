@@ -19,6 +19,7 @@ from abx_plugins.plugins.base.testing import (
     parse_jsonl_output,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    chrome_runtime_dir,
     CHROME_UTILS,
     _call_chrome_utils,
     chrome_session,
@@ -28,6 +29,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     get_node_modules_dir,
     get_test_env,
     install_chromium_with_abxpkg,
+    resolve_node_with_abxpkg,
     setup_test_env,
 )
 
@@ -75,6 +77,11 @@ def test_get_lib_dir_with_env_var(tmp_path: Path):
     custom_lib = tmp_path / "custom_lib"
     custom_lib.mkdir()
     env = os.environ.copy()
+    # Only EnvProvider creates env/bin/node. On a clean runner the initial
+    # install goes to node/bin, so put that real runtime on the child's PATH.
+    node = Path(resolve_node_with_abxpkg(env))
+    env["PATH"] = os.pathsep.join((str(node.parent), env["PATH"]))
+    env["NODE_BINARY"] = "node"
     env["ABXPKG_LIB_DIR"] = str(custom_lib)
     result = subprocess.run(
         [
@@ -91,6 +98,7 @@ def test_get_lib_dir_with_env_var(tmp_path: Path):
     assert result.returncode == 0, result.stderr
     assert Path(result.stdout.strip()) == custom_lib
     assert (custom_lib / "env" / "bin" / "node").is_symlink()
+    assert (custom_lib / "env" / "bin" / "node").samefile(node)
 
 
 def test_get_node_modules_dir_resolves_runtime_env(ensure_chrome_test_prereqs):
@@ -705,11 +713,11 @@ def test_chrome_session_prelaunch_and_postlaunch_order(
     def before(env, chrome_dir):
         assert env["CHROME_HEADLESS"] == "true"
         assert Path(env["CRAWL_DIR"]) == chrome_dir.parent
-        assert not (chrome_dir / "chrome.pid").exists()
+        assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists()
         observed.append("before")
 
     def after(env, chrome_dir):
-        assert (chrome_dir / "chrome.pid").is_file()
+        assert (chrome_runtime_dir(chrome_dir) / "chrome.pid").is_file()
         assert (chrome_dir / "browser.json").is_file()
         assert observed == ["before"]
         observed.append("after")
@@ -722,3 +730,101 @@ def test_chrome_session_prelaunch_and_postlaunch_order(
         crawl_setup=after,
     ):
         assert observed == ["before", "after"]
+
+
+def test_cdp_observer_receives_network_events_once(
+    tmp_path,
+    httpserver,
+    ensure_chrome_test_prereqs,
+):
+    """A CDP listener needs the response but no duplicate Puppeteer events."""
+    httpserver.expect_request("/").respond_with_data(
+        "<title>ArchiveBox</title>",
+        content_type="text/html",
+    )
+    httpserver.expect_request("/asset").respond_with_data("archive")
+    with chrome_session(tmp_path, test_url=httpserver.url_for("/")) as (
+        _,
+        _,
+        chrome,
+        env,
+    ):
+        script = """
+const {connectToPage} = require(process.argv[1]);
+(async () => {
+  const {browser, page, cdpSession} = await connectToPage({
+    chromeSessionDir: process.argv[2], networkEnabled: false,
+  });
+  try {
+    const events = [];
+    page.on('response', r => { if (r.url().endsWith('/asset')) events.push('page'); });
+    cdpSession.on('Network.responseReceived', ({response}) => {
+      if (response.url.endsWith('/asset')) events.push(response.status);
+    });
+    await cdpSession.send('Network.enable');
+    const body = await page.evaluate(async () => (await fetch('/asset')).text());
+    await cdpSession.send('Page.getFrameTree');
+    console.log(JSON.stringify({body, events}));
+  } finally { await browser.disconnect(); }
+})().catch(err => { console.error(err); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), str(chrome)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout) == {"body": "archive", "events": [200]}
+
+
+def test_puppeteer_metadata_listener_leaves_bodies_to_the_recorder(
+    tmp_path,
+    httpserver,
+    ensure_chrome_test_prereqs,
+):
+    httpserver.expect_request("/").respond_with_data(
+        "<title>ArchiveBox</title>",
+        content_type="text/html",
+    )
+    httpserver.expect_request("/asset").respond_with_data("archive")
+    with chrome_session(tmp_path, test_url=httpserver.url_for("/")) as (
+        _,
+        _,
+        chrome,
+        env,
+    ):
+        script = """
+const {connectToPage} = require(process.argv[1]);
+const assert = require("node:assert/strict");
+(async () => {
+  const opts = {chromeSessionDir: process.argv[2]};
+  const recorder = await connectToPage(opts);
+  const observer = await connectToPage({...opts, captureResponseBodies: false});
+  try {
+    const match = response => response.url().endsWith("/asset");
+    const [captured, metadata, body] = await Promise.all([
+      recorder.page.waitForResponse(match),
+      observer.page.waitForResponse(match),
+      recorder.page.evaluate(async () => (await fetch("/asset")).text()),
+    ]);
+    assert.equal(body, "archive");
+    assert.equal(await captured.text(), body);
+    assert.equal(metadata.status(), 200);
+    assert.deepEqual(metadata.headers(), captured.headers());
+    await assert.rejects(metadata.text(), /evicted|No data found|No resource with given identifier/i);
+  } finally {
+    await observer.browser.disconnect();
+    await recorder.browser.disconnect();
+  }
+})().catch(err => { console.error(err); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), str(chrome)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr

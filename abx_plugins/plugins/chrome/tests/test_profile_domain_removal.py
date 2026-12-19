@@ -45,11 +45,21 @@ def test_remove_profile_domain_preserves_other_hosts(tmp_path, profile_site_url,
                 env_overrides={"CHROME_SANDBOX": "false"},
             ),
         )
+        user_data_dir = str(tmp_path / "personas" / "Default" / "chrome_profile")
+        cdp_url = (chrome_dir / "cdp_url.txt").read_text().strip()
+        if not live:
+            # Crawl shutdown deliberately clears every origin's response caches.
+            # Seed the closed profile afterward through the profile command's
+            # normal browser lifecycle so removal receives intact unrelated data.
+            sessions.close()
+        setup_env = {
+            **env,
+            "CHROME_USER_DATA_DIR": user_data_dir,
+            "CHROME_CDP_URL": cdp_url if live else "",
+        }
         setup = r"""
-const fs = require('fs');
-const utils = require(process.argv[1]);
 (async () => {
- const browser = await utils.resolvePuppeteerModule().connect({browserWSEndpoint: fs.readFileSync(process.argv[2], 'utf8').trim()});
+ const {browser, cleanup} = await require(process.argv[1].replace('chrome_utils.js', 'export_browser_state.js')).openBrowser({reuseProfileSession:true});
  try {
   for (const domain of ['localhost', '.localhost', 'sub.localhost', '127.0.0.1']) {
     await browser.setCookie({domain, name: domain === '.localhost' ? 'dot-login' : 'login', value: 'keep-or-remove', path: '/', secure: false, expires: Math.floor(Date.now()/1000) + 3600});
@@ -73,7 +83,7 @@ const utils = require(process.argv[1]);
     // Native inventory must discover storage even after its tab closes.
     if (!['127.0.0.1', 'session-only.localhost'].includes(new URL(url).hostname)) await page.close();
   }
- } finally { browser.disconnect(); }
+ } finally { await cleanup(); }
 })().catch(error => { console.error(error); process.exit(1); });
 """
         result = subprocess.run(
@@ -88,7 +98,7 @@ const utils = require(process.argv[1]);
                 storage_only,
                 session_only,
             ],
-            env=env,
+            env=setup_env,
             capture_output=True,
             text=True,
             timeout=30,
@@ -97,14 +107,13 @@ const utils = require(process.argv[1]);
         request = {
             "action": "remove-domain",
             "domain": "localhost",
-            "user_data_dir": str(tmp_path / "personas" / "Default" / "chrome_profile"),
-            "cdp_url": (chrome_dir / "cdp_url.txt").read_text().strip(),
+            "user_data_dir": user_data_dir,
+            "cdp_url": cdp_url,
         }
         command = json.loads((CHROME_UTILS.parent / "config.json").read_text())[
             "commands"
         ]["browser-profile"]
         if not live:
-            sessions.close()
             request.pop("cdp_url")
         result = subprocess.run(
             [sys.executable, str(CHROME_UTILS.parent / command[0]), *command[1:]],

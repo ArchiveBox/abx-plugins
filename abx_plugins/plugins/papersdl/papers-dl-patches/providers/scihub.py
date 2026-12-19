@@ -5,6 +5,7 @@ from urllib.parse import quote, urljoin, urlsplit
 import aiohttp
 from bs4 import BeautifulSoup
 from loguru import logger
+from providers import TIMEOUT
 from parse.parse import find_pdf_url
 
 # URL-DIRECT - openly accessible paper
@@ -27,7 +28,7 @@ async def get_available_scihub_urls() -> list[str]:
     url = "https://sci-hub.now.sh/"
     try:
         async with aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=30)
+            timeout=TIMEOUT
         ) as session:
             visited = set()
             while url not in visited and len(visited) < 10:
@@ -85,7 +86,7 @@ async def get_direct_urls(
         url = base_url.rstrip("/") + "/" + quote(identifier, safe="/")
         try:
             async with session.get(
-                url, timeout=aiohttp.ClientTimeout(total=30)
+                url, timeout=TIMEOUT
             ) as response:
                 response.raise_for_status()
                 content = await response.read()

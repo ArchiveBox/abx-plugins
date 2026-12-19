@@ -97,17 +97,26 @@ def test_extracts_article_without_closed_consent_dialog(tmp_path):
 
 def test_verify_deps_with_install_hooks():
     config = json.loads((PLUGIN_DIR / "config.json").read_text())
-    assert config["required_binaries"][0]["binproviders"] == "uv,env"
+    assert config["required_binaries"][0]["binproviders"] == "env,uv"
     uv_override = config["required_binaries"][0]["overrides"]["uv"]
     assert uv_override["install_args"] == [
-        "trafilatura==2.3.1",
+        "trafilatura==2.4.0",
         "lxml==6.1.3",
     ]
     assert uv_override["install_root"].endswith(
-        "/uv/packages/trafilatura-2.3.1",
+        "/uv/packages/trafilatura-2.4.0",
     )
 
-    binary_path = require_trafilatura_binary()
+    # Verify the managed fallback even on hosts with a compatible CLI.
+    # The extraction tests above and below use ordinary provider discovery.
+    from abx_plugins.plugins.base.utils import load_required_binary
+
+    loaded = load_required_binary(
+        {**config["required_binaries"][0], "binproviders": "uv"},
+        config={"TRAFILATURA_BINARY": "trafilatura"},
+        install=True,
+    )
+    binary_path = str(loaded.loaded_abspath)
     assert Path(binary_path).is_file(), (
         f"Binary path must be a valid file: {binary_path}"
     )
@@ -123,7 +132,7 @@ def test_verify_deps_with_install_hooks():
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == "2.3.1"
+    assert result.stdout.strip() == "2.4.0"
 
 
 def test_extracts_local_html_outputs_with_real_binary(httpserver):

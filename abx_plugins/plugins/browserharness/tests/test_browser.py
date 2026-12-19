@@ -19,11 +19,51 @@ from abx_plugins.plugins.base.testing import install_required_binary_from_config
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 from abx_plugins.plugins.browserharness.runtime import task_tab
 from abx_plugins.plugins.browserharness.runtime import capture_failure
-from abx_plugins.plugins.browserharness.runtime import replay
+from abx_plugins.plugins.browserharness.runtime import ReplayFailure, replay
 from abx_plugins.plugins.importers_browser import importer
 from abx_plugins.plugins.importers_browser.importer import learn
 
 PLUGIN = Path(__file__).parents[2] / "opencode"
+
+
+def _interrupt_timeout_details(process, run_dir):
+    returncode = process.poll()
+    signals = {}
+    if returncode is None and sys.platform == "linux":
+        # The finally block may kill this child and overwrite its return code.
+        try:
+            mask = 1 << (signal.SIGINT - 1)
+            for line in Path(f"/proc/{process.pid}/status").read_text().splitlines():
+                field, _, value = line.partition(":")
+                if field in ("SigBlk", "SigIgn", "SigCgt", "SigPnd", "ShdPnd"):
+                    signals[field] = bool(int(value, 16) & mask)
+        except (OSError, ValueError):
+            pass
+
+    markers = {"daemon stopped — will restart fresh on next call": "reload completed"}
+    for error in (
+        "TimeoutExpired",
+        "CalledProcessError",
+        "FileNotFoundError",
+        "PermissionError",
+    ):
+        markers[f"Attempt 0: screenshot unavailable ({error})."] = f"screenshot {error}"
+    tail_events = []
+    for filename in ("harness.log", "evidence.log"):
+        try:
+            with (run_dir / filename).open("rb") as log:
+                log.seek(max(0, log.seek(0, 2) - 2048))
+                lines = log.read(2048).decode(errors="replace").splitlines()
+            # Browser diagnostics can contain URLs; only emit known fixed messages.
+            tail_events.extend(markers[line] for line in lines if line in markers)
+        except OSError:
+            pass
+
+    return (
+        f"Interrupted child before cleanup: returncode={returncode}, SIGINT state={signals}, "
+        f"screenshot_created={(run_dir / 'failure-0.png').is_file()}, "
+        f"log_tail_events={tail_events}"
+    )
 
 
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")
@@ -39,6 +79,10 @@ def test_harness_and_stagehand_share_live_capture(tmp_path, httpserver):
     )
     httpserver.expect_request("/paged-preview").respond_with_data(
         '<title>Next page available</title><a rel="next" href="/">Next</a>',
+        content_type="text/html",
+    )
+    httpserver.expect_request("/other-account").respond_with_data(
+        '<body data-account="other-account"><a href="/four">Four</a></body>',
         content_type="text/html",
     )
     httpserver.expect_request("/empty-preview").respond_with_data(
@@ -160,6 +204,9 @@ print(json.dumps(js("window.agentHeap = 'still-live'; sessionStorage.setItem('ag
                     raise RuntimeError("Later discovery failure")
             assert (evidence_dir / "failure-0.png").read_bytes() == screens[0]
             assert (evidence_dir / "failure-1.png").read_bytes() == screens[1]
+            assert evidence_env["IMPORTERS_TAB_ID"] not in run_harness(
+                "print(json.dumps(list_tabs()))",
+            )
             assert "still-live" in run_harness("print(js('window.agentHeap'))")
             task = tmp_path / "stagehand.mts"
             task.write_text((PLUGIN.parent / "stagehand/tests/browser.mts").read_text())
@@ -230,9 +277,10 @@ from pathlib import Path
 from abx_plugins.plugins.base.importers import emit_collection
 request = json.loads(Path(os.environ['IMPORTERS_REQUEST_FILE']).read_text())
 switch_tab(os.environ['IMPORTERS_TAB_ID'])
-goto_url(request['settings']['url'])
+settings = request['settings']
+goto_url(settings.get('continuation_url', settings['url']) if request.get('delivered_ids') else settings['url'])
 wait_for_load()
-source = js('({id:location.origin,label:document.title})')
+source = js('({id:document.body.dataset.account || location.origin,label:document.title})')
 links = js("Array.from(document.links, a => ({id:a.href,url:a.href,title:a.textContent,metadata:{}}))")
 def main():
     assert Path(__file__).resolve() == Path.cwd() / 'importer.py'
@@ -273,6 +321,26 @@ if __name__ == '__main__':
                     "Continuation validation" in (tmp_path / "replay-0.log").read_text()
                 )
                 assert json.loads(request_file.read_text()) == request
+                changed_session = {
+                    **request,
+                    "settings": {
+                        **request["settings"],
+                        "continuation_url": httpserver.url_for("/other-account"),
+                    },
+                }
+                request_file.write_text(json.dumps(changed_session))
+                rejected, error = replay(
+                    workspace,
+                    changed_session,
+                    replay_env,
+                    tmp_path,
+                    0,
+                    time.monotonic() + 120,
+                )
+                assert rejected is None
+                assert error is not None and error.phase == "continuation"
+                assert "changed expected_account.id" in error.message
+                assert json.loads(request_file.read_text()) == changed_session
                 stale = {**request, "delivered_ids": probe["delivered_ids"]}
                 request_file.write_text(json.dumps(stale))
                 rejected, error = replay(
@@ -284,7 +352,7 @@ if __name__ == '__main__':
                     time.monotonic() + 120,
                 )
                 assert rejected is None
-                assert "already delivered" in error
+                assert "already delivered" in error.message
                 assert "already delivered" in (tmp_path / "replay-0.log").read_text()
                 request = {**request, "checkpoint": first[-1]["checkpoint"]}
                 request_file.write_text(json.dumps(request))
@@ -352,7 +420,7 @@ if __name__ == '__main__':
                     time.monotonic() + 120,
                 )
                 assert rejected is None
-                assert "expected_account" in error
+                assert "expected_account" in error.message
                 assert "expected_account" in (tmp_path / "replay-0.log").read_text()
                 assert not list(tmp_path.glob("learning-*.jsonl"))
                 request_file.unlink()
@@ -467,7 +535,7 @@ emit({'type':'ImporterResult','status':'succeeded','account':source,'checkpoint'
                     )
                     if path == "/paged-preview":
                         assert records is None
-                        assert error and "preview returned no items" in error
+                        assert error and "preview returned no items" in error.message
                     else:
                         assert records is not None, error
                         assert len(records) == 1 and records[0]["has_more"] is False
@@ -493,7 +561,7 @@ emit({'type':'ImporterResult','status':'succeeded','account':source,'checkpoint'
                     },
                     standalone_workspace,
                     tmp_path,
-                    "",
+                    ReplayFailure("", str(standalone_dir / "request.json")),
                     99,
                     time.monotonic() + 120.1,
                 )
@@ -514,8 +582,15 @@ from pathlib import Path
 from abx_plugins.plugins.browserharness.runtime import task_tab
 env = os.environ.copy()
 with task_tab(env, Path(sys.argv[1])):
-    print(json.dumps(env['IMPORTERS_TAB_ID']), flush=True)
-    signal.pause()
+    # SIGINT can arrive after the tab ID is flushed but before pause() waits.
+    interrupts = {signal.SIGINT}
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, interrupts)
+    try:
+        print(json.dumps(env['IMPORTERS_TAB_ID']), flush=True)
+        signal.sigwait(interrupts)
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+    raise KeyboardInterrupt
 """,
                     str(interrupted_dir),
                 ],
@@ -528,7 +603,13 @@ with task_tab(env, Path(sys.argv[1])):
                 assert interrupted.stdout is not None
                 interrupted_tab = json.loads(interrupted.stdout.readline())
                 interrupted.send_signal(signal.SIGINT)
-                _, interrupted_error = interrupted.communicate(timeout=30)
+                try:
+                    _, interrupted_error = interrupted.communicate(timeout=30)
+                except subprocess.TimeoutExpired as exc:
+                    exc.add_note(
+                        _interrupt_timeout_details(interrupted, interrupted_dir),
+                    )
+                    raise
                 assert interrupted.returncode != 0, interrupted_error
                 interrupted_screen = interrupted_dir / "failure-0.png"
                 assert interrupted_screen.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")

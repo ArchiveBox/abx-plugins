@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -186,6 +186,7 @@ async function main() {
 
   try {
     const connection = await connectToPage({
+      captureResponseBodies: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs,
       requireTargetId: true,

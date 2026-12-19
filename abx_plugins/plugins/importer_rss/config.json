@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "RSS & Atom",
   "description": "Import new article links from an RSS or Atom feed.",
   "type": "object",
@@ -14,9 +15,10 @@
   "required_binaries": [
     {
       "name": "feedparser",
-      "binproviders": "uv,env",
+      "binproviders": "env,uv",
       "min_version": "6.0.14",
       "overrides": {
+        "env": {"library_names": ["feedparser"]},
         "uv": {
           "install_root": "{ABXPKG_LIB_DIR}/uv/packages/importer-rss",
           "postinstall_scripts": true,

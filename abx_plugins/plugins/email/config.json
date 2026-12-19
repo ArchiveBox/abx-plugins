@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Email",
+  "description": "Read saved email messages, .eml exports and expanded Gmail conversations.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required_plugins": [
+    "dom",
+    "responses"
+  ],
+  "wait_for_background_cleanup": true,
+  "output_mimetypes": [
+    "application/json"
+  ],
+  "properties": {
+    "EMAIL_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Read saved email messages, .eml exports and expanded Gmail conversations."
+    }
+  },
+  "category": "text",
+  "display_order": 235,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "email.json",
+  "card_interactive": true,
+  "required_binaries": [
+    {
+      "name": "postal-mime",
+      "binproviders": "env,pnpm",
+      "min_version": "4.2.1",
+      "postinstall_scripts": false,
+      "overrides": {
+        "env": {
+          "library_names": [
+            "postal-mime"
+          ]
+        },
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime",
+          "install_args": [
+            "postal-mime@4.2.1"
+          ],
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime/node_modules/postal-mime/dist/cjs/postal-mime.js",
+          "version": "4.2.1"
+        }
+      }
+    },
+    {
+      "name": "node-html-parser",
+      "binproviders": "env,pnpm",
+      "min_version": "9.0.15",
+      "postinstall_scripts": false,
+      "overrides": {
+        "env": {
+          "library_names": [
+            "node-html-parser"
+          ]
+        },
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser",
+          "install_args": [
+            "node-html-parser@9.0.15"
+          ],
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser/node_modules/node-html-parser/dist/index.cjs",
+          "version": "9.0.15"
+        }
+      }
+    }
+  ],
+  "snapshot_display_name": "Email"
+}

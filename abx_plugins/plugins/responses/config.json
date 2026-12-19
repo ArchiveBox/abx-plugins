@@ -1,9 +1,14 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Responses",
   "description": "Capture HTTP response metadata for requests made during page load.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "output_size": "2.5 MB",
+    "error_rate": "0%"
+  },
   "required_plugins": [
     "chrome"
   ],

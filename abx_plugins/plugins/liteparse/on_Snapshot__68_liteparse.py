@@ -54,6 +54,7 @@ from pathlib import Path
 import rich_click as click
 
 from abx_plugins.plugins.base.utils import (
+    walk_output_dir,
     emit_archive_result_record,
     load_config,
     write_text_atomic,
@@ -256,7 +257,12 @@ def find_document_sources(
                 for part in resolved_root.relative_to(SNAP_DIR).parts
             ):
                 continue
-            for match in root_dir.rglob("*"):
+            candidates = (
+                directory / name
+                for directory, _, files in walk_output_dir(root_dir)
+                for name in files
+            )
+            for match in candidates:
                 suffix = match.suffix.lower()
                 embedded_images = (
                     include_images
@@ -269,7 +275,7 @@ def find_document_sources(
                 # hashing, parsing, or embedded-image extraction.
                 # Otherwise an escaping archive can copy private image bytes
                 # into ordinary OCR outputs that no longer look like symlinks.
-                # rglob does not recurse into directory symlinks. Reuse one
+                # The walk does not recurse into directory symlinks. Reuse one
                 # lstat for normal files, resolving only actual file links.
                 # Enabling recursive symlink traversal would invalidate this
                 # fast path; full resolution repeats costly ancestor lookups.
@@ -568,8 +574,17 @@ def _process_batch(
     """
     results: list[tuple[int, Path, str, str]] = []
     errors: list[str] = []
-    deadline = min(hook_deadline, time.monotonic() + timeout)
-    if time.monotonic() >= deadline:
+    batch_started_at = time.monotonic()
+    document_deadline = batch_started_at + timeout
+    deadline = min(hook_deadline, document_deadline)
+    remaining = deadline - time.monotonic()
+    deadline_limit = "hook" if hook_deadline <= document_deadline else "document"
+    if remaining <= 0:
+        print(
+            f"[liteparse] Timeout phases: phase=queued limit={deadline_limit} "
+            f"remaining_ms={remaining * 1000:.3f}",
+            file=sys.stderr,
+        )
         return [], ["Hook deadline reached before parsing queued document"]
     if batch and all(src.suffix.lower() in OFFICE_EXTENSIONS for _, src, _ in batch):
         # Office files already contain text. Rendering them to PDF first pulled
@@ -724,11 +739,15 @@ def _process_batch(
                 staged.rename(input_dir / link_name)
             link_names.append(link_name)
 
+        timeout_phase = None
+        native_entry_ms = native_call_ms = -1.0
         for fmt, out_dir in (("text", text_out), ("json", json_out)):
             if fmt not in formats or (fmt == "text" and "json" in formats):
                 continue
-            remaining = deadline - time.monotonic()
+            staged_at = time.monotonic()
+            remaining = deadline - staged_at
             if remaining <= 0:
+                timeout_phase = "staging"
                 errors.append(f"batch timed out after {timeout}s")
                 break
             cmd = [
@@ -740,6 +759,7 @@ def _process_batch(
                 fmt,
                 *args,
             ]
+            native_started_at = time.monotonic()
             try:
                 result = subprocess.run(
                     cmd,
@@ -753,6 +773,9 @@ def _process_batch(
                 if result.returncode:
                     errors.append(f"{fmt} parser exited with code {result.returncode}")
             except subprocess.TimeoutExpired as exc:
+                native_call_ms = (time.monotonic() - native_started_at) * 1000
+                native_entry_ms = (native_started_at - batch_started_at) * 1000
+                timeout_phase = "native"
                 if exc.stderr:
                     stderr = (
                         exc.stderr.decode(errors="replace")
@@ -765,6 +788,7 @@ def _process_batch(
                 )
                 break
 
+        collecting_at = time.monotonic()
         for (idx, src, _digest), link_name in zip(batch, link_names, strict=True):
             stem = Path(link_name).stem
             text = (
@@ -801,6 +825,18 @@ def _process_batch(
             ):
                 text = ""
             results.append((idx, src, text, json_text))
+
+        if timeout_phase:
+            # subprocess.run combines native spawn, wait, and reaping. Report
+            # that full span, not presumed parser CPU or spawn duration.
+            print(
+                f"[liteparse] Timeout phases: phase={timeout_phase} limit={deadline_limit} "
+                f"stage_ms={(staged_at - batch_started_at) * 1000:.3f} "
+                f"native_entry_ms={native_entry_ms:.3f} native_call_ms={native_call_ms:.3f} "
+                f"remaining_ms={remaining * 1000:.3f} "
+                f"scratch_output_ms={(time.monotonic() - collecting_at) * 1000:.3f}",
+                file=sys.stderr,
+            )
 
     return results, errors
 

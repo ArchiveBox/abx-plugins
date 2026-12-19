@@ -37,11 +37,13 @@ signal.signal(signal.SIGTERM, signal.SIG_IGN)
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
     print("wget download started", flush=True)
 
+import json
 import os
 import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote
 
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
@@ -91,6 +93,55 @@ def unescape_wget_filename(name: str) -> str:
     ).decode("utf-8", "surrogateescape")
 
 
+def document_filename(filename: str) -> str:
+    """Keep the primary document's Unicode name alongside wget's converted links."""
+    path = Path(filename)
+    if "%" not in path.name:
+        return filename
+
+    # Only decode UTF-8 multibyte sequences. Wget's ASCII escapes for
+    # separators, control characters and reserved names must stay literal.
+    try:
+        name = re.sub(
+            r"(?:%[89A-Fa-f][0-9A-Fa-f])+",
+            lambda match: unquote(match[0], errors="strict"),
+            path.name,
+        )
+    except UnicodeDecodeError:
+        # The byte limit can cut the final escape sequence short.
+        return filename
+    if (
+        name == path.name
+        or path.is_symlink()
+        or not path.resolve().is_relative_to(OUTPUT_DIR)
+    ):
+        return filename
+    # Wget already converted page and asset references to the escaped
+    # path. Renaming would break them. Never replace a different file.
+    native = path.with_name(name)
+    try:
+        native.hardlink_to(path)
+    except FileExistsError:
+        if native.is_symlink() or not native.samefile(path):
+            return filename
+    return str(native)
+
+
+def has_response_trailers(url: str) -> bool:
+    """Check the optional headers capture for this page before fetching requisites."""
+    try:
+        record = json.loads((SNAP_DIR / "headers" / "headers.json").read_bytes())
+    except (OSError, ValueError):
+        return False
+    if not isinstance(record, dict) or record.get("url") != url:
+        return False
+    headers = record.get("response_headers", record.get("headers"))
+    return isinstance(headers, dict) and any(
+        name.lower() == "trailer" and isinstance(value, str) and value.strip()
+        for name, value in headers.items()
+    )
+
+
 def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
     """
     Archive URL using wget.
@@ -107,12 +158,24 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
     wget_args_extra = config.WGET_ARGS_EXTRA
     warc_enabled = config.WGET_WARC_ENABLED
 
-    # Build wget command (later options take precedence)
-    cmd = [
-        binary,
-        *wget_args,
-        f"--timeout={timeout}",
-    ]
+    # --timeout resets the connection timeout too. Apply the shorter TCP
+    # deadline afterwards so one unreachable asset cannot consume minutes of
+    # the page budget before wget even tries the remaining requisites.
+    cmd = [binary, f"--timeout={timeout}"]
+    # GNU Wget 1.25 reads only one line after the final chunk. A trailer
+    # leaves a CRLF on the socket, so Wget treats the next response as
+    # HTTP/0.9 and waits for EOF even after the whole file has arrived.
+    if has_response_trailers(url):
+        cmd.append("--no-http-keep-alive")
+    # Crawls pin their WGET_ARGS. Wget truncates long names by byte, so
+    # a previously pinned Windows setting can split UTF-8 in both the log
+    # and the file itself. Let wget escape bytes before it rewrites links.
+    cmd.extend(
+        "--restrict-file-names=windows,ascii"
+        if arg == "--restrict-file-names=windows"
+        else arg
+        for arg in wget_args
+    )
 
     if user_agent:
         cmd.append(f"--user-agent={user_agent}")
@@ -183,7 +246,7 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
                         f"WARNING: {error}; keeping the saved page {filename}",
                         file=sys.stderr,
                     )
-                return True, filename, ""
+                return True, document_filename(filename), ""
 
         if error:
             # Nothing was saved, so wget never reached any page requisites and

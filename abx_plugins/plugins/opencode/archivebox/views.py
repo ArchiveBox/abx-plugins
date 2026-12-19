@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import re
 from uuid import UUID
 from pathlib import Path
@@ -9,6 +10,7 @@ from pathlib import Path
 from asgiref.sync import sync_to_async
 
 from django.contrib import messages
+from django.core.handlers.asgi import ASGIRequest
 from django.shortcuts import redirect
 from django.http import HttpResponseNotAllowed
 from django.contrib.auth.views import redirect_to_login
@@ -26,6 +28,28 @@ from django.views.decorators.csrf import csrf_exempt
 
 
 _LOGGER = logging.getLogger(__name__)
+_SESSION_DOCUMENT = re.compile(r"server/[A-Za-z0-9_-]+/session(?:/ses_[A-Za-z0-9]+)?$")
+
+
+def _agent_setup(request, host, *, disabled=False, embedded=False, error=None):
+    from abxpkg.exceptions import BinaryLoadError
+
+    # Keep recovery independent of the optional runtime and the main Agent
+    # template so a partial install can still explain how to repair it.
+    source = (Path(__file__).parents[1] / "templates" / "agent_setup.html").read_text()
+    context = {
+        "disabled": disabled,
+        "embedded": embedded,
+        "missing": isinstance(error, BinaryLoadError),
+        "title": "Agent",
+    }
+    if not embedded:
+        source = '{% extends "admin/base.html" %}' + source
+        context.update(host.admin_context(request))
+    content = engines["django"].from_string(source).render(context, request)
+    if embedded:
+        return _proxy_response(503, {"Cache-Control": "no-store"}, content.encode())
+    return HttpResponse(content, status=200 if disabled else 503)
 
 
 def _runtime_settings(request, config, *, host):
@@ -44,12 +68,17 @@ def _runtime_settings(request, config, *, host):
     return runtime, settings
 
 
-def _dispatch(request, path=None, browser_action=None, *, host):
+def _dispatch(request, path=None, browser_action=None, *, host, prepare_proxy=False):
+    agent_page = path is None and browser_action is None
     try:
         # Middleware already merged server defaults and live Machine overrides.
         # Re-resolving every extractor's config here stalls the UI request burst.
         config = host.request_config(request)
         if not config.get("OPENCODE_ENABLED", False):
+            # Only the administrator's landing page gets setup instructions.
+            # All disabled service endpoints remain closed.
+            if agent_page and request.user.is_active and request.user.is_superuser:
+                return _agent_setup(request, host, disabled=True)
             raise Http404
         if not request.user.is_authenticated:
             return redirect_to_login(request.get_full_path(), login_url="/admin/login/")
@@ -68,14 +97,28 @@ def _dispatch(request, path=None, browser_action=None, *, host):
 
             return browser_view(request, settings, browser_action, host=host)
         if path is None:
+            if request.GET.get("providers"):
+                return redirect(runtime._session_route(settings))
             session_id = request.GET.get("session", "")
             if session_id and not re.fullmatch(r"ses_[A-Za-z0-9]+", session_id):
                 return HttpResponse("Invalid session ID.", status=400)
+            importer = request.GET.get("importer")
+            workdir = None
+            if session_id and importer:
+                try:
+                    source_id = UUID(importer).hex
+                except ValueError:
+                    return HttpResponse("Invalid importer ID.", status=400)
+                importers = (settings["archivebox_data_dir"] / "importers").resolve()
+                workspace = importers / source_id / "state" / "current"
+                if workspace.is_dir() and workspace.resolve().is_relative_to(importers):
+                    workdir = workspace
             context = {
                 **host.admin_context(request),
                 **runtime.agent_context(
                     settings,
-                    session_id=request.GET.get("session", ""),
+                    session_id=session_id,
+                    workdir=workdir,
                 ),
             }
             source = (
@@ -91,7 +134,7 @@ def _dispatch(request, path=None, browser_action=None, *, host):
             request.headers,
         ):
             return HttpResponseForbidden("Cross-origin agent requests are blocked.")
-        status, headers, body = runtime.proxy(
+        args = (
             settings,
             request.method,
             path,
@@ -101,24 +144,52 @@ def _dispatch(request, path=None, browser_action=None, *, host):
             request.headers,
             request.body,
         )
-        response_type = (
-            HttpResponse if isinstance(body, bytes) else StreamingHttpResponse
-        )
-        response = response_type(body, status=status, headers=headers)
-        setattr(response, "xframe_options_exempt", True)
-        response.headers["X-Frame-Options"] = "SAMEORIGIN"
-        response.headers["Content-Security-Policy"] = "frame-ancestors 'self'"
-        return response
+        if prepare_proxy:
+            return runtime, args
+        result = runtime.proxy(*args, allow_stream=not isinstance(request, ASGIRequest))
+        if result[0] >= 400 and _SESSION_DOCUMENT.fullmatch(path):
+            # A discarded streaming body still owns its upstream connection.
+            if hasattr(result[2], "close"):
+                result[2].close()
+            return _agent_setup(request, host, embedded=True)
+        return _proxy_response(*result)
     except Http404:
         raise
-    except Exception:
-        # Optional-service boundary, including imports and template rendering.
-        _LOGGER.exception("Optional AI service failed")
-        return HttpResponse(
-            "AI service unavailable. See server logs.",
-            status=503,
-            content_type="text/plain",
-        )
+    except Exception as error:
+        return _ai_unavailable(request, host, path, error, agent_page=agent_page)
+
+
+def _ai_unavailable(request, host, path, error, *, agent_page=False):
+    # Optional-service boundary, including imports and template rendering.
+    _LOGGER.exception("Optional AI service failed")
+    # Only the session document is HTML. API clients and asset requests
+    # must never receive a settings page in place of their normal response.
+    if agent_page or _SESSION_DOCUMENT.fullmatch(path or ""):
+        try:
+            if request.user.is_active and request.user.is_superuser:
+                return _agent_setup(request, host, embedded=not agent_page, error=error)
+        except Exception:
+            _LOGGER.exception("Unable to render OpenCode setup")
+    return HttpResponse(
+        "AI service unavailable. See server logs.",
+        status=503,
+        content_type="text/plain",
+    )
+
+
+def _proxy_response(status, headers, body):
+    response_type = HttpResponse if isinstance(body, bytes) else StreamingHttpResponse
+    response = response_type(body, status=status, headers=headers)
+    setattr(response, "xframe_options_exempt", True)
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    upstream_policy = response.headers.get("Content-Security-Policy")
+    frame_policy = "frame-ancestors 'self'"
+    # Keep the daemon's resource restrictions, including its inline script hash.
+    # Browsers enforce both policies, so our boundary cannot relax its policy.
+    response.headers["Content-Security-Policy"] = (
+        f"{upstream_policy}, {frame_policy}" if upstream_policy else frame_policy
+    )
+    return response
 
 
 def agent_view(request, *, host):
@@ -130,8 +201,40 @@ def agent_browser_view(request, action, *, host):
 
 
 @csrf_exempt
-def opencode_proxy_view(request, path=None, *, host):
-    return _dispatch(request, path=path or "", host=host)
+async def opencode_proxy_view(request, path=None, *, host):
+    trace_document = (
+        os.environ.get("ARCHIVEBOX_OPENCODE_READINESS_TRACE") == "1"
+        and request.method == "GET"
+        and bool(_SESSION_DOCUMENT.fullmatch(path or ""))
+    )
+    if trace_document:
+        # These are the iframe's document requests, not its JSON session API.
+        _LOGGER.info("OpenCode session document entered Django")
+    own = getattr(request, "scope", {}).get("archivebox.own_response_stream")
+    if not callable(own):
+        # Core may not have the optional lifetime hook yet. No open upstream
+        # body can escape its synchronous ASGI view in that configuration.
+        return await sync_to_async(_dispatch)(request, path=path or "", host=host)
+    prepared = await sync_to_async(_dispatch)(
+        request,
+        path=path or "",
+        host=host,
+        prepare_proxy=True,
+    )
+    if isinstance(prepared, HttpResponse):
+        return prepared
+    runtime, args = prepared
+    try:
+        result = await runtime.proxy_async(*args, own=own)
+        if trace_document:
+            _LOGGER.info("OpenCode session document response status=%d", result[0])
+        if result[0] >= 400 and _SESSION_DOCUMENT.fullmatch(path or ""):
+            return await sync_to_async(_agent_setup)(request, host, embedded=True)
+        return _proxy_response(*result)
+    except Http404:
+        raise
+    except Exception as error:
+        return await sync_to_async(_ai_unavailable)(request, host, path, error)
 
 
 @csrf_exempt

@@ -4,6 +4,14 @@
   "description": "Save original files from public iCloud Drive shares.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_iclouddrive": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "icloud.com",
+      "noresults": "Not an iCloud Drive public share"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

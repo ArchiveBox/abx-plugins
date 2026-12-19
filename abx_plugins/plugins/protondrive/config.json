@@ -4,6 +4,14 @@
   "description": "Save decrypted Proton Drive files and unpack shared folders.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_protondrive": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "drive.proton.me",
+      "noresults": "Not a Proton Drive public share"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

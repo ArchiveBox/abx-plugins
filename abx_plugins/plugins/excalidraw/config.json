@@ -4,6 +4,14 @@
   "description": "Save editable Excalidraw scenes and SVG previews with embedded scene data.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_excalidraw": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": "excalidraw.com",
+      "noresults": "Not an Excalidraw shared scene"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

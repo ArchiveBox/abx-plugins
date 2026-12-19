@@ -4,6 +4,17 @@
   "description": "Save draw.io / diagrams.net diagrams as editable SVG files.",
   "type": "object",
   "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__53_drawio": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "app.diagrams.net",
+        "app.draw.io"
+      ],
+      "noresults": "Not a shared draw.io diagram"
+    }
+  },
   "required_plugins": [
     "chrome"
   ],

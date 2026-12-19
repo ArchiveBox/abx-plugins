@@ -1,31 +1,26 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "PDF",
   "description": "Render the current page to PDF using the shared Chrome session.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "2.8 s",
+    "output_size": "730 KB",
+    "error_rate": "67%"
+  },
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [
-    {
-      "name": "{PDFTOPPM_BINARY}",
-      "binproviders": "env,apt,brew",
-      "min_version": null,
-      "overrides": {
-        "apt": {"install_args": ["poppler-utils"]},
-        "brew": {"install_args": ["poppler"]}
-      }
-    }
-  ],
+  "required_binaries": [],
   "output_mimetypes": [
-    "application/pdf",
-    "image/png"
+    "application/pdf"
   ],
   "properties": {
     "PDF_ENABLED": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "x-aliases": [
         "SAVE_PDF",
         "USE_PDF"
@@ -38,11 +33,6 @@
       "minimum": 5,
       "x-fallback": "TIMEOUT",
       "description": "Timeout for PDF generation in seconds"
-    },
-    "PDFTOPPM_BINARY": {
-      "type": "string",
-      "default": "pdftoppm",
-      "description": "Poppler PDF renderer used for the first-page card thumbnail."
     },
     "PDF_RESOLUTION": {
       "type": "string",

@@ -23,10 +23,18 @@
             '{{ replay_base }}sw-index.js?serveIndex=1',
             { scope: '{{ replay_base }}' },
         );
-        if (registration.active && registration.active.state === 'activated' && !registration.installing) return registration.active;
-
+        // Match ReplayWeb.page's default updateViaCache option so its later
+        // register() does not download this worker again. An unchanged
+        // registration skips validation, so explicitly check once before
+        // delivering the index to a worker from an earlier deployment.
+        if (registration.active && !registration.installing && !registration.waiting) {
+            await registration.update();
+        }
+        // Prefer an update already waiting or installing: sending our index
+        // to the old worker loses it when the replacement claims this page.
         const worker = registration.installing || registration.waiting || registration.active;
         if (!worker) throw new Error('Replay service worker was not created');
+        if (worker.state === 'activated') return worker;
         await new Promise((resolve, reject) => {
             function onStateChange() {
                 if (worker.state === 'activated') {
@@ -197,7 +205,11 @@
                 message.className = 'replay-error';
                 message.setAttribute('role', 'alert');
                 const title = document.createElement('h1');
-                title.textContent = 'You must view this snapshot in a browser.';
+                const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                title.textContent = isIOS
+                    ? 'This WACZ file can only be viewed in Safari on iOS'
+                    : 'You must view this snapshot in a browser.';
                 const openBrowser = document.createElement('a');
                 openBrowser.className = 'replay-open-browser';
                 openBrowser.href = window.location.href;

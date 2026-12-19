@@ -95,11 +95,27 @@ def test_failed_documentation_shell_reports_captured_output(tmp_path):
     assert "1 failed" in result.stdout
 
 
-@pytest.mark.parametrize("platform", ["linux", "macos"])
+@pytest.mark.parametrize(
+    ("platform", "online_runners"),
+    [
+        ("linux", "0"),
+        ("linux", None),
+        ("linux", "1"),
+        ("linux", "4"),
+        ("linux", "12"),
+        ("macos", "4"),
+    ],
+)
 def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     tmp_path,
     platform,
+    online_runners,
 ):
+    env = {**os.environ, "CI_TEST_PLATFORM": platform}
+    if online_runners is None:
+        env.pop("LOCAL_CI_ONLINE_RUNNERS", None)
+    else:
+        env["LOCAL_CI_ONLINE_RUNNERS"] = online_runners
     result = subprocess.run(
         [
             "uv",
@@ -110,14 +126,47 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
             str(REPO_ROOT / ".github/ci_test_matrix.py"),
         ],
         cwd=tmp_path,
-        env={**os.environ, "UGNAS_CI_MAX_JOBS": "3", "CI_TEST_PLATFORM": platform},
+        env=env,
         capture_output=True,
         text=True,
         check=True,
     )
     outputs = dict(line.split("=", 1) for line in result.stdout.splitlines())
     matrix = json.loads(outputs.pop("test-matrix"))
-    assert sum(item["ugnas"] for item in matrix) == (3 if platform == "linux" else 0)
+    if platform == "linux":
+        # This real test declares its browser setup with usefixtures, rather
+        # than a fixture argument. Its job must receive the same verified ZIP.
+        orphan_workers = (
+            "abx_plugins/plugins/chrome/tests/test_orphan_service_workers.py"
+        )
+        job = next(item for item in matrix if orphan_workers in item["paths"])
+        assert job["shared_chrome_runtime"] is True
+    local_available = platform == "linux" and int(online_runners or "0") > 0
+    for item in matrix:
+        hosted_required = any(
+            line.startswith("# ci-runner: hosted")
+            for path in item["paths"]
+            for line in (REPO_ROOT / path).read_text().splitlines()[:5]
+        )
+        assert item["local"] == (local_available and not hosted_required)
+    if local_available:
+        capped = subprocess.run(
+            result.args,
+            cwd=tmp_path,
+            env={**env, "UGNAS_CI_MAX_JOBS": "16"},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        jobs = json.loads(
+            dict(line.split("=", 1) for line in capped.stdout.splitlines())[
+                "test-matrix"
+            ],
+        )
+        assert [job["paths"] for job in jobs] == [job["paths"] for job in matrix]
+        assert [job["path"] for job in jobs if job["local"]] == [
+            job["path"] for job in matrix if job["local"]
+        ][-16:]
     provider_matrix = json.loads(outputs["provider-matrix"])
     pinned_providers = {
         path
@@ -133,6 +182,33 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         assert item["ugnas"] == (REPO_ROOT / item["path"] in pinned_providers)
         assert item["workers"] == 0
     ordinary_paths = {path for item in matrix for path in item["paths"]}
+    public_paths = {
+        path
+        for item in json.loads(outputs["public-provider-matrix"])
+        for path in item["paths"]
+    }
+    # Provider availability must remain a real failing check without preventing
+    # package releases. Local URL handling and export correctness still gate them.
+    assert {
+        "abx_plugins/plugins/miro/tests/test_miro.py",
+        "abx_plugins/plugins/papersdl/tests/test_papersdl_public.py",
+        "abx_plugins/plugins/canva/tests/test_canva_public.py",
+        "abx_plugins/plugins/figma/tests/test_figma_public.py",
+        "abx_plugins/plugins/googledocs/tests/test_googledocs_live.py",
+        "abx_plugins/plugins/googledrive/tests/test_googledrive.py",
+        "abx_plugins/plugins/protondocs/tests/test_protondocs.py",
+        "abx_plugins/plugins/protondrive/tests/test_protondrive.py",
+        "tests/test_provider_noresults_public.py",
+    } <= public_paths
+    assert public_paths.isdisjoint(ordinary_paths)
+    if platform == "linux":
+        assert {
+            "abx_plugins/plugins/canva/tests/test_canva.py",
+            "abx_plugins/plugins/papersdl/tests/test_papersdl.py",
+            "abx_plugins/plugins/figma/tests/test_figma.py",
+            "abx_plugins/plugins/googledocs/tests/test_googledocs.py",
+            "tests/test_provider_noresults.py",
+        } <= ordinary_paths
     matrix += [item for output in outputs.values() for item in json.loads(output)]
     expected = sorted(
         path.relative_to(REPO_ROOT).as_posix()
@@ -140,6 +216,8 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
             *PLUGINS_ROOT.rglob("test_*.py"),
             *(REPO_ROOT / "tests").rglob("test_*.py"),
         }
+        if "# ci-environment: provider-paid-manual"
+        not in path.read_text().splitlines()[:5]
     )
     assignments = [
         (path, item["os"], item["python"]) for item in matrix for path in item["paths"]
@@ -148,10 +226,14 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     assert len(matrix) < len(expected)
     assert all(1 <= len(item["paths"]) <= 8 for item in matrix)
     assert all(item["workers"] in (0, 2) for item in matrix)
-    assert all(item["workers"] == 0 for item in matrix if item["ugnas"])
+    assert all(
+        item["workers"] == 0
+        for item in matrix
+        if item.get("local") or item.get("ugnas")
+    )
     cells = [
         (os_name, python)
-        for os_name in ("ubuntu-24.04", "macos-15")
+        for os_name in ("ubuntu-26.04", "macos-15")
         for python in ("3.12", "3.13", "3.14")
     ]
     expected_assignments = []
@@ -161,12 +243,12 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         os_name, python = cells[index % len(cells)]
         header = (REPO_ROOT / path).read_text().splitlines()[:5]
         if "# ci-runner: hosted-linux" in header:
-            os_name = "ubuntu-24.04"
+            os_name = "ubuntu-26.04"
         if platform == "macos":
             if os_name != "macos-15":
                 continue
         else:
-            os_name = "ubuntu-24.04"
+            os_name = "ubuntu-26.04"
         expected_assignments.append((path, os_name, python))
     assert (
         sorted(item for item in assignments if item[0] in ordinary_paths)
@@ -175,8 +257,8 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     if platform == "linux":
         assert sorted(path for path, _, _ in assignments) == expected
     for item in matrix:
-        if item["ugnas"]:
-            assert item["os"] == "ubuntu-24.04"
+        if item.get("local") or item.get("ugnas"):
+            assert item["os"] == "ubuntu-26.04"
             assert all(
                 not any(
                     line.startswith("# ci-runner: hosted")
@@ -184,6 +266,34 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
                 )
                 for path in item["paths"]
             )
+
+
+def test_public_provider_pushes_preserve_scheduled_api_and_session_checks():
+    matrices = {}
+    for event in ("push", "schedule"):
+        result = subprocess.run(
+            ["uv", "run", "--no-project", "python", ".github/ci_test_matrix.py"],
+            cwd=REPO_ROOT,
+            env={**os.environ, "CI_TEST_EVENT": event, "CI_TEST_PLATFORM": "linux"},
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        matrices[event] = {
+            name: json.loads(value)
+            for name, value in (
+                line.split("=", 1) for line in result.stdout.splitlines()
+            )
+        }
+    assert matrices["push"]["provider-matrix"] == []
+    assert matrices["schedule"]["provider-matrix"]
+    public = matrices["push"]["public-provider-matrix"]
+    scheduled = matrices["schedule"]["public-provider-matrix"]
+    assert public and all(not item["api"] for item in public)
+    assert any(item["api"] for item in scheduled)
+    assert {item["path"] for item in public} == {
+        item["path"] for item in scheduled if not item["api"]
+    }
 
 
 @pytest.fixture

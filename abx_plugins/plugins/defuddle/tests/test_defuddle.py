@@ -7,6 +7,8 @@ from urllib.request import urlopen
 
 import pytest
 
+from abxpkg import prepare_script_exec_plan
+
 from abx_plugins.plugins.base.testing import (
     get_hydrated_required_binary,
     get_hook_script,
@@ -57,6 +59,13 @@ def get_defuddle_binary_path() -> str | None:
 
     binary = install_required_binary_from_config(PLUGIN_DIR, "defuddle")
     if binary and binary.abspath:
+        # The first script launch resolves the interpreter and the pinned
+        # Node package too. Finish that work during real dependency setup
+        # so the extraction deadline starts with an executable hook.
+        assert prepare_script_exec_plan(
+            DEFUDDLE_HOOK,
+            env={**os.environ, "DEFUDDLE_BINARY": str(binary.abspath)},
+        )
         _defuddle_binary_path = str(binary.abspath)
         return _defuddle_binary_path
 
@@ -71,9 +80,9 @@ def test_crawl_hook_emits_defuddle_binary_request_record():
     binary = get_hydrated_required_binary(PLUGIN_DIR, "defuddle")
     assert binary.get("binproviders") == "env,pnpm"
     assert binary.get("overrides", {}).get("pnpm", {}).get("install_args") == [
-        "defuddle@0.19.6",
+        "defuddle@0.19.13",
     ]
-    assert binary.get("overrides", {}).get("pnpm", {}).get("version") == "0.19.6"
+    assert binary.get("overrides", {}).get("pnpm", {}).get("version") == "0.19.13"
 
 
 def test_verify_deps_with_abxpkg():
@@ -223,7 +232,7 @@ def test_saved_article_resolves_links_against_original_url(tmp_path: Path, base_
 @pytest.mark.parametrize(
     ("args", "extra", "expected"),
     [
-        (["--version"], [], "0.19.6"),
+        (["--version"], [], "0.19.13"),
         ([], ["--property", "title"], "Example Domain"),
     ],
 )

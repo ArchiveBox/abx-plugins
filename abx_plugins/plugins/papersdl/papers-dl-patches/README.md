@@ -13,10 +13,9 @@ hook's interpreter. Runtime dependencies come from
 the pinned PyPI package. Remove this overlay and update the package pin once
 the upstream release contains these changes.
 
-The default fallback order starts with Sci-Hub directory discovery, Unpaywall,
-PMC, Europe PMC, bioRxiv, and medRxiv. Existing publisher and repository providers
-follow. A successful PDF ends discovery. Responses must pass HTTP status and
-PDF-signature checks.
+Unpaywall and publisher run first. Later repositories can look up metadata
+concurrently. PDF selection still follows provider order, and explicit provider
+lists run sequentially. Responses must pass HTTP status and PDF-signature checks.
 
 PMC, publisher, and bioRxiv/medRxiv discovery preserve network errors instead of converting them
 to empty searches. Discovery/download errors still allow the next selected

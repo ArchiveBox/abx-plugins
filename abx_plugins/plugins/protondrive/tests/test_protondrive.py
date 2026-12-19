@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Download and decrypt the real public folder published by pdown upstream."""
 
 import hashlib

@@ -14,11 +14,12 @@ Tests verify:
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
-from urllib.request import urlopen
 import pytest
 
 from abx_plugins.plugins.base.testing import (
@@ -39,38 +40,53 @@ _papersdl_install_error = None
 _papersdl_lib_root = None
 
 
-def test_open_paper_download_does_not_probe_mirrors(tmp_path):
-    """An advertised open PDF must finish before unrelated mirror discovery."""
+def check_papersdl_proxy_environment(tmp_path, no_proxy):
+    binary = require_papersdl_binary()
+    # A closed real port proves the CLI uses the configured proxy rather than
+    # silently making a direct request. NO_PROXY must still allow direct access.
+    with socket.socket() as unavailable:
+        unavailable.bind(("127.0.0.1", 0))
+        proxy = f"http://127.0.0.1:{unavailable.getsockname()[1]}"
     result = subprocess.run(
         [
-            require_papersdl_binary(),
+            binary,
             "-v",
             "fetch",
             "10.21105/joss.01112",
-            "-o",
+            "--providers",
+            "unpaywall",
+            "--output",
             str(tmp_path),
         ],
         env={
             **os.environ,
             "PYTHONPATH": str(PLUGIN_DIR / "papers-dl-patches"),
             "UNPAYWALL_EMAIL": "unpaywall-papersdl@archivebox.io",
+            "HTTP_PROXY": proxy,
+            "HTTPS_PROXY": proxy,
+            "http_proxy": proxy,
+            "https_proxy": proxy,
+            "NO_PROXY": no_proxy,
+            "no_proxy": no_proxy,
         },
         capture_output=True,
         text=True,
         timeout=60,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
     pdfs = list(tmp_path.glob("*.pdf"))
-    assert len(pdfs) == 1, result.stdout + result.stderr
-    assert pdfs[0].read_bytes().startswith(b"%PDF-")
-    assert pdfs[0].stat().st_size > 10000
-    assert "Successfully downloaded paper" in result.stdout
-    assert "Sci-Hub" not in result.stderr, result.stderr
-    assert "SciDB" not in result.stderr, result.stderr
+    if no_proxy:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert len(pdfs) == 1, result.stdout + result.stderr
+        assert pdfs[0].read_bytes().startswith(b"%PDF-")
+        assert pdfs[0].stat().st_size > 10000
+    else:
+        assert result.returncode != 0, result.stdout + result.stderr
+        assert "ClientProxyConnectionError" in result.stderr, result.stderr
+        assert "Cannot connect to host 127.0.0.1" in result.stderr, result.stderr
+        assert not pdfs, pdfs
 
 
-@pytest.mark.parametrize("providers", ["publisher", "publisher,unpaywall"])
-def test_provider_connection_failure_is_not_an_empty_search(tmp_path, providers):
+def check_provider_connection_failure(tmp_path, providers):
     binary = require_papersdl_binary()
     # Close before connecting: a bound, non-listening socket can time out on macOS.
     with socket.socket() as unavailable:
@@ -97,8 +113,16 @@ def test_provider_connection_failure_is_not_an_empty_search(tmp_path, providers)
         timeout=120,
     )
     pdfs = list(tmp_path.glob("*.pdf"))
-    assert "Cannot connect to host 127.0.0.1" in result.stderr
-    if providers == "publisher":
+    if providers.startswith("scidb"):
+        # Retired names must not trigger either the old provider or the
+        # directory lookup used to resolve unknown mirror names.
+        assert "scidb is disabled" in result.stderr
+        assert "Cannot connect to host 127.0.0.1" not in result.stderr
+        assert "matching scihub urls" not in result.stderr
+        assert "annas-archive" not in result.stderr
+    else:
+        assert "Cannot connect to host 127.0.0.1" in result.stderr
+    if providers in {"publisher", "scidb"}:
         assert result.returncode != 0, result.stdout + result.stderr
         assert "No papers found" not in result.stdout
         assert not pdfs
@@ -219,6 +243,42 @@ def get_papersdl_binary_path():
     return _papersdl_binary_path or None
 
 
+@pytest.mark.parametrize("command", ["parse", "fetch"])
+def test_citations_without_downloads_do_not_load_pdf_libraries(command):
+    """Parsing and provider misses run before there are PDF bytes to inspect."""
+    doi = "10.21105/joss.01112"
+    args = (
+        ["parse", "--match", "doi", "--format", "jsonl"]
+        if command == "parse"
+        else ["fetch", doi, "--providers", "arxiv"]
+    )
+    result = subprocess.run(
+        [require_papersdl_binary(), *args],
+        env={
+            **os.environ,
+            "PYTHONPATH": str(PLUGIN_DIR / "papers-dl-patches"),
+            "PYTHONPROFILEIMPORTTIME": "1",
+        },
+        input=doi,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    imports = {
+        line.rsplit("|", 1)[-1].strip()
+        for line in result.stderr.splitlines()
+        if line.startswith("import time:")
+    }
+    assert "papers_dl" in imports
+    assert imports.isdisjoint({"pdf2doi", "fitz", "pymupdf"})
+    if command == "parse":
+        assert json.loads(result.stdout) == {"id": doi, "type": "doi"}
+        assert "fetch.fetch" not in imports
+    else:
+        assert result.stdout.strip() == "No papers found"
+
+
 def test_hook_script_exists():
     """Verify on_Snapshot hook exists."""
     assert PAPERSDL_HOOK.exists(), f"Hook not found: {PAPERSDL_HOOK}"
@@ -271,50 +331,14 @@ def test_verify_deps_with_abxpkg():
     )
 
 
-def test_handles_non_paper_url():
-    """Test that papers-dl extractor handles non-paper URLs gracefully via hook."""
-    binary_path = require_papersdl_binary()
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmpdir = Path(tmpdir)
-
-        env = os.environ.copy()
-        env["PAPERSDL_BINARY"] = binary_path
-
-        # Run papers-dl extraction hook on non-paper URL
-        result = subprocess.run(
-            [
-                str(PAPERSDL_HOOK),
-                "--url",
-                "https://archivebox.io/tests/",
-            ],
-            cwd=tmpdir,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=60,
-        )
-
-        # Should exit 0 even for non-paper URL
-        assert result.returncode == 0, (
-            f"Should handle non-paper URL gracefully: {result.stderr}"
-        )
-
-        # Parse clean JSONL output
-        result_json = parse_jsonl_output(result.stdout)
-
-        assert result_json, "Should have ArchiveResult JSONL output"
-        assert result_json["status"] == "noresults", (
-            f"Non-paper URL should report noresults: {result_json}"
-        )
-        assert result_json["output_str"] == "No papers found", result_json
-
-
 def test_papersdl_replaces_cached_vulnerable_trust_bundle(tmp_path):
     from abx_plugins.plugins.base.utils import load_required_binary
 
     config = json.loads((PLUGIN_DIR / "config.json").read_text())
     current = config["required_binaries"][0]
+    # The Chrome fixture puts a shared env/bin on PATH. Exercise the uv cache
+    # in this test's lib even when an earlier capture installed papers-dl.
+    current["binproviders"] = "uv"
     previous = json.loads(json.dumps(current))
     args = previous["overrides"]["uv"]["install_args"]
     args[args.index("certifi==2026.10.23")] = "certifi==2024.2.2"
@@ -327,6 +351,7 @@ def test_papersdl_replaces_cached_vulnerable_trust_bundle(tmp_path):
             install=True,
         )
         binary = Path(loaded.loaded_abspath).resolve()
+        assert binary.is_relative_to(tmp_path / "lib")
         result = subprocess.run(
             [
                 "uv",
@@ -336,6 +361,8 @@ def test_papersdl_replaces_cached_vulnerable_trust_bundle(tmp_path):
                 "--python",
                 str(binary.with_name("python")),
                 "python",
+                # Ignore pytest's PYTHONPATH so we inspect the papers-dl venv.
+                "-I",
                 "-c",
                 "import importlib.metadata; print(importlib.metadata.version('certifi'))",
             ],
@@ -358,6 +385,7 @@ def test_installed_papersdl_uses_patched_dependencies():
             "--python",
             str(binary.with_name("python")),
             "python",
+            "-I",
             "-c",
             """
 import importlib.metadata
@@ -421,156 +449,34 @@ def test_config_save_papersdl_false_skips():
         assert result_json["output_str"] == "PAPERSDL_ENABLED=False", result_json
 
 
-def test_config_timeout():
-    """Test that PAPERSDL_TIMEOUT config is respected."""
-    binary_path = require_papersdl_binary()
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        env = os.environ.copy()
-        env["PAPERSDL_BINARY"] = binary_path
-        env["PAPERSDL_TIMEOUT"] = "30"
-
-        result = subprocess.run(
-            [
-                str(PAPERSDL_HOOK),
-                "--url",
-                "https://archivebox.io/tests/",
-            ],
-            cwd=tmpdir,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=30,
-        )
-
-        assert result.returncode == 0, "Should complete without hanging"
-        result_json = parse_jsonl_output(result.stdout)
-        assert result_json == {
-            "type": "ArchiveResult",
-            "status": "noresults",
-            "output_str": "No papers found",
-        }, result_json
-
-
-@pytest.mark.parametrize(
-    ("paper_id", "title"),
-    [
-        ("1706.03762", "Attention Is All You Need"),
-        ("2001.08361", "Scaling Laws for Neural Language Models"),
-        ("2310.13548", "TOWARDS UNDERSTANDING SYCOPHANCY IN LANGUAGE MODELS"),
-    ],
-)
-def test_real_public_paper_download(paper_id, title):
-    """Test that papers-dl downloads a real public paper PDF via DOI or arXiv URL."""
-    binary_path = require_papersdl_binary()
-
-    paper_url = f"https://arxiv.org/abs/{paper_id}"
-    with tempfile.TemporaryDirectory() as tmpdir:
-        tmpdir = Path(tmpdir)
-
-        env = os.environ.copy()
-        env["PAPERSDL_BINARY"] = binary_path
-        env["PAPERSDL_TIMEOUT"] = "120"
-        env["PAPERSDL_ARGS"] = '["--verbose", "fetch"]'
-        env["PAPERSDL_ARGS_EXTRA"] = '["--providers", "arxiv"]'
-        env["SNAP_DIR"] = str(tmpdir)
-
-        result = subprocess.run(
-            [
-                str(PAPERSDL_HOOK),
-                "--url",
-                paper_url,
-            ],
-            cwd=tmpdir,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=180,
-        )
-
-        assert result.returncode == 0, (
-            f"Paper download should succeed: stdout={result.stdout} stderr={result.stderr}"
-        )
-
-        assert "Finding paper title" in result.stderr, result.stderr
-        result_json = parse_jsonl_output(result.stdout)
-        assert result_json, f"Should emit ArchiveResult JSONL. stdout: {result.stdout}"
-        assert result_json["type"] == "ArchiveResult", result_json
-        assert result_json["status"] == "succeeded", result_json
-
-        papersdl_dir = tmpdir / "papersdl"
-        downloaded_files = sorted(
-            path for path in papersdl_dir.iterdir() if path.is_file()
-        )
-        pdf_files = [path for path in downloaded_files if path.suffix.lower() == ".pdf"]
-        assert len(pdf_files) == 1, (
-            f"Expected exactly one downloaded PDF: {downloaded_files}"
-        )
-
-        output_path = pdf_files[0]
-        # An arXiv-only query has no known DOI metadata. Keep the byte-derived
-        # name rather than resolving a DOI from the paper's bibliography.
-        pdf_bytes = output_path.read_bytes()
-        assert output_path.name == f"{hashlib.md5(pdf_bytes).hexdigest()}.pdf", (
-            result.stderr
-        )
-        first_page = subprocess.run(
-            [
-                "uv",
-                "run",
-                "--no-project",
-                "--no-sync",
-                "--python",
-                str(Path(binary_path).resolve().with_name("python")),
-                "python",
-                "-c",
-                "import pymupdf, sys; doc = pymupdf.open(sys.argv[1]); print(doc[0].get_text())",
-                str(output_path),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout
-        assert title.lower() in " ".join(first_page.lower().split()), first_page
-        assert paper_id in first_page, first_page
-        assert result_json["output_str"] == f"papersdl/{output_path.name}", result_json
-        assert output_path.stat().st_size > 0, (
-            f"Downloaded paper file is empty: {output_path}"
-        )
-
-        # A restarted capture overwrites its own files. The second successful
-        # download must remain visible instead of being reported as noresults.
-        original_bytes = output_path.read_bytes()
-        repeated = subprocess.run(
-            [str(PAPERSDL_HOOK), "--url", paper_url],
-            cwd=tmpdir,
-            capture_output=True,
-            text=True,
-            env=env,
-            timeout=180,
-        )
-        assert repeated.returncode == 0, repeated.stdout + repeated.stderr
-        assert parse_jsonl_output(repeated.stdout) == result_json
-        assert list(papersdl_dir.glob("*.pdf")) == [output_path]
-        assert output_path.read_bytes() == original_bytes
-
-
 @pytest.mark.parametrize("requested_suffix", ["", "e"])
-def test_download_checks_pdf_declared_doi(tmp_path, httpserver, requested_suffix):
+@pytest.mark.parametrize("direct_pdf", [False, True])
+def test_download_checks_pdf_declared_doi(
+    tmp_path,
+    httpserver,
+    requested_suffix,
+    direct_pdf,
+):
     """A correction cites the original DOI but is a different document."""
     original_doi = "10.5555/abx-papersdl-original"
     declared_doi = original_doi + "e"
     pdf_bytes = (Path(__file__).parent / "fixtures/correction.pdf").read_bytes()
     assert pdf_bytes.startswith(b"%PDF-")
     requested_doi = original_doi + requested_suffix
-    httpserver.expect_request("/" + requested_doi).respond_with_data(
-        '<html><head><meta name="citation_pdf_url" content="/paper.pdf"></head></html>',
-        content_type="text/html",
-    )
-    httpserver.expect_request("/paper.pdf").respond_with_data(
-        pdf_bytes,
-        content_type="application/pdf",
-    )
+    if direct_pdf:
+        httpserver.expect_request("/" + requested_doi).respond_with_data(
+            pdf_bytes,
+            content_type="application/octet-stream",
+        )
+    else:
+        httpserver.expect_request("/" + requested_doi).respond_with_data(
+            '<html><head><meta name="citation_pdf_url" content="/paper.pdf"></head></html>',
+            content_type="text/html",
+        )
+        httpserver.expect_request("/paper.pdf").respond_with_data(
+            pdf_bytes,
+            content_type="application/pdf",
+        )
     result = subprocess.run(
         [
             require_papersdl_binary(),
@@ -589,6 +495,9 @@ def test_download_checks_pdf_declared_doi(tmp_path, httpserver, requested_suffix
     pdfs = list(tmp_path.glob("*.pdf"))
     assert len(pdfs) == 1, result.stdout + result.stderr
     assert pdfs[0].read_bytes() == pdf_bytes
+    assert [req.path for req, _ in httpserver.log] == (
+        ["/" + requested_doi] if direct_pdf else ["/" + requested_doi, "/paper.pdf"]
+    )
     if requested_suffix:
         assert result.returncode == 0, result.stdout + result.stderr
         assert "Successfully downloaded paper" in result.stdout
@@ -663,40 +572,117 @@ def test_reports_cited_papers_that_could_not_be_downloaded(tmp_path, httpserver)
     assert not list((tmp_path / "papersdl").glob("*.pdf"))
 
 
-@pytest.mark.parametrize("saved_html", [False, True])
-def test_download_paper_linked_from_article(tmp_path, saved_html):
-    """Download the paper linked by a real page whose own URL has no identifier."""
-    article_url = "https://huggingface.co/papers/1706.03762"
-    if saved_html:
-        with urlopen(article_url, timeout=30) as response:
-            content = response.read()
-        assert b"https://arxiv.org/abs/1706.03762" in content
-        dom = tmp_path / "dom" / "output.html"
-        dom.parent.mkdir()
-        dom.write_bytes(content)
-
+def test_definition_list_keeps_citation_text_separate(tmp_path):
     result = subprocess.run(
-        [str(PAPERSDL_HOOK), "--url", article_url],
+        [
+            sys.executable,
+            "-c",
+            (
+                "import runpy, sys; "
+                "parser = runpy.run_path(sys.argv[1])['PaperReferences'](); "
+                "parser.feed(sys.stdin.read()); "
+                "print(''.join(parser.text))"
+            ),
+            str(PAPERSDL_HOOK.resolve()),
+        ],
         cwd=tmp_path,
-        capture_output=True,
-        text=True,
+        input=(
+            '<a href="https://doi.org/10.6028/jres.126.014">10.6028/jres.126.014</a>'
+            "<svg><title>(link is external)</title></svg>"
+            "<dl><dt>DOI:</dt><dd><a>10.18653/v1/<em>D19-5409</em></a></dd>"
+            "<dt>Bibkey:</dt><dd><button>gliwa-etal-2019-samsum</button></dd></dl>"
+        ),
         env={
             **os.environ,
-            "PAPERSDL_BINARY": require_papersdl_binary(),
-            "PAPERSDL_TIMEOUT": "120",
-            "PAPERSDL_ARGS": '["--verbose", "fetch"]',
+            "PYTHONPATH": os.pathsep.join(
+                filter(
+                    None,
+                    [str(PLUGIN_DIR.parents[2]), os.environ.get("PYTHONPATH")],
+                ),
+            ),
             "SNAP_DIR": str(tmp_path),
         },
-        timeout=180,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
     )
-    assert result.returncode == 0, result.stderr
-    assert "Finding paper title" in result.stderr, result.stderr
+    assert result.stdout.split() == [
+        "10.6028/jres.126.014",
+        "(link",
+        "is",
+        "external)",
+        "DOI:",
+        "10.18653/v1/D19-5409",
+        "Bibkey:",
+        "gliwa-etal-2019-samsum",
+    ]
+
+
+def test_citation_markup_does_not_create_extra_provider_searches(tmp_path):
+    # Fragments from ACM, Nature, PMC, bioRxiv and Zenodo. Check the actual
+    # fetches because deduplication happens after both URL and text parsing.
+    (tmp_path / "dom").mkdir()
+    (tmp_path / "dom/output.html").write_text(
+        '<span class="doi">10.1145/3727123</span><span><b class="volume bold">9</b>'
+        '<span class="issue">:2</span></span><span class="page-range">(1-36)</span>'
+        '<span class="pub-date">Online publication date: 3-Jun-2025</span>'
+        '<a href="https://doi.org/10.1145/3727123">10.1145/3727123</a>'
+        "<svg><title>(link is external)</title></svg>"
+        '<a href="https://scholar.google.com/scholar_lookup?doi=10.1002%2Fana.25642&amp;volume=87">Scholar</a>'
+        '<a href="https://doi.org/10.1002/pds.1926">10.1002/pds.1926</a>'
+        '<a href="?pmid=20681003&amp;doi=10.1002/pds.1926&amp;">PubMed</a>'
+        "<svg><text>doi:10.1371/journal.pone.0033693</text><text>Editor:</text>"
+        "<text>doi:10.1371/journal.pone.0033693.g002</text><text>Effects of Methylphenidate</text></svg>"
+        "<p>10.1021/ci300367a<sup>31</sup></p>"
+        "<p>10.1021/ci300367a<span>(link is external)</span></p>"
+        "<p>10.1016/<span>S0021-8502(99)00536-4</span></p>"
+        '<a href="/lookup/suppl/doi:10.1073/pnas.2217864120/-/DCSupplemental">Supplement</a>'
+        '<a href="/content/10.1101/837526v1-0" rel="next">Next</a>'
+        "<p>10.18653/v1/<em>D19-5409</em><button>Copy</button></p>"
+        '<a href="/art%3A10.1038%2Fs43587-021-00138-z/MediaObjects/43587_2021_138_MOESM1_ESM.pdf">Supplement</a>'
+        '<link rel="alternate" href="/content/10.1101/2020.05.27.117226v1.full.pdf">'
+        '<a href="/content/10.1101/2020.05.27.117226v1.article-metrics">Metrics</a>'
+        '<a href="/content/10.1101/2020.05.27.117226v4">Latest</a>'
+        "<pre>[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.4805461.svg)]"
+        "(https://doi.org/10.5281/zenodo.4805461)</pre>",
+    )
+    result = subprocess.run(
+        [str(PAPERSDL_HOOK), "--url", "https://dl.acm.org/citation.cfm?id=796390"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "PAPERSDL_BINARY": require_papersdl_binary(),
+            # Exercise discovery without depending on PDF availability.
+            "PAPERSDL_ARGS_EXTRA": '["--providers", "arxiv"]',
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    expected = {
+        "10.1371/journal.pone.0033693",
+        "10.1371/journal.pone.0033693.g002",
+        "10.1016/s0021-8502(99)00536-4",
+        "10.1073/pnas.2217864120",
+        "10.1101/837526v1",
+        "10.1145/3727123",
+        "10.1002/ana.25642",
+        "10.1002/pds.1926",
+        "10.1021/ci300367a",
+        "10.18653/v1/d19-5409",
+        "10.1038/s43587-021-00138-z",
+        "10.1101/2020.05.27.117226v1",
+        "10.1101/2020.05.27.117226v4",
+        "10.5281/zenodo.4805461",
+    }
+    assert sorted(re.findall(r"Downloading paper: (\S+)", result.stderr)) == sorted(
+        expected,
+    )
     record = parse_jsonl_output(result.stdout)
-    assert record and record["status"] == "succeeded", result.stdout + result.stderr
-    pdfs = list((tmp_path / "papersdl").glob("*.pdf"))
-    assert len(pdfs) == 1, pdfs
-    assert pdfs[0].read_bytes().startswith(b"%PDF-"), pdfs[0]
-    assert record["output_str"] == f"papersdl/{pdfs[0].name}", record
+    assert record and record["status"] == "noresults"
 
 
 def test_versioned_preprint_urls_do_not_require_metadata_discovery():
@@ -789,118 +775,8 @@ asyncio.run(main())
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_download_linked_and_inline_citations(tmp_path):
-    """Real PDFs for linked DOI aliases and an unlinked inline arXiv citation."""
-    dom = tmp_path / "dom" / "output.html"
-    dom.parent.mkdir()
-    dom.write_text(
-        """<!doctype html><html><head>
-        <meta name="citation_doi" content="10.48550/arXiv.1706.03762">
-        </head><body><article>
-        <p>The Transformer paper is
-        <a href="https://doi.org/10.48550%2FarXiv.1706.03762?source=citation">Attention Is All You Need</a>
-        (DOI: 10.48550/arXiv.<em>1706.03762</em>).
-        Its <a href="https://arxiv.org/pdf/1706.03762.pdf">PDF</a> is also available.</p>
-        <p>BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding
-        (arXiv: 1810.04805).</p>
-        </article></body></html>""",
-    )
-    result = subprocess.run(
-        [str(PAPERSDL_HOOK), "--url", "https://example.com/research-notes"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        env={
-            **os.environ,
-            "PAPERSDL_BINARY": require_papersdl_binary(),
-            "PAPERSDL_TIMEOUT": "120",
-            "PAPERSDL_ARGS": '["--verbose", "fetch"]',
-            "SNAP_DIR": str(tmp_path),
-        },
-        timeout=180,
-    )
-    assert result.returncode == 0, result.stderr
-    assert "Finding paper title" in result.stderr, result.stderr
-    assert parse_jsonl_output(result.stdout) == {
-        "type": "ArchiveResult",
-        "status": "succeeded",
-        "output_str": "2 PDFs downloaded",
-    }, result.stdout + result.stderr
-    pdfs = list((tmp_path / "papersdl").glob("*.pdf"))
-    assert len(pdfs) == 2, pdfs
-    assert all(path.read_bytes().startswith(b"%PDF-") for path in pdfs)
-
-
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
-
-
-@pytest.mark.parametrize(
-    ("identifier", "provider"),
-    [
-        ("10.21105/joss.01112", "unpaywall"),
-        ("10.1086/322460", "unpaywall"),
-        ("10.1086/322460", "pmc,unpaywall"),
-        ("10.1101/833400v1.full.pdf", "biorxiv"),
-    ],
-)
-def test_vendored_doi_provider_downloads_pdf(tmp_path, identifier, provider):
-    """Exercise the installed PyPI CLI through the real hook and vendored providers."""
-    import json
-
-    url = (
-        f"https://www.biorxiv.org/content/{identifier}"
-        if provider == "biorxiv"
-        else f"https://doi.org/{identifier}"
-    )
-    result = subprocess.run(
-        [str(PAPERSDL_HOOK), "--url", url],
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "SNAP_DIR": str(tmp_path),
-            "PAPERSDL_BINARY": require_papersdl_binary(),
-            "PAPERSDL_ARGS": json.dumps(["-v", "fetch"]),
-            "PAPERSDL_ARGS_EXTRA": json.dumps(["--providers", provider]),
-            "PAPERSDL_UNPAYWALL_EMAIL": "unpaywall-papersdl@archivebox.io",
-        },
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    record = parse_jsonl_output(result.stdout)
-    assert record is not None, result.stdout
-    pdfs = list((tmp_path / "papersdl").glob("*.pdf"))
-    # These exact external refusals are expected only when every selected
-    # provider finished without a PDF. A successful fallback stays succeeded.
-    biorxiv_rate_limit = provider == "biorxiv" and (
-        f"error: ClientResponseError: 429, message='Too Many Requests', url='{url}'"
-        in result.stderr
-    )
-    if biorxiv_rate_limit:
-        # A refused request is a failed capture, not a completed empty search.
-        assert result.returncode == 1, result.stderr
-        assert record["status"] == "failed", record
-        assert (
-            "No PDF downloaded; 1 provider request(s) failed (ClientResponseError)"
-            in record["output_str"]
-        )
-        assert not pdfs, pdfs
-        return
-    assert result.returncode == 0, result.stderr
-    assert record["status"] == "succeeded", (record, result.stderr)
-    if provider == "pmc,unpaywall":
-        assert "matching providers: ['pmc']" in result.stderr
-        assert "matching providers: ['unpaywall']" in result.stderr
-    assert len(pdfs) == 1, result.stdout
-    assert record["output_str"] == f"papersdl/{pdfs[0].name}"
-    assert pdfs[0].read_bytes().startswith(b"%PDF-")
-    assert pdfs[0].stat().st_size > 10_000
-    if identifier == "10.1086/322460":
-        assert pdfs[0].name == (
-            "Timescale Stretch Parameterization of Type Ia "
-            "SupernovaB‐Band Light Curves.pdf"
-        )
 
 
 def test_science_brain_sleep_article_discovers_primary_citation(tmp_path):
@@ -978,37 +854,13 @@ def test_discovered_publisher_pdf_outage_is_not_an_empty_search(tmp_path, httpse
     assert not list(tmp_path.glob("*.pdf"))
 
 
-def test_pmc_public_dataset_downloads_supported_doi(tmp_path):
-    """Download a real published DOI PDF from NLM's public Article Datasets."""
-    doi = "10.1126/sciadv.1602552"
-    pmcid = "PMC5375639.1"
-    dataset = "https://pmc-oa-opendata.s3.amazonaws.com/"
-    # Match the DOI against NLM metadata and require the exact published PMC
-    # version, not a browser-only manuscript or a third-party DOI search.
-    with urlopen(f"{dataset}metadata/{pmcid}.json", timeout=15) as response:
-        metadata = json.load(response)
-    assert metadata["doi"] == doi and not metadata["is_manuscript"]
-    assert metadata["pdf_url"].startswith(f"s3://pmc-oa-opendata/{pmcid}/{pmcid}.pdf?")
-    result = subprocess.run(
-        [
-            require_papersdl_binary(),
-            "fetch",
-            pmcid,
-            "--providers",
-            "pmc",
-            "--output",
-            str(tmp_path),
-        ],
-        env={**os.environ, "PYTHONPATH": str(PLUGIN_DIR / "papers-dl-patches")},
-        capture_output=True,
-        text=True,
-        timeout=60,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (
-        f"Successfully downloaded paper from {dataset}{pmcid}/{pmcid}.pdf"
-        in result.stdout
-    )
-    files = list(tmp_path.glob("*.pdf"))
-    assert len(files) == 1 and files[0].read_bytes().startswith(b"%PDF-")
-    assert files[0].stat().st_size > 100_000
+# Keep local failure semantics in the release gate; the matching successful
+# provider requests run in the public-provider workflow against real services.
+@pytest.mark.parametrize("no_proxy", [""])
+def test_papersdl_respects_proxy_environment(tmp_path, no_proxy):
+    check_papersdl_proxy_environment(tmp_path, no_proxy)
+
+
+@pytest.mark.parametrize("providers", ["publisher", "scidb"])
+def test_provider_connection_failure_is_not_an_empty_search(tmp_path, providers):
+    check_provider_connection_failure(tmp_path, providers)

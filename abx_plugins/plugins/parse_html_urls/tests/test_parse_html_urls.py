@@ -94,6 +94,38 @@ class TestParseHtmlUrls:
         assert "Permission denied" in result.stderr
         assert saved.read_bytes() == original
 
+    @pytest.mark.parametrize("scheme", ["http", "https", "webcal", "WEBCALS"])
+    def test_raw_urls_inside_large_singlefile_html(self, tmp_path, scheme):
+        source = tmp_path / "singlefile/singlefile.html"
+        source.parent.mkdir()
+        # SingleFile embeds images as long data URLs. Include a nested URL
+        # whose scheme crosses a read boundary inside a longer URL.
+        prefix = " */ /* https://archivebox.io/?url="
+        outer = "https://archivebox.io/?url="
+        raw = f"{scheme}://archivebox.io/tests/calendar.ics"
+        source.write_text(
+            "<style>/*"
+            + "A" * (262144 - len(prefix) - len("<style>/*") - 3)
+            + prefix
+            + raw
+            + " */</style>",
+        )
+        result = subprocess.run(
+            [str(SCRIPT_PATH), "--url", "https://archivebox.io/tests/"],
+            cwd=tmp_path,
+            env={**os.environ, "SNAP_DIR": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        assert result.returncode == 0, result.stderr
+        saved = tmp_path / "parse_html_urls" / "urls.jsonl"
+        inner = raw if scheme == "http" else "https://archivebox.io/tests/calendar.ics"
+        assert {json.loads(line)["url"] for line in saved.read_text().splitlines()} == {
+            outer + raw,
+            inner,
+        }
+
     @pytest.mark.parametrize("tag", ["style", "script"])
     def test_streams_large_raw_text_without_reparsing_previous_chunks(
         self,
@@ -108,8 +140,10 @@ class TestParseHtmlUrls:
             stream.write(
                 f'<{tag}>/* <a href="/not-an-anchor"> https://archivebox.io/tests/raw */',
             )
-            for _ in range(256):
-                stream.write("A" * 1024 * 1024)
+            # Real inline assets share chunks with absolute URLs. An all-A
+            # chunk bypasses the raw URL scanner entirely.
+            for _ in range(1024):
+                stream.write(" https://archivebox.io/tests/raw " + "A" * 262144)
             # Split the closing tag across parser reads, including its whitespace.
             stream.write(" " * ((262144 - 3 - stream.tell()) % 262144))
             stream.write(f'</{tag.upper()} \n><a href="../after">After</a>')

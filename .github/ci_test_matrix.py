@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import json
 import os
 from collections import Counter
@@ -8,9 +9,9 @@ from pathlib import Path
 from typing import NotRequired, TypedDict
 
 SUPPORTED_CELLS = (
-    ("ubuntu-24.04", "3.12"),
-    ("ubuntu-24.04", "3.13"),
-    ("ubuntu-24.04", "3.14"),
+    ("ubuntu-26.04", "3.12"),
+    ("ubuntu-26.04", "3.13"),
+    ("ubuntu-26.04", "3.14"),
     ("macos-15", "3.12"),
     ("macos-15", "3.13"),
     ("macos-15", "3.14"),
@@ -18,14 +19,23 @@ SUPPORTED_CELLS = (
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-class TestMatrixItem(TypedDict):
+class MatrixItem(TypedDict):
     path: str
     paths: list[str]
     os: str
     python: str
-    ugnas: bool
     workers: int
-    api: NotRequired[bool]
+
+
+class TestMatrixItem(MatrixItem):
+    local: bool
+    shared_chrome_runtime: NotRequired[bool]
+
+
+class ProviderMatrixItem(MatrixItem):
+    ugnas: bool
+    api: bool
+    paid_captcha: bool
 
 
 def discover_tests() -> list[Path]:
@@ -38,20 +48,65 @@ def discover_tests() -> list[Path]:
     return sorted(path.relative_to(REPO_ROOT) for path in tests)
 
 
+# A file that actually calls the shared browser helpers or requests their
+# fixtures needs the vendor ZIP. Merely being in a browser plugin is not enough.
+CHROME_TEST_DEPENDENCIES = {
+    "chrome_session",
+    "ensure_chrome_test_prereqs",
+    "ensure_chromium_and_puppeteer_installed",
+    "get_test_env",
+    "install_chromium_with_abxpkg",
+    "launch_chromium_session",
+    "launch_snapshot_tab",
+    "real_competing_html_snapshot",
+    "real_html_snapshot",
+    "real_staticfile_output",
+    "require_chrome_runtime",
+    "require_chrome_runtime_impl",
+    "setup_test_env",
+}
+
+
+def uses_shared_chrome_runtime(path: Path) -> bool:
+    tree = ast.parse((REPO_ROOT / path).read_text(), filename=str(path))
+    return any(
+        (isinstance(node, ast.Name) and node.id in CHROME_TEST_DEPENDENCIES)
+        or (isinstance(node, ast.arg) and node.arg in CHROME_TEST_DEPENDENCIES)
+        or (isinstance(node, ast.Attribute) and node.attr in CHROME_TEST_DEPENDENCIES)
+        # pytest.mark.usefixtures declares fixtures as strings, so no Name or
+        # argument node otherwise reveals the shared browser dependency.
+        or (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "usefixtures"
+            and any(
+                isinstance(arg, ast.Constant)
+                and isinstance(arg.value, str)
+                and arg.value in CHROME_TEST_DEPENDENCIES
+                for arg in node.args
+            )
+        )
+        for node in ast.walk(tree)
+    )
+
+
 if __name__ == "__main__":
     all_tests = discover_tests()
     platform = os.environ.get("CI_TEST_PLATFORM", "linux")
     if platform not in {"linux", "macos"}:
         raise SystemExit("CI_TEST_PLATFORM must be linux or macos")
+    run_paid_captcha = (
+        os.environ.get("CI_TEST_EVENT") == "workflow_dispatch"
+        and os.environ.get("CI_RUN_PAID_CAPTCHA") == "true"
+    )
     expected_tests: list[Path] = []
     targets = cycle(SUPPORTED_CELLS)
     test_matrix: list[TestMatrixItem] = []
-    provider_matrix: list[TestMatrixItem] = []
-    public_provider_matrix: list[TestMatrixItem] = []
+    provider_matrix: list[ProviderMatrixItem] = []
+    public_provider_matrix: list[ProviderMatrixItem] = []
     cells_used: set[tuple[str, str]] = set()
-    durations = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())[
-        "seconds"
-    ]
+    timings = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())
+    durations = timings["seconds"]
     # Ordinary Linux tests can use either runner. Genuine exceptions declare
     # a # ci-runner: hosted[-linux] header in the first five lines. Authenticated
     # provider jobs may require ugNAS egress with # ci-runner: ugnas.
@@ -73,6 +128,7 @@ if __name__ == "__main__":
         "provider-capture",
         "provider-public",
         "provider-api",
+        "provider-paid-manual",
     }:
         raise SystemExit("Unknown ci-environment requirement")
     if any(
@@ -86,8 +142,22 @@ if __name__ == "__main__":
         if requirement.startswith("hosted")
     }
     short_tests: dict[tuple[str, str, bool], list[str]] = {}
+    # Scheduled macOS jobs have waited much longer for a runner than they
+    # spend testing. Share setup for more files there, including files still
+    # awaiting a duration measurement.
+    batch_file_seconds = 90 if platform == "macos" else 60
 
     for test_path in all_tests:
+        paid_captcha = environments.get(str(test_path)) == "provider-paid-manual"
+        if paid_captcha and not run_paid_captcha:
+            continue
+        # Public website checks keep their per-commit coverage independently of
+        # releases. Paid APIs and authenticated sessions retain their existing
+        # scheduled/manual cadence instead of running after every source push.
+        if os.environ.get("CI_TEST_EVENT") == "push" and environments.get(
+            str(test_path),
+        ) in {"provider-api", "provider-capture"}:
+            continue
         os_name, python_version = next(targets)
         if str(test_path) in environments:
             expected_tests.append(test_path)
@@ -100,27 +170,28 @@ if __name__ == "__main__":
                 {
                     "path": str(test_path),
                     "paths": [str(test_path)],
-                    "os": "ubuntu-24.04",
+                    "os": "ubuntu-26.04",
                     "python": "3.13",
                     "ugnas": runner_requirements.get(str(test_path)) == "ugnas",
                     "workers": 0,
                     "api": environments[str(test_path)] == "provider-api",
+                    "paid_captcha": paid_captcha,
                 },
             )
             continue
         if runner_requirements.get(str(test_path)) == "hosted-linux":
-            os_name = "ubuntu-24.04"
+            os_name = "ubuntu-26.04"
         if platform == "macos":
             if os_name != "macos-15":
                 continue
         else:
             # Every ordinary file runs on Linux on every commit. The original Mac
             # assignments are additional scheduled compatibility coverage.
-            os_name = "ubuntu-24.04"
+            os_name = "ubuntu-26.04"
         expected_tests.append(test_path)
         cells_used.add((os_name, python_version))
         path = str(test_path)
-        if durations.get(path, 60) < 60:
+        if durations.get(path, 60) < batch_file_seconds:
             short_tests.setdefault(
                 (os_name, python_version, path in hosted),
                 [],
@@ -132,32 +203,33 @@ if __name__ == "__main__":
                 "paths": [path],
                 "os": os_name,
                 "python": python_version,
-                "ugnas": False,
+                "local": False,
                 "workers": 0,
             },
         )
 
     # Keep the original OS/Python assignment and a separate pytest process per
-    # file. Only measured short files share checkout and dependency setup.
+    # file. Each batch shares checkout and dependency setup.
     for (os_name, python_version, _), paths in short_tests.items():
         batch: list[str] = []
         batch_seconds = 0
         for path in paths:
-            if batch and (len(batch) == 8 or batch_seconds + durations[path] > 180):
+            duration = durations.get(path, 60)
+            if batch and (len(batch) == 8 or batch_seconds + duration > 180):
                 test_matrix.append(
                     {
                         "path": f"batch/{batch[0]}",
                         "paths": batch,
                         "os": os_name,
                         "python": python_version,
-                        "ugnas": False,
+                        "local": False,
                         "workers": 0,
                     },
                 )
                 batch = []
                 batch_seconds = 0
             batch.append(path)
-            batch_seconds += durations[path]
+            batch_seconds += duration
         if batch:
             test_matrix.append(
                 {
@@ -165,33 +237,44 @@ if __name__ == "__main__":
                     "paths": batch,
                     "os": os_name,
                     "python": python_version,
-                    "ugnas": False,
+                    "local": False,
                     "workers": 0,
                 },
             )
 
     # Submit the measured long jobs first so they overlap the short batches.
+    public_provider_matrix.sort(
+        key=lambda item: durations.get(item["path"], 60),
+        reverse=True,
+    )
     test_matrix.sort(
         key=lambda item: sum(durations.get(path, 60) for path in item["paths"]),
         reverse=True,
     )
-    eligible = [
-        item
-        for item in test_matrix
-        if item["os"] == "ubuntu-24.04"
-        and not any(path in hosted for path in item["paths"])
-    ]
-    capacity = int(os.environ.get("UGNAS_CI_MAX_JOBS", "3"))
-    # CPU-capped NAS workers take the shorter jobs; hosted runners retain the
-    # long browser tests that otherwise become the final CI tail.
-    for item in list(reversed(eligible))[:capacity]:
-        item["ugnas"] = True
+    # A live listener enables the shared queue, not just its first wave.
+    if int(os.environ.get("LOCAL_CI_ONLINE_RUNNERS", "0")) > 0:
+        for item in test_matrix:
+            item["local"] = item["os"] == "ubuntu-26.04" and not any(
+                path in hosted for path in item["paths"]
+            )
+
+    # The matrix is longest first. Leave the long browser jobs on hosted
+    # runners and queue the shortest eligible batches within the pool budget.
+    if limit := os.environ.get("UGNAS_CI_MAX_JOBS"):
+        local_jobs = [job for job in test_matrix if job["local"]]
+        for job in local_jobs[: max(0, len(local_jobs) - int(limit))]:
+            job["local"] = False
+
+    for item in test_matrix:
+        item["shared_chrome_runtime"] = item["os"] == "ubuntu-26.04" and any(
+            uses_shared_chrome_runtime(Path(path)) for path in item["paths"]
+        )
 
     # Parallelize the measured multi-minute files within their hosted runner.
     # Short batches avoid worker startup costs; CPU-capped NAS jobs stay serial.
     for item in test_matrix:
         if (
-            not item["ugnas"]
+            not item["local"]
             and len(item["paths"]) == 1
             and durations.get(item["path"], 60) >= 180
         ):
@@ -207,13 +290,13 @@ if __name__ == "__main__":
             "Test matrix must contain every discovered test file exactly once",
         )
     expected_cells = {
-        ("macos-15" if platform == "macos" else "ubuntu-24.04", python)
+        ("macos-15" if platform == "macos" else "ubuntu-26.04", python)
         for _, python in SUPPORTED_CELLS
     }
     if cells_used != expected_cells:
         raise SystemExit("Tests must cover every supported OS/Python cell")
     if any(
-        item["os"] not in {"ubuntu-24.04", "macos-15"}
+        item["os"] not in {"ubuntu-26.04", "macos-15"}
         or (item["os"], item["python"]) not in SUPPORTED_CELLS
         for item in test_matrix
     ):

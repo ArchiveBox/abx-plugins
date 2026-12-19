@@ -1,22 +1,28 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "screenshot": "screenshot.json",
   "title": "Trafilatura",
   "description": "Extract article content from archived HTML into text, markdown, HTML, CSV, JSON, and XML formats.",
   "type": "object",
   "additionalProperties": false,
+  "performance_impacts": {
+    "runtime": "4.6 s",
+    "output_size": "19 KB",
+    "error_rate": "3.3%"
+  },
   "required_plugins": [],
   "wait_for_background_cleanup": true,
   "required_binaries": [
     {
       "name": "{TRAFILATURA_BINARY}",
-      "binproviders": "uv,env",
-      "min_version": null,
+      "binproviders": "env,uv",
+      "min_version": "2.3.1",
       "overrides": {
         "uv": {
           "postinstall_scripts": true,
-          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/trafilatura-2.3.1",
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/trafilatura-2.4.0",
           "install_args": [
-            "trafilatura==2.3.1",
+            "trafilatura==2.4.0",
             "lxml==6.1.3"
           ]
         }

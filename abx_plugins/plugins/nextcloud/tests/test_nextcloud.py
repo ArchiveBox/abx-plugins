@@ -1,3 +1,4 @@
+# ci-environment: provider-public
 """Download Nextcloud's real public ISV press assets through Chrome."""
 
 import hashlib

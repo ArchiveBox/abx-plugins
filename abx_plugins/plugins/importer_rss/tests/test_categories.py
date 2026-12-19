@@ -1,6 +1,7 @@
 """Real RSS/Atom CLI parsing against static XML served over HTTP."""
 
 import json
+import os
 import subprocess
 import sys
 from functools import partial
@@ -16,9 +17,9 @@ from abx_plugins.plugins.base.importers import read_records
 @pytest.mark.parametrize("enabled", [None, False, True])
 def test_categories_are_always_imported_as_tags(tmp_path, kind, enabled):
     if kind == "rss":
-        xml = '<rss version="2.0"><channel><title>Reading list</title><item><guid>one</guid><title>First</title><link>https://example.com/first</link><category> Technology </category><category>Science &amp; Society</category><category>Technology</category><category> </category></item><item><guid>two</guid><link>https://example.com/second</link></item></channel></rss>'
+        xml = '<rss version="2.0"><channel><title>Reading list</title><item><guid>one</guid><title>First</title><link>https://example.com/first</link><category> Technology </category><category>Science &amp; Society</category><category>Technology</category><category> </category><category>&amp;#160;</category></item><item><guid>two</guid><link>https://example.com/second</link></item></channel></rss>'
     else:
-        xml = '<feed xmlns="http://www.w3.org/2005/Atom"><title>Reading list</title><entry><id>one</id><title>First</title><link href="https://example.com/first"/><category term=" Technology "/><category term="Science &amp; Society"/><category term="Technology"/><category term=" "/></entry><entry><id>two</id><link href="https://example.com/second"/></entry></feed>'
+        xml = '<feed xmlns="http://www.w3.org/2005/Atom"><title>Reading list</title><entry><id>one</id><title>First</title><link href="https://example.com/first"/><category term=" Technology "/><category term="Science &amp; Society"/><category term="Technology"/><category term=" "/><category term="&amp;#160;"/></entry><entry><id>two</id><link href="https://example.com/second"/></entry></feed>'
     (tmp_path / "feed.xml").write_text(xml)
     server = ThreadingHTTPServer(
         ("127.0.0.1", 0),
@@ -45,6 +46,8 @@ def test_categories_are_always_imported_as_tags(tmp_path, kind, enabled):
             text=True,
             capture_output=True,
             check=True,
+            timeout=30,
+            env={**os.environ, "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"},
         )
         records = list(read_records(result.stdout.splitlines(), request))
         assert records[-1]["status"] == "succeeded"
