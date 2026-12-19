@@ -1023,8 +1023,13 @@ def test_expansion_keeps_native_label_disclosures_open(
         assert "Expanded navigation content" in saved
 
 
-@pytest.mark.parametrize("empty_document", [False, True])
-def test_scrolls_html_without_body(httpserver, tmp_path, empty_document):
+# With the default budget an empty viewport should settle at the same
+# bottom twice, without issuing another scroll past the end of the page.
+@pytest.mark.parametrize(
+    ("empty_document", "scroll_limit"),
+    [(False, 2), (True, 2), (True, 10)],
+)
+def test_scrolls_html_without_body(httpserver, tmp_path, empty_document, scroll_limit):
     """Page scripts may remove the body or root while retaining a live document."""
     html = """<!doctype html><html style="height:3600px"><head></head>
     <body><p>Root content remains available</p>
@@ -1052,7 +1057,7 @@ def test_scrolls_html_without_body(httpserver, tmp_path, empty_document):
             cwd=chrome_dir.parent,
             env={
                 **env,
-                "INFINISCROLL_SCROLL_LIMIT": "2",
+                "INFINISCROLL_SCROLL_LIMIT": str(scroll_limit),
                 "INFINISCROLL_SCROLL_DELAY": "100",
             },
             capture_output=True,
