@@ -1152,6 +1152,53 @@ def test_extra_args_aliases_reach_real_download(
         )
 
 
+def test_generic_rotating_gi_keeps_the_completed_html_response(
+    tmp_path,
+    httpserver,
+    ytdlp_runtime_env,
+):
+    # Medium custom domains can assign another gi on every visit. The
+    # redirected HTML already contains the media, so consume it exactly once.
+    httpserver.expect_request(
+        "/story/",
+        query_string="gi=123456789abc",
+    ).respond_with_data(
+        "",
+        status=302,
+        headers={"Location": "/story/?gi=abcdef012345"},
+    )
+    httpserver.expect_oneshot_request(
+        "/story/",
+        query_string="gi=abcdef012345",
+    ).respond_with_data(
+        '<html><head><title>Story</title></head><body><audio controls src="clip.wav"></audio></body></html>',
+        content_type="text/html",
+    )
+    media = _build_test_wav_bytes()
+    httpserver.expect_request("/story/clip.wav").respond_with_data(
+        media,
+        content_type="audio/wav",
+    )
+    result = subprocess.run(
+        [str(YTDLP_HOOK), "--url", httpserver.url_for("/story/?gi=123456789abc")],
+        cwd=tmp_path,
+        env={**os.environ, **ytdlp_runtime_env, "SNAP_DIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded", record
+    (saved,) = (tmp_path / "ytdlp").glob("*.wav")
+    with wave.open(str(saved)) as captured, wave.open(io.BytesIO(media)) as original:
+        assert captured.getparams() == original.getparams()
+        assert captured.readframes(captured.getnframes()) == original.readframes(
+            original.getnframes(),
+        )
+    httpserver.check_assertions()
+
+
 @pytest.mark.parametrize("media_count", [1, 2])
 @pytest.mark.parametrize("thumbnail_kind", ["relative", "root-relative", "absolute"])
 def test_generic_thumbnail_urls_preserve_image_and_media(

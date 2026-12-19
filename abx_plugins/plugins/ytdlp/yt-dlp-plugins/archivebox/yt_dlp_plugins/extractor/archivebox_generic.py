@@ -45,6 +45,29 @@ class HTML5MediaEmbedIE(UpstreamHTML5MediaEmbedIE, plugin_name="archivebox"):  #
 
 
 class GenericIE(UpstreamGenericIE, plugin_name="archivebox"):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
+    def _request_webpage(self, url_or_request, *args, **kwargs):
+        response = super()._request_webpage(url_or_request, *args, **kwargs)
+        # GenericIE discards an already downloaded page and dispatches the
+        # final URL as a fresh extraction on every redirect. Medium custom
+        # domains can rotate gi on every visit, returning the same article
+        # forever. Keep the HTML when only that tracking value changed.
+        if (
+            response
+            and isinstance(url_or_request, str)
+            and response.url != url_or_request
+            and response.get_header("Content-Type", "").lower().split(";")[0].strip()
+            == "text/html"
+        ):
+            page, _, query = url_or_request.partition("?")
+            target, _, new_query = response.url.partition("?")
+            if (
+                page == target
+                and re.fullmatch(r"gi=[0-9a-f]{12}", query)
+                and re.fullmatch(r"gi=[0-9a-f]{12}", new_query)
+            ):
+                response.url = url_or_request
+        return response
+
     def _extract_embeds(self, url, webpage, *, urlh=None, info_dict=None):
         if info_dict and info_dict.get("thumbnail"):
             info_dict["thumbnail"] = urljoin(
