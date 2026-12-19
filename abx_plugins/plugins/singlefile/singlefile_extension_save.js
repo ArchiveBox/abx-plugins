@@ -494,6 +494,7 @@ async function main() {
   let browser = null;
   try {
     const connection = await chromeUtils.connectToPage({
+      networkEnabled: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs: getSinglefileDownloadWaitTimeoutMs(hookConfig, 0),
       requireTargetId: true,

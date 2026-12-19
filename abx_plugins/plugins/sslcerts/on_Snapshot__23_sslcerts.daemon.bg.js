@@ -241,6 +241,7 @@ async function setupListener(url) {
 
   // Connect to Chrome page using shared utility
   const { browser, page, cdpSession } = await connectToPage({
+    captureResponseBodies: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
     puppeteer: resolvePuppeteerModule(),

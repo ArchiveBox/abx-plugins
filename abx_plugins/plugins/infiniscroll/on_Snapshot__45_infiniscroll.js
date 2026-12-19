@@ -628,6 +628,7 @@ async function main() {
 
     const connectTimeoutMs = Math.min(timeout, getEnvInt("TIMEOUT", 30) * 1000);
     const connection = await connectToPage({
+      captureResponseBodies: false,
       chromeSessionDir: CHROME_SESSION_DIR,
       timeoutMs: connectTimeoutMs,
       waitForNavigationComplete: true,

@@ -107,6 +107,7 @@ async function setupRedirectListener() {
 
   // Connect to Chrome page using shared utility
   const connection = await connectToPage({
+    captureResponseBodies: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
     puppeteer,

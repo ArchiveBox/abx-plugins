@@ -5030,6 +5030,15 @@ async function connectToPage(options = {}) {
       if (getTargetIdFromPage(page) !== targetId) {
         throw new Error(`Resolved page does not match target ${targetId}`);
       }
+      if (options.captureResponseBodies === false) {
+        // Puppeteer has already enabled Network on its own frame client.
+        // Keep its request/response events, but let the responses recorder
+        // alone retain payloads. A new CDP session cannot change this cache.
+        await page.mainFrame().client.send("Network.enable", {
+          maxTotalBufferSize: 0,
+          maxResourceBufferSize: 0,
+        });
+      }
       const cdpSession = await withTimeout(
         () => page.target().createCDPSession(),
         operationTimeoutMs,

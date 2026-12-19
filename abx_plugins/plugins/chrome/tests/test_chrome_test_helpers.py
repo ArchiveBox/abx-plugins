@@ -777,3 +777,54 @@ const {connectToPage} = require(process.argv[1]);
         )
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout) == {"body": "archive", "events": [200]}
+
+
+def test_puppeteer_metadata_listener_leaves_bodies_to_the_recorder(
+    tmp_path,
+    httpserver,
+    ensure_chrome_test_prereqs,
+):
+    httpserver.expect_request("/").respond_with_data(
+        "<title>ArchiveBox</title>",
+        content_type="text/html",
+    )
+    httpserver.expect_request("/asset").respond_with_data("archive")
+    with chrome_session(tmp_path, test_url=httpserver.url_for("/")) as (
+        _,
+        _,
+        chrome,
+        env,
+    ):
+        script = """
+const {connectToPage} = require(process.argv[1]);
+const assert = require("node:assert/strict");
+(async () => {
+  const opts = {chromeSessionDir: process.argv[2]};
+  const recorder = await connectToPage(opts);
+  const observer = await connectToPage({...opts, captureResponseBodies: false});
+  try {
+    const match = response => response.url().endsWith("/asset");
+    const [captured, metadata, body] = await Promise.all([
+      recorder.page.waitForResponse(match),
+      observer.page.waitForResponse(match),
+      recorder.page.evaluate(async () => (await fetch("/asset")).text()),
+    ]);
+    assert.equal(body, "archive");
+    assert.equal(await captured.text(), body);
+    assert.equal(metadata.status(), 200);
+    assert.deepEqual(metadata.headers(), captured.headers());
+    await assert.rejects(metadata.text(), /evicted|No data found|No resource with given identifier/i);
+  } finally {
+    await observer.browser.disconnect();
+    await recorder.browser.disconnect();
+  }
+})().catch(err => { console.error(err); process.exitCode = 1; });
+"""
+        result = subprocess.run(
+            [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), str(chrome)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
