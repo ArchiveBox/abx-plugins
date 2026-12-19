@@ -6,6 +6,12 @@ apt-get install -y --no-install-recommends ca-certificates curl jq file wget git
 export PATH="/opt/abx/bin:$PATH"
 export UV_INSTALL_DIR=/opt/abx/bin UV_NO_MODIFY_PATH=1 UV_TOOL_DIR=/opt/abx/tools UV_TOOL_BIN_DIR=/opt/abx/bin UV_PYTHON_INSTALL_DIR=/opt/abx/python ABXPKG_LIB_DIR=/opt/abx/lib
 mkdir -p /opt/abx/bin
+# The guest manifests pin Node exactly. The latest provider release can
+# select a newer major, and the unprivileged install cannot invoke apt.
+curl -fsSL https://nodejs.org/dist/v24.22.2/node-v24.22.2-linux-arm64.tar.xz -o /tmp/node.tar.xz
+printf '%s  %s\n' eb187837a2230d4047161ac0be008584e16b46f726e9c9490ee35dc6b17d9ba8 /tmp/node.tar.xz | sha256sum -c
+tar -xJf /tmp/node.tar.xz -C /opt/abx --strip-components=1
+rm /tmp/node.tar.xz
 curl -fsSL https://github.com/astral-sh/uv/releases/download/0.11.29/uv-aarch64-unknown-linux-gnu.tar.gz -o /tmp/uv.tar.gz
 printf '%s  %s\n' 94500fb064ae3c971a873cba64d94694c50677e0a4dbf78735c80509e7429919 /tmp/uv.tar.gz | sha256sum -c
 tar -xzf /tmp/uv.tar.gz -C /opt/abx/bin --strip-components=1 uv-aarch64-unknown-linux-gnu/uv
