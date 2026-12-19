@@ -97,9 +97,9 @@ os.chdir(OUTPUT_DIR)
 class PaperReferences(HTMLParser):
     """Collect article text and citation links without script/style contents."""
 
-    # Keep formatting inside a DOI (e.g. <em>) contiguous, but separate
-    # links from adjacent labels. NIST appends an SVG title "(link is
-    # external)" to every DOI, fabricating a second DOI ending in "(link".
+    # NIST follows each DOI with an SVG accessibility label. ACM puts
+    # the DOI, volume, pages and publication date in adjacent spans.
+    # Separate citation fields but preserve inline emphasis within a DOI.
     BLOCK_TAGS = {
         "p",
         "div",
@@ -115,6 +115,20 @@ class PaperReferences(HTMLParser):
         "h6",
         "a",
         "svg",
+        "title",
+        "desc",
+        "text",
+        "span",
+        "sup",
+        "sub",
+        "label",
+        "button",
+        "cite",
+        "pre",
+        "figcaption",
+        "section",
+        "article",
+        "th",
     }
 
     def __init__(self):
@@ -144,6 +158,10 @@ class PaperReferences(HTMLParser):
                 "prism.doi",
             }:
                 self.references.append(value)
+        # Split labels even in unstyled spans. A span immediately after
+        # the DOI prefix, however, can contain the suffix itself.
+        if tag == "span" and self.text and re.search(r"10\.\d{4,9}/$", self.text[-1]):
+            return
         if tag == "br" or tag in self.BLOCK_TAGS:
             self.text.append("\n")
 
@@ -286,7 +304,8 @@ def save_paper(
         cmd.extend(["--providers", "arxiv"])
 
     try:
-        print(f"Downloading paper: {identifier}", file=sys.stderr)
+        # One write keeps concurrent citation diagnostics on separate lines.
+        sys.stderr.write(f"Downloading paper: {identifier}\n")
         output_tail = ""
         process = subprocess.Popen(
             cmd,

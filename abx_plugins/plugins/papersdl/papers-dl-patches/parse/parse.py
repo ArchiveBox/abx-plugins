@@ -54,13 +54,15 @@ id_patterns = {
         r"(?:ISBN(?:-13)?:?\ )?(?=[0-9]{13}|(?=(?:[0-9]+[-\ ]){4})[-\ 0-9]{17})97[89][-\ ]?[0-9]{1,5}[-\ ]?[0-9]+[-\ ]?[0-9]+[-\ ]?[0-9]",
     ],
     # doi regexes taken from https://www.crossref.org/blog/dois-and-matching-regular-expressions/
-    # listed in decreasing order of goodness. Not fully tested yet.
+    # Match once per position. Independent passes emitted both the complete
+    # DOI and a prefix (e.g. 10.1021/ci300367 from 10.1021/ci300367a).
+    # Try legacy suffixes first, including Wiley's angle-bracketed SICI
+    # identifiers, without swallowing adjacent URL parameters.
     "doi": [
-        r"10\.\d{4,9}\/[-._;()\/:A-Z0-9]+",
-        r"10\.1002\/[^\s]+",
-        r"10\.\d{4}\/\d+-\d+X?(\d+)\d+<[\d\w]+:[\d\w]*>\d+.\d+.\w+;\d",
-        r"10\.1021\/\w\w\d++",
-        r"10\.1207/[\w\d]+\&\d+_\d+",
+        r"10\.1207/\w+&\d+_\d+"
+        r"|10\.\d{4}/\d+-\d+(?:X\d+)?<\w+:\w*>\d+\.\d+\.\w+;\d"
+        r'|10\.1002/(?:\(SICI\)[^\s?&"]+|[^\s?&#<>"\[\],]+)'
+        r"|10\.\d{4,9}/[-._;()/:A-Z0-9]+",
     ],
     # arXiv ids: https://info.arxiv.org/help/arxiv_identifier.html
     "arxiv": [

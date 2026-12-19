@@ -39,6 +39,36 @@ def normalize_identifier(identifier: str) -> str:
     identifier = identifier.strip().rstrip(".,;:")
     while identifier.endswith(")") and identifier.count(")") > identifier.count("("):
         identifier = identifier[:-1].rstrip(".,;:")
+    # Publisher links embed DOIs inside asset and navigation URLs. Strip
+    # only known routes: slashes, dots, parentheses and version numbers
+    # can all be part of a real DOI (including a distinct cited work).
+    identifier = re.sub(
+        r"/(?:MediaObjects/[^/]+|-/DCSupplemental)$",
+        "",
+        identifier,
+        flags=re.IGNORECASE,
+    )
+    identifier = re.sub(
+        r"^(10\.5281/zenodo\.\d+)\.svg$",
+        r"\1",
+        identifier,
+        flags=re.IGNORECASE,
+    )
+    identifier = re.sub(
+        r"^(10\.(?:1101|64898)/(?:\d{4}\.\d{2}\.\d{2}\.)?\d+(?:v\d+)?)"
+        r"\.(?:abstract|full(?:\.(?:pdf|txt)|-text)?|ppt|article-(?:info|metrics)|supplementary-material)$",
+        r"\1",
+        identifier,
+        flags=re.IGNORECASE,
+    )
+    # bioRxiv pager links can end in v1-0. A bare -0 without the
+    # version marker may instead be part of the original identifier.
+    identifier = re.sub(
+        r"^(10\.(?:1101|64898)/[\d.]+v\d+)-0$",
+        r"\1",
+        identifier,
+        flags=re.IGNORECASE,
+    )
     arxiv_id = extract_arxiv_id_from_doi(identifier)
     if arxiv_id:
         return f"arXiv:{arxiv_id.lower()}"

@@ -14,6 +14,7 @@ Tests verify:
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -616,6 +617,72 @@ def test_definition_list_keeps_citation_text_separate(tmp_path):
         "Bibkey:",
         "gliwa-etal-2019-samsum",
     ]
+
+
+def test_citation_markup_does_not_create_extra_provider_searches(tmp_path):
+    # Fragments from ACM, Nature, PMC, bioRxiv and Zenodo. Check the actual
+    # fetches because deduplication happens after both URL and text parsing.
+    (tmp_path / "dom").mkdir()
+    (tmp_path / "dom/output.html").write_text(
+        '<span class="doi">10.1145/3727123</span><span><b class="volume bold">9</b>'
+        '<span class="issue">:2</span></span><span class="page-range">(1-36)</span>'
+        '<span class="pub-date">Online publication date: 3-Jun-2025</span>'
+        '<a href="https://doi.org/10.1145/3727123">10.1145/3727123</a>'
+        "<svg><title>(link is external)</title></svg>"
+        '<a href="https://scholar.google.com/scholar_lookup?doi=10.1002%2Fana.25642&amp;volume=87">Scholar</a>'
+        '<a href="https://doi.org/10.1002/pds.1926">10.1002/pds.1926</a>'
+        '<a href="?pmid=20681003&amp;doi=10.1002/pds.1926&amp;">PubMed</a>'
+        "<svg><text>doi:10.1371/journal.pone.0033693</text><text>Editor:</text>"
+        "<text>doi:10.1371/journal.pone.0033693.g002</text><text>Effects of Methylphenidate</text></svg>"
+        "<p>10.1021/ci300367a<sup>31</sup></p>"
+        "<p>10.1021/ci300367a<span>(link is external)</span></p>"
+        "<p>10.1016/<span>S0021-8502(99)00536-4</span></p>"
+        '<a href="/lookup/suppl/doi:10.1073/pnas.2217864120/-/DCSupplemental">Supplement</a>'
+        '<a href="/content/10.1101/837526v1-0" rel="next">Next</a>'
+        "<p>10.18653/v1/<em>D19-5409</em><button>Copy</button></p>"
+        '<a href="/art%3A10.1038%2Fs43587-021-00138-z/MediaObjects/43587_2021_138_MOESM1_ESM.pdf">Supplement</a>'
+        '<link rel="alternate" href="/content/10.1101/2020.05.27.117226v1.full.pdf">'
+        '<a href="/content/10.1101/2020.05.27.117226v1.article-metrics">Metrics</a>'
+        '<a href="/content/10.1101/2020.05.27.117226v4">Latest</a>'
+        "<pre>[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.4805461.svg)]"
+        "(https://doi.org/10.5281/zenodo.4805461)</pre>",
+    )
+    result = subprocess.run(
+        [str(PAPERSDL_HOOK), "--url", "https://dl.acm.org/citation.cfm?id=796390"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            "SNAP_DIR": str(tmp_path),
+            "PAPERSDL_BINARY": require_papersdl_binary(),
+            # Exercise discovery without depending on PDF availability.
+            "PAPERSDL_ARGS_EXTRA": '["--providers", "arxiv"]',
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    expected = {
+        "10.1371/journal.pone.0033693",
+        "10.1371/journal.pone.0033693.g002",
+        "10.1016/s0021-8502(99)00536-4",
+        "10.1073/pnas.2217864120",
+        "10.1101/837526v1",
+        "10.1145/3727123",
+        "10.1002/ana.25642",
+        "10.1002/pds.1926",
+        "10.1021/ci300367a",
+        "10.18653/v1/d19-5409",
+        "10.1038/s43587-021-00138-z",
+        "10.1101/2020.05.27.117226v1",
+        "10.1101/2020.05.27.117226v4",
+        "10.5281/zenodo.4805461",
+    }
+    assert sorted(re.findall(r"Downloading paper: (\S+)", result.stderr)) == sorted(
+        expected,
+    )
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "noresults"
 
 
 def test_versioned_preprint_urls_do_not_require_metadata_discovery():
