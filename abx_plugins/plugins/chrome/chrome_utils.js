@@ -4956,9 +4956,13 @@ async function connectToPage(options = {}) {
       // Puppeteer may reject with a WebSocket ErrorEvent. Its underlying
       // socket error carries the reason even when the event message is empty.
       const cause = error?.error ?? error;
-      lastError = cause instanceof Error
+      // Node can return an AggregateError with an empty message when
+      // several addresses fail. Keep the socket errors in the cause chain.
+      const reason = cause?.message || cause?.errors?.find?.(err => err?.message)?.message ||
+        cause?.code || error?.message || (typeof cause === "string" && cause);
+      lastError = cause instanceof Error && cause.message
         ? cause
-        : new Error(cause?.message || error?.message || (typeof cause === "string" && cause) || "CDP connection failed", { cause: error });
+        : new Error(reason || "CDP connection failed", { cause: error });
       return null;
     });
 
