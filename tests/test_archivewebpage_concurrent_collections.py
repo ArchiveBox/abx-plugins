@@ -3112,12 +3112,14 @@ source.addEventListener('sourceopen', async () => {{
     assert record.rstrip(b"\r\n").endswith(clip), "WACZ lacks the full video file"
 
 
-def test_recording_worker_exits_during_stop(
+@pytest.mark.parametrize("starting", [False, True], ids=["stop", "start"])
+def test_recording_worker_exits_during_detach(
+    starting,
     archivewebpage_crawl,
     chrome_test_url,
     tmp_path,
 ):
-    """A stop waiting on a dead popup port must release the crawl export lock."""
+    """A dead port cannot acknowledge either a final stop or an inherited recorder handoff."""
     env, _, tab_processes = archivewebpage_crawl
     snapshot, snapshot_env = _start_snapshot_recording(
         tmp_path,
@@ -3148,6 +3150,8 @@ const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
     });
     await worker.send("Debugger.setBreakpointOnFunctionCall", {objectId: result.objectId});
     const paused = once(worker, "Debugger.paused");
+    // Starting on a tab with an existing recording must detach it before
+    // switching to the new collection. Neither hook may wait on a lost port.
     child = spawn(process.argv[3], ["--url=" + process.argv[4]], {stdio: ["ignore", "inherit", "inherit"]});
     const exit = once(child, "exit");
     await paused;
@@ -3169,23 +3173,135 @@ const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
             script,
             str(CHROME_UTILS),
             str(snapshot / "chrome"),
-            str(ARCHIVEWEBPAGE_STOP_HOOK),
+            str(ARCHIVEWEBPAGE_START_HOOK if starting else ARCHIVEWEBPAGE_STOP_HOOK),
             chrome_test_url,
         ],
         cwd=directory,
         capture_output=True,
-        env=snapshot_env | {"ARCHIVEWEBPAGE_TIMEOUT": "10"},
+        env=snapshot_env | {"ARCHIVEWEBPAGE_TIMEOUT": "10", "CHROME_TIMEOUT": "10"},
         text=True,
         timeout=30,
     )
     assert "stopping test worker" in result.stderr, result.stderr
     assert result.returncode == 1, result.stderr
-    assert "disconnected while waiting for recording stop" in result.stderr, (
-        result.stderr
-    )
+    if starting:
+        assert (
+            "disconnected while waiting for inherited recorder stop" in result.stderr
+        ), result.stderr
+    else:
+        assert "disconnected while waiting for recording stop" in result.stderr, (
+            result.stderr
+        )
     record = parse_jsonl_output(result.stdout)
     assert record and record["status"] == "failed", result.stdout
     assert "phase=export started" not in result.stderr
-    assert (directory / "recording.json").is_file()
+    if starting:
+        assert not (directory / "recording.json").exists()
+    else:
+        assert (directory / "recording.json").is_file()
     assert not (directory / "archivewebpage.wacz").exists()
     assert not (Path(env["CRAWL_DIR"]) / "archivewebpage/.stop_export.lock").exists()
+
+
+def test_inactive_status_cannot_acknowledge_inherited_recorder_stop(
+    archivewebpage_crawl,
+    chrome_test_url,
+    tmp_path,
+):
+    """Another popup starts recording while the hook is creating its collection."""
+    env, _, tab_processes = archivewebpage_crawl
+    snapshot, snapshot_env = _start_snapshot_recording(
+        tmp_path,
+        env,
+        tab_processes,
+        snapshot_id="intervening-popup",
+        url=chrome_test_url,
+    )
+    directory = snapshot / "archivewebpage"
+    previous = json.loads((directory / "recording.json").read_text())
+    script = r"""
+const {spawn} = require("node:child_process");
+const {once} = require("node:events");
+const utils = require(process.argv[1]);
+const awp = require(process.argv[2]);
+const state = JSON.parse(require("node:fs").readFileSync("recording.json"));
+(async () => {
+  const {browser, page} = await utils.connectToPage({chromeSessionDir: process.argv[3]});
+  let child, popup;
+  try {
+    popup = await awp.openAwpHelperTab(browser, state.extensionId, 10000);
+    await popup.bringToFront();
+    const send = (type, recording) => popup.evaluate(({state, type, recording}) => {
+      const port = window.otherPopupPort ??= chrome.runtime.connect({name: "popup-port"});
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`No status after ${type}`)), 10000);
+        const onMessage = message => {
+          if (message.type !== "status" || message.recording !== recording) return;
+          clearTimeout(timer);
+          port.onMessage.removeListener(onMessage);
+          resolve(message.collId);
+        };
+        port.onMessage.addListener(onMessage);
+        port.postMessage({type, tabId:state.chromeTabId, collId:state.collId});
+      });
+    }, {state, type, recording});
+    await send("startUpdates", true);
+    await send("stopRecording", false);
+    const target = browser.targets().find(t => t.url() === `chrome-extension://${state.extensionId}/bg.js`);
+    const worker = await target.createCDPSession();
+    await worker.send("Debugger.enable");
+    const {result} = await worker.send("Runtime.evaluate", {
+      expression: `self.recorders[${state.chromeTabId}].doUpdateStatus`
+    });
+    await worker.send("Debugger.setBreakpointOnFunctionCall", {objectId:result.objectId});
+    const paused = once(worker, "Debugger.paused");
+    child = spawn(process.execPath, [process.argv[4], "--url=" + process.argv[5]], {
+      stdio: ["ignore", "inherit", "inherit"]
+    });
+    const exit = once(child, "exit");
+    await paused;
+    // The hook has subscribed to the idle recorder. Hold its Node collection
+    // lookup until the second popup has started the original recorder again.
+    if (!child.kill("SIGSTOP")) throw new Error("Could not pause collection lookup");
+    await worker.send("Debugger.disable");
+    try {
+      const other = await send("startRecording", true);
+      if (other !== state.collId) throw new Error("Wrong intervening recorder");
+      console.error("intervening recording started");
+    } finally {
+      child.kill("SIGCONT");
+    }
+    const [code] = await exit;
+    process.exitCode = code;
+  } finally {
+    child?.kill("SIGCONT");
+    child?.kill();
+    await popup?.close();
+    await browser.disconnect();
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            script,
+            str(CHROME_UTILS),
+            str(AWP_INTERNAL),
+            str(snapshot / "chrome"),
+            str(ARCHIVEWEBPAGE_START_HOOK),
+            chrome_test_url,
+        ],
+        cwd=directory,
+        capture_output=True,
+        env=snapshot_env | {"CHROME_TIMEOUT": "10"},
+        text=True,
+        timeout=35,
+    )
+    assert "intervening recording started" in result.stderr, result.stderr
+    assert result.returncode == 0, result.stderr
+    current = json.loads((directory / "recording.json").read_text())
+    assert current["chromeTabId"] == previous["chromeTabId"]
+    assert current["collId"] != previous["collId"]
+    status = _read_awp_status(snapshot / "chrome", snapshot_env)
+    assert status["recording"] and status["collId"] == current["collId"]

@@ -114,6 +114,14 @@ async function runStartHandshake(
             const waiters = [];
             port.onDisconnect.addListener(() => {
               disconnectError = chrome.runtime.lastError?.message || "port disconnected";
+              // A replacement service worker cannot reply on this port. End
+              // the interrupted handshake without publishing recording.json.
+              for (const waiter of waiters.splice(0)) {
+                clearTimeout(waiter.timeout);
+                waiter.reject(new Error(
+                  `ArchiveWeb.page disconnected while waiting for ${handshakeStage} (${diagnostics()})`
+                ));
+              }
             });
             port.onMessage.addListener((message) => {
               receivedMessages.push({
@@ -125,7 +133,12 @@ async function runStartHandshake(
                 predicate(message)
               );
               if (waiterIndex === -1) {
-                recvQueue.push(message);
+                // Collection replies can arrive while the title lookup awaits
+                // Puppeteer. Status is different: AWP reports recording=false
+                // during attach, before the inherited recorder starts. Replaying
+                // that update as a stop acknowledgement restarts too early,
+                // while AWP still owns the old collection and ignores the start.
+                if (message?.type === "collections") recvQueue.push(message);
                 return;
               }
               const [waiter] = waiters.splice(waiterIndex, 1);
@@ -140,7 +153,7 @@ async function runStartHandshake(
                   resolve(recvQueue.splice(queuedIndex, 1)[0]);
                   return;
                 }
-                const waiter = { predicate, resolve, timeout: null };
+                const waiter = { predicate, resolve, reject, timeout: null };
                 waiter.timeout = setTimeout(() => {
                   const waiterIndex = waiters.indexOf(waiter);
                   if (waiterIndex !== -1) waiters.splice(waiterIndex, 1);
@@ -224,7 +237,9 @@ async function runStartHandshake(
               port.postMessage({ type: "stopRecording" });
               await waitFor(
                 (message) =>
-                  message?.type === "status" && message.recording === false,
+                  message?.type === "status" &&
+                  message.collId === status.collId &&
+                  message.recording === false,
                 "inherited recorder stop",
                 timeoutMs
               );
