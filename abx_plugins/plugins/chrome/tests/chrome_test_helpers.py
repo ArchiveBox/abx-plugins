@@ -506,6 +506,8 @@ def ensure_chromium_and_puppeteer_installed_impl(tmp_path_factory) -> str:
         # browser itself cold (folio_wait_bit_common on hosted runners).
         # Verify the installed browser can render once before timing hook
         # startup, with a disposable profile never used by any test.
+        # about:blank is also the initial tab. Give --dump-dom a distinct
+        # navigation and require the renderer to execute the document script.
         profile = tmp_path_factory.mktemp("chrome_install")
         probe = subprocess.run(
             [
@@ -515,7 +517,7 @@ def ensure_chromium_and_puppeteer_installed_impl(tmp_path_factory) -> str:
                 "--disable-background-networking",
                 f"--user-data-dir={profile}",
                 "--dump-dom",
-                "about:blank",
+                "data:text/html,<body><script>document.body.textContent=document.contentType</script>",
             ],
             env=env,
             capture_output=True,
@@ -523,7 +525,9 @@ def ensure_chromium_and_puppeteer_installed_impl(tmp_path_factory) -> str:
             check=True,
             timeout=60,
         )
-        assert "<html" in probe.stdout, probe.stderr
+        assert "<html" in probe.stdout and "<body>text/html</body>" in probe.stdout, (
+            probe.stderr
+        )
 
     os.environ["CHROME_BINARY"] = chrome_binary
     for key in (
