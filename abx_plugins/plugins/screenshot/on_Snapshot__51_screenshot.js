@@ -134,8 +134,11 @@ async function capturePages(page, viewport, maxPages, timeoutMs) {
     // Selecting the target activates the headless compositor even when another
     // snapshot has taken focus while we waited for images.
     await page.bringToFront();
+    // Each scroll already brought the clip into view. Capturing beyond
+    // the viewport can make Chrome rasterize the entire document again
+    // for each screen, even when only the last few rows are needed.
     const pixels = await withTimeout(
-      () => page.screenshot({ type: "png", fullPage: false, clip }),
+      () => page.screenshot({ type: "png", fullPage: false, clip, captureBeyondViewport: false }),
       remaining(),
       "Screenshot capture timed out"
     );
