@@ -118,6 +118,42 @@ async function getExactChromeTab(extension, page) {
   return { targetId, tab };
 }
 
+// SingleFile inlines adopted sheets in each shadow root. A single shared
+// sheet can then exceed V8's maximum string length during serialization.
+// Grouping needs JavaScript on replay, so keep ordinary captures independent
+// of it. Count CSS code units once per reused sheet, without copying its text.
+function needsStylesheetGrouping(page) {
+  return page.evaluate(maxLength => {
+    const roots = [document];
+    const lengths = new Map();
+    let expandedLength = 0;
+    while (roots.length) {
+      const root = roots.pop();
+      for (const sheet of root.adoptedStyleSheets) {
+        if (sheet.disabled) continue;
+        if (!lengths.has(sheet)) {
+          lengths.set(sheet, null);
+          continue;
+        }
+        let length = lengths.get(sheet);
+        if (length === null) {
+          length = 0;
+          for (const rule of sheet.cssRules) length += rule.cssText.length;
+          lengths.set(sheet, length);
+          expandedLength += length; // Include the first use now that we know it repeats.
+        }
+        expandedLength += length;
+        if (expandedLength > maxLength) return true;
+      }
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.shadowRoot) roots.push(node.shadowRoot);
+      }
+    }
+    return false;
+  }, require("node:buffer").constants.MAX_STRING_LENGTH);
+}
+
 async function saveSinglefileWithExtension(page, extension, options = {}) {
   if (!extension?.version) {
     throw new Error("SingleFile extension not found or not loaded");
@@ -194,6 +230,7 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     // Only SingleFile's temporary shared profile and toolbar action need
     // serialization. Chrome's persistent owner keeps GUID download routing;
     // holding a browser-wide lock here stalled unrelated WACZ exports.
+    const groupStylesheets = await needsStylesheetGrouping(page);
     const lockStartedAt = Date.now();
     console.error("[singlefile] phase=singlefile-lock waiting");
     releaseSinglefileLock = await chromeUtils.acquireSessionLock(
@@ -213,7 +250,7 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     // Use its normal configuration API, restoring the persona's preferences
     // after this capture while still holding the SingleFile profile lock.
     console.error(`[singlefile] phase=helper-profile started elapsed_ms=${Date.now() - saveStartedAt}`);
-    originalProfileOptions = await helperPage.evaluate(async (tabId) => {
+    originalProfileOptions = await helperPage.evaluate(async (tabId, groupStylesheets) => {
       const [result] = await chrome.scripting.executeScript({
         target: { tabId },
         func: async () => chrome.runtime.sendMessage({ method: "bootstrap.init" }),
@@ -221,13 +258,17 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       const { options } = result.result;
       const profile = {};
       const captureProfile = {};
+      if (groupStylesheets) {
+        profile.groupDuplicateStylesheets = options.groupDuplicateStylesheets;
+        captureProfile.groupDuplicateStylesheets = true;
+      }
       for (const key of ["removeHiddenElements", "removeUnusedStyles", "removeAlternativeMedias", "removeAlternativeImages", "removeUnusedFonts"]) {
         profile[key] = options[key];
         captureProfile[key] = false;
       }
       await chrome.runtime.sendMessage({ method: "config.updateProfile", profileName: options.profileName, profile: captureProfile });
       return { profileName: options.profileName, profile };
-    }, tab.id);
+    }, tab.id, groupStylesheets);
     // Use Chrome's actual toolbar action. Importing SingleFile's source modules
     // bypasses its bundled entrypoint and breaks bare imports in current releases.
     // Register download listeners first; a small page can finish immediately.
@@ -511,5 +552,6 @@ if (require.main === module) main();
 module.exports = {
   EXTENSION,
   getSinglefileDownloadWaitTimeoutMs,
+  needsStylesheetGrouping,
   saveSinglefileWithExtension,
 };
