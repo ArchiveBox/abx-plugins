@@ -25,7 +25,7 @@ CLEARANCE = {
 }
 
 
-def challenge_site(clearance: str):
+def challenge_site(clearance: str, status: int = 200):
     def handler(request):
         if request.cookies.get("cf_clearance") == "passed" or request.method == "POST":
             # Protected pages also run Cloudflare's bot-detection script,
@@ -33,6 +33,7 @@ def challenge_site(clearance: str):
             return Response(
                 "<!doctype html><title>Real article</title><p>Article body</p>"
                 "<script>window._cf_chl_opt = {};</script>",
+                status=status,
                 content_type="text/html",
             )
         return Response(
@@ -114,3 +115,32 @@ def test_unsolved_challenge_is_preserved_as_failed_navigation(tmp_path, httpserv
         assert navigation["attempts"] == 1
         assert navigation["error"] == "HTTP 403: document request failed"
         assert 10000 <= navigation["elapsed"] < 20000, navigation
+
+
+@pytest.mark.usefixtures("ensure_chrome_test_prereqs")
+@pytest.mark.parametrize("clearance, status", [("reload", 404), ("post", 403)])
+def test_challenge_replaced_by_http_error(tmp_path, httpserver, clearance, status):
+    """An origin error can replace the interstitial, even with the same status."""
+    httpserver.expect_request("/article").respond_with_handler(
+        challenge_site(clearance, status),
+    )
+    url = httpserver.url_for("/article")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (
+        _,
+        _,
+        chrome_dir,
+        env,
+    ):
+        result, record, navigation = navigate(
+            url,
+            chrome_dir,
+            {**env, "CHROME_TIMEOUT": "20"},
+        )
+        assert result.returncode == 1, result.stdout
+        assert record["status"] == "failed"
+        assert record["output_str"] == f"HTTP {status}: document request failed"
+        assert navigation["status"] == status
+        assert navigation["challenge"] == "cleared"
+        assert navigation["attempts"] == 1
+        assert navigation["finalUrl"] == url
+        assert 2000 <= navigation["elapsed"] < 10000, navigation
