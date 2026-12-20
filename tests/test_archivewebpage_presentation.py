@@ -148,6 +148,7 @@ def test_replay_reports_real_document_or_unsupported_platform(
                 active = viewer.locator('iframe[title="Archived page"]')
                 expect(active).to_have_attribute("sandbox", "allow-scripts")
                 recorded = active.element_handle().content_frame()
+                assert recorded is not None
                 assert recorded.evaluate("self.origin") == "null"
                 recorded.get_by_role("button", name="Change caption").click()
                 expect(recorded.locator("#caption")).to_have_text("Caption changed")
