@@ -39,6 +39,11 @@ def test_authenticated_public_design(tmp_path, ensure_chrome_test_prereqs):
         assert result.returncode == 0, result.stderr
         record = parse_jsonl_output(result.stdout)
         assert record is not None, result.stdout
+        if (
+            record["status"] == "noresults"
+            and record.get("output_str") == "Persona must be logged in to figma.com"
+        ):
+            raise PermissionError(record["output_str"])
         assert record["status"] == "succeeded", result.stdout + result.stderr
         output = chrome.parent / "figma"
         manifest = json.loads((output / "downloads.json").read_text())

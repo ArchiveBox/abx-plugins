@@ -96,3 +96,46 @@ def test_nested_docs_runs_preserve_separate_reports_and_real_failures(tmp_path):
     assert any(
         "FileNotFoundError" in failure.get("message", "") for failure in failures
     )
+
+
+def test_authenticated_provider_without_profile_warns_before_browser_setup(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    summary = tmp_path / "summary.md"
+    report = tmp_path / "results.xml"
+    # Run the actual protected test files with no persona. Setup must end
+    # before the browser or media download fixtures can start.
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(root / ".github"),
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    for key in ("AUTH_STORAGE_FILE", "COOKIES_FILE", "ABX_CI_TEST_RESULTS_DIR"):
+        env.pop(key, None)
+    result = subprocess.run(
+        [
+            "uv",
+            "run",
+            "--no-sync",
+            "--no-sources",
+            "pytest",
+            "-p",
+            "ci_provider",
+            "-q",
+            f"--junitxml={report}",
+            "abx_plugins/plugins/figma/tests/test_figma_authenticated.py",
+            "abx_plugins/plugins/ytdlp/tests/test_substack_authenticated.py",
+        ],
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    cases = ElementTree.parse(report).findall(".//testcase")
+    assert len(cases) == 2
+    assert all(case.find("skipped") is not None for case in cases)
+    for site in ("figma", "substack"):
+        message = f"{site} provider test unverified: profile missing or expired"
+        assert f"\n::warning::{message}\n" in result.stdout
+        assert f"- {message}\n" in summary.read_text()

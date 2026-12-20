@@ -149,6 +149,14 @@ def test_authenticated_design_exports(tmp_path, ensure_chrome_test_prereqs, reso
     ) as (_, _, chrome, env):
         result = run_observed_hook(tmp_path, chrome, env)
         assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record is not None, result.stdout
+        if (
+            record["status"] == "noresults"
+            and record.get("output_str") == "Persona must be logged in to canva.com"
+        ):
+            raise PermissionError(record["output_str"])
+        assert record["status"] == "succeeded", result.stdout
         readiness = [
             json.loads(line.split(": ", 1)[1])
             for line in result.stderr.splitlines()
@@ -187,9 +195,6 @@ def test_authenticated_design_exports(tmp_path, ensure_chrome_test_prereqs, reso
             )
             for row in format_clicks
         ), format_clicks
-        record = parse_jsonl_output(result.stdout)
-        assert record is not None, result.stdout
-        assert record["status"] == "succeeded", result.stdout
         output = chrome.parent / "canva"
         manifest = json.loads((output / "downloads.json").read_text())
         assert "Public Access - Certificate" in manifest["title"]
