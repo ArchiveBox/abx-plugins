@@ -12,7 +12,7 @@
     {
       "name": "browser-harness",
       "binproviders": "env,uv",
-      "min_version": "0.1.13",
+      "min_version": "0.1.16",
       "overrides": {
         "uv": {
           "install_root": "{ABXPKG_LIB_DIR}/uv/packages/opencode-browser",

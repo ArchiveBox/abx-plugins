@@ -281,6 +281,9 @@ const utils = require(process.argv[1]);
         assert result.returncode == 1, result.stderr
         record = parse_jsonl_output(result.stdout)
         assert record and record["status"] == "failed", result.stdout
-        expected = {"login": "Notion page requires login", "missing": "Notion page not found"}
+        expected = {
+            "login": "Notion page requires login",
+            "missing": "Notion page not found",
+        }
         assert record["output_str"] == expected[login.stdout.strip()], result.stdout
         assert not (chrome.parent / "notion").exists()

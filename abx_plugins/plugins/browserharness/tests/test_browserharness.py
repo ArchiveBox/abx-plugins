@@ -1,8 +1,10 @@
 """Real browserharness snapshot hooks without ArchiveBox."""
 
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import psutil
 import pytest
 
 from abx_plugins.plugins.chrome.tests.browser_hook_helpers import (
@@ -20,12 +22,32 @@ def test_unconfigured_hook(tmp_path):
 
 
 def test_script_capture(tmp_path, httpserver, ensure_chrome_test_prereqs):
+    pid_file = tmp_path / "daemon.pid"
     assert_script_capture(
         HOOK,
+        "import os, json, pathlib\n"
+        "from browser_harness import _ipc\n"
+        "pid = json.loads(_ipc.pid_path(os.environ['BU_NAME']).read_text())['pid']\n"
+        "assert int(os.environ['BH_OWNER_PID']) > 1\n"
+        f"pathlib.Path({str(pid_file)!r}).write_text(str(pid))\n"
         'assert js("window.driverToken") == "page-owned"\njs("document.querySelector(\'#prepare\').click()")',
         tmp_path,
         httpserver,
     )
+    # The daemon watches its owner once a second. Verify the actual process
+    # exited, including on hosts where PID 1 has yet to reap it.
+    pid = int(pid_file.read_text())
+    deadline = time.monotonic() + 5
+    while psutil.pid_exists(pid):
+        try:
+            if psutil.Process(pid).status() == psutil.STATUS_ZOMBIE:
+                break
+        except psutil.NoSuchProcess:
+            break
+        assert time.monotonic() < deadline, (
+            f"browser-harness daemon {pid} survived its hook"
+        )
+        time.sleep(0.1)
 
 
 def test_script_failure_preserves_tab(tmp_path, httpserver, ensure_chrome_test_prereqs):
