@@ -228,8 +228,11 @@ async function main() {
           await click(downloadChoice);
           await click('::-p-aria([name="Download"][role="button"])');
         } else {
-          await page.select('.geDialog select:has(option[value="download"])', "download");
-          await click(".geDialog ::-p-text(OK)");
+          const selected = await page.select('.geDialog select:has(option[value="download"])', "download");
+          if (!selected.includes("download")) throw new Error("Download destination unavailable");
+          // Classic SaveDialog can supply its own action label instead of OK.
+          // Only confirm the dialog whose destination we just selected.
+          await click('.geDialog:has(select option[value="download"]:checked) button.gePrimaryBtn');
         }
       },
     });
