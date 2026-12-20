@@ -106,8 +106,169 @@
             // loaded cross-origin browsing context. Activate it here as well.
             window.name = 'preview';
             reportReplayHeight?.();
+            if (scriptless) replayDocumentLoaded(document);
         }
     });
+    let scriptless = false;
+    let interactive;
+    let pendingReplay;
+    // Opaque frames have no service worker. Leave the ordinary replay visible
+    // while the installed viewer reads this page's recorded resources through
+    // wabac's existing range cache. No request channel is exposed to saved JS.
+    async function activateRecordedPage(frame, doc) {
+        if (!scriptless || window.name === 'replay-preload' || pendingReplay === doc) return;
+        pendingReplay = doc;
+        const reader = frame.ownerDocument.defaultView;
+        const base = new URL(document.getElementById('replay-root').dataset.replaybase, location.href);
+        const prefix = new URL('w/', base).href;
+        if (base.origin !== location.origin || reader.location.pathname !== base.pathname + 'replay.html' ||
+            !doc.URL.startsWith(prefix)) return;
+        // Keep the collection, WACZ digest and timestamp fixed. Only the
+        // original http(s) resource at the end of the replay URL varies.
+        const parts = doc.URL.slice(prefix.length).match(/^([^/]+\/(?::[^/]+\/)?\d{0,14})mp_\/(https?:\/\/.+)$/);
+        if (!parts) return;
+        const archive = prefix + parts[1] + 'id_/';
+        const pageUrl = parts[2];
+        const resources = new Map();
+        // Bound both decoded bytes and the cost of embedding repeated assets.
+        // If the page exceeds either budget, retain the streaming preview.
+        const limit = 16 * 1024 * 1024;
+        let remaining = limit;
+        let embedded = 0;
+        const encoded = new Map();
+        async function read(url) {
+            const target = new URL(archive + url);
+            if (!target.href.startsWith(archive) || pendingReplay !== doc) return null;
+            const response = await reader.fetch(target.href, {redirect: 'error'});
+            if (!response.ok || response.headers.get('X-ArchiveBox-Replay') !== 'scriptless') return null;
+            const stream = response.body.getReader();
+            const chunks = [];
+            while (true) {
+                const {value, done} = await stream.read();
+                if (done) break;
+                remaining -= value.byteLength;
+                if (remaining < 0 || pendingReplay !== doc) {
+                    await stream.cancel();
+                    return null;
+                }
+                chunks.push(value);
+            }
+            return new Blob(chunks, {type: response.headers.get('content-type') || ''});
+        }
+        function saved(path, relativeTo) {
+            if (!path || /^(data|blob):/i.test(path) || !URL.canParse(path, relativeTo)) return null;
+            const url = new URL(path, relativeTo);
+            if (!/^https?:$/.test(url.protocol)) return null;
+            url.hash = '';
+            if (!resources.has(url.href)) {
+                if (resources.size >= 128) throw new RangeError('WACZ resource limit');
+                resources.set(url.href, read(url.href));
+            }
+            return resources.get(url.href);
+        }
+        const html = await saved(pageUrl, pageUrl);
+        if (!html?.type.startsWith('text/html')) return;
+        // Never adopt any of these nodes into the viewer. Parsing in a
+        // template keeps scripts, images and custom elements inert.
+        const template = document.createElement('template');
+        template.innerHTML = await html.text();
+        const content = template.content;
+        const scripts = [...content.querySelectorAll('script')].filter(script =>
+            !script.type || /^(?:module|(?:application|text)\/(?:java|ecma)script)$/i.test(script.type));
+        // Keep native streaming and nested replay for pages the isolated
+        // document cannot faithfully reproduce.
+        if (!scripts.length || content.querySelector('iframe,video,audio,object,embed')) return;
+        const relativeTo = new URL(content.querySelector('base[href]')?.getAttribute('href') || pageUrl, pageUrl);
+        for (const el of content.querySelectorAll('base,meta[http-equiv],link:not([rel~="stylesheet"])')) el.remove();
+        function reserve(blob) {
+            embedded += blob.size;
+            if (embedded > limit) throw new RangeError('WACZ page size limit');
+        }
+        async function dataURL(path, relative) {
+            const blob = await saved(path, relative);
+            if (!blob) return '';
+            reserve(blob);
+            if (encoded.has(blob)) return encoded.get(blob);
+            const result = new Promise((resolve, reject) => {
+                const file = new FileReader();
+                file.onload = () => resolve(file.result);
+                file.onerror = reject;
+                file.readAsDataURL(blob);
+            });
+            encoded.set(blob, result);
+            return result;
+        }
+        // Materialize only references found in the recording. Keep relative
+        // URLs out of the app origin, including CSS fonts and backgrounds.
+        async function css(text, relative) {
+            const pattern = /url\(\s*["']?([^"')\s]+)["']?\s*\)/gi;
+            const urls = [];
+            for (const match of text.matchAll(pattern)) {
+                if (urls.length >= 1024) throw new RangeError('WACZ stylesheet limit');
+                urls.push(match);
+            }
+            const replacements = await Promise.all(urls.map(async ([original, path]) =>
+                /^(?:data:|#)/i.test(path) ? original : 'url("' + await dataURL(path, relative) + '")'));
+            let index = 0;
+            return text.replace(pattern, () => replacements[index++]);
+        }
+        const jobs = [...content.querySelectorAll('script[src],img[src],link[rel~="stylesheet"][href],style')];
+        let next = 0;
+        async function load() {
+            while (next < jobs.length && remaining >= 0 && pendingReplay === doc) {
+                const node = jobs[next++];
+                const path = node.getAttribute('src') || node.getAttribute('href');
+                if (node.localName === 'img') {
+                    node.removeAttribute('srcset');
+                    const image = await dataURL(path, relativeTo);
+                    if (image) node.setAttribute('src', image);
+                } else if (node.localName === 'style') {
+                    node.textContent = await css(node.textContent, relativeTo);
+                } else {
+                    const resource = await saved(path, relativeTo);
+                    if (!resource) continue;
+                    reserve(resource);
+                    const text = await resource.text();
+                    if (node.localName === 'script') {
+                        node.removeAttribute('src');
+                        node.textContent = text.replace(/<\/script/gi, '<\\/script');
+                    } else {
+                        const style = template.content.ownerDocument.createElement('style');
+                        style.textContent = await css(text, new URL(path, relativeTo));
+                        node.replaceWith(style);
+                    }
+                }
+            }
+        }
+        await Promise.all(Array.from({length: Math.min(6, jobs.length)}, load));
+        if (remaining < 0 || pendingReplay !== doc || frame.contentDocument !== doc) return;
+        if (!scripts.some(script => !script.hasAttribute('src') && script.textContent.trim())) return;
+        // A srcdoc inherits the viewer's base URL. A relative link must not
+        // become a navigation to an ArchiveBox route.
+        for (const link of content.querySelectorAll('a[href],area[href]')) {
+            if (!link.getAttribute('href').startsWith('#')) link.removeAttribute('href');
+        }
+        for (const script of scripts) if (script.hasAttribute('defer')) content.append(script);
+        // Never grant allow-same-origin. The archive has no access to the
+        // viewer's DOM, storage or service worker. The CSP also blocks direct
+        // subresource requests, network APIs, forms and nested app frames.
+        const isolated = document.createElement('iframe');
+        isolated.setAttribute('sandbox', 'allow-scripts');
+        isolated.credentialless = true;
+        isolated.referrerPolicy = 'no-referrer';
+        isolated.title = 'Archived page';
+        isolated.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;background:Canvas;visibility:hidden';
+        isolated.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; " +
+            "media-src data:; form-action 'none'; base-uri 'none'; worker-src 'none'; connect-src 'none'; frame-src 'none'" +
+            '"><meta name="referrer" content="no-referrer">' + template.innerHTML;
+        isolated.addEventListener('load', () => {
+            if (pendingReplay === doc) isolated.style.visibility = 'visible';
+        }, {once: true});
+        interactive = isolated;
+        document.getElementById('replay-root').append(isolated);
+    }
+
     function replayDocumentLoaded(root) {
         for (const element of root.querySelectorAll('*')) {
             if (element.shadowRoot && replayDocumentLoaded(element.shadowRoot)) return true;
@@ -126,8 +287,14 @@
                     // Matching color schemes permit a transparent document canvas.
                     // Give this frame its own Canvas backdrop so the viewer's white
                     // background cannot show behind dark-mode foreground colors.
+                    if (scriptless && child.performance.getEntriesByType('navigation')[0]?.responseStatus >= 400) continue;
                     element.style.backgroundColor = 'Canvas';
                     sizeReplayDocument(element, doc);
+                    // Keep first paint and the cached preview independent of
+                    // script startup. Cards and preloads use the inert page.
+                    if (scriptless && window.name !== 'replay-preload') {
+                        activateRecordedPage(element, doc).catch(error => console.warn('WACZ interactive replay:', error));
+                    }
                     return true;
                 }
                 if (replayDocumentLoaded(doc)) return true;
@@ -145,6 +312,8 @@
                 window.archiveboxReplayReady = null;
                 replayResizeObserver?.disconnect();
                 measuredDocument = null;
+                pendingReplay = null;
+                interactive?.remove();
                 watchReplayDocument();
             }
             if (event.detail && event.detail.loading === false) {
@@ -169,7 +338,9 @@
     function watchReplayDocument() {
         clearInterval(replayPoll);
         replayPoll = setInterval(() => {
-            if (!window.archiveboxReplayReady || window.archiveboxReplayError || !replayDocumentLoaded(document)) return;
+            // A scriptless Wombat page cannot send its page-loaded message.
+            // Use the actual same-origin document and navigation status instead.
+            if ((!scriptless && !window.archiveboxReplayReady) || window.archiveboxReplayError || !replayDocumentLoaded(document)) return;
             clearInterval(replayPoll);
             parent.postMessage({type: 'archivebox-replay-painted'}, '*');
         }, 50);
@@ -186,13 +357,18 @@
         replayWorkerReady
             .then(async (worker) => {
                 const index = {{ replay_index }};
-                if (!index.size) return;
+
                 const channel = new MessageChannel();
                 const ready = new Promise(resolve => {
-                    channel.port1.onmessage = () => { channel.port1.close(); resolve(); };
+                    channel.port1.onmessage = event => {
+                        scriptless = !!event.data?.scriptless;
+                        channel.port1.close();
+                        resolve();
+                    };
                 });
                 worker.postMessage({type: 'archivebox-replay-index', url: document.getElementById('replay-root').dataset.source, index}, [channel.port2]);
-                await ready;
+                // No metadata means there is nothing to gate the UI on.
+                if (index.size) await ready;
             })
             .then(() => customElements.whenDefined('replay-web-page'))
             .then(mountReplay)

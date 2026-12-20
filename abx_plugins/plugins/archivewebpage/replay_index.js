@@ -81,6 +81,10 @@
     if (client.origin !== self.location.origin || url.origin !== client.origin ||
         url.pathname !== client.pathname || client.searchParams.get('preview') !== '1') return;
     const {size, ranges, version} = event.data.index;
+    // Share the existing initialization handshake. A recording with no
+    // inline ZIP index still needs the worker's replay policy.
+    const ready = () => event.ports[0]?.postMessage({ready: true, scriptless: !!self.sw?.archiveboxScriptless});
+    if (!size) return ready();
     if (!Number.isSafeInteger(size) || size <= 0 || !Array.isArray(ranges)) return;
     let total = 0;
     const decoded = [];
@@ -103,7 +107,7 @@
       // the memory bound until they finish, even across repeated navigations.
       if (block.complete && !indexes.has(key.split('\n')[0])) blocks.delete(key);
     }
-    event.ports[0]?.postMessage({ready: true});
+    ready();
   });
   self.fetch = (input, init) => {
     const url = typeof input === 'string' ? new URL(input, self.location.href).href : input.url || input.href;

@@ -7,11 +7,15 @@
     throw new Error("Missing ReplayWeb.page document handler");
   }
   const handleFetch = worker.handleFetch;
+  // Tell the installed viewer that the regular replay document is passive.
+  // Only a second, opaque frame may execute code from the recording.
+  worker.archiveboxScriptless = true;
   worker.handleFetch = async function (event) {
     const response = await handleFetch.call(this, event);
     if (!event.request.url.startsWith(this.replayPrefix) || !response.body) return response;
 
     const headers = new Headers(response.headers);
+    headers.set("X-ArchiveBox-Replay", "scriptless");
     // Keep upstream restrictions and stream the original bytes. A document
     // policy alone cannot prevent a script being used as a subresource.
     // Opaque origins lose their service worker, sending nested documents and

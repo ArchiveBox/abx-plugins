@@ -31,8 +31,13 @@ def test_replay_uses_supplied_asset_base_without_inferring_host_routes():
 
 
 @pytest.mark.parametrize(
-    "supported, missing_record",
-    [(True, False), (False, False), (True, True)],
+    "supported, missing_record, shared_host",
+    [
+        (True, False, False),
+        (False, False, False),
+        (True, True, False),
+        (True, False, True),
+    ],
 )
 def test_replay_reports_real_document_or_unsupported_platform(
     tmp_path,
@@ -40,8 +45,11 @@ def test_replay_reports_real_document_or_unsupported_platform(
     require_chrome_runtime,
     supported,
     missing_record,
+    shared_host,
 ):
     """Use an actual insecure origin to exercise absent SW, without API overrides."""
+    from time import monotonic
+
     from playwright.sync_api import sync_playwright
     from werkzeug.wrappers import Response
     from abx_plugins.plugins.base.testing import install_required_binary_from_config
@@ -55,6 +63,11 @@ def test_replay_reports_real_document_or_unsupported_platform(
     )
     config = load_config(plugin_dir / "config.json", hydrate_binaries=False)
     fixture = Path(__file__).parent / "fixtures/replay/iframetest.wacz"
+    if shared_host:
+        # Real output of ArchiveBox's all-plugin browser test. The caption
+        # only changes on a click handled by a recorded external script.
+        fixture = fixture.with_name("caption.wacz")
+        config = config.model_copy(update={"SHOULD_NEUTER_RISKY_REPLAY": True})
     source = "/archivewebpage/capture.wacz"
     for asset in ("ui.js", "sw-index.js", "sw.js", "replay.html"):
         response = presentation.serve_replay_asset(f"replay/{asset}", config)
@@ -125,21 +138,44 @@ def test_replay_reports_real_document_or_unsupported_platform(
                 "messages.some(message => message.type === 'archivebox-replay-painted')",
             )
             replay = next(frame for frame in page.frames if "/replay/w/" in frame.url)
-            assert "Outside iframe" in replay.locator("body").inner_text()
+            if shared_host:
+                from playwright.sync_api import expect
+
+                expect(replay.locator("#caption")).to_have_text("Change caption")
+                viewer = next(
+                    frame for frame in page.frames if "preview=1" in frame.url
+                )
+                active = viewer.locator('iframe[title="Archived page"]')
+                expect(active).to_have_attribute("sandbox", "allow-scripts")
+                recorded = active.element_handle().content_frame()
+                assert recorded.evaluate("self.origin") == "null"
+                recorded.get_by_role("button", name="Change caption").click()
+                expect(recorded.locator("#caption")).to_have_text("Caption changed")
+                expect(replay.locator("#caption")).to_have_text("Change caption")
+                expect(recorded.locator("img")).to_have_js_property("naturalWidth", 20)
+            else:
+                assert "Outside iframe" in replay.locator("body").inner_text()
             for width, height in ((390, 240), (768, 1024), (1440, 900), (320, 568)):
                 page.set_viewport_size({"width": width, "height": height})
                 page.wait_for_function(
                     "messages.some(message => message.type === 'archivebox-preview-height')",
                 )
-                replay.wait_for_function(
-                    "document.documentElement.scrollHeight <= innerHeight + 1",
-                )
+                # Poll from Playwright. wait_for_function uses eval on later
+                # animation frames, which the recorded document's CSP blocks.
+                # Wait for the new width to propagate before testing overflow.
+                target = page.locator("#replay").evaluate("el => el.clientWidth")
+                deadline = monotonic() + 30
                 for frame in page.frames:
                     if frame == page.main_frame or frame.parent_frame == replay:
                         continue
-                    frame.wait_for_function(
-                        "document.documentElement.scrollHeight <= innerHeight + 1",
-                    )
+                    while True:
+                        layout = frame.evaluate(
+                            "[innerWidth, innerHeight, document.documentElement.scrollHeight]",
+                        )
+                        if layout[0] == target and layout[2] <= layout[1] + 1:
+                            break
+                        assert monotonic() < deadline, (frame.url, target, layout)
+                        page.wait_for_timeout(50)
             assert not page.evaluate(
                 "messages.some(message => message.type === 'archivebox-replay-error')",
             )
