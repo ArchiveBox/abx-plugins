@@ -77,10 +77,25 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
       await page.bringToFront();
       // draw.io adds the loaded page ID to its URL after opening the source.
       // Baseline the settled document rather than that provider-owned startup.
-      await page.waitForFunction(() => {{
-        const container = document.querySelector('.geDiagramContainer');
-        return container && getComputedStyle(container).visibility !== 'hidden' && decodeURIComponent(location.hash).includes('\"pageId\"');
-      }}, {{timeout:Number(process.argv[3])*1000}});
+      try {{
+        await page.waitForFunction(() => {{
+          const container = document.querySelector('.geDiagramContainer');
+          return container && getComputedStyle(container).visibility !== 'hidden' && decodeURIComponent(location.hash).includes('\"pageId\"');
+        }}, {{timeout:Number(process.argv[3])*1000}});
+      }} catch (error) {{
+        // Navigation can return 200 while the editor is still waiting on the
+        // XML source. Report the public editor state, never cookies or URLs.
+        console.error("draw.io startup", await page.evaluate(() => ({{
+          title: document.title,
+          ready: document.readyState,
+          diagram: !!document.querySelector('.geDiagramContainer'),
+          source: performance.getEntriesByType('resource')
+            .filter(entry => new URL(entry.name).hostname === 'raw.githubusercontent.com')
+            .map(entry => entry.responseStatus),
+          dialog: document.querySelector('.geDialog')?.innerText.slice(0, 160),
+        }})));
+        throw error;
+      }}
       await page.evaluate(() => {{
         window.__abxExportObservedInputs = [];
         for (const type of ['pointerdown', 'mousedown', 'click', 'keydown', 'input']) {{

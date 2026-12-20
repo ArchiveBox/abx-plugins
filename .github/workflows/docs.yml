@@ -31,7 +31,9 @@ jobs:
     if: needs.changes.outputs.changed == 'true' && github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main'
     name: Documentation code blocks / ${{ matrix.ugnas && 'providers' || 'hosted' }}
     # Provider READMEs inherit the same required egress as their live tests.
-    runs-on: ${{ matrix.ugnas && fromJSON('["self-hosted","ugnas-linux"]') || 'ubuntu-26.04' }}
+    # Browser exports need the 5–6 GiB ugNAS workers. Smaller workers share
+    # the egress label but hit the memory reserve before the export finishes.
+    runs-on: ${{ matrix.ugnas && fromJSON('["self-hosted","ugnas-linux","provider-capture"]') || 'ubuntu-26.04' }}
     environment: provider-capture
     permissions:
       contents: read
