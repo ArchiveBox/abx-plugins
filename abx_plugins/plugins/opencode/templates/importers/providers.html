@@ -114,6 +114,10 @@
                 if (tab) {
                     if (tab.getAttribute('aria-selected') !== 'true') tab.click();
                     if (tab.getAttribute('aria-selected') !== 'true') return;
+                    // The runtime includes free models even on a fresh install.
+                    // Only user connections appear in Connected providers.
+                    const connected = doc.querySelector('[data-component=connected-providers-section]');
+                    if (connected) form.toggleAttribute('data-connected', !!connected.querySelector('.settings-v2-provider-row'));
                     ready = true;
                     loading.remove();
                     frame.style.visibility = 'visible';
@@ -181,6 +185,9 @@
         body.delete('config'); body.set('settings_editor','1'); body.set('_continue','1');
         const toggled = enabled.checked !== enabled.defaultChecked;
         enabled.disabled = true;
+        // Disabling closes the proxy immediately. Stop its in-flight page
+        // before submitting so it cannot request assets after shutdown.
+        if (toggled && !enabled.checked) pane.replaceChildren();
         for (const input of [...fields.querySelectorAll('input:not([type=checkbox])'), enabled]) {
             if (input === enabled ? input.checked === input.defaultChecked : input.value === input.defaultValue) continue;
             body.append('settings_changed',input.dataset.configKey);
@@ -199,7 +206,10 @@
             enabled.checked = enabled.defaultChecked;
             enabled.disabled = save.disabled = false;
             status.textContent = error.message;
-            if (toggled) showSettings(true);
+            if (toggled) {
+                if (enabled.checked) openCode();
+                showSettings(true);
+            }
         }
     };
 })();
