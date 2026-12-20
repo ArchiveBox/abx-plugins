@@ -75,13 +75,20 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
     if (process.argv[2] === 'start') {{
       // Start with the real capture tab focused, as if the user opened it.
       await page.bringToFront();
-      // draw.io adds the loaded page ID to its URL after opening the source.
-      // Baseline the settled document rather than that provider-owned startup.
+      // Finish normal editor startup before observing export interactions.
+      // The page ID independently verifies that the shared source loaded.
+      const {{waitForDiagram}} = require({json.dumps(str(HOOK))});
+      const deadline = Date.now() + Number(process.argv[3])*1000;
+      const remaining = () => {{
+        if (Date.now() >= deadline) throw new Error("Editor startup deadline exceeded");
+        return deadline - Date.now();
+      }};
       try {{
+        await waitForDiagram(page, remaining);
         await page.waitForFunction(() => {{
           const container = document.querySelector('.geDiagramContainer');
-          return container && getComputedStyle(container).visibility !== 'hidden' && decodeURIComponent(location.hash).includes('\"pageId\"');
-        }}, {{timeout:Number(process.argv[3])*1000}});
+          return container && getComputedStyle(container).visibility !== 'hidden' && decodeURIComponent(location.hash).includes('"pageId"');
+        }}, {{timeout:remaining()}});
       }} catch (error) {{
         // Navigation can return 200 while the editor is still waiting on the
         // XML source. Report the public editor state, never cookies or URLs.

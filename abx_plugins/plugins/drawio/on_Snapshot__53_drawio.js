@@ -21,6 +21,28 @@ const {
 } = require("../chrome/chrome_utils.js");
 const { saveDownloads } = require("../base/downloads.js");
 
+// draw.io can fall back to the classic editor during startup. Its
+// restart notice blocks opening the shared XML. Acknowledge only that
+// notice, never access prompts or dialogs belonging to the document.
+async function waitForDiagram(page, remaining) {
+  const ready = await page.waitForFunction(() => {
+    const dialog = document.querySelector(".geDialog");
+    if (dialog?.innerText.trim() === "Changes will take effect after a restart of the application.\nOK") {
+      return [...dialog.querySelectorAll("button")].find(button => button.innerText.trim() === "OK");
+    }
+    const diagram = document.querySelector(".geDiagramContainer");
+    return !!diagram?.checkVisibility({ checkVisibilityCSS: true });
+  }, { timeout: remaining() });
+  if (ready.asElement()) {
+    await ready.asElement().click();
+    await page.waitForSelector(".geDiagramContainer", {
+      visible: true,
+      timeout: remaining(),
+    });
+  }
+  await ready.dispose();
+}
+
 async function main() {
   const config = loadConfig();
   const { url } = parseArgs();
@@ -129,10 +151,7 @@ async function main() {
         // The filename header is optional across editor layouts.
         phase = "Waiting for loaded diagram";
         console.error(`draw.io export: ${phase}`);
-        await page.waitForSelector(".geDiagramContainer", {
-          visible: true,
-          timeout: remaining(),
-        });
+        await waitForDiagram(page, remaining);
         const fileButton = '::-p-aria([name="File"][role="button"])';
         await click((await page.$(fileButton)) ? fileButton : ".geMenubar ::-p-text(File)");
         // Current editors choose the format inside Export. Classic editors
@@ -246,7 +265,8 @@ async function main() {
     await browser.disconnect();
   }
 }
-main().catch((error) => {
+module.exports = { waitForDiagram };
+if (require.main === module) main().catch((error) => {
   console.error(error.stack || error.message);
   emitArchiveResultRecord("failed", error.message);
   process.exitCode = 1;
