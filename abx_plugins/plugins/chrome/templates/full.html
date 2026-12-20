@@ -23,13 +23,17 @@
   };
   const get=async(name,json=false)=>{try{const url=new URL(name,folder);url.search=output.search;url.searchParams.set('raw','1');const r=await fetch(url);if(!r.ok)return null;return json?await r.json():await r.text()}catch{return null}};
   const short=value=>{const s=String(value||'').trim();return s.length>24?`${s.slice(0,12)}…${s.slice(-8)}`:s};
-  Promise.all([get('navigation.json',true),get('browser.json',true),get('target_id.txt'),get('cdp_url.txt'),get('url.txt'),get('../index.jsonl')]).then(([nav,browser,target,endpoint,savedURL,index])=>{
-    target=target?.trim();endpoint=endpoint?.trim();const records=(index||'').split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}});
+  Promise.all([get('navigation.json',true),get('browser.json',true),get('cdp_url.txt'),get('../index.jsonl')]).then(async ([nav,browser,endpoint,index])=>{
+    endpoint=endpoint?.trim();const records=(index||'').split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}});
     const binaries=records.filter(record=>record.type==='Binary'&&/chrom(e|ium)/i.test(record.name||''));
     const results=records.filter(record=>record.type==='ArchiveResult'&&record.plugin==='chrome');
     const processes=records.filter(record=>record.type==='Process'&&(record.plugin==='chrome'||(record.cmd||[]).some(part=>/[/]chrome[/]on_/.test(part))));
-    if(!target)for(const result of results){const match=(result.output_str||'').match(/(?:^|\s)target=([^\s]+)/);if(match)target=match[1]}
-    const requested=nav?.url||savedURL?.trim()||'',finalURL=nav?.finalUrl||requested;let host='Chrome tab';try{host=new URL(finalURL).hostname||host}catch{}
+    // Tab cleanup removes these two markers. Only older or incomplete
+    // captures without the saved records need to look for them on disk.
+    let target;
+    for(const result of results){const match=(result.output_str||'').match(/(?:^|\s)target=([^\s]+)/);if(match)target=match[1]}
+    target ||= (await get('target_id.txt'))?.trim();
+    const requested=nav?.url||(await get('url.txt'))?.trim()||'',finalURL=nav?.finalUrl||requested;let host='Chrome tab';try{host=new URL(finalURL).hostname||host}catch{}
     const status=nav?.status;
     const shell=el('section',null,'panel browser chrome-window'),top=el('div',null,'chrome-top'),tabs=el('div',null,'tabs'),lights=el('div',null,'lights');[['#ff5f57'],['#febc2e'],['#28c840']].forEach(([color])=>{const dot=el('span',null,'light');dot.style.background=color;lights.append(dot)});const tab=el('div',null,'tab');tab.append(el('span','🌐'),el('span',host,'tab-title'),el('span','×','muted'));tabs.append(lights,tab);top.append(tabs);
     const toolbar=el('div',null,'toolbar');toolbar.append(el('span','‹','muted'),el('span','›','muted'),el('span','↻','muted'));const omni=el('div',null,'omnibox');omni.append(el('span',finalURL?.startsWith('https:')?'🔒 ':'◯ '),el('span',finalURL||requested||'about:blank'));toolbar.append(omni,el('span','⋮','muted'));top.append(toolbar);shell.append(top);
