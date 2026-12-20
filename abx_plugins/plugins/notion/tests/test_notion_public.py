@@ -245,10 +245,17 @@ const utils = require(process.argv[1]);
 (async () => {
   const {browser, page} = await utils.connectToPage({chromeSessionDir: process.argv[2]});
   try {
-    // Login can advance from email entry to a one-time-code field. Keep the
-    // real-page regression anchored on the visible login container itself.
-    await page.waitForSelector('.notion-login', {visible: true});
-    if (await page.$('.notion-page-content')) throw new Error('Expected anonymous login wall');
+    // Notion presents a login wall or a missing-page notice when a
+    // previously shared document is withdrawn. Verify the actual surface
+    // independently of the hook, including its specific failure reason.
+    const wall = await page.waitForFunction(() => {
+      if (document.querySelector('.notion-page-content')) return false;
+      if (document.querySelector('.notion-login')?.checkVisibility()) return 'login';
+      if (document.body.innerText.includes("This page couldn’t be found") &&
+          document.body.innerText.includes("You may not have access")) return 'missing';
+      return false;
+    });
+    console.log(await wall.jsonValue());
     await page.screenshot({path: process.argv[3]});
   } finally { await browser.disconnect(); }
 })().catch(error => { console.error(error); process.exit(1); });
@@ -274,5 +281,6 @@ const utils = require(process.argv[1]);
         assert result.returncode == 1, result.stderr
         record = parse_jsonl_output(result.stdout)
         assert record and record["status"] == "failed", result.stdout
-        assert record["output_str"] == "Notion page requires login", result.stdout
+        expected = {"login": "Notion page requires login", "missing": "Notion page not found"}
+        assert record["output_str"] == expected[login.stdout.strip()], result.stdout
         assert not (chrome.parent / "notion").exists()

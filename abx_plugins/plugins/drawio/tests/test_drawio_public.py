@@ -97,6 +97,10 @@ const {{connectToPage,getTargetIdFromTarget}} = require({json.dumps(str(CHROME_U
           title: document.title,
           ready: document.readyState,
           diagram: !!document.querySelector('.geDiagramContainer'),
+          editor: [window.EditorUi?.VERSION, window.SimpleUi?.scriptsState, window.SimpleUi?.cssState],
+          assets: performance.getEntriesByType('resource')
+            .filter(entry => /fusion[.]min[.](js|css)$/.test(new URL(entry.name).pathname))
+            .map(entry => [new URL(entry.name).pathname, entry.responseStatus]),
           source: performance.getEntriesByType('resource')
             .filter(entry => new URL(entry.name).hostname === 'raw.githubusercontent.com')
             .map(entry => entry.responseStatus),

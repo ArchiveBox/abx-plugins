@@ -127,7 +127,13 @@ async function main() {
           // An external redirect retains the original page ID. Notion renders
           // a notice and an outbound link here instead of document blocks.
           if (!document.querySelector(".notion-page-content")) {
-            const notice = [...document.querySelectorAll("p")].find(
+            // Notion also serves a 200 app shell for withdrawn pages.
+            // Check only outside document content so matching prose in a
+            // real article can never suppress its export.
+            const paragraphs = [...document.querySelectorAll("p")];
+            if (paragraphs.some((p) => p.innerText.trim() === "This page couldn’t be found" && p.getClientRects().length))
+              return "missing";
+            const notice = paragraphs.find(
               (p) => p.innerText.trim() === "Continue to external site" && p.getClientRects().length,
             );
             const link = notice?.nextElementSibling?.querySelector("a[href]");
@@ -143,6 +149,7 @@ async function main() {
       const state = await ready.jsonValue();
       await ready.dispose();
       if (state === "login") throw new Error("Notion page requires login");
+      if (state === "missing") throw new Error("Notion page not found");
       if (state === "redirect")
         return emitArchiveResultRecord("noresults", "Notion redirects to an external site");
       const waitForPageData = async () => {

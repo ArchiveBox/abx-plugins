@@ -25,6 +25,9 @@ const { saveDownloads } = require("../base/downloads.js");
 // restart notice blocks opening the shared XML. Acknowledge only that
 // notice, never access prompts or dialogs belonging to the document.
 async function waitForDiagram(page, remaining) {
+  // The editor can replace its startup notice with the loaded diagram
+  // while Puppeteer scrolls the button into view. Only a detached notice
+  // may disappear here. In either case require the actual diagram below.
   const ready = await page.waitForFunction(() => {
     const dialog = document.querySelector(".geDialog");
     if (dialog?.innerText.trim() === "Changes will take effect after a restart of the application.\nOK") {
@@ -32,15 +35,24 @@ async function waitForDiagram(page, remaining) {
     }
     const diagram = document.querySelector(".geDiagramContainer");
     return !!diagram?.checkVisibility({ checkVisibilityCSS: true });
-  }, { timeout: remaining() });
-  if (ready.asElement()) {
-    await ready.asElement().click();
-    await page.waitForSelector(".geDiagramContainer", {
-      visible: true,
-      timeout: remaining(),
-    });
+  }, { timeout: remaining(), polling: 100 });
+  try {
+    const button = ready.asElement();
+    if (button) {
+      try {
+        await button.click();
+      } catch (error) {
+        if (!error.message.includes("Node is detached") || await button.evaluate(el => el.isConnected)) throw error;
+      }
+    }
+  } finally {
+    await ready.dispose();
   }
-  await ready.dispose();
+  // Background tabs throttle the animation frames used by waitForSelector.
+  await page.waitForFunction(() => {
+    const diagram = document.querySelector(".geDiagramContainer");
+    return diagram?.checkVisibility({ checkVisibilityCSS: true }) && diagram.getBoundingClientRect().width > 0;
+  }, { timeout: remaining(), polling: 100 });
 }
 
 async function main() {
