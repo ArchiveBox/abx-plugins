@@ -33,7 +33,7 @@ jobs:
     if: github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     outputs:
-      provider-matrix: ${{ steps.matrix.outputs.provider-matrix }}
+      provider-matrix: ${{ steps.providers.outputs.matrix || steps.matrix.outputs.provider-matrix }}
       public-provider-matrix: ${{ steps.matrix.outputs.public-provider-matrix }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -44,6 +44,30 @@ jobs:
           CI_TEST_EVENT: ${{ github.event_name }}
           CI_RUN_PAID_CAPTCHA: ${{ github.event_name == 'workflow_dispatch' && inputs.run_paid_captcha == true }}
         run: python3 .github/ci_test_matrix.py >> "$GITHUB_OUTPUT"
+
+      - name: Check for an online provider runner
+        id: providers
+        if: contains(fromJSON(steps.matrix.outputs.provider-matrix).*.ugnas, true)
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          PROVIDERS: ${{ steps.matrix.outputs.provider-matrix }}
+        run: |
+          set -Eeuo pipefail
+          # Queue behind busy workers, but never send these tests to a different
+          # network or leave them queued indefinitely when the pool is offline.
+          if ! runners=$(gh api --paginate --slurp 'orgs/ArchiveBox/actions/runners?per_page=100'); then
+            reason='could not check provider-capture runner availability'
+          elif jq -e 'any(.[].runners[]; .status == "online" and
+            (["self-hosted","ugnas-linux","provider-capture"] - [.labels[].name] == []))' <<<"$runners" >/dev/null; then
+            exit 0
+          else
+            reason='no online provider-capture runner'
+          fi
+          while read -r test_path; do
+            echo "::warning::$test_path unverified: $reason"
+            echo "- $test_path unverified: $reason" >> "$GITHUB_STEP_SUMMARY"
+          done < <(jq -r '.[] | select(.ugnas) | .path' <<<"$PROVIDERS")
+          echo "matrix=$(jq -c 'map(select(.ugnas == false))' <<<"$PROVIDERS")" >> "$GITHUB_OUTPUT"
 
   provider-capture:
     name: Authenticated provider / ${{ matrix.test.path }}
