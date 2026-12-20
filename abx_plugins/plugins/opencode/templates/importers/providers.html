@@ -100,8 +100,18 @@
             const style = doc.createElement('style');
             style.textContent = `
               #root,.settings-v2 [role=tablist]{display:none!important}
+              /* OpenCode's web font can leave every label blank on first paint.
+                 Use native text immediately, including in Connect dialogs. */
+              body,[role=dialog],[role=dialog] :is(button,input,span,h2,h3,p){font-family:system-ui,sans-serif!important}
               [data-variant=settings] [data-slot=dialog-container],.settings-v2-dialog{width:100vw!important;height:100dvh!important;max-width:none!important;max-height:none!important;border-radius:0!important}
               .settings-v2-provider-row{flex-wrap:wrap;gap:8px}.settings-v2-provider-lead{flex:1 1 150px!important;min-width:130px!important}
+              @media(max-width:520px){
+                .settings-v2-tab-header{padding:18px 16px!important}
+                .settings-v2-providers{padding:0 16px 16px!important;gap:18px!important}
+                .settings-v2-providers .settings-v2-section{gap:4px!important}
+                .settings-v2-providers [data-component=settings-v2-list]{padding-inline:12px!important;margin-top:6px!important}
+                .settings-v2-provider-row{padding:14px 0!important}
+              }
             `;
             doc.head.append(style);
             let opening = false, ready = false;
@@ -113,7 +123,7 @@
                 const tab = doc.querySelector('[role=tab][data-key=providers]');
                 if (tab) {
                     if (tab.getAttribute('aria-selected') !== 'true') tab.click();
-                    if (tab.getAttribute('aria-selected') !== 'true') return;
+                    if (tab.getAttribute('aria-selected') !== 'true' || !doc.querySelector('.settings-v2-providers .settings-v2-provider-name')) return;
                     // The runtime includes free models even on a fresh install.
                     // Only user connections appear in Connected providers.
                     const connected = doc.querySelector('[data-component=connected-providers-section]');

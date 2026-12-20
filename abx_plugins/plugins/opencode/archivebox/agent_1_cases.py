@@ -33,6 +33,10 @@ def test_opencode_disabled_via_cli_stays_disabled(admin_client, initialized_arch
         assert b"abx_plugins/plugins/opencode/README.md" in page.content
         assert b"opencode-agent-frame" not in page.content
         assert b'<dialog id="providers"' in page.content
+        assert b"Enable AI Features<small>(Powered by OpenCode)</small>" in page.content
+        assert b"Enable OpenCode Agent" not in page.content
+        assert b'frame.src = "/admin/agent/opencode/"' in page.content
+        assert b"?providers=1" not in page.content
     feeds = get_importers()
     assert ("importers_browser", "google_sheet_rows") in feeds
     for plugin, feed in feeds:
