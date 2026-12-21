@@ -171,7 +171,6 @@ def add_urls_from_text_chunk(
                 cleaned_url
                 and cleaned_url != source_url
                 and not SCHEMA_URL_REGEX.match(cleaned_url)
-                and not STYLESHEET_URL_REGEX.match(cleaned_url)
             ):
                 urls_found.add(cleaned_url)
     # Keep the opening quote (including &apos;) for a URL at the next boundary.
@@ -377,7 +376,9 @@ def main(
                 },
             )
         records.append(record)
-        emit_snapshot_record(record)
+        # Preserve stylesheet references for link search without scheduling them.
+        if not STYLESHEET_URL_REGEX.match(found_url):
+            emit_snapshot_record(record)
 
     # Emit ArchiveResult record to mark completion
     status, output_str = persist_records(records, urls_file)

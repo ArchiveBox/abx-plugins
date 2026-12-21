@@ -65,10 +65,26 @@ URL_EDGE_STRIP_CHARS = " \t\r\n\"''<>[]()"
 URL_TRAILING_ARTIFACTS = ".,;:!?)\\'\""
 
 
+class Links(dict[str, str]):
+    def __init__(self, depth: int):
+        super().__init__()
+        self.depth = depth
+
+    def add(self, url: str, resource_type: str) -> None:
+        # Keep embedded resources searchable without streaming them as pages.
+        # The raw scan also sees absolute src URLs after handle_starttag.
+        if url not in self:
+            self[url] = resource_type
+            if not resource_type and not STYLESHEET_URL_REGEX.match(url):
+                emit_snapshot_record(
+                    {"url": url, "plugin": PLUGIN_NAME, "depth": self.depth},
+                )
+
+
 class HrefParser(HTMLParser):
     """Extract href URLs and explicit absolute URLs while streaming one HTML source."""
 
-    def __init__(self, *, root_url: str, urls_found: set[str]):
+    def __init__(self, *, root_url: str, urls_found: Links):
         super().__init__()
         self.root_url = root_url
         # root_url is usually Chrome's encoded URI (/%C3%BCber) while hrefs
@@ -103,14 +119,10 @@ class HrefParser(HTMLParser):
         self.updatepos(0, consumed)
         self.rawdata = self.rawdata[consumed:]
 
-    def _add_url(self, url: str) -> None:
+    def _add_url(self, url: str, resource_type: str = "") -> None:
         try:
             normalized = normalize_url(url, root_url=self.root_url)
             if not normalized.lower().startswith(HTTP_PREFIXES):
-                return
-            # The raw HTML scan also sees stylesheet hrefs in <link> and scripts.
-            # Keep these assets out of both streamed snapshots and urls.jsonl.
-            if STYLESHEET_URL_REGEX.match(normalized):
                 return
             normalized_uri = iri_to_uri(normalized)
         except ValueError:
@@ -119,13 +131,28 @@ class HrefParser(HTMLParser):
         if normalized_uri != self.root_uri:
             self.urls_found.add(
                 unescape(normalized) if "&" in normalized else normalized,
+                resource_type,
             )
 
     def handle_starttag(self, tag, attrs):
-        if tag == "a":
-            for attr, value in attrs:
-                if attr == "href" and value:
-                    self._add_url(value)
+        if tag not in ("a", "img", "script", "link"):
+            return
+        values = dict(attrs)
+        url = values.get("src" if tag in ("img", "script") else "href")
+        if not url or url.startswith("data:"):
+            return
+        # Tag context identifies assets even on extensionless CDN paths.
+        if tag == "link":
+            rel = (values.get("rel") or "").lower().split()
+            preload = values.get("as") if "preload" in rel else None
+            if "stylesheet" in rel or preload == "style":
+                self._add_url(url, "stylesheet")
+            elif "icon" in rel:
+                self._add_url(url, "image")
+            elif preload in ("font", "image", "script"):
+                self._add_url(url, preload)
+        else:
+            self._add_url(url, {"a": "", "img": "image", "script": "script"}[tag])
 
     def scan_raw_chunk(self, chunk: str, *, final: bool = False) -> None:
         text = self.raw_tail + chunk
@@ -363,7 +390,7 @@ def iter_html_source_paths():
                 yield resolved
 
 
-def extract_urls_from_reader(reader, *, root_url: str, urls_found: set[str]) -> None:
+def extract_urls_from_reader(reader, *, root_url: str, urls_found: Links) -> None:
     parser = HrefParser(root_url=root_url, urls_found=urls_found)
     while True:
         chunk = reader.read(READ_CHUNK_SIZE)
@@ -430,17 +457,7 @@ def main(
     """Parse HTML and extract href URLs."""
     root_url = resolve_root_url(url)
 
-    class Links(set[str]):
-        # Publish each discovery immediately. Only the final pass writes the
-        # complete, sorted manifest including the later browser outputs.
-        def add(self, link: str) -> None:
-            if link not in self:
-                super().add(link)
-                emit_snapshot_record(
-                    {"url": link, "plugin": PLUGIN_NAME, "depth": depth + 1},
-                )
-
-    urls_found = Links()
+    urls_found = Links(depth + 1)
     if source:
         # Prefer the document before wget converted links for offline use.
         relative = source.relative_to(SNAP_DIR)
@@ -534,6 +551,8 @@ def main(
             "depth": depth + 1,
         }
 
+        if resource_type := urls_found[found_url]:
+            record["resourceType"] = resource_type
         records.append(record)
 
     # Emit ArchiveResult record to mark completion

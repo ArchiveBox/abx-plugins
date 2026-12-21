@@ -262,6 +262,8 @@ class TestParseHtmlUrls:
         httpserver.expect_request("/page").respond_with_data(
             '<link rel="stylesheet" href="https://use.typekit.net/lnb4sjc.css">'
             '<a href="/print.CSS?v=3#header">Print style</a>'
+            '<script src="https://www.googletagmanager.com/gtag/js?id=123"></script>'
+            '<img src="/cover?w=640">'
             '<html xmlns="http://www.w3.org/1999/xhtml">'
             '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"></svg>'
             '<script type="application/ld+json">{"@context":"https://schema.org"}</script>'
@@ -298,13 +300,24 @@ class TestParseHtmlUrls:
             {
                 "type": "ArchiveResult",
                 "status": "succeeded",
-                "output_str": "2 URLs parsed",
+                "output_str": "6 URLs parsed",
             },
         ]
         saved = tmp_path / "parse_html_urls" / "urls.jsonl"
-        assert {
-            json.loads(line)["url"] for line in saved.read_text().splitlines()
-        } == expected_urls
+        links = {
+            row["url"]: row for row in map(json.loads, saved.read_text().splitlines())
+        }
+        assert set(links) == expected_urls | {
+            "https://use.typekit.net/lnb4sjc.css",
+            httpserver.url_for("/print.CSS?v=3#header"),
+            "https://www.googletagmanager.com/gtag/js?id=123",
+            httpserver.url_for("/cover?w=640"),
+        }
+        assert links[httpserver.url_for("/cover?w=640")]["resourceType"] == "image"
+        assert (
+            links["https://www.googletagmanager.com/gtag/js?id=123"]["resourceType"]
+            == "script"
+        )
 
     def test_uses_final_snapshot_url_for_base_expanded_same_page_links(self, tmp_path):
         """Parser rewrites base-expanded same-page links back to the final URL."""

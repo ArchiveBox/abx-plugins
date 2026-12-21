@@ -153,6 +153,7 @@ Also see https://github.com/user/repo for the code.
         result = subprocess.run(
             [str(SCRIPT_PATH), "--url", f"file://{input_file}"],
             cwd=tmp_path,
+            env={**os.environ, "SNAP_DIR": str(tmp_path)},
             capture_output=True,
             text=True,
         )
@@ -166,6 +167,12 @@ Also see https://github.com/user/repo for the code.
         urls = {json.loads(line)["url"] for line in lines}
 
         assert "https://use.typekit.net/lnb4sjc.css" not in urls
+        saved = tmp_path / "parse_txt_urls/urls.jsonl"
+        assert {
+            json.loads(line)["url"] for line in saved.read_text().splitlines()
+        } == urls | {
+            "https://use.typekit.net/lnb4sjc.css",
+        }
         assert "http://www.w3.org/1999/02/22-rdf-syntax-ns#" not in urls
         assert "http://purl.org/dc/elements/1.1/" not in urls
         assert "https://blog.example.com/post" in urls
