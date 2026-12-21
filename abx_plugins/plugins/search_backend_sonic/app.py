@@ -110,6 +110,26 @@ def prepare_worker(config):
 def get_services(host, config):
     if not is_sonic_backend_enabled(config):
         return ()
+    machine_id = getattr(host, "machine_id", None)
+    if machine_id and not config_value(config, "SONIC_DIR"):
+        # A shared data volume must never have two RocksDB writers. Only
+        # the first named machine can adopt a pre-existing single-node store.
+        base = get_sonic_dir(config)
+        owner = base / "store" / "machine_id"
+        directory = base / machine_id
+        if (base / "store" / "kv").is_dir():
+            from contextlib import suppress
+            from tempfile import NamedTemporaryFile
+
+            if not owner.exists():
+                with NamedTemporaryFile(dir=owner.parent, mode="w") as stream:
+                    stream.write(machine_id)
+                    stream.flush()
+                    with suppress(FileExistsError):
+                        owner.hardlink_to(stream.name)
+            if owner.read_text() == machine_id:
+                directory = base
+        config = {**dict(config.items()), "SONIC_DIR": str(directory)}
     host = sonic_daemon_bind_host(config)
     port = int(config_value(config, "SEARCH_BACKEND_SONIC_PORT", 1491))
     return (
@@ -125,4 +145,18 @@ def get_services(host, config):
             ).name,
             "identity": (str(get_sonic_dir(config) / "config.cfg"),),
         },
+    )
+
+
+def get_update_jobs(host):
+    from abx_plugins.plugins.base.search_index import index_job
+    from .update import follow, run
+
+    return (
+        index_job(
+            "on_Snapshot__99_index_sonic.py",
+            run,
+            service="worker_sonic",
+            follow=follow,
+        ),
     )

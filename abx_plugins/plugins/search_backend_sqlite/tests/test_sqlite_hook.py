@@ -85,6 +85,7 @@ def test_hook_indexes_sibling_outputs_and_symlinks_sources(
     body_link = output_dir / "htmltotext__htmltotext.txt"
     title_link = output_dir / "title__title.txt"
     assert body_link.is_symlink()
+    assert not body_link.readlink().is_absolute()
     assert title_link.is_symlink()
     assert {path.name for path in output_dir.iterdir() if path.is_symlink()} == {
         "htmltotext__htmltotext.txt",

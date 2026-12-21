@@ -45,7 +45,8 @@ PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_sqlite_config()
 DATA_DIR = Path(CONFIG.DATA_DIR or ".").resolve()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
-OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
+# Update jobs run in scratch space so their outputs never alter a capture.
+OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR") or SNAP_DIR / PLUGIN_DIR)
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 os.chdir(OUTPUT_DIR)
 # File extensions eligible for full-text indexing
@@ -297,7 +298,9 @@ def sync_source_symlinks(contents: list[tuple[str, str, Path]]) -> list[Path]:
         link_path = OUTPUT_DIR / link_name
         if link_path.exists() or link_path.is_symlink():
             link_path.unlink()
-        link_path.symlink_to(source_path)
+        # Absolute links become external to the snapshot when a collection
+        # is copied, so a later rescan would replace them with error files.
+        link_path.symlink_to(os.path.relpath(source_path, link_path.parent))
         links.append(link_path)
     return links
 

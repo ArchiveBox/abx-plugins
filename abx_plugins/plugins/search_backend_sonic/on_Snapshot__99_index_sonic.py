@@ -46,7 +46,8 @@ PLUGIN_NAME = "index_sonic"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_sonic_config()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
-OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
+# Update jobs run in scratch space so their outputs never alter a capture.
+OUTPUT_DIR = Path(os.environ.get("OUTPUT_DIR") or SNAP_DIR / PLUGIN_DIR)
 # File extensions eligible for full-text indexing
 INDEXABLE_EXTENSIONS = {".txt", ".md"}
 # These hooks emit extracted articles or native document exports as HTML.
