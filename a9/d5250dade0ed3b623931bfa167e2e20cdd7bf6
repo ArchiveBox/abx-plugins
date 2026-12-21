@@ -1,0 +1,33 @@
+abx_plugins/plugins/base/url_cleaning.py
+  s_0639e646f52d3b::t_2b9b313bd63948 19-37
+abx_plugins/plugins/parse_html_urls/on_Snapshot__70_parse_html_urls.py
+  s_0639e646f52d3b::t_8f84d70311838c 27-28,111-114,151-152
+abx_plugins/plugins/parse_html_urls/tests/test_parse_html_urls.py
+  s_0639e646f52d3b::t_c1ef074fb26824 263-268,721-728,748-750
+abx_plugins/plugins/parse_txt_urls/on_Snapshot__71_parse_txt_urls.py
+  s_0639e646f52d3b::t_b997241d534191 30-31,170-175
+abx_plugins/plugins/parse_txt_urls/tests/test_parse_txt_urls.py
+  s_0639e646f52d3b::t_2ad511e2329b9a 146-147,168-170
+abx_plugins/plugins/ytdlp/on_Snapshot__31_ytdlp.finite.bg.py
+  s_0639e646f52d3b::t_6833e6022a7353 51,56,283-298,306,437-441
+abx_plugins/plugins/ytdlp/tests/test_ytdlp.py
+  s_0639e646f52d3b::t_3b6a55b80b5995 1801-1912
+abx_plugins/plugins/ytdlp/yt-dlp-plugins/archivebox/yt_dlp_plugins/extractor/archivebox_generic.py
+  s_0639e646f52d3b::t_3842db14d5d790 13-14,16-18,53-58,87,93-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a9d5250dade0ed3b623931bfa167e2e20cdd7bf6",
+  "prompts": {},
+  "sessions": {
+    "s_0639e646f52d3b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28d79-8d39-7e10-a28f-34f1529b0b61",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
