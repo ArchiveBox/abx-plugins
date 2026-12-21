@@ -372,6 +372,9 @@ def test_hashes_include_chrome_evidence_but_not_profiles_or_session_markers(tmp_
         "chrome/cmd.sh": "chrome --js-flags=--random-seed=12345",
         "chrome/extensions/extension.json": '{"version": "1.0"}',
     }
+    # Cross multiple batches in reverse lexical order. Thread completion
+    # order must never change the root hash or the manifest ordering.
+    retained.update({f"responses/{i}.txt": str(i) for i in reversed(range(68))})
     excluded = {
         "chrome/browser.json": '{"ready": true}',
         "chrome/chrome.pid": "123",
@@ -395,6 +398,10 @@ def test_hashes_include_chrome_evidence_but_not_profiles_or_session_markers(tmp_
     )
     assert result.returncode == 0, result.stderr
     manifest = json.loads((tmp_path / "hashes/hashes.json").read_text())
+    assert [row["path"] for row in manifest["files"]] == sorted(retained)
+    assert [row["size"] for row in manifest["files"]] == [
+        len(retained[path].encode()) for path in sorted(retained)
+    ]
     assert {row["path"]: row["hash"] for row in manifest["files"]} == {
         name: hashlib.sha256(content.encode()).hexdigest()
         for name, content in retained.items()

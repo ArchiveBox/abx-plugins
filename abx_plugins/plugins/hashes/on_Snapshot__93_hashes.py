@@ -13,9 +13,12 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
+from itertools import batched
 from pathlib import Path
 from typing import Any
 
@@ -57,7 +60,7 @@ def collect_files(
         "chrome_profile",
         "archivebox-extensions",
     ]
-    files = []
+    paths: list[Path] = []
 
     # os.walk follows each link to classify it even with followlinks=False.
     # Avoid fetching every response alias before skipping it below.
@@ -96,18 +99,32 @@ def collect_files(
             ):
                 continue
 
-            if filepath.is_symlink():
-                # The original sealed inventory covers these same bytes. Avoid
-                # streaming an entire remote gallery again just to hash a link.
-                if len(rel_path.parts) == 2 and (
-                    entry := shared_file_metadata(filepath, os.environ)
-                ):
-                    files.append((rel_path, entry["hash"], entry["size"]))
-                continue
+            paths.append(rel_path)
 
-            file_hash = sha256_file(filepath)
-            file_size = filepath.stat().st_size if filepath.exists() else 0
-            files.append((rel_path, file_hash, file_size))
+    def inspect_file(rel_path: Path) -> tuple[Path, str, int] | None:
+        filepath = snapshot_dir / rel_path
+        # Each metadata request crosses the VM boundary on Windows. One
+        # lstat supplies both the link check and the size of a settled file.
+        info = filepath.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            if len(rel_path.parts) == 2 and (
+                entry := shared_file_metadata(filepath, os.environ)
+            ):
+                return rel_path, entry["hash"], entry["size"]
+            return None
+        return rel_path, sha256_file(filepath), info.st_size
+
+    # Bound both outstanding reads and queued futures. Keep all digest
+    # failures visible and sort by path before building the Merkle tree.
+    files = []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for batch in batched(paths, 32):
+            results = (
+                map(inspect_file, batch)
+                if len(batch) < 8
+                else pool.map(inspect_file, batch)
+            )
+            files.extend(item for item in results if item is not None)
 
     files.sort(key=lambda x: str(x[0]))
     return files
