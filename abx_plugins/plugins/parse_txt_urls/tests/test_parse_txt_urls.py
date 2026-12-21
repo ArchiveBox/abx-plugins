@@ -143,6 +143,8 @@ https://www.iana.org/domains/reserved
         """Test extracting URLs embedded in prose text."""
         input_file = tmp_path / "mixed.txt"
         input_file.write_text("""
+<link rel="stylesheet" href="https://use.typekit.net/lnb4sjc.css">
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
 Check out this great article at https://blog.example.com/post
 You can also visit http://docs.test.org for more info.
 Also see https://github.com/user/repo for the code.
@@ -163,6 +165,9 @@ Also see https://github.com/user/repo for the code.
         ]
         urls = {json.loads(line)["url"] for line in lines}
 
+        assert "https://use.typekit.net/lnb4sjc.css" not in urls
+        assert "http://www.w3.org/1999/02/22-rdf-syntax-ns#" not in urls
+        assert "http://purl.org/dc/elements/1.1/" not in urls
         assert "https://blog.example.com/post" in urls
         assert "http://docs.test.org" in urls
         assert "https://github.com/user/repo" in urls

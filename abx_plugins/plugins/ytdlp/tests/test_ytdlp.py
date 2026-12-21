@@ -1798,3 +1798,115 @@ def test_substack_invalid_metadata_remains_failed(tmp_path, ytdlp_runtime_env, d
     assert "No media found" not in result.stdout, result.stdout
     assert saved_page.read_bytes() == damaged
     assert not list(output.glob("*.mp4"))
+
+
+@pytest.mark.usefixtures("ensure_chrome_test_prereqs")
+@pytest.mark.parametrize("source", ["/story/", "/start"])
+def test_generic_uses_recorded_document_for_embedded_media(
+    tmp_path,
+    httpserver,
+    ytdlp_runtime_env,
+    source,
+):
+    """Chrome has the article already. Only the embedded audio needs a GET."""
+    from abx_plugins.plugins.base.testing import (
+        start_process_and_wait_for_file,
+        wait_for_file,
+    )
+    from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+        CHROME_NAVIGATE_HOOK,
+        chrome_session,
+    )
+
+    url = httpserver.url_for(source)
+    httpserver.expect_request("/start").respond_with_data(
+        status=302,
+        headers={"Location": "/story/"},
+    )
+    httpserver.expect_request("/story/").respond_with_data(
+        '<!doctype html><title>Interview</title><audio controls preload="none" src="clip.wav"></audio>',
+        content_type="text/html",
+    )
+    media = _build_test_wav_bytes()
+    httpserver.expect_request("/story/clip.wav").respond_with_data(
+        media,
+        content_type="audio/wav",
+    )
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (_, _, chrome, env):
+        snap = chrome.parent
+        output = snap / "responses"
+        index = output / "index.jsonl"
+        recorder = next((PLUGINS_ROOT / "responses").glob("on_Snapshot__*_responses.*"))
+        process = start_process_and_wait_for_file(
+            [str(recorder), f"--url={url}"],
+            index,
+            cwd=output,
+            env=env,
+        )
+        try:
+            subprocess.run(
+                [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
+                cwd=chrome,
+                env=env,
+                check=True,
+                timeout=60,
+            )
+            wait_for_file(
+                index,
+                process=process,
+                ready=lambda p: httpserver.url_for("/story/") in p.read_text(),
+            )
+            result = subprocess.run(
+                [str(YTDLP_HOOK), f"--url={url}"],
+                cwd=snap,
+                env={**env, **ytdlp_runtime_env},
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            assert result.returncode == 0, result.stderr
+            record = parse_jsonl_output(result.stdout)
+            assert record and record["status"] == "succeeded"
+            assert sum(req.path == source for req, _ in httpserver.log) == 1
+            assert sum(req.path == "/story/" for req, _ in httpserver.log) == 1
+            (saved,) = (snap / "ytdlp").glob("*.wav")
+            with (
+                wave.open(str(saved)) as audio,
+                wave.open(io.BytesIO(media)) as original,
+            ):
+                assert audio.readframes(audio.getnframes()) == original.readframes(
+                    original.getnframes(),
+                )
+        finally:
+            process.terminate()
+            process.communicate(timeout=30)
+
+
+@pytest.mark.parametrize("path", ["/", "/theme.CSS?v=2"])
+def test_generic_article_files_are_not_media(
+    tmp_path,
+    httpserver,
+    ytdlp_runtime_env,
+    path,
+):
+    """Publisher pages contain 'file' fields for print editions and CSS."""
+    files = [
+        {"file": httpserver.url_for(asset)}
+        for asset in ("/banner.CSS?v=1", "/edition.pdf")
+    ]
+    httpserver.expect_request("/").respond_with_data(
+        f'<html><title>Issue</title><script type="application/json">{json.dumps(files)}</script></html>',
+        content_type="text/html",
+    )
+    result = subprocess.run(
+        [str(YTDLP_HOOK), "--url", httpserver.url_for(path)],
+        cwd=tmp_path,
+        env={**os.environ, **ytdlp_runtime_env, "SNAP_DIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "noresults"
+    assert [req.path for req, _ in httpserver.log] == (["/"] if path == "/" else [])

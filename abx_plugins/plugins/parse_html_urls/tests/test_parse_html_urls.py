@@ -260,6 +260,12 @@ class TestParseHtmlUrls:
     def test_fetches_and_parses_http_html(self, tmp_path, httpserver):
         """Fetch HTTP HTML and persist both relative and absolute outlinks."""
         httpserver.expect_request("/page").respond_with_data(
+            '<link rel="stylesheet" href="https://use.typekit.net/lnb4sjc.css">'
+            '<a href="/print.CSS?v=3#header">Print style</a>'
+            '<html xmlns="http://www.w3.org/1999/xhtml">'
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"></svg>'
+            '<script type="application/ld+json">{"@context":"https://schema.org"}</script>'
+            '<span itemtype="http://schema.org/Person"></span>'
             '<a href="/linked">Local</a>'
             '<a href="https://www.iana.org/domains/example">IANA</a>',
             content_type="text/html",
@@ -712,7 +718,14 @@ def test_stream_saved_html_without_publishing_a_partial_manifest(tmp_path):
     source = tmp_path / "wget/archivebox.io/index.html"
     source.parent.mkdir(parents=True)
     source.write_text('<a href="index.html@local.html">Local</a>')
-    source.with_suffix(".html.orig").write_text('<a href="/news?pg=2">Next</a>')
+    source.with_suffix(".html.orig").write_text(
+        '<link rel="stylesheet" href="https://cdn.viafoura.net/chunks/205.c859ee3ebfa1b7297d57.css?v=1">'
+        '<img src="data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%27%3E">'
+        '<a href="/news?pg=2">Next</a>'
+        '<a href="https://www.w3.org/TR/SVG2/">SVG</a>'
+        '<a href="https://schema.org/Person">Person</a>'
+        '<a href="/article?about=theme.css">Article</a>',
+    )
     command = json.loads((PLUGIN_DIR / "config.json").read_text())["commands"][
         "parse_urls"
     ]
@@ -732,5 +745,8 @@ def test_stream_saved_html_without_publishing_a_partial_manifest(tmp_path):
     records = [json.loads(line) for line in run.stdout.splitlines()]
     assert [(row["type"], row["url"]) for row in records] == [
         ("Snapshot", "https://archivebox.io/news?pg=2"),
+        ("Snapshot", "https://www.w3.org/TR/SVG2/"),
+        ("Snapshot", "https://schema.org/Person"),
+        ("Snapshot", "https://archivebox.io/article?about=theme.css"),
     ]
     assert not (tmp_path / "parse_html_urls/urls.jsonl").exists()

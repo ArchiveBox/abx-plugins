@@ -16,6 +16,25 @@ URL_REGEX = re.compile(
     re.IGNORECASE | re.UNICODE,
 )
 
+# Match the path only. A query like ?about=theme.css can still be an article.
+STYLESHEET_URL_REGEX = re.compile(
+    r"https?://[^/?#]+/[^?#]*\.css(?:[?#]|$)",
+    re.IGNORECASE,
+)
+
+# Raw scans also match namespace identifiers in HTML, XML, JSON-LD and
+# percent-encoded inline SVG. Explicit links are parsed separately.
+SCHEMA_URL_REGEX = re.compile(
+    r"https?://(?:www\.)?(?:"
+    r"w3\.org/(?:1999/(?:xhtml|xlink|02/22-rdf-syntax-ns)|2000/(?:svg|01/rdf-schema)"
+    r"|2001/(?:XMLSchema(?:-instance)?|XMLSchema\.xsd)|2005/Atom|1998/Math/MathML"
+    r"|XML/1998/namespace|TR/[^?#]+\.dtd|ns/[^/?#]+)"
+    r"|schema\.org(?!/docs/)|purl\.org/(?:dc|rss)|xmlns\.com/foaf"
+    r"|ogp\.me/ns|sitemaps\.org/schemas|schemas\.openxmlformats\.org"
+    r")(?=$|[/?#%'\"])",
+    re.IGNORECASE,
+)
+
 QUOTE_DELIMITERS = (
     '"',
     "`",

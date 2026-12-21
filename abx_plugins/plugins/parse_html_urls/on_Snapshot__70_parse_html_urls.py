@@ -24,6 +24,8 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse, urlunparse
 
 from abx_plugins.plugins.base.url_cleaning import (
+    SCHEMA_URL_REGEX,
+    STYLESHEET_URL_REGEX,
     URL_REGEX,
     fix_url_from_markdown,
     sanitize_extracted_url,
@@ -106,6 +108,10 @@ class HrefParser(HTMLParser):
             normalized = normalize_url(url, root_url=self.root_url)
             if not normalized.lower().startswith(HTTP_PREFIXES):
                 return
+            # The raw HTML scan also sees stylesheet hrefs in <link> and scripts.
+            # Keep these assets out of both streamed snapshots and urls.jsonl.
+            if STYLESHEET_URL_REGEX.match(normalized):
+                return
             normalized_uri = iri_to_uri(normalized)
         except ValueError:
             # One malformed href or prose URL must not discard other links.
@@ -141,6 +147,8 @@ class HrefParser(HTMLParser):
                 break
             if not final and end > scan_limit:
                 carry_start = min(carry_start, start)
+                continue
+            if SCHEMA_URL_REGEX.match(match.group(1)):
                 continue
             self._add_url(
                 fix_url_from_markdown(

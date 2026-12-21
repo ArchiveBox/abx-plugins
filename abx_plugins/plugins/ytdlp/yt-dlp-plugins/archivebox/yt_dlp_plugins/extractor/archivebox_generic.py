@@ -10,8 +10,12 @@ Limit comment removal to the native HTML5 extractor's input, preserving scripts.
 """
 
 from html.parser import HTMLParser
+import json
+import os
 import re
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
+
+from yt_dlp.networking import Response  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
 
 from yt_dlp.extractor.generic import GenericIE as UpstreamGenericIE  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
 from yt_dlp.extractor.genericembeds import (  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
@@ -46,6 +50,12 @@ class HTML5MediaEmbedIE(UpstreamHTML5MediaEmbedIE, plugin_name="archivebox"):  #
 
 class GenericIE(UpstreamGenericIE, plugin_name="archivebox"):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
     def _request_webpage(self, url_or_request, *args, **kwargs):
+        # Keep yt-dlp's redirect dispatch and relative media URL resolution.
+        # All other requests, including embedded players, still use HTTP.
+        if captured := os.environ.get("YTDLP_CAPTURED_DOCUMENT"):
+            source, final, path, mime = json.loads(captured)
+            if url_or_request in (source, final):
+                return Response(open(path, "rb"), final, {"Content-Type": mime})
         response = super()._request_webpage(url_or_request, *args, **kwargs)
         # GenericIE discards an already downloaded page and dispatches the
         # final URL as a fresh extraction on every redirect. Medium custom
@@ -74,9 +84,18 @@ class GenericIE(UpstreamGenericIE, plugin_name="archivebox"):  # pyright: ignore
                 urlh.url if urlh else url,
                 info_dict["thumbnail"],
             )
-        return super()._extract_embeds(
+        entries = super()._extract_embeds(
             url,
             webpage,
             urlh=urlh,
             info_dict=info_dict or {},
         )
+        # GenericIE's loose file= match picks up stylesheets and PDF editions.
+        # Ignore those direct guesses before yt-dlp starts a media download.
+        non_media = (".css", ".pdf")
+        return [
+            entry
+            for entry in entries
+            if entry.get("_type")
+            or not urlsplit(entry.get("url", "")).path.lower().endswith(non_media)
+        ]

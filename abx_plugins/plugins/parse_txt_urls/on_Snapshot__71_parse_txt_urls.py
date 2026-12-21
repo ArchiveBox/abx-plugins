@@ -27,6 +27,8 @@ from pathlib import Path
 from urllib.parse import urlparse, unquote
 
 from abx_plugins.plugins.base.url_cleaning import (
+    SCHEMA_URL_REGEX,
+    STYLESHEET_URL_REGEX,
     URL_REGEX,
     fix_url_from_markdown,
     sanitize_extracted_url,
@@ -165,7 +167,12 @@ def add_urls_from_text_chunk(
                 cleaned_url = sanitize_extracted_url(found_url)
             else:
                 cleaned_url = found_url.strip()
-            if cleaned_url and cleaned_url != source_url:
+            if (
+                cleaned_url
+                and cleaned_url != source_url
+                and not SCHEMA_URL_REGEX.match(cleaned_url)
+                and not STYLESHEET_URL_REGEX.match(cleaned_url)
+            ):
                 urls_found.add(cleaned_url)
     # Keep the opening quote (including &apos;) for a URL at the next boundary.
     return "" if final else text[max(0, carry_start - 6) :]

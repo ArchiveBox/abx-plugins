@@ -48,10 +48,12 @@ import psutil
 
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
+    captured_document_path,
     emit_archive_result_record,
     has_netscape_cookie_entries,
     has_staticfile_output,
     load_config,
+    read_source_navigation,
 )
 
 import rich_click as click
@@ -278,6 +280,22 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
         )
     cmd.append(url)
 
+    # The generic extractor otherwise requests the article a second time.
+    # Pass only a completed main document for this URL, never a DOM rewrite.
+    env = {**os.environ, "YTDLP_CAPTURED_DOCUMENT": ""}
+    navigation = read_source_navigation(url, SNAP_DIR)
+    mime = (navigation.get("content_type") or "").split(";", 1)[0].strip().lower()
+    if mime in ("text/html", "application/xhtml+xml"):
+        if document := captured_document_path(SNAP_DIR, url):
+            env["YTDLP_CAPTURED_DOCUMENT"] = json.dumps(
+                [
+                    url,
+                    navigation["finalUrl"],
+                    str(document),
+                    navigation["content_type"],
+                ],
+            )
+
     try:
         print(f"[ytdlp] Starting download (timeout={timeout}s)", file=sys.stderr)
 
@@ -285,6 +303,7 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
         OUTPUT_LINES = []
         process = subprocess.Popen(
             cmd,
+            env=env,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -414,6 +433,11 @@ def main(url: str):
             print("Skipping ytdlp (YTDLP_ENABLED=False)", file=sys.stderr)
             emit_archive_result_record("skipped", "YTDLP_ENABLED=False")
             sys.exit(0)
+
+        # Direct inputs can also be stylesheets, even without HTML discovery.
+        if urlsplit(url).path.lower().endswith(".css"):
+            emit_archive_result_record("noresults", "No media found")
+            return
 
         # Folder URLs are containers, not media. The provider hooks reuse the
         # browser session and download them once, without yt-dlp's separate
