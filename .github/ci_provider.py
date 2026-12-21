@@ -57,7 +57,7 @@ def unavailable(item, reason):
     message = f"{site} provider test unverified: {reason}"
     # Pytest captures test output, so write annotations outside capture.
     with item.config.pluginmanager.getplugin(
-        "capturemanager"
+        "capturemanager",
     ).global_and_fixture_disabled():
         print(f"\n::warning::{message}", flush=True)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
