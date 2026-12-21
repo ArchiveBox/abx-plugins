@@ -1,0 +1,33 @@
+abx_plugins/plugins/search_backend_word2vec/app.py
+  s_557010352b5004::t_6051864e2adc9a 1-61
+abx_plugins/plugins/search_backend_word2vec/config.json
+  s_14a81addcc3034::t_1e3f1e5cb69c1d 27
+abx_plugins/plugins/search_backend_word2vec/search.py
+  s_14a81addcc3034::t_a3cde2d5398da1 41-42,50-51,57,68-69,72-73,75,78-79,82-83,91-92,98,110-113,116
+abx_plugins/plugins/search_backend_word2vec/tests/test_sqlite_scope.py
+  s_557010352b5004::t_2fcc8d0dcee9b0 1-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "97a838f6349d49cfcb8d70a0d0b8c2d475fd6bd7",
+  "prompts": {},
+  "sessions": {
+    "s_14a81addcc3034": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272da-a93e-7a50-9678-5a975c6579ff",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_557010352b5004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272de-befb-7641-b94a-9064172da766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
