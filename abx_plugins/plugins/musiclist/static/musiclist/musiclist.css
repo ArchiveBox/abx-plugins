@@ -1,11 +1,19 @@
-/* The tracks wrap to fit the results pane. A horizontal scrollbar here
-   would also trap the sticky player in a non-scrolling vertical box. */
-.results:has(> abx-musiclist) { overflow: visible !important; }
+/* Share the library's results and pagination rows, then reserve a third
+   row for playback. Stretch across the available height even for one track.
+   Inline-size containment on a subgrid would break row sizing, so measure
+   the table and footer independently inside the plugin instead. */
+.results:has(> abx-musiclist) {
+    overflow: visible !important;
+    align-self: stretch;
+    container-type: normal !important;
+    grid-row-end: span 3 !important;
+    display: grid;
+    grid-template-rows: subgrid;
+}
 abx-musiclist {
-    display: flex;
-    flex-direction: column;
-    min-height: 100%;
-    container-type: inline-size;
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
     --album: clamp(165px, 23%, 300px);
     --columns: 34px minmax(0, 2fr) minmax(0, 1fr) 68px 98px;
     --rule: 1px solid var(--hairline-color, #ddd);
@@ -17,13 +25,14 @@ abx-musiclist :is(strong, small, button span) {
     text-overflow: ellipsis;
     overflow: hidden;
 }
-/* Keep the player after the tracks so the last row and pagination can
-   scroll into view. Short lists use the remaining space above the player. */
-abx-musiclist .music-player:not([hidden]) {
+.music-table, .music-footer { container-type: inline-size; }
+.music-footer {
     position: sticky;
     bottom: var(--progress-monitor-height, 0px);
-    margin-top: auto;
+    grid-row: 3;
     z-index: 1;
+}
+abx-musiclist .music-player:not([hidden]) {
     display: grid;
     grid-template-columns: minmax(190px, 1fr) repeat(5, auto) minmax(185px, 1.4fr) auto auto;
     grid-template-areas: "track shuffle prev play next repeat progress volume download";

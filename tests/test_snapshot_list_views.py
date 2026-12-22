@@ -102,9 +102,14 @@ def test_audio_player_stays_inside_the_swapped_results():
     assert (
         template.index("<abx-musiclist>")
         < template.index('class="music-albums"')
+        < template.index('class="music-footer"')
         < template.index('class="music-player"')
         < template.index("</abx-musiclist>")
     )
+    # A content-height result box leaves the player under the last track
+    # on a short album, even if the footer itself is sticky.
+    assert "align-self: stretch" in css
+    assert "position: sticky" in css
     assert "position: fixed" not in css
     assert "#container" not in css
     assert "#progress-monitor" not in css
