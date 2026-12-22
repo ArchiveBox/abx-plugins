@@ -24,6 +24,7 @@ const {
   summaryExpression,
   taskPrompt,
 } = require("../chrome/snapshot.js");
+const { acquireSessionLock } = require("../chrome/chrome_utils.js");
 const { writeDownloadsIndex } = require("../base/downloads.js");
 const { pathToFileURL } = require("node:url");
 // The official package exposes an import-only entry; resolve it in the runner's
@@ -37,7 +38,7 @@ fs.mkdirSync(outputDir, { recursive: true });
 process.chdir(outputDir);
 const timeoutMs = config.STAGEHAND_TIMEOUT * 1000;
 let connection, browser, page, client, evaluate, disconnect;
-let timer, agentResult, agentTask, cleanupPromise;
+let timer, agentResult, agentTask, cleanupPromise, releaseLock;
 let shuttingDown = false;
 const taskController = new AbortController();
 const started = Date.now();
@@ -55,6 +56,12 @@ async function connectStagehand() {
 
 async function run() {
   connection = await attachSnapshot(config, timeoutMs);
+  // Chrome shares one Stagehand extension across the crawl's tabs. Keep
+  // ownership through the agent handoff and until the final disconnect.
+  releaseLock = await acquireSessionLock(
+    path.join(config.CRAWL_DIR || config.SNAP_DIR, "stagehand", "capture.lock"),
+    timeoutMs,
+  );
   await connectStagehand();
   await confirmMainWorld(evaluate, connection);
   let selectedPrompt = prompt;
@@ -166,7 +173,7 @@ function cleanup() {
         await agentTask?.catch(() => {});
       }
     }
-  })();
+  })().finally(() => releaseLock?.());
   return cleanupPromise;
 }
 process.on("SIGTERM", () => {

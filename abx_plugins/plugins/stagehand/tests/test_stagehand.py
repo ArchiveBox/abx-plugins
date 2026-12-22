@@ -1,11 +1,14 @@
 """Real stagehand snapshot hooks without ArchiveBox."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 
+from abx_plugins.plugins.base.testing import parse_jsonl_records, run_hook
+from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 from abx_plugins.plugins.chrome.tests.browser_hook_helpers import (
     assert_unconfigured_hook,
     read_config_macro,
@@ -43,6 +46,40 @@ def test_script_capture(tmp_path, httpserver, ensure_chrome_test_prereqs):
         tmp_path,
         httpserver,
     )
+
+
+def test_concurrent_stagehand_clients(tmp_path, httpserver, ensure_chrome_test_prereqs):
+    """The extension admits a single client for the entire shared browser."""
+    httpserver.expect_request("/").respond_with_data(
+        "<title>Shared browser</title>",
+        content_type="text/html",
+    )
+    url = httpserver.url_for("/")
+    with chrome_session(tmp_path, test_url=url) as (_, _, chrome_dir, env):
+        snapshot = chrome_dir.parent
+
+        def capture(name):
+            # Keep the first client attached while the other hook starts.
+            script = f"""
+const title = await page.evaluate("new Promise(resolve => setTimeout(() => resolve(document.title), 1000))");
+await (await import("node:fs/promises")).writeFile(outputDir + "/{name}.txt", title);
+"""
+            return run_hook(
+                HOOK,
+                url,
+                name,
+                cwd=snapshot,
+                env={**env, "SNAP_DIR": str(snapshot), "STAGEHAND_SCRIPT": script},
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            for code, stdout, stderr in pool.map(capture, ("first", "second")):
+                assert code == 0, stderr + stdout
+                assert parse_jsonl_records(stdout)[-1]["status"] == "succeeded"
+        for name in ("first", "second"):
+            assert (
+                snapshot / "stagehand" / f"{name}.txt"
+            ).read_text() == "Shared browser"
 
 
 def test_native_startup_and_latency(
