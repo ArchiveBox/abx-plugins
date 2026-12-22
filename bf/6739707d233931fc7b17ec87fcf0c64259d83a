@@ -1,0 +1,21 @@
+abx_plugins/plugins/search_backend_sonic/daemon.py
+  s_3edee46b0f31d6::t_553c28a913a895 151-155,169-170,190,195-197,219,225,255
+abx_plugins/plugins/search_backend_sonic/tests/test_sonic_start.py
+  s_3edee46b0f31d6::t_1cd1f375a5ae02 4,78-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bf6739707d233931fc7b17ec87fcf0c64259d83a",
+  "prompts": {},
+  "sessions": {
+    "s_3edee46b0f31d6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28380-f9c0-78b0-892c-7fe6b1158a07",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
