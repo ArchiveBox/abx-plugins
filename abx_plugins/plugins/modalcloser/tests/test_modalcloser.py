@@ -121,7 +121,10 @@ def _plain_page_url(httpserver, *, hidden_dialogs=False) -> str:
   <title>Plain Fixture</title>
 </head>
 <body>
-  <main><h1>Plain Fixture</h1><p>No modal elements are present here.</p></main>
+  <div class="pb-[max(0px,calc(var(--x-cookie-banner-clearance)-var(--safe-area-bottom)))]">
+    <button class="bottom-[var(--cookie-banner-height)]">Back to top</button>
+    <main><h1>Plain Fixture</h1><p>No modal elements are present here.</p></main>
+  </div>
 </body>
 </html>
 """

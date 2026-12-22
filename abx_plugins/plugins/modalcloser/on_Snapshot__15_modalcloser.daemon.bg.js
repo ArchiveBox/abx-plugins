@@ -306,7 +306,15 @@ async function closeModals(page) {
       try {
         document.querySelectorAll(selector).forEach((el) => {
           // Page roots carry modal state classes too; hiding them erases the page.
-          if (el === document.body || el === document.documentElement) return;
+          if (el.matches("html, body, main, [role=main]") || el.querySelector("main, [role=main]")) return;
+          // Utility classes can reference a banner's height in a CSS variable
+          // on unrelated controls. Match the remaining classes without
+          // mutating the page or discarding genuine banner classes.
+          if (selector.startsWith("[class*=") && el.getAttribute("class").includes("var(")) {
+            const probe = document.createElement("div");
+            probe.className = [...el.classList].filter(name => !name.includes("var(")).join(" ");
+            if (!probe.matches(selector)) return;
+          }
           // Skip if already hidden
           if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return;
 
