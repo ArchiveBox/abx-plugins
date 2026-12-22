@@ -1,0 +1,33 @@
+abx_plugins/plugins/base/search_index.py
+  s_3edee46b0f31d6::t_d80a625117d21c 7-16,24-29
+abx_plugins/plugins/search_backend_sonic/config.json
+  s_3edee46b0f31d6::t_837970004ba378 18,22,24-25,58
+abx_plugins/plugins/search_backend_sonic/daemon.py
+  s_3edee46b0f31d6::t_d95e3accc5daf3 165,185,190
+abx_plugins/plugins/search_backend_sonic/on_Snapshot__99_index_sonic.py
+  s_3edee46b0f31d6::t_0aaf8954028f9c 32
+abx_plugins/plugins/search_backend_sonic/tests/test_sonic_inputs.py
+  s_3edee46b0f31d6::t_0e996960a4e6dc 150-157
+abx_plugins/plugins/search_backend_sonic/tests/test_sonic_start.py
+  s_3edee46b0f31d6::t_88bfb71f6b53d5 87,91,93,116
+abx_plugins/plugins/search_backend_sonic/update.py
+  s_3edee46b0f31d6::t_8c6f743cdce1c9 39
+abx_plugins/plugins/search_backend_sqlite/on_Snapshot__99_index_sqlite.py
+  s_3edee46b0f31d6::t_a69bb100f1ead5 30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0def0cc5d668a628de3b43c7f98f68d7e5e38f55",
+  "prompts": {},
+  "sessions": {
+    "s_3edee46b0f31d6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28380-f9c0-78b0-892c-7fe6b1158a07",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
