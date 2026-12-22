@@ -237,7 +237,7 @@ def main(url: str) -> None:
                         if isinstance(info, dict) and not info.get("author"):
                             info["author"] = author
                             info_path.write_text(
-                                json.dumps(info, indent=2, ensure_ascii=False)
+                                json.dumps(info, indent=2, ensure_ascii=False),
                             )
                     except (OSError, ValueError) as exc:
                         print(f"Could not add podcast author: {exc}", file=sys.stderr)

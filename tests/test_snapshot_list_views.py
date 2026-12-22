@@ -26,7 +26,7 @@ def test_library_view_has_marketplace_and_screenshot_metadata(mode):
     assert config["description"].strip()
     assert (plugin / "README.md").read_text().strip()
     assert (plugin / "templates/icon.html").read_text() == mode.with_name(
-        "icon.svg"
+        "icon.svg",
     ).read_text()
     recipe = json.loads((plugin / config["screenshot"]).read_text())
     assert (
@@ -90,9 +90,9 @@ def test_snapshot_list_view(name, title, kind):
 
 
 def test_citation_graph_follows_papers():
-    papers, graph = [
+    papers, graph = (
         json.loads((PLUGINS / name / "config.json").read_text())
         for name in ("papersdl", "citationgraph")
-    ]
+    )
     assert graph["snapshot_output_group"] == papers["snapshot_output_group"]
     assert graph["snapshot_output_order"] == papers["snapshot_output_order"] + 1
