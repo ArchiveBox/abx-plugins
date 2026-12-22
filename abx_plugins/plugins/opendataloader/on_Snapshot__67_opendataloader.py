@@ -44,6 +44,7 @@ from abxbus.retry import retry
 from abx_plugins.plugins.base.utils import (
     load_config,
     emit_archive_result_record,
+    walk_output_dir,
     write_text_atomic,
 )
 
@@ -102,19 +103,15 @@ def find_pdf_sources() -> list[Path]:
     Searches for original PDF responses/static files, wget downloads, and papersdl downloads. Browser-rendered
     pdf/output.pdf exists for most HTML pages and is not a useful input here.
     """
-    search_patterns = [
-        # Responses plugin output (PDFs served directly by the URL)
-        "responses/**/*.[pP][dD][fF]",
-        "*_responses/**/*.[pP][dD][fF]",
-        # Staticfile plugin output
-        "staticfile/**/*.[pP][dD][fF]",
-        "*_staticfile/**/*.[pP][dD][fF]",
-        # Wget plugin output (original response bytes)
-        "wget/**/*.[pP][dD][fF]",
-        "*_wget/**/*.[pP][dD][fF]",
-        # Scientific papers downloaded by papersdl
-        "papersdl/**/*.[pP][dD][fF]",
-    ]
+    roots = (
+        "responses",
+        "*_responses",
+        "staticfile",
+        "*_staticfile",
+        "wget",
+        "*_wget",
+        "papersdl",
+    )
 
     found: list[Path] = []
     seen: set[str] = set()
@@ -122,12 +119,19 @@ def find_pdf_sources() -> list[Path]:
     # Enumerate sibling producers once; this parser's output is not an input.
     with os.scandir(SNAP_DIR) as entries:
         root_entries = list(entries)
-    for pattern in search_patterns:
-        root_pattern, file_pattern = pattern.split("/", 1)
+    for root_pattern in roots:
         for entry in root_entries:
             if not fnmatch.fnmatchcase(entry.name, root_pattern) or not entry.is_dir():
                 continue
-            for match in Path(entry.path).glob(file_pattern):
+            # Recursive glob lists each directory twice on Python 3.13. Read it
+            # once and overlap sibling listings on shared filesystems.
+            matches = (
+                directory / name
+                for directory, _, files in walk_output_dir(Path(entry.path))
+                for name in files
+                if name.lower().endswith(".pdf")
+            )
+            for match in matches:
                 resolved = str(match.resolve())
                 if resolved in seen:
                     continue
