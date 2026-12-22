@@ -84,12 +84,13 @@ def test_sonic_required_binary_avoids_build_chain_on_linux_x86_64() -> None:
     apt_override = sonic_binary["overrides"]["apt"]
 
     assert config["properties"]["SEARCH_BACKEND_SONIC_ENABLED"]["default"] is True
+    assert sonic_binary["min_version"] == "1.10.2"
     assert provider_names == ["env", "bash", "apt", "brew", "cargo"]
     assert provider_names.index("bash") < provider_names.index("apt")
     assert provider_names.index("bash") < provider_names.index("cargo")
-    assert bash_override["install_args"] == ["sonic@1.7.4"]
+    assert bash_override["install_args"] == ["sonic@1.10.2"]
     assert (
-        "81b1d017992ffc9957dc27f7f6c78fd2cf1a4e09c89295dc8b15d15ded01b8ae"
+        "a9f19d4e1e3b6109a216d22856612198a23ef26efadd46ca2b4f98cf372abd7b"
         in bash_override["install"]
     )
     assert apt_override["install_args"] == ["sonic"]
@@ -112,7 +113,7 @@ def test_sonic_required_binary_avoids_build_chain_on_linux_x86_64() -> None:
     assert sonic_binary["overrides"]["cargo"]["install_args"] == [
         "sonic-server",
         "--version",
-        "1.4.9",
+        "1.10.2",
     ]
 
 

@@ -27,6 +27,7 @@ import time
 import hashlib
 from pathlib import Path
 
+from abx_plugins.plugins.base.search_index import SKIP_DIRS
 from abx_plugins.plugins.base.search_text import clean_index_text, read_indexable_text
 from abx_plugins.plugins.base.utils import (
     walk_output_dir,
@@ -62,13 +63,6 @@ MAX_INDEX_TEXT_SIZE = 5 * 1024 * 1024
 MIN_INDEX_TEXT_SIZE = 10 * 1024
 MAX_FALLBACK_HTML_SIZE = 100 * 1024
 MAX_FALLBACK_TEXT_SIZE = 256 * 1024
-# Directories to skip (search backends themselves, executor artifacts, non-text plugins)
-SKIP_DIRS = {
-    "chrome",
-    "search_backend_sqlite",
-    "search_backend_sonic",
-    "search_backend_ripgrep",
-}
 # Nested runtime/build/cache directories that are never snapshot content
 SKIP_NESTED_DIRS = {".cache", ".venv", "__pycache__", "site-packages", "node_modules"}
 SKIP_NESTED_SUFFIXES = (".dist-info", ".egg-info")

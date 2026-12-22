@@ -4,6 +4,16 @@ import sqlite3
 from contextlib import closing
 
 
+# File inventories can outlive Chrome's temporary session markers.
+# Exclude runtime files and search outputs before requesting remote bytes.
+SKIP_DIRS = {
+    "chrome",
+    "search_backend_sqlite",
+    "search_backend_sonic",
+    "search_backend_ripgrep",
+}
+
+
 def index_job(hook, run, **options):
     return {
         "flag": "--index-only",
@@ -11,9 +21,12 @@ def index_job(hook, run, **options):
         "scheduled": True,
         "hook": hook,
         "inputs": lambda name: (
-            name == "index.jsonl"
-            or name.lower().endswith(
-                ("/downloads.json", ".html", ".htm", ".txt", ".md"),
+            name.partition("/")[0] not in SKIP_DIRS
+            and (
+                name == "index.jsonl"
+                or name.lower().endswith(
+                    ("/downloads.json", ".html", ".htm", ".txt", ".md"),
+                )
             )
         ),
         "run": run,

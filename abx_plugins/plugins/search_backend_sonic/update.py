@@ -36,7 +36,7 @@ def missing_ids(config, ids, known):
                 f"START ingest {config.SEARCH_BACKEND_SONIC_PASSWORD}",
             ).startswith("STARTED ingest"):
                 raise ConnectionError("Sonic ingest unavailable")
-            command = f"LISTO {bucket}"
+            command = f"LISTO {bucket} LIMIT(500)"
             reply = request(command)
             if reply == "ERR unknown_command":
                 # Older releases support only individual membership queries.

@@ -147,6 +147,14 @@ def test_discovery_walks_content_once_and_prunes_runtime_trees(
     order: str,
 ):
     expected = write_discovery_files(tmp_path, with_fallback=False)
+    from abx_plugins.plugins.search_backend_sonic.app import get_update_jobs
+
+    (job,) = get_update_jobs(None)
+    (tmp_path / "chrome").mkdir()
+    for name in ("url.txt", "target_id.txt", "cdp_url.txt"):
+        (tmp_path / "chrome" / name).write_text("excludedruntimeuniqueneedle")
+        assert not job["inputs"](f"chrome/{name}")
+    assert job["inputs"]("readability/article.txt")
     padding = "primary extracted words " * 500
     (tmp_path / "article/padding.txt").write_text(padding)
     expected["article/padding.txt"] = padding.strip()
