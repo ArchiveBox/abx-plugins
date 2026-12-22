@@ -82,7 +82,9 @@ def view(request, *, host, data=False, asset=None):
         try:
             columns = [request.POST.getlist(scope) for scope in SCOPES]
             for domain, *values in zip(
-                request.POST.getlist("domain"), *columns, strict=True
+                request.POST.getlist("domain"),
+                *columns,
+                strict=True,
             ):
                 domain = domain.strip().lower().rstrip(".")
                 if domain != "*":
@@ -96,12 +98,13 @@ def view(request, *, host, data=False, asset=None):
                 raise ValueError
         except (ValueError, ValidationError):
             return HttpResponse(
-                "Enter unique domains and nonnegative whole numbers.", status=400
+                "Enter unique domains and nonnegative whole numbers.",
+                status=400,
             )
         host.save_plugin_config(request, "bandwidth", {"DOMAIN_RATE_LIMITS": limits})
         return HttpResponseRedirect(
             "?tab=limits&saved=1&"
-            + urlencode({"range": request.GET.get("range", "24h")})
+            + urlencode({"range": request.GET.get("range", "24h")}),
         )
     if asset is not None:
         if asset not in {"bandwidth.mjs", "bandwidth.css"}:

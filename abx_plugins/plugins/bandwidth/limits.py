@@ -20,7 +20,8 @@ def _read(host, window, personas=None):
     counts = {}
     setting = "DOMAIN_RATE_LIMITS" if personas is not None else None
     for ip, domain, n, first, retry, *details in host.recent_hook_starts(
-        WINDOWS[window], persona_setting=setting
+        WINDOWS[window],
+        persona_setting=setting,
     ):
         for network in {ip, None}:
             total, oldest, until = counts.get((domain, network), (0, first, 0))
@@ -89,7 +90,7 @@ def get_snapshot_admission(host, config, ip_public):
     def admit(domain, now):
         windows = {w: _refresh(host, w, now) if w in enabled else {} for w in WINDOWS}
         usage = list(
-            _usage(_rules(limits, domain), ip_public or "", domain, windows, now)
+            _usage(_rules(limits, domain), ip_public or "", domain, windows, now),
         )
         due = max((row[3] for row in usage), default=0)
         if due > now:
@@ -115,7 +116,11 @@ def site_limits(host, config):
         usage = [
             {"scope": scope, "limit": limit, "count": bucket[0], "retry": due}
             for scope, limit, bucket, due in _usage(
-                rules, ip or "", domain, windows, now
+                rules,
+                ip or "",
+                domain,
+                windows,
+                now,
             )
             if limit or due > now
         ]

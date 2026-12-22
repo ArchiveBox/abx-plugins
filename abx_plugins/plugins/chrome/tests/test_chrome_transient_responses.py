@@ -639,14 +639,17 @@ def test_failed_navigation_does_not_restart_during_capture(tmp_path):
 @pytest.mark.parametrize("status", [429, 503])
 def test_archivebox_queues_retry_after_without_waiting(tmp_path, httpserver, status):
     with chrome_session(
-        tmp_path, test_url=httpserver.url_for("/busy"), navigate=False
+        tmp_path,
+        test_url=httpserver.url_for("/busy"),
+        navigate=False,
     ) as (_, _, chrome_dir, env):
         start = time.time()
         hint = (
             "120"
             if status == 429
             else format_datetime(
-                datetime.now(UTC) + timedelta(seconds=120), usegmt=True
+                datetime.now(UTC) + timedelta(seconds=120),
+                usegmt=True,
             )
         )
         httpserver.expect_request("/busy").respond_with_data(

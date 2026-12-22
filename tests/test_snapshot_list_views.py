@@ -47,9 +47,9 @@ def test_snapshot_list_view(name, title, kind):
 
 
 def test_citation_graph_follows_papers():
-    papers, graph = [
+    papers, graph = (
         json.loads((PLUGINS / name / "config.json").read_text())
         for name in ("papersdl", "citationgraph")
-    ]
+    )
     assert graph["snapshot_output_group"] == papers["snapshot_output_group"]
     assert graph["snapshot_output_order"] == papers["snapshot_output_order"] + 1
