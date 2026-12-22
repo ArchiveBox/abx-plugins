@@ -4,10 +4,10 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 SCOPES = {
-    "min:iface__ip_public": "Minute · public IP",
-    "min:global": "Minute · global",
-    "day:iface__ip_public": "Day · public IP",
-    "day:global": "Day · global",
+    "min:iface__ip_public": "Req / per minute / per ArchiveBox IP",
+    "min:global": "Req / per minute / global",
+    "day:iface__ip_public": "Req / per day / per ArchiveBox IP",
+    "day:global": "Req / per day / global",
 }
 WINDOWS = {"min": 60, "day": 86400}
 _reader = ThreadPoolExecutor(max_workers=1)
@@ -87,8 +87,19 @@ def get_snapshot_admission(host, config, ip_public):
         for window in enabled:
             _refresh(host, window, time.time())
 
+    batch = None
+    windows = {}
+
     def admit(domain, now):
-        windows = {w: _refresh(host, w, now) if w in enabled else {} for w in WINDOWS}
+        nonlocal batch
+        # Every candidate in a batch shares a timestamp. A background read
+        # finishing mid-batch must not erase reservations for earlier URLs.
+        if batch != now:
+            batch = now
+            for window in WINDOWS:
+                windows[window] = (
+                    _refresh(host, window, now) if window in enabled else {}
+                )
         usage = list(
             _usage(_rules(limits, domain), ip_public or "", domain, windows, now),
         )
