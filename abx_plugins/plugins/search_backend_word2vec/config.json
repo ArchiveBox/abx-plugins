@@ -22,7 +22,7 @@
     },
     {
       "name": "{WORD2VEC_BINARY}",
-      "binproviders": "bash",
+      "binproviders": "env,bash",
       "min_version": null,
       "overrides": {
         "bash": {
@@ -39,7 +39,7 @@
     },
     {
       "name": "{WORD2VEC_WEIGHTS_BINARY}",
-      "binproviders": "bash",
+      "binproviders": "env,bash",
       "min_version": null,
       "overrides": {
         "bash": {
