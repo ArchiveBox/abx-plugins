@@ -404,6 +404,7 @@ function ingest(data) {
   }
 }
 const icons = {
+  pencil: "M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4",
   crawls: "M3 5h7l2 2h9v12H3zM8 13h8m-4-4v8",
   plugins: "M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4",
   interfaces:
@@ -528,6 +529,14 @@ function renderCard(card, g, kind, chartMaximum) {
     emblem.append(favicon);
   } else emblem.append(icon(kind));
   header.append(emblem, name);
+  if (site && $("limits-tab")) {
+    const edit = el("a", null, "edit-limit");
+    // A card can show a single hostname while its budget covers the group.
+    edit.href = `?tab=limits&range=${range}&domain=${encodeURIComponent(g.id)}`;
+    edit.ariaLabel = edit.title = `Edit rate limit for ${g.id}`;
+    edit.append(icon("pencil"));
+    header.append(edit);
+  }
   card.replaceChildren(header);
   const stats = site ? el("div", null, "site-stats") : header;
   if (g.active) {
@@ -558,12 +567,15 @@ function renderCard(card, g, kind, chartMaximum) {
         )
       );
     if (stats.childElementCount) card.append(stats);
-    for (const { ip, interval, count, retry, persona } of g.limits || []) {
+    for (const { ip, persona, usage } of g.limits || []) {
       const row = el("div", null, "site-stats");
-      const seconds = Math.ceil(retry - Date.now() / 1000);
-      row.append(chip("interfaces", persona || "WAN IP", ip),
-        chip("sites", "Recent captures in the last minute", `${count}/min`));
-      if (interval) row.append(chip("pulse", "Capture interval", `1 per ${interval}s`));
+      if (ip) row.append(chip("interfaces", "Public IP", ip));
+      if (persona && persona !== "Default") row.append(el("span", persona));
+      for (const { scope, count, limit } of usage) {
+        const [unit, group] = scope.split(":");
+        row.append(chip("pulse", "Hook starts / request limit", `${count} / ${limit || "∞"} per ${unit}${group === "global" ? " global" : ""}`));
+      }
+      const seconds = Math.ceil(Math.max(...usage.map(u => u.retry)) - Date.now() / 1000);
       if (seconds > 0) row.append(el("span", `Next in ${seconds}s`, "status-badge"));
       card.append(row);
     }
@@ -802,6 +814,7 @@ function selectRange(key) {
   const link = rangeLinks.find((item) => item.dataset.range === key);
   if (!link || key === range) return;
   range = key;
+  if ($("limits-tab")) $("limits-tab").href = `?tab=limits&range=${key}`;
   rangeSeconds = Number(link.dataset.seconds);
   rangeLabel = link.textContent;
   root.dataset.range = key;
@@ -832,13 +845,26 @@ window.addEventListener("popstate", () => {
   selectRange(new URLSearchParams(location.search).get("range") || "24h");
 });
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
+  if (!document.hidden && $("dashboard")) {
     previous = null;
     poll();
   }
 });
-window.addEventListener("pagehide", saveHistory);
-restoreHistory();
-render();
-setInterval(poll, Number(root.dataset.pollMs));
-poll();
+$("domain-limits")?.addEventListener("click", (event) => {
+  if (event.target.matches(".remove-rule")) event.target.closest(".limit-rule").remove();
+  if (event.target.id !== "add-domain") return;
+  const row = $("new-rule").content.firstElementChild.cloneNode(true);
+  event.target.parentElement.before(row);
+  row.querySelector("input").focus();
+});
+if ($("dashboard")) {
+  window.addEventListener("pagehide", saveHistory);
+  restoreHistory();
+  render();
+  setInterval(poll, Number(root.dataset.pollMs));
+  poll();
+} else {
+  const form = $("domain-limits");
+  for (const event of ["input", "click"]) form.addEventListener(event, () => form.querySelector('[role="status"]')?.remove());
+  form.querySelector("[autofocus]")?.select();
+}

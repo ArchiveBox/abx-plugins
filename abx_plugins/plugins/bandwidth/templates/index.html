@@ -5,6 +5,33 @@
 {% block content_title %}{% endblock %}
 {% block content %}
 <div id="bandwidth-ui" data-poll-ms="{{ poll_ms }}" data-monitor-key="{{ monitor_key }}" data-history-enabled="{{ history_enabled|yesno:'true,false' }}" data-hit-history-enabled="{{ hit_history_enabled|yesno:'true,false' }}" data-group-history-enabled="{{ group_history_enabled|yesno:'true,false' }}" data-range="{{ selected_range }}" data-range-seconds="{{ range_seconds }}" data-range-label="{{ range_label }}">
+<nav class="bandwidth-tabs" aria-label="Bandwidth">
+<a href="?range={{ selected_range }}"{% if not editing %} aria-current="page"{% endif %}>Bandwidth</a>
+<a id="limits-tab" href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}>Domain Rate Limits</a>
+</nav>
+{% if editing %}
+<form id="domain-limits" method="post">{% csrf_token %}
+<h2>Domain Rate Limits</h2>
+<p>Requests per domain, estimated from hook starts. Global limits cover all nodes. Leave blank to inherit or use 0 for unlimited.</p>
+<div class="limit-rule headings"><span>Domain</span>{% for label in scopes.values %}<span>{{ label }}</span>{% endfor %}</div>
+{% for domain, values in limits %}
+<div class="limit-rule">
+{% if domain == "*" %}<strong>Default (*)</strong><input type="hidden" name="domain" value="*">{% else %}<input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">{% endif %}
+{% for scope, label, value in values %}
+<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}" placeholder="{% if domain == '*' %}Unlimited{% else %}Default{% endif %}"{% if forloop.first %}{% if domain == "*" %} required{% endif %}{% if domain == selected_domain %} autofocus{% endif %}{% endif %}></label>
+{% endfor %}
+{% if domain != "*" %}<button type="button" aria-label="Remove {{ domain }}" class="remove-rule">×</button>{% endif %}
+</div>
+{% endfor %}
+<template id="new-rule"><div class="limit-rule">
+<input type="text" name="domain" required placeholder="Domain" aria-label="Domain">
+{% for scope, label in scopes.items %}<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }}" placeholder="Default"></label>{% endfor %}
+<button type="button" class="remove-rule" aria-label="Remove domain">×</button>
+</div></template>
+<div class="limit-actions"><button type="button" id="add-domain">+ Add domain</button>
+{% if saved %}<span role="status">Limits saved</span>{% endif %}<button type="submit">Save limits</button></div>
+</form>
+{% else %}
 <nav class="range-bar" aria-label="Time range">
 {% for key, range in ranges.items %}<a href="?range={{ key }}" data-range="{{ key }}" data-seconds="{{ range.1 }}"{% if key == selected_range %} aria-current="true"{% endif %}>{{ range.0 }}</a>{% endfor %}
 </nav>
@@ -14,6 +41,8 @@
 <section class="column"><header><span>Plugins <output id="plugins-count">0</output></span><select id="plugins-sort" aria-label="Rank plugins"><option value="bandwidth">↓ Bandwidth</option><option value="cpu">↓ CPU</option><option value="disk">↓ Disk</option></select></header><div id="plugins" class="cards"></div></section>
 <section class="column"><header><span>Interfaces <output id="interfaces-count">0</output></span></header><div id="interfaces" class="cards"></div></section>
 <section class="column"><header><span>Sites <output id="sites-count">0</output></span></header><div id="sites" class="cards"></div></section>
-</div></div>
+</div>
+{% endif %}
+</div>
 <script type="module" src="assets/bandwidth.mjs?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>
 {% endblock %}

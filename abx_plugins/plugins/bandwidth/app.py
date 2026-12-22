@@ -14,7 +14,7 @@ import time
 from urllib.parse import urlencode, urlsplit
 
 from .limits import get_snapshot_admission as get_snapshot_admission
-from .limits import site_limits
+from .limits import SCOPES, site_limits
 from .network import sample_sockets
 
 ROOT = Path(__file__).parent
@@ -61,7 +61,9 @@ def view(request, *, host, data=False, asset=None):
     from django.views.static import serve
     from django.urls import reverse
 
-    if request.method != "GET":
+    if request.method != "GET" and (
+        request.method != "POST" or data or asset is not None
+    ):
         return HttpResponseNotAllowed(["GET"])
     user = host.authenticate(request)
     if not user or not user.is_authenticated:
@@ -71,6 +73,36 @@ def view(request, *, host, data=False, asset=None):
     config = host.request_config(request)
     if not config.get("BANDWIDTH_ENABLED", True):
         raise Http404
+    if request.method == "POST":
+        from django.http import HttpResponseRedirect
+        from django.core.validators import validate_domain_name
+        from django.core.exceptions import ValidationError
+
+        limits = {}
+        try:
+            columns = [request.POST.getlist(scope) for scope in SCOPES]
+            for domain, *values in zip(
+                request.POST.getlist("domain"), *columns, strict=True
+            ):
+                domain = domain.strip().lower().rstrip(".")
+                if domain != "*":
+                    validate_domain_name(domain)
+                if domain in limits or any(v and not v.isdecimal() for v in values):
+                    raise ValueError
+                limits[domain] = {
+                    scope: int(v) for scope, v in zip(SCOPES, values) if v
+                }
+            if not limits.get("*") or next(iter(SCOPES)) not in limits["*"]:
+                raise ValueError
+        except (ValueError, ValidationError):
+            return HttpResponse(
+                "Enter unique domains and nonnegative whole numbers.", status=400
+            )
+        host.save_plugin_config(request, "bandwidth", {"DOMAIN_RATE_LIMITS": limits})
+        return HttpResponseRedirect(
+            "?tab=limits&saved=1&"
+            + urlencode({"range": request.GET.get("range", "24h")})
+        )
     if asset is not None:
         if asset not in {"bandwidth.mjs", "bandwidth.css"}:
             raise Http404
@@ -89,9 +121,28 @@ def view(request, *, host, data=False, asset=None):
         else None
     )
     if not data:
+        limits = dict(config["DOMAIN_RATE_LIMITS"])
+        editing = request.GET.get("tab") == "limits"
+        selected = request.GET.get("domain", "") if editing else ""
+        if selected:
+            limits.setdefault(selected, dict(limits["*"]))
         context = {
             **host.admin_context(request),
             "poll_ms": interval,
+            "limits": [
+                (
+                    domain,
+                    [
+                        (scope, label, rules.get(scope, ""))
+                        for scope, label in SCOPES.items()
+                    ],
+                )
+                for domain, rules in limits.items()
+            ],
+            "scopes": SCOPES,
+            "editing": editing,
+            "selected_domain": selected,
+            "saved": request.GET.get("saved") == "1",
             "history_enabled": history_records is not None,
             "hit_history_enabled": artifact_history is not None,
             "group_history_enabled": group_history is not None,
@@ -125,6 +176,7 @@ def view(request, *, host, data=False, asset=None):
     cache_scope = (
         f"{config['DATA_DIR']}:{limit}:{after}:{before}:{period}:{source}:{ids}"
     )
+    cache_scope += str(config.get("DOMAIN_RATE_LIMITS"))
     key = "live-network:" + sha256(cache_scope.encode()).hexdigest()
     result = cache.get(key)
     if result is None:

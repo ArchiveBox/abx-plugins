@@ -1,100 +1,124 @@
-"""Best-effort spacing between captures from the same public IP."""
+"""Domain Rate Limits use hook starts as a proxy for requests."""
 
 import time
-from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
-# One small read per active runner, independent of the number of URLs or
-# crawls. A slow DB or another worker starting concurrently can allow a burst.
+SCOPES = {
+    "min:iface__ip_public": "Minute · public IP",
+    "min:global": "Minute · global",
+    "day:iface__ip_public": "Day · public IP",
+    "day:global": "Day · global",
+}
+WINDOWS = {"min": 60, "day": 86400}
 _reader = ThreadPoolExecutor(max_workers=1)
-_refresh = None
-_checked = 0.0
-_recent = {}
-_local = {}
+_pending, _checked, _counts = {}, {}, {}
 
 
-def _read(host):
-    from django.db import DatabaseError, connections
+def _read(host, window, personas=None):
+    # Fold subdomains and Personas sharing a public IP into a single count.
+    # Global counts use the same rows, including nodes without a known IP.
+    counts = {}
+    setting = "DOMAIN_RATE_LIMITS" if personas is not None else None
+    for ip, domain, n, first, retry, *details in host.recent_hook_starts(
+        WINDOWS[window], persona_setting=setting
+    ):
+        for network in {ip, None}:
+            total, oldest, until = counts.get((domain, network), (0, first, 0))
+            counts[domain, network] = [
+                total + n,
+                min(first, oldest),
+                max(until, retry if network else 0),
+            ]
+        if personas is not None:
+            persona, overrides = details
+            personas[ip, domain, persona] = overrides or {}
+    return counts
 
-    try:
-        recent = {}
-        for ip, domain, started, retry in host.recent_snapshot_starts():
-            last, until = recent.get((ip, domain), (0, 0))
-            recent[ip, domain] = max(last, started), max(until, retry)
-        return recent
-    except DatabaseError:
-        return {}
-    finally:
-        connections.close_all()
+
+def _refresh(host, window, now):
+    # Never block admission. Swap in completed reads between batches and
+    # sample the larger 24h window at most once a minute, only when enabled.
+    future = _pending.get(window)
+    if future and future.done() and now != _checked[window]:
+        _counts[window] = future.result()
+        _pending.pop(window, None)
+    if window not in _pending and now - _checked.get(window, 0) >= (
+        2 if window == "min" else 60
+    ):
+        _checked[window] = now
+        _pending[window] = _reader.submit(_read, host, window)
+    return _counts.setdefault(window, {})
+
+
+def _rules(limits, domain, overrides=None):
+    overrides = overrides or {}
+    return {
+        **limits["*"],
+        **overrides.get("*", {}),
+        **limits.get(domain, {}),
+        **overrides.get(domain, {}),
+    }
+
+
+def _usage(rules, ip, domain, windows, now):
+    for scope, limit in rules.items():
+        if scope not in SCOPES:
+            continue
+        window, group = scope.split(":")
+        key = domain, None if group == "global" else ip
+        bucket = windows[window].setdefault(key, [0, now, 0])
+        count, first, retry = bucket
+        due = first + WINDOWS[window] if limit and count >= limit else 0
+        yield scope, limit, bucket, max(retry, due)
 
 
 def get_snapshot_admission(host, config, ip_public):
-    limits = config.get("BANDWIDTH_RATE_LIMITS")
-    if not limits or not any(limits.values()):
+    limits = config["DOMAIN_RATE_LIMITS"]
+    enabled = {
+        k.split(":")[0]
+        for rule in limits.values()
+        for k, v in rule.items()
+        if k in SCOPES and v
+    }
+    if not enabled:
         return None
-
-    def refresh(now):
-        global _refresh, _checked, _recent
-        if _refresh is not None and _refresh.done():
-            _recent = _refresh.result()
-            _refresh = None
-        if _refresh is None and now - _checked >= 2:
-            _checked = now
-            _refresh = _reader.submit(_read, host)
-
-    # Start reading while the crawl prepares its browser. The scheduler's
-    # initial configuration check has no interface and starts no DB work.
     if ip_public:
-        refresh(time.time())
+        for window in enabled:
+            _refresh(host, window, time.time())
 
     def admit(domain, now):
-        refresh(now)
-        interval = limits.get(domain, limits.get("*", 0))
-        key = ip_public, domain
-        started, retry = _recent.get(key, (0, 0))
-        due = max(retry, max(_local.get(key, 0), started) + interval)
+        windows = {w: _refresh(host, w, now) if w in enabled else {} for w in WINDOWS}
+        usage = list(
+            _usage(_rules(limits, domain), ip_public or "", domain, windows, now)
+        )
+        due = max((row[3] for row in usage), default=0)
         if due > now:
             return due
-        if interval:
-            if len(_local) >= 512:
-                _local.pop(next(iter(_local)))
-            _local[key] = now
+        # Reserve one start until the next sample replaces the estimate. A
+        # rejected URL must not consume a slot in any other window.
+        for _, limit, bucket, _ in usage:
+            if limit:
+                bucket[0] += 1
         return None
 
     return admit
 
 
 def site_limits(host, config):
-    if not hasattr(host, "recent_snapshot_starts"):
-        return []
-    now = time.time()
-    groups, counts, latest = {}, Counter(), {}
-    for ip, domain, started, retry, persona, overrides in host.recent_snapshot_starts(
-        display=True
-    ):
-        limits = dict(config.get("BANDWIDTH_RATE_LIMITS") or {})
-        if isinstance(overrides, dict):
-            limits.update(overrides)
-        interval = limits.get(domain, limits.get("*", 0))
-        if not isinstance(interval, (int, float)):
-            continue
-        key = ip, domain
-        counts[key] += int(started > now - 60)
-        last, until = latest.get(key, (0, 0))
-        latest[key] = max(last, started), max(until, retry)
-        if interval or retry > now:
-            groups[ip, domain, persona] = interval
-    rows = []
-    for (ip, domain, persona), interval in groups.items():
-        last, until = latest[ip, domain]
-        rows.append(
-            dict(
-                ip=ip,
-                domain=domain,
-                persona=persona,
-                interval=interval,
-                count=counts[ip, domain],
-                retry=max(last + interval, until),
+    now, personas, rows = time.time(), {}, []
+    windows = {"min": _read(host, "min", personas)}
+    for (ip, domain, persona), overrides in personas.items():
+        rules = _rules(config["DOMAIN_RATE_LIMITS"], domain, overrides)
+        if any(key.startswith("day:") and value for key, value in rules.items()):
+            windows["day"] = _refresh(host, "day", now)
+        windows.setdefault("day", {})
+        usage = [
+            {"scope": scope, "limit": limit, "count": bucket[0], "retry": due}
+            for scope, limit, bucket, due in _usage(
+                rules, ip or "", domain, windows, now
             )
-        )
+            if limit or due > now
+        ]
+        if usage:
+            rows.append(dict(ip=ip, domain=domain, persona=persona, usage=usage))
     return rows

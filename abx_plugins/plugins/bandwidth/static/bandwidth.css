@@ -371,3 +371,41 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+
+#bandwidth-ui .bandwidth-tabs {
+  display: flex; gap: 12px; border-bottom: 1px solid var(--hairline-color); margin-bottom: 12px;
+}
+#bandwidth-ui .bandwidth-tabs a { padding: 8px; font-weight: 600; }
+#bandwidth-ui .bandwidth-tabs [aria-current] { border-bottom: 3px solid currentColor; color: var(--body-fg); }
+#bandwidth-ui .sites-card > header > a.edit-limit {
+  display: inline-grid; place-items: center; flex: 0 0 28px; height: 26px;
+  background: var(--card-tint); border-radius: 5px; color: var(--card-accent);
+}
+#bandwidth-ui .edit-limit:hover { outline: 1px solid currentColor; }
+#bandwidth-ui #domain-limits {
+  max-width: 1024px; margin: 24px auto; padding: clamp(12px, 3vw, 26px);
+  border: 1px solid var(--hairline-color); border-radius: 10px; background: var(--body-bg);
+}
+#bandwidth-ui #domain-limits h2 { margin: 0; font-size: 21px; font-weight: 650; }
+#bandwidth-ui #domain-limits p { margin: 6px 0 20px; font-size: 14px; }
+#bandwidth-ui #domain-limits .limit-rule {
+  display: grid; grid-template-columns: minmax(0, 1.8fr) repeat(4, minmax(0, 1fr)) 26px;
+  gap: 8px; align-items: center; padding: 10px 5px; border-bottom: 1px solid var(--hairline-color);
+}
+#bandwidth-ui .limit-rule:focus-within { background: var(--darkened-bg); }
+#bandwidth-ui #domain-limits .headings { font-size: 12px; font-weight: 600; }
+#bandwidth-ui #domain-limits input { min-width: 0; width: 100%; margin: 0; padding: 8px; font: inherit; }
+#bandwidth-ui #domain-limits .remove-rule { border: none; font-size: 18px; padding: 4px; justify-content: center; }
+#bandwidth-ui #domain-limits .limit-actions { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+#bandwidth-ui #add-domain { margin-right: auto; }
+#bandwidth-ui #domain-limits button[type=submit] { background: var(--button-bg, #176b84); color: white; }
+#bandwidth-ui #domain-limits .limit-rule label { margin: 0; min-width: 0; }
+#bandwidth-ui #domain-limits label span { display: none; }
+@media (max-width: 820px) {
+  #bandwidth-ui #domain-limits .headings { display: none; }
+  #bandwidth-ui #domain-limits .limit-rule { grid-template-columns: 1fr 1fr; padding: 14px 0; }
+  #bandwidth-ui #domain-limits .limit-rule > :first-child { grid-area: 1 / 1 / 2 / -1; max-width: calc(100% - 36px); }
+  #bandwidth-ui #domain-limits .remove-rule { grid-area: 1 / 2; justify-self: end; width: 32px; }
+  #bandwidth-ui #domain-limits label span { display: block; font-size: 12px; margin-bottom: 4px; }
+}
