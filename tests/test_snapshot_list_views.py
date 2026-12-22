@@ -64,7 +64,9 @@ def test_snapshot_list_view(name, title, kind):
     assert (mode / "icon.svg").read_text().startswith("<svg")
     query = (mode / "query.txt").read_text().strip()
     if kind == "podcast":
-        assert query == "plugins:podcast_archiver OR (plugins:ytdlp AND filetype:podcast)"
+        assert (
+            query == "plugins:podcast_archiver OR (plugins:ytdlp AND filetype:podcast)"
+        )
     else:
         assert query == f"filetype:{kind}"
     template = (mode / "index.html").read_text()
@@ -89,6 +91,23 @@ def test_snapshot_list_view(name, title, kind):
         asset = f"{plugin.name}/{plugin.name}.{ext}"
         assert (plugin / "static" / asset).is_file()
         assert asset in template
+
+
+def test_audio_player_stays_inside_the_swapped_results():
+    plugin = PLUGINS / "musiclist"
+    template = (plugin / "templates/musiclist/tracks.html").read_text()
+    css = (plugin / "static/musiclist/musiclist.css").read_text()
+    # Music and Podcasts share this footer. The library owns the sidebar
+    # and mobile progress monitor even while a track is playing.
+    assert (
+        template.index("<abx-musiclist>")
+        < template.index('class="music-albums"')
+        < template.index('class="music-player"')
+        < template.index("</abx-musiclist>")
+    )
+    assert "position: fixed" not in css
+    assert "#container" not in css
+    assert "#progress-monitor" not in css
 
 
 def test_citation_graph_follows_papers():

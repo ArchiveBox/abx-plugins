@@ -4,6 +4,12 @@
   <script type="module" src="{% static 'musiclist/musiclist.js' %}"></script>
   <div class="results">
     <abx-musiclist>
+      <div class="music-head">
+        <span>{% translate "Album" %}</span><span></span><span>#</span><span>{% translate "Title" %}</span>
+        <span>{% translate "Artist" %}</span><span>{% translate "Time" %}</span><span>{% translate "Date added" %}</span>
+      </div>
+      <div class="music-albums"></div>
+      <p class="library-empty" hidden>{% translate "No playable audio on this page." %}</p>
       <div class="music-player" role="region" aria-label="{% translate 'Now playing' %}" hidden>
         <audio preload="none"></audio>
         <div class="music-current" aria-live="polite">
@@ -37,12 +43,6 @@
         </div>
         <a class="music-download" download title="{% translate 'Download' %}" aria-label="{% translate 'Download' %}">{% include 'static/download_icon.html' %}</a>
       </div>
-      <div class="music-head">
-        <span>{% translate "Album" %}</span><span></span><span>#</span><span>{% translate "Title" %}</span>
-        <span>{% translate "Artist" %}</span><span>{% translate "Time" %}</span><span>{% translate "Date added" %}</span>
-      </div>
-      <div class="music-albums"></div>
-      <p class="library-empty" hidden>{% translate "No playable audio on this page." %}</p>
 {% endif %}
 {# Keep one child per snapshot for search stream reconciliation and pagination. #}
 <div data-snapshot-rows hidden>

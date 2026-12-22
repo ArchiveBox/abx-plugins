@@ -1,5 +1,11 @@
+/* The tracks wrap to fit the results pane. A horizontal scrollbar here
+   would also trap the sticky player in a non-scrolling vertical box. */
+.results:has(> abx-musiclist) { overflow: visible !important; }
 abx-musiclist {
-    display: block;
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    container-type: inline-size;
     --album: clamp(165px, 23%, 300px);
     --columns: 34px minmax(0, 2fr) minmax(0, 1fr) 68px 98px;
     --rule: 1px solid var(--hairline-color, #ddd);
@@ -11,25 +17,21 @@ abx-musiclist :is(strong, small, button span) {
     text-overflow: ellipsis;
     overflow: hidden;
 }
-/* The desktop library scrolls inside #content-main. Tablets scroll the
-   document instead. Reserve the same space below both panes in either layout. */
-#container:has(abx-musiclist .music-player:not([hidden])) {
-    --player-height: 66px;
-    --player-bottom: calc(var(--player-height) + env(safe-area-inset-bottom));
-}
-#container:has(abx-musiclist .music-player:not([hidden])) > #content { margin-bottom: var(--player-bottom); }
-.music-player:not([hidden]) {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 95;
+/* Keep the player after the tracks so the last row and pagination can
+   scroll into view. Short lists use the remaining space above the player. */
+abx-musiclist .music-player:not([hidden]) {
+    position: sticky;
+    bottom: var(--progress-monitor-height, 0px);
+    margin-top: auto;
+    z-index: 1;
     display: grid;
     grid-template-columns: minmax(190px, 1fr) repeat(5, auto) minmax(185px, 1.4fr) auto auto;
     grid-template-areas: "track shuffle prev play next repeat progress volume download";
     align-items: center;
     gap: 6px;
-    height: var(--player-bottom);
+    height: 66px;
     box-sizing: border-box;
-    padding: 0 16px env(safe-area-inset-bottom);
+    padding: 0 16px;
     border-top: var(--rule);
     background: var(--body-bg, white);
     color: var(--body-fg);
@@ -71,7 +73,7 @@ abx-musiclist :is(strong, small, button span) {
     fill: none;
     pointer-events: none;
 }
-#changelist .music-player :is(button, a) {
+abx-musiclist .music-player :is(button, a) {
     display: grid;
     place-items: center;
     width: 36px;
@@ -84,9 +86,9 @@ abx-musiclist :is(strong, small, button span) {
     background: transparent;
     cursor: pointer;
 }
-#changelist .music-player :is(button, a):hover { background: var(--darkened-bg); }
-#changelist .music-player [aria-pressed=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
-#changelist .music-player button.music-play { color: white; background: var(--accent); width: 40px; height: 40px; }
+abx-musiclist .music-player :is(button, a):hover { background: var(--darkened-bg); }
+abx-musiclist .music-player [aria-pressed=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+abx-musiclist .music-player button.music-play { color: white; background: var(--accent); width: 40px; height: 40px; }
 .music-play:not(.playing) svg:last-child, .music-play.playing svg:first-child { display: none; }
 .music-progress, .music-volume { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .music-progress {
@@ -96,7 +98,7 @@ abx-musiclist :is(strong, small, button span) {
     padding-inline: 12px;
 }
 .music-volume { grid-area: volume; width: 114px; }
-#changelist .music-player input[type=range] {
+abx-musiclist .music-player input[type=range] {
     width: 100%;
     height: 26px;
     padding: 0;
@@ -105,26 +107,21 @@ abx-musiclist :is(strong, small, button span) {
     cursor: pointer;
     accent-color: var(--accent);
 }
-@media (max-width: 980px) {
-    .music-player:not([hidden]) {
+@container (max-width: 980px) {
+    abx-musiclist .music-player:not([hidden]) {
         grid-template-columns: minmax(170px, 1fr) repeat(5, auto) minmax(160px, 1fr) auto;
         grid-template-areas: "track shuffle prev play next repeat progress download";
     }
     .music-volume { display: none; }
 }
-@media (max-width: 767px) {
-    #container:has(abx-musiclist .music-player:not([hidden])) { --player-height: 92px; }
-    /* The live progress strip already reserves its own space on phones. */
-    #container:has(abx-musiclist .music-player:not([hidden])) > #progress-monitor {
-        bottom: var(--player-bottom);
-        padding-bottom: 0;
-    }
-    .music-player:not([hidden]) {
+@container (max-width: 767px) {
+    abx-musiclist .music-player:not([hidden]) {
+        height: 92px;
         grid-template-columns: 36px 36px minmax(0, 1fr) 36px 40px 36px;
         grid-template-areas: "track track track prev play next" "shuffle repeat progress progress progress download";
         grid-template-rows: 48px 36px;
         gap: 0 2px;
-        padding: 4px 8px env(safe-area-inset-bottom);
+        padding: 4px 8px 0;
     }
     .music-progress { padding-inline: 5px; gap: 5px; font-size: 11px; }
     .music-current { gap: 7px; }
@@ -175,7 +172,7 @@ abx-musiclist :is(strong, small, button span) {
     overflow: hidden;
 }
 .music-cover img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
-@media (min-width: 651px) {
+@container (min-width: 651px) {
     .music-album:has(.music-row:nth-child(2)) .music-cover span { width: 56px; height: 56px; }
     .music-album:has(.music-row:nth-child(3)) .music-cover span { width: 84px; height: 84px; }
     .music-album:has(.music-row:nth-child(3)) .music-cover strong {
@@ -186,7 +183,7 @@ abx-musiclist :is(strong, small, button span) {
     }
 }
 /* Four rows leave space for a larger cover without stretching the track list. */
-@media (min-width: 1200px) {
+@container (min-width: 1200px) {
     .music-album:has(.music-row:nth-child(4)) .music-cover span { width: 124px; height: 124px; }
 }
 .music-row { grid-template-columns: 28px minmax(0, 1fr) 36px; }
@@ -217,12 +214,12 @@ abx-musiclist .music-row button {
 .music-row :is(button:hover, .playing, button:focus-visible) .music-number::before,
 .music-number:empty::before { content: '▶'; font-size: 11px; color: var(--archivebox-accent, #862447); }
 .music-row button.playing .music-number::before { content: 'Ⅱ'; }
-@media (max-width: 900px) {
-    abx-musiclist { --columns: 32px minmax(0, 2fr) minmax(0, 1fr) 60px; }
+@container (max-width: 900px) {
+    .music-head, .music-row { --columns: 32px minmax(0, 2fr) minmax(0, 1fr) 60px; }
     .music-date, .music-head span:last-child { display: none; }
 }
-@media (max-width: 650px) {
-    abx-musiclist { --columns: 28px minmax(0, 1fr) 56px; }
+@container (max-width: 650px) {
+    .music-row { --columns: 28px minmax(0, 1fr) 56px; }
     .music-head, .music-cover[hidden] { display: none; }
     .music-album { display: block; }
     .music-cover { border: 0; background: var(--darkened-bg); }
