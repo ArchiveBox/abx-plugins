@@ -1,0 +1,84 @@
+name: Build archivebox/sonic
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sonic.yml
+      - abx_plugins/plugins/search_backend_sonic/hub/Dockerfile
+      - abx_plugins/plugins/search_backend_sonic/hub/etc/sonic.cfg
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: sonic
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    outputs:
+      version: ${{ steps.test.outputs.version }}
+    env:
+      IMAGE: archivebox/sonic:sha-${{ github.sha }}-${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: docker build -t "$IMAGE" abx_plugins/plugins/search_backend_sonic/hub
+      - id: test
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(docker run --rm "$IMAGE" sonic --version | awk '{print $NF}')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          docker run -d --name sonic --network host -e SONIC_CHANNEL__INET=127.0.0.1:1491 -e SEARCH_BACKEND_SONIC_PASSWORD=test "$IMAGE"
+          trap 'docker logs sonic; docker rm -f sonic' EXIT
+          for _ in {1..50}; do
+            if exec 3<>/dev/tcp/127.0.0.1/1491; then break; fi
+            sleep 0.1
+          done
+          read -rt 5 -u 3 greeting
+          [[ "$greeting" == CONNECTED* ]]
+          printf 'START ingest test\r\n' >&3
+          read -rt 5 -u 3 started
+          [[ "$started" == "STARTED ingest"* ]]
+          printf 'PUSH archivebox snapshots doc "archivebox"\r\n' >&3
+          read -rt 5 -u 3 pushed
+          [[ "$pushed" == $'OK\r' ]]
+          printf 'LISTO archivebox snapshots\r\n' >&3
+          read -rt 5 -u 3 listed
+          [[ "$listed" == $'RESULT END doc\r' ]]
+      - uses: docker/login-action@06fb636fac595d6fb4b28a5dfcb21a6f5091859c # v4.5.0
+        with:
+          username: archivebox
+        env:
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+      - run: docker push "$IMAGE"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: docker/login-action@06fb636fac595d6fb4b28a5dfcb21a6f5091859c # v4.5.0
+        with:
+          username: archivebox
+        env:
+          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+      - name: Publish both tested architectures
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          docker buildx imagetools create -t "archivebox/sonic:$VERSION" -t archivebox/sonic:latest \
+            "archivebox/sonic:sha-$GITHUB_SHA-amd64" "archivebox/sonic:sha-$GITHUB_SHA-arm64"
