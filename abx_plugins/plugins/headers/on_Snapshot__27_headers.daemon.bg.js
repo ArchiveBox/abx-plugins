@@ -257,7 +257,12 @@ async function setupListener(url) {
 function emitResult(status = "succeeded", outputStr = OUTPUT_PATH_STR) {
   if (shuttingDown) return Promise.resolve();
   shuttingDown = true;
-  emitArchiveResultRecord(status, outputStr);
+  // Keep cookies and request headers in the artifact. Search only needs
+  // the final document status, even when Chrome displays its own error page.
+  const extra = status === "succeeded" && Number.isInteger(responseStatus)
+    ? { output_json: { status: responseStatus } }
+    : {};
+  emitArchiveResultRecord(status, outputStr, extra);
   return Promise.resolve();
 }
 

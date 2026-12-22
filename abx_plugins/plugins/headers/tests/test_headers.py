@@ -520,6 +520,7 @@ def test_handles_404_gracefully(require_chrome_runtime, headers_test_urls):
         assert headers_file.exists(), "headers.json not created"
         output_data = json.loads(headers_file.read_text())
         assert output_data["status"] == 404, "Should capture 404 status"
+        assert parse_jsonl_output(_stdout)["output_json"] == {"status": 404}
 
 
 def test_redirect_updates_headers_final_url(require_chrome_runtime, headers_test_urls):
@@ -560,6 +561,7 @@ def test_redirect_updates_headers_final_url(require_chrome_runtime, headers_test
             f"final_url should reflect the post-redirect destination, got {output_data['final_url']}"
         )
         assert output_data["status"] == 200, output_data
+        assert parse_jsonl_output(_stdout)["output_json"] == {"status": 200}
         assert normalize_root_url(output_data["response_url"]) == normalize_root_url(
             final_url,
         ), output_data
