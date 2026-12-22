@@ -15,6 +15,8 @@ class BBCIE(UpstreamBBCIE, plugin_name="archivebox"):  # pyright: ignore[reportG
             # articles. Keep native BBC media extraction first, then let yt-dlp
             # check HTML5 media and third-party embeds before reporting no media.
             article = urlsplit(url).path.startswith("/news/articles/")
-            if not article or not str(error).startswith("Unable to extract playlist data"):
+            if not article or not str(error).startswith(
+                "Unable to extract playlist data",
+            ):
                 raise
             return self.url_result(url, ie="Generic")

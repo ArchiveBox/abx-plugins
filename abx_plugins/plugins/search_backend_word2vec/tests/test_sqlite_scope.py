@@ -21,7 +21,9 @@ def test_sqlite_scope_ranks_only_matching_embeddings(tmp_path):
         "SEARCH_BACKEND_WORD2VEC_MODEL": "BrowserVec built-in",
     }
     install_required_binary_from_config(
-        search.PLUGIN_DIR, "archivebox-word2vec-runtime", env
+        search.PLUGIN_DIR,
+        "archivebox-word2vec-runtime",
+        env,
     )
     # Exercise the installed browservec runtime and indexer through their
     # normal environment, without changing the test runner's configuration.

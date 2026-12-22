@@ -137,7 +137,7 @@ def _install_packages(staging: Path, deadline: float) -> None:
     # ONNX ships all OS/CPU binaries together. Our Node CPU runner loads the
     # native binding only. Its web WASM payloads and debug maps are unused.
     for abi in modules.glob(
-        "onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-*"
+        "onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-*",
     ):
         for platform in abi.glob("*/*"):
             if platform.is_dir() and platform.relative_to(abi).as_posix() != target:
