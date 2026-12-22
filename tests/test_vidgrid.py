@@ -17,7 +17,8 @@ def test_view_registration():
     template = (mode / "index.html").read_text()
     assert "data-snapshot-rows" in template
     assert "video.raw_url" in template
-    assert "video.preview_url" in template
+    assert "{% snapshot_detail_url video.snapshot %}?header=collapsed#" in template
+    assert "{{ video.path|urlencode }}?preview=ytdlp" in template
     for name in ("vidgrid.css", "vidgrid.js"):
         assert (plugin / "static" / "vidgrid" / name).is_file()
         assert f'static "vidgrid/{name}"' in template

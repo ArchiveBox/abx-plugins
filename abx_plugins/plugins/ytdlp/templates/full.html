@@ -56,11 +56,14 @@ const formatSize = (value) => {
     const root = new URL(output), boundary = root.pathname.lastIndexOf('/ytdlp/');
     root.pathname = boundary >= 0 ? root.pathname.slice(0, boundary + 1) : new URL('../', output).pathname;
     const raw = url => {const u = new URL(url); u.searchParams.set('raw', '1'); return u.href;};
-    $('files').href = new URL('ytdlp/?files=1', root).href;
+    const gridVideo = new URLSearchParams(location.search).get('preview') === 'ytdlp';
+    // A grid video from another extractor lives outside the yt-dlp playlist directory.
+    const standalone = gridVideo && boundary < 0;
+    $('files').href = standalone ? new URL('./?files=1', output).href : new URL('ytdlp/?files=1', root).href;
     $('header-download').href = raw(output);$('raw').href = raw(output);
     const captures = [{% for capture in captures %}{% if capture.plugin == 'ytdlp' %}{% for path, info in capture.output_files.items %}{path:'{{ path|escapejs }}',root:{{ info.root_relative|yesno:'true,false' }},mime:'{{ info.mimetype|escapejs }}',size:Number('{{ info.size|escapejs }}')},{% endfor %}{% endif %}{% endfor %}];
     const seen = new Set(), files = [];
-    for (const file of captures) {
+    for (const file of standalone ? [] : captures) {
         const path = file.path.replace(/^\.\//, '');
         if (path.startsWith('/') || path.split('/').includes('..')) continue;
         const relative = file.root ? path : 'ytdlp/' + path;
@@ -78,7 +81,7 @@ const formatSize = (value) => {
     const infos = await Promise.all(files.filter(f => /\.info\.json$/i.test(f.path)).map(async file => {
         try {return {file, data:JSON.parse(await read(file)) || {}};} catch {return {file, data:{},failed:true};}
     }));
-    const media = files.filter(isMedia);
+    const media = files.filter(file => isMedia(file) || (gridVideo && file.url === output.href));
     // A later successful attempt should be the default playlist selection.
     media.sort((a,b) => Number(partial(a)) - Number(partial(b)));
     const entries = media.map(file => {
@@ -197,6 +200,11 @@ const formatSize = (value) => {
         }
         if (entry.file) {
             player = el(audio ? 'audio' : 'video');player.controls = true;player.preload = 'metadata';player.src = raw(entry.file.url);
+            // The fragment belongs only to the video opened from the grid, never the next track.
+            const start = Number(new URLSearchParams(location.hash.slice(1)).get('t'));
+            if (current === 1 && start > 0 && Number.isFinite(start)) {
+                player.addEventListener('loadedmetadata', function () {this.currentTime = start;}, {once:true});
+            }
             if (!audio) {player.playsInline = true;if (image) player.poster = raw(image.url);}
             if (partial(entry.file)) $('notice').textContent = 'Partial download';
             player.addEventListener('error', () => {

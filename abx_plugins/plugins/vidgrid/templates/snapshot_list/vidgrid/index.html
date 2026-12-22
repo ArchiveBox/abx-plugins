@@ -16,7 +16,7 @@
 <div class="vidgrid" data-snapshot-rows>
   {% for video in videos %}
     <div data-snapshot-id="{{ video.snapshot_id }}" data-video-url="{{ video.raw_url }}" aria-label="{{ video.snapshot.title|default:video.snapshot.url }}">
-      <a href="{{ video.preview_url }}" target="_blank" rel="noopener" aria-label="{% translate 'Open video' %}" title="{{ video.snapshot.title|default:video.name }}">
+      <a href="{% snapshot_detail_url video.snapshot %}?header=collapsed#{{ video.path|urlencode }}?preview=ytdlp" target="_blank" rel="noopener" aria-label="{% translate 'Open video' %}" title="{{ video.snapshot.title|default:video.name }}">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>
         </svg>

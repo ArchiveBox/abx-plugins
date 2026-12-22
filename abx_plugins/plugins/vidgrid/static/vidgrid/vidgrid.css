@@ -87,34 +87,23 @@ abx-vidgrid {
     object-fit: cover;
 }
 /* Leave the native playback controls reachable along the bottom edge. */
-.vidgrid > div::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 60px;
-    z-index: 1;
-}
-/* Keep the shared file preview reachable above the native video controls. */
 .vidgrid > div > a {
     position: absolute;
+    inset: 0 0 min(60px, 45%);
     z-index: 1;
+}
+.vidgrid > div > a svg {
+    position: absolute;
     top: 6px;
     right: 6px;
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
+    padding: 6px;
+    box-sizing: content-box;
     border-radius: 5px;
     color: white;
     background: #000a;
 }
-/* On phones the preview link covers the tile, including its bottom edge.
-   Keep the link for keyboard access and browsers without native fullscreen. */
-.vidgrid.mobile > div > a {
-    inset: 0;
-    width: auto;
-    height: auto;
-    background: transparent;
-}
+/* Mobile tiles have no native control strip. */
+.vidgrid.mobile > div > a { inset: 0; }
 .vidgrid.mobile > div > a svg { display: none; }
 .vidgrid video:fullscreen { object-fit: contain; }
 @media (hover: hover) {

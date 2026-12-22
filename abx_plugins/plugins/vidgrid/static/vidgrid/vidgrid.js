@@ -137,39 +137,11 @@ customElements.define('abx-vidgrid', class extends HTMLElement {
             grid.style.setProperty('--columns', columns.value);
         };
         grid.onclick = event => {
-            const tile = event.target.closest('[data-video-url]');
-            const video = active.get(tile);
-            // Only expand from this user gesture. Reuse the playing element so
-            // scrolling new tiles into view never opens another player.
-            if (mobile.matches && video && video.readyState >= 1) {
-                // A single video can play with sound while the grid is paused.
-                // Restore the grid settings when the native player closes.
-                function returnToGrid() {
-                    video.muted = true;
-                    if (!playing) video.pause();
-                    video.controls = !mobile.matches;
-                    video.onfullscreenchange = null;
-                }
-                if (video.webkitEnterFullscreen) {
-                    video.webkitEnterFullscreen();
-                    video.addEventListener('webkitendfullscreen', returnToGrid, {once: true});
-                } else if (document.fullscreenEnabled) {
-                    video.onfullscreenchange = () => {
-                        if (document.fullscreenElement === video) video.controls = true;
-                        else returnToGrid();
-                    };
-                    video.requestFullscreen().catch(() => location.assign(tile.querySelector('a').href));
-                } else return; // The full-tile link opens the standard preview.
-                event.preventDefault();
-                if (video.paused) resume(video);
-                return;
-            }
-            if (event.target.closest('a')) return;
-            if (tile && event.clientY < tile.getBoundingClientRect().bottom - 60) {
-                columns.value = 3;
-                columns.oninput();
-                tile.scrollIntoView({behavior: 'smooth', block: 'center'});
-            }
+            const link = event.target.closest('a');
+            if (!link) return;
+            // Read the actual player at activation, including native seeks and loops.
+            const video = active.get(link.parentElement);
+            link.href = link.href.split('#t=')[0] + '#t=' + (video?.currentTime || 0);
         };
         seek.oninput = () => seek.nextElementSibling.value = seek.value + '%';
         seek.onchange = () => {
