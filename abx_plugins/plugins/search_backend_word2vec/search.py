@@ -76,6 +76,15 @@ def index_dir(environ=os.environ) -> Path:
 
 
 def runtime_dir(environ=os.environ) -> Path:
+    # Both built-in presets use the same locked modules. Only the embeddings
+    # and user-selected Hugging Face models belong to individual collections.
+    if lib := environ.get("ABXPKG_LIB_DIR"):
+        installed = Path(lib) / "search_backend_word2vec/minilm/runtime"
+        if (
+            model_selection(environ)[0] != "huggingface"
+            and (installed / "ready").is_file()
+        ):
+            return installed
     return index_dir(environ) / "runtime"
 
 

@@ -96,6 +96,13 @@ def _download_model(staging: Path, preset: str, model: str, deadline: float) -> 
 
 
 def _install_packages(preset: str, deadline: float) -> Path:
+    # Custom models need their own weights, but use the very same Node runtime.
+    if lib := os.environ.get("ABXPKG_LIB_DIR"):
+        modules = (
+            Path(lib) / "search_backend_word2vec/packages/transformers/node_modules"
+        )
+        if modules.is_dir():
+            return modules
     profile = "browservec" if preset == "browservec" else "transformers"
     target = index_root() / "packages" / profile
     if target.is_dir():
@@ -110,9 +117,11 @@ def _install_packages(preset: str, deadline: float) -> Path:
         for name in ("package.json", "pnpm-lock.yaml"):
             shutil.copyfile(package / name, staging / name)
         env = os.environ.copy()
-        # abxpkg projects PNPM_HOME into the installed toolchain. This local
-        # install belongs to the collection and pnpm must not mkdir in /opt.
+        # The provider's PNPM_HOME is for global binaries, not the locked project.
         env.pop("PNPM_HOME", None)
+        # pnpm otherwise picks a store on the project's filesystem, outside
+        # the BuildKit cache mount, and bakes every downloaded variant into it.
+        cache = env.get("ABXPKG_TMP_CACHE_DIR")
         if node := shutil.which(env.get("NODE_BINARY", "node")):
             # pnpm's launcher resolves Node through PATH, not NODE_BINARY.
             apply_exec_env({"PATH": f"{Path(node).parent}:"}, env)
@@ -122,6 +131,7 @@ def _install_packages(preset: str, deadline: float) -> Path:
                 "install",
                 "--frozen-lockfile",
                 "--ignore-scripts",
+                *([f"--store-dir={cache}/pnpm"] if cache else []),
                 "--loglevel=error",
             ],
             cwd=staging,
@@ -181,3 +191,69 @@ def ensure_runtime() -> Path:
                     f"Cannot set up Word2Vec Search: {exc}",
                 ) from exc
     return target
+
+
+def install_image_runtime() -> None:
+    from abx_plugins.plugins.base.utils import load_required_binary_from_config
+
+    # Reuse the plugin's declared tools and frozen lockfile. Stage the runtime
+    # outside /data so mounting a fresh collection cannot hide the installation.
+    os.environ["DATA_DIR"] = os.environ["ABXPKG_LIB_DIR"]
+    for name in ("node", "pnpm"):
+        binary = load_required_binary_from_config(
+            name,
+            PLUGIN_DIR / "config.json",
+            install=False,
+        )
+        os.environ[f"{name.upper()}_BINARY"] = str(binary.loaded_abspath)
+    runtime = ensure_runtime()
+    modules = runtime / "node_modules/.pnpm"
+    arch = subprocess.check_output(
+        [os.environ["NODE_BINARY"], "-p", "process.arch"],
+        text=True,
+    ).strip()
+    # ONNX ships all OS/CPU binaries together. Our Node CPU runner loads the
+    # native binding only. Its web WASM payloads and debug maps are unused.
+    for abi in modules.glob(
+        "onnxruntime-node@*/node_modules/onnxruntime-node/bin/napi-*"
+    ):
+        for platform in abi.glob("*/*"):
+            if (
+                platform.is_dir()
+                and platform.relative_to(abi).as_posix() != f"linux/{arch}"
+            ):
+                shutil.rmtree(platform)
+    for dist in modules.glob("onnxruntime-web@*/node_modules/onnxruntime-web/dist"):
+        for path in dist.iterdir():
+            if path.suffix in {".wasm", ".map"}:
+                path.unlink()
+
+
+def verify_installed() -> None:
+    from abx_plugins.plugins.search_backend_word2vec.search import index_text, rank
+
+    # Exercise a cold collection without letting ensure_runtime repair anything.
+    with tempfile.TemporaryDirectory() as directory:
+        os.environ["DATA_DIR"] = directory
+        for model in ("MiniLM", "BrowserVec built-in"):
+            os.environ["SEARCH_BACKEND_WORD2VEC_MODEL"] = model
+            assert runtime_dir().is_relative_to(Path(os.environ["ABXPKG_LIB_DIR"]))
+            index_text("archivebox", "ArchiveBox web archiving")
+            hits = rank("ArchiveBox web archiving", None)
+            assert (
+                len(hits) == 1
+                and hits[0]["id"] == "archivebox"
+                and hits[0]["score"] > 0.99
+            ), hits
+        assert not (index_root() / "install.lock").exists()
+
+
+if __name__ == "__main__":
+    os.environ["SEARCH_BACKEND_WORD2VEC_ENABLED"] = "True"
+    os.environ["SEARCH_BACKEND_WORD2VEC_MODEL"] = "MiniLM"
+    if sys.argv[1:] == ["--install"]:
+        install_image_runtime()
+    elif sys.argv[1:] == ["--verify"]:
+        verify_installed()
+    else:
+        raise SystemExit("Specify --install or --verify")
