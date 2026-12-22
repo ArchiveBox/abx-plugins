@@ -13,6 +13,7 @@ import json
 import math
 import os
 import re
+import shlex
 import sqlite3
 import subprocess
 import sys
@@ -29,6 +30,11 @@ from abx_plugins.plugins.base.search_candidates import (
     SearchTerm,
 )
 from abx_plugins.plugins.base.search_command import run_search_command
+from abx_plugins.plugins.base.utils import (
+    get_hydrated_required_binary,
+    load_required_binary,
+    load_required_binary_from_config,
+)
 
 PLUGIN_DIR = Path(__file__).resolve().parent
 MATCH_THRESHOLD = 0.35
@@ -75,17 +81,55 @@ def index_dir(environ=os.environ) -> Path:
     return index_root(environ) / key
 
 
-def runtime_dir(environ=os.environ) -> Path:
-    # Both built-in presets use the same locked modules. Only the embeddings
-    # and user-selected Hugging Face models belong to individual collections.
-    if lib := environ.get("ABXPKG_LIB_DIR"):
-        installed = Path(lib) / "search_backend_word2vec/minilm/runtime"
-        if (
-            model_selection(environ)[0] != "huggingface"
-            and (installed / "ready").is_file()
-        ):
-            return installed
-    return index_dir(environ) / "runtime"
+def binary_path(name: str, environ=os.environ) -> Path:
+    # Search can run in the host process without a hook's projected PATH.
+    # A lookup must never install dependencies while serving a query.
+    try:
+        binary = load_required_binary_from_config(
+            name,
+            PLUGIN_DIR / "config.json",
+            environ=environ,
+            install=False,
+        )
+        return Path(binary.loaded_abspath)
+    except Exception as exc:
+        raise RuntimeUnavailable(f"Cannot load {name}: {exc}") from exc
+
+
+def model_root(environ=os.environ, *, install=False) -> Path:
+    preset, model = model_selection(environ)
+    if preset == "browservec":
+        return PLUGIN_DIR
+    if preset == "minilm":
+        weights = binary_path("word2vec-weights", environ)
+    else:
+        # Only an explicitly selected custom model needs another copy of
+        # the weights. Keep it separate from the shared, pinned MiniLM model.
+        root = index_dir(environ) / "runtime"
+        weights = root / "model/onnx/model_quantized.onnx"
+        if install and not weights.is_file():
+            record = get_hydrated_required_binary(
+                "word2vec-weights",
+                PLUGIN_DIR / "config.json",
+                environ=environ,
+            )
+            record["name"] = "word2vec-weights"
+            bash = record["overrides"]["bash"]
+            bash.pop("version")
+            bash.update(
+                install_root=str(root),
+                bin_dir=str(weights.parent),
+                abspath=str(weights),
+                install_args=[model],
+                install=bash["install"] + " " + shlex.quote(model),
+            )
+            try:
+                load_required_binary(record, environ=environ, install=True)
+            except Exception as exc:
+                raise RuntimeUnavailable(f"Cannot install {model}: {exc}") from exc
+    if not weights.is_file():
+        raise RuntimeUnavailable("Missing Word2Vec weights")
+    return weights.parents[2]
 
 
 def dimension(runtime: Path, environ=os.environ) -> int:
@@ -98,7 +142,6 @@ def dimension(runtime: Path, environ=os.environ) -> int:
 
 
 def invoke(payload, budget: float, *, environ=os.environ):
-    runtime = runtime_dir(environ)
     if budget <= 0:
         raise RuntimeUnavailable
     deadline = time.monotonic() + budget
@@ -113,8 +156,11 @@ def invoke(payload, budget: float, *, environ=os.environ):
                     if deadline <= time.monotonic():
                         raise RuntimeUnavailable from None
                     time.sleep(min(0.025, max(0.0, deadline - time.monotonic())))
+            runtime = model_root(environ)
+            runner = binary_path("archivebox-word2vec-runtime", environ)
+            node = binary_path("node", environ)
             timeout = deadline - time.monotonic()
-            if timeout <= 0 or not (runtime / "ready").is_file():
+            if timeout <= 0:
                 raise RuntimeUnavailable
             payload.update(
                 preset=model_selection(environ)[0],
@@ -122,8 +168,8 @@ def invoke(payload, budget: float, *, environ=os.environ):
             )
             result = subprocess.run(
                 [
-                    environ.get("NODE_BINARY", "node"),
-                    str(PLUGIN_DIR / "runner.mjs"),
+                    node,
+                    runner,
                     str(runtime),
                 ],
                 input=json.dumps(payload),
@@ -146,15 +192,15 @@ def index_id(value: str) -> str:
 
 
 def index_text(snapshot_id: str, text: str) -> None:
-    from abx_plugins.plugins.search_backend_word2vec.setup_runtime import ensure_runtime
-
-    ensure_runtime()
+    if not enabled():
+        raise RuntimeUnavailable("Enable Word2Vec Search before indexing")
+    runtime = model_root(install=True)
     directory = index_dir()
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     vector = base64.b64decode(
         invoke({"operation": "embed", "texts": [text[:4096]]}, 8.0),
     )
-    if len(vector) != dimension(runtime_dir()) * 4:
+    if len(vector) != dimension(runtime) * 4:
         raise RuntimeUnavailable
     with closing(sqlite3.connect(directory / "index.sqlite3", timeout=2)) as conn, conn:
         conn.execute(
@@ -179,7 +225,7 @@ def search_candidates(
     aliases = {index_id(item.id): item.id for item in candidates}
     records = {}
     try:
-        vector_bytes = dimension(runtime_dir()) * 4
+        vector_bytes = dimension(model_root()) * 4
         with closing(
             sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0),
         ) as conn:

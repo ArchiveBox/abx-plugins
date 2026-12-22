@@ -6,7 +6,7 @@ let input = '';
 process.stdin.setEncoding('utf8');
 for await (const chunk of process.stdin) input += chunk;
 const { operation, texts, records, database, ids, limit, preset, dimension } = JSON.parse(input);
-const load = (path) => import(pathToFileURL(join(root, 'node_modules', path)).href);
+const load = (path) => import(pathToFileURL(join(import.meta.dirname, 'node_modules', path)).href);
 const { BrowserVec, hashingEmbedder } = await load('browservec/dist/browservec.js');
 
 let model;

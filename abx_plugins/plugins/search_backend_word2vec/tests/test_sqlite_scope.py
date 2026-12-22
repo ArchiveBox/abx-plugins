@@ -12,17 +12,17 @@ from abx_plugins.plugins.search_backend_word2vec.app import search_scope_sqlite
 
 
 def test_sqlite_scope_ranks_only_matching_embeddings(tmp_path):
-    # Calling the indexer directly skips the host's normal binary setup.
-    # Use the plugin manifest even on runners without pnpm on PATH.
-    node = install_required_binary_from_config(search.PLUGIN_DIR, "node")
-    pnpm = install_required_binary_from_config(search.PLUGIN_DIR, "pnpm")
+    # The host calls the indexer directly, outside the hook's abxpkg shebang.
     env = {
-        "NODE_BINARY": str(node.abspath),
-        "PNPM_BINARY": str(pnpm.abspath),
+        **os.environ,
+        "ABXPKG_LIB_DIR": os.environ.get("ABXPKG_LIB_DIR") or str(tmp_path / "lib"),
         "DATA_DIR": str(tmp_path),
         "SEARCH_BACKEND_WORD2VEC_ENABLED": "true",
         "SEARCH_BACKEND_WORD2VEC_MODEL": "BrowserVec built-in",
     }
+    install_required_binary_from_config(
+        search.PLUGIN_DIR, "archivebox-word2vec-runtime", env
+    )
     # Exercise the installed browservec runtime and indexer through their
     # normal environment, without changing the test runner's configuration.
     good, other, outside = (uuid4().hex for _ in range(3))
@@ -44,7 +44,7 @@ def test_sqlite_scope_ranks_only_matching_embeddings(tmp_path):
             good,
             other,
         ],
-        env={**os.environ, **env},
+        env=env,
         check=True,
         stdout=subprocess.PIPE,
     )

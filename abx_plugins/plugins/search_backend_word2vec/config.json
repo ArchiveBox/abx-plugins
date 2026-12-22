@@ -19,6 +19,40 @@
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/search_backend_word2vec"
         }
       }
+    },
+    {
+      "name": "{WORD2VEC_BINARY}",
+      "binproviders": "bash",
+      "min_version": null,
+      "overrides": {
+        "bash": {
+          "install_root": "{ABXPKG_LIB_DIR}/bash/archivebox-word2vec-runtime",
+          "bin_dir": "{ABXPKG_LIB_DIR}/bash/archivebox-word2vec-runtime/runtime",
+          "abspath": "{ABXPKG_LIB_DIR}/bash/archivebox-word2vec-runtime/runtime/runner.mjs",
+          "version": "4.3.2",
+          "install_args": [
+            "@huggingface/transformers@4.3.2"
+          ],
+          "install": "\"$ABXPKG_PYTHON\" -m abx_plugins.plugins.search_backend_word2vec.setup_runtime packages"
+        }
+      }
+    },
+    {
+      "name": "{WORD2VEC_WEIGHTS_BINARY}",
+      "binproviders": "bash",
+      "min_version": null,
+      "overrides": {
+        "bash": {
+          "install_root": "{ABXPKG_LIB_DIR}/bash/word2vec-weights",
+          "bin_dir": "{ABXPKG_LIB_DIR}/bash/word2vec-weights/model/onnx",
+          "abspath": "{ABXPKG_LIB_DIR}/bash/word2vec-weights/model/onnx/model_quantized.onnx",
+          "version": "2.0.0",
+          "install_args": [
+            "Xenova/all-MiniLM-L6-v2@751bff37182d3f1213fa05d7196b954e230abad9"
+          ],
+          "install": "\"$ABXPKG_PYTHON\" -m abx_plugins.plugins.search_backend_word2vec.setup_runtime weights"
+        }
+      }
     }
   ],
   "required_plugins": [],
@@ -38,6 +72,16 @@
       "type": "string",
       "default": "pnpm",
       "description": "Path to the pnpm executable"
+    },
+    "WORD2VEC_BINARY": {
+      "type": "string",
+      "default": "archivebox-word2vec-runtime",
+      "description": "Path to the Word2Vec JavaScript runner"
+    },
+    "WORD2VEC_WEIGHTS_BINARY": {
+      "type": "string",
+      "default": "word2vec-weights",
+      "description": "Path to the quantized ONNX model file"
     },
     "SEARCH_BACKEND_WORD2VEC_ENABLED": {
       "type": "boolean",
