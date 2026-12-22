@@ -1,0 +1,27 @@
+.github/workflows/sonic.yml
+  s_3edee46b0f31d6::t_ead1364ede4a10 9,47-60,62,66-68,72-86
+abx_plugins/plugins/search_backend_sonic/config.json
+  s_3edee46b0f31d6::t_40c4161a462791 18
+abx_plugins/plugins/search_backend_sonic/hub/Dockerfile
+  s_3edee46b0f31d6::t_031ceab3efbd58 10-11,15
+abx_plugins/plugins/search_backend_sonic/hub/iid.patch
+  s_3edee46b0f31d6::t_712a45ec4f4f8e 1-51
+abx_plugins/plugins/search_backend_sonic/tests/test_sonic_start.py
+  s_3edee46b0f31d6::t_8c4eb69d19ffcb 87-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ff845bb6dbe3f96aafcf2d6c6f4840b95f60ebad",
+  "prompts": {},
+  "sessions": {
+    "s_3edee46b0f31d6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28380-f9c0-78b0-892c-7fe6b1158a07",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
