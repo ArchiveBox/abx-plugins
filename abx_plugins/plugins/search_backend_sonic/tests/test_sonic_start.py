@@ -84,7 +84,9 @@ def test_sonic_required_binary_avoids_build_chain_on_linux_x86_64() -> None:
     apt_override = sonic_binary["overrides"]["apt"]
 
     assert config["properties"]["SEARCH_BACKEND_SONIC_ENABLED"]["default"] is True
-    assert sonic_binary["min_version"] == "1.10.2"
+    # Stock 1.10 cannot read pre-1.10 object counters. Only the ArchiveBox
+    # Docker build carries the compatibility patch for existing stores.
+    assert sonic_binary["min_version"] is None
     assert provider_names == ["env", "bash", "apt", "brew", "cargo"]
     assert provider_names.index("bash") < provider_names.index("apt")
     assert provider_names.index("bash") < provider_names.index("cargo")

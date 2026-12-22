@@ -15,7 +15,7 @@
     {
       "name": "{SONIC_BINARY}",
       "binproviders": "env,bash,apt,brew,cargo",
-      "min_version": "1.10.2",
+      "min_version": null,
       "overrides": {
         "bash": {
           "install_args": [

@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/sonic.yml
       - abx_plugins/plugins/search_backend_sonic/hub/Dockerfile
+      - abx_plugins/plugins/search_backend_sonic/hub/iid.patch
       - abx_plugins/plugins/search_backend_sonic/hub/etc/sonic.cfg
 
 permissions:
@@ -43,23 +44,46 @@ jobs:
           version="$(docker run --rm "$IMAGE" sonic --version | awk '{print $NF}')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          docker run -d --name sonic --network host -e SONIC_CHANNEL__INET=127.0.0.1:1491 -e SEARCH_BACKEND_SONIC_PASSWORD=test "$IMAGE"
+          # The previous image wrote decimal object counters. A fresh-store
+          # test cannot catch a failure to search or extend an existing index.
+          start_sonic() {
+            docker run -d --name sonic --network host -v index:/var/lib/sonic -e SEARCH_BACKEND_PASSWORD=test "$1"
+            for _ in {1..50}; do
+              if exec 3<>/dev/tcp/127.0.0.1/1491; then break; fi
+              sleep 0.1
+            done
+            read -rt 5 -u 3 greeting
+            [[ "$greeting" == CONNECTED* ]]
+            printf 'START ingest test\r\n' >&3
+            read -rt 5 -u 3 started
+            [[ "$started" == "STARTED ingest"* ]]
+          }
           trap 'docker logs sonic; docker rm -f sonic' EXIT
-          for _ in {1..50}; do
-            if exec 3<>/dev/tcp/127.0.0.1/1491; then break; fi
-            sleep 0.1
-          done
-          read -rt 5 -u 3 greeting
-          [[ "$greeting" == CONNECTED* ]]
-          printf 'START ingest test\r\n' >&3
-          read -rt 5 -u 3 started
-          [[ "$started" == "STARTED ingest"* ]]
+          start_sonic archivebox/sonic:1.4.9@sha256:452064bfdab535fb8a6019937f1d753e0dfb2c94d2a87ebd166e2d556de78692
           printf 'PUSH archivebox snapshots doc "archivebox"\r\n' >&3
+          read -rt 5 -u 3 pushed
+          [[ "$pushed" == $'OK\r' ]]
+          exec 3>&-
+          docker stop sonic && docker rm sonic
+          start_sonic "$IMAGE"
+          printf 'LISTO archivebox snapshots\r\n' >&3
+          read -rt 5 -u 3 listed
+          [[ "$listed" == $'RESULT END doc\r' ]]
+          printf 'PUSH archivebox snapshots next "search"\r\n' >&3
           read -rt 5 -u 3 pushed
           [[ "$pushed" == $'OK\r' ]]
           printf 'LISTO archivebox snapshots\r\n' >&3
           read -rt 5 -u 3 listed
-          [[ "$listed" == $'RESULT END doc\r' ]]
+          [[ "$listed" == $'RESULT END doc next\r' ]]
+          exec 3<>/dev/tcp/127.0.0.1/1491
+          read -rt 5 -u 3 greeting
+          printf 'START search test\r\n' >&3
+          read -rt 5 -u 3 started
+          printf 'QUERY archivebox snapshots "archivebox"\r\n' >&3
+          read -rt 5 -u 3 pending
+          [[ "$pending" == PENDING* ]]
+          read -rt 5 -u 3 event
+          [[ "$event" == *$' doc\r' ]]
       - uses: docker/login-action@06fb636fac595d6fb4b28a5dfcb21a6f5091859c # v4.5.0
         with:
           username: archivebox
