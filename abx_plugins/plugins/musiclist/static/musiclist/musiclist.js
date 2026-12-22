@@ -57,13 +57,9 @@ function albumGroup(tracks) {
     heading.append(art, label, byline);
     const rows = document.createElement('div');
     rows.className = 'music-tracks';
-    // Some feeds number only their main episodes. Keep the original order
-    // and use row numbers rather than mixing episode IDs with row numbers.
-    const numbered = tracks.every(track => track.number);
-    if (numbered) tracks.sort((a, b) => a.number - b.number);
-    for (const [index, track] of tracks.entries()) {
-        const {row, title, artist, time, number} = track;
-        row.querySelector('.music-number').textContent = numbered ? number : (tracks.length > 1 ? index + 1 : '');
+    for (const track of tracks) {
+        const {row, title, artist, time} = track;
+        row.querySelector('.music-number').textContent = track.displayNumber;
         row.querySelector('.music-title').textContent = title;
         row.querySelector('.music-artist').textContent = artist;
         const clock = row.querySelector('.music-time');
@@ -246,6 +242,21 @@ customElements.define('abx-musiclist', class extends HTMLElement {
         const albums = this.querySelector('.music-albums');
         const updatePlayer = setupPlayer(this.querySelector('.music-player'), albums);
         const cache = new WeakMap();
+        const collator = new Intl.Collator(undefined, {numeric: true, sensitivity: 'base'});
+        const head = this.querySelector('.music-head');
+        let sort = '', direction = 1;
+        head.onclick = event => {
+            const button = event.target.closest('button[data-sort]');
+            if (!button) return;
+            direction = sort === button.dataset.sort ? -direction : 1;
+            sort = button.dataset.sort;
+            for (const item of head.querySelectorAll('button')) {
+                item.setAttribute('aria-pressed', String(item === button));
+                delete item.dataset.direction;
+            }
+            button.dataset.direction = direction;
+            render();
+        };
         // Direct MP3 links often have no duration in yt-dlp's JSON. Ask
         // the browser for metadata only once those rows are on screen.
         this.durations = new IntersectionObserver(entries => {
@@ -256,7 +267,10 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                 probe.preload = 'metadata';
                 probe.onloadedmetadata = () => {
                     const time = duration(probe.duration);
-                    if (time) target.querySelector('.music-time').textContent = time;
+                    if (time) {
+                        target.querySelector('.music-time').textContent = time;
+                        if (sort === 'time') schedule();
+                    }
                     probe.removeAttribute('src');
                     probe.load();
                 };
@@ -289,6 +303,7 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                 const url = files[stem + '.info.json'] || files[path + '.info.json'] || files[stem + '..info.json']
                     || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
                 const track = trackInfo(row.cloneNode(true), images, {}, snapshot.dataset.snapshotId);
+                track.date = Number(row.querySelector('.music-date').dataset.time);
                 track.src = row.querySelector('button').dataset.src;
                 // A search refresh can restore the selection before albums render.
                 track.row.querySelector('[data-snapshot-select]').checked = snapshot.querySelector('.action-select').checked;
@@ -318,10 +333,40 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                     groups.get(track.key).push(track);
                 }
             }
-            albums.replaceChildren(...Array.from(groups.values(), albumGroup));
+            // Number within the original album before sorting. A sorted album
+            // may span several runs, especially after the next page arrives.
+            for (const group of groups.values()) {
+                const numbered = group.every(track => track.number);
+                if (numbered) group.sort((a, b) => a.number - b.number);
+                group.forEach((track, index) => {
+                    track.displayNumber = numbered ? track.number : group.length > 1 ? index + 1 : '';
+                });
+            }
+            const tracks = Array.from(groups.values()).flat();
+            if (sort) {
+                for (const track of tracks) {
+                    const time = track.time || track.row.querySelector('.music-time').textContent;
+                    track.sortValue = sort === 'number' ? track.displayNumber
+                        : sort === 'album' ? track.album || track.owner
+                        : sort === 'time' ? time.includes(':') && time.split(':').reduce((n, part) => 60 * n + Number(part), 0)
+                        : track[sort];
+                }
+                tracks.sort(({sortValue: a}, {sortValue: b}) => {
+                    if (!a || !b) return Number(!a) - Number(!b);
+                    return direction * (typeof a === 'number' ? a - b : collator.compare(a, b));
+                });
+            }
+            // Only adjacent tracks can share artwork without changing the
+            // chosen order. Playback follows the same sequence as the rows.
+            const runs = [];
+            for (const track of tracks) {
+                if (runs.at(-1)?.[0].key !== track.key) runs.push([]);
+                runs.at(-1).push(track);
+            }
+            albums.replaceChildren(...runs.map(albumGroup));
             focus?.focus({preventScroll: true});
             this.querySelector('.library-empty').hidden = groups.size > 0;
-            updatePlayer(Array.from(groups.values()).flat());
+            updatePlayer(tracks);
         };
         const schedule = () => {
             cancelAnimationFrame(this.frame);

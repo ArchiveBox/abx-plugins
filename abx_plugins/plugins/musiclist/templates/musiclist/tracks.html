@@ -6,8 +6,12 @@
     <abx-musiclist>
       <div class="music-table">
         <div class="music-head">
-          <span>{% translate "Album" %}</span><span></span><span>#</span><span>{% translate "Title" %}</span>
-          <span>{% translate "Artist" %}</span><span>{% translate "Time" %}</span><span>{% translate "Date added" %}</span>
+          <button type="button" data-sort="album">{% translate "Album" %}</button><span></span>
+          <button type="button" data-sort="number" aria-label="{% translate 'Track number' %}">#</button>
+          <button type="button" data-sort="title">{% translate "Title" %}</button>
+          <button type="button" data-sort="artist">{% translate "Artist" %}</button>
+          <button type="button" data-sort="time">{% translate "Time" %}</button>
+          <button type="button" data-sort="date">{% translate "Date added" %}</button>
         </div>
         <div class="music-albums"></div>
         <p class="library-empty" hidden>{% translate "No playable audio on this page." %}</p>
@@ -82,7 +86,7 @@
             <span class="music-title">{{ track.snapshot.title|default:track.name }}</span>
             <span class="music-artist"></span>
             <span class="music-time"></span>
-            <span class="music-date">{{ track.snapshot.created_at|date:"Y-m-d" }}</span>
+          <span class="music-date" data-time="{{ track.snapshot.created_at|date:'U.u' }}">{{ track.snapshot.created_at|date:"Y-m-d" }}</span>
           </button>
           <a href="{% snapshot_detail_url track.snapshot %}?header=collapsed#{{ track.path|urlencode }}?preview=ytdlp" title="{% translate 'Open snapshot' %}" aria-label="{% translate 'Open snapshot' %}">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
