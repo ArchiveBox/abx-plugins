@@ -1,4 +1,4 @@
-"""The collection mode is self-contained and needs no capture configuration."""
+"""Snapshot list view registration and preview assets."""
 
 from pathlib import Path
 
@@ -6,7 +6,8 @@ from pathlib import Path
 def test_view_registration():
     plugin = Path(__file__).parents[1] / "abx_plugins/plugins/vidgrid"
     mode = plugin / "templates/snapshot_list/vidgrid"
-    assert not (plugin / "config.json").exists()
+    assert not list(plugin.glob("on_*"))
+    assert (plugin / "config.json").is_file()
     assert (mode / "title.txt").read_text().strip() == "Video Grid"
     assert (mode / "query.txt").read_text().strip() == "filetype:video"
     assert (mode / "icon.svg").read_text().startswith("<svg")

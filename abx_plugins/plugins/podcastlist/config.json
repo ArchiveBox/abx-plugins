@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Podcasts",
+  "description": "Play saved podcast episodes and browse them by show.",
+  "type": "object",
+  "additionalProperties": false,
+  "screenshot": "screenshot.json",
+  "category": "utilities",
+  "display_order": 1060,
+  "required_plugins": [
+    "musiclist"
+  ],
+  "required_binaries": [],
+  "output_mimetypes": [],
+  "x-auto-run": false,
+  "properties": {}
+}

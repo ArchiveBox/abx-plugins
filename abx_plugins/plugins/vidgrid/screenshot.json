@@ -1,0 +1,17 @@
+{
+  "view": "Video Grid",
+  "app_page": {
+    "path": "/admin/core/snapshot/?view=vidgrid&q=filetype%3Avideo",
+    "source": "templates/snapshot_list/vidgrid/index.html",
+    "wait_for_selector": "abx-vidgrid:has(video)",
+    "plugins": [
+      "ytdlp"
+    ],
+    "urls": [
+      "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
+      "https://media.w3.org/2010/05/sintel/trailer.webm",
+      "https://www.w3schools.com/tags/mov_bbb.mp4",
+      "https://media.w3.org/2010/05/video/movie_300.webm"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "view": "PDFs",
+  "app_page": {
+    "path": "/admin/core/snapshot/?view=pdfgrid&q=filetype%3Apaper",
+    "source": "templates/snapshot_list/pdfgrid/index.html",
+    "wait_for_selector": ".pdfgrid:has(.card-thumbnail img):has(.title-text[title])",
+    "plugins": [
+      "title",
+      "papersdl",
+      "citationgraph",
+      "pdftoppm"
+    ],
+    "urls": [
+      "https://arxiv.org/abs/1706.03762",
+      "https://arxiv.org/abs/1810.04805",
+      "https://arxiv.org/abs/1512.03385"
+    ]
+  }
+}

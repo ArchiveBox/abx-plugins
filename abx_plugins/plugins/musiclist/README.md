@@ -1,0 +1,1 @@
+Music shows audio files larger than 150 KB saved by yt-dlp. Click a track to play it or open its snapshot with the adjacent link. Tracks from the same album share artwork. Selecting a track selects every track from that snapshot.

@@ -2,10 +2,51 @@
 
 import json
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from abx_plugins.plugins.base.testing import load_plugin_config
+
 PLUGINS = Path(__file__).parents[1] / "abx_plugins/plugins"
+
+
+@pytest.mark.parametrize(
+    "mode",
+    sorted(PLUGINS.glob("*/templates/snapshot_list/*/index.html")),
+    ids=lambda p: p.parent.name,
+)
+def test_library_view_has_marketplace_and_screenshot_metadata(mode):
+    # Discover the views from their templates, as ArchiveBox does. Iterating
+    # config.json alone would silently miss a plugin without a manifest.
+    plugin = mode.parents[3]
+    config = load_plugin_config(plugin)
+    assert not config.get("hidden")
+    assert config["x-auto-run"] is False
+    assert config["description"].strip()
+    assert (plugin / "README.md").read_text().strip()
+    assert (plugin / "templates/icon.html").read_text() == mode.with_name(
+        "icon.svg"
+    ).read_text()
+    recipe = json.loads((plugin / config["screenshot"]).read_text())
+    assert (
+        config["title"]
+        == recipe["view"]
+        == mode.with_name("title.txt").read_text().strip()
+    )
+    page = recipe["app_page"]
+    assert plugin / page["source"] == mode
+    assert page["wait_for_selector"]
+    assert page["urls"] and all(url.startswith("https://") for url in page["urls"])
+    assert page["plugins"] and all(
+        (PLUGINS / name / "config.json").is_file() for name in page["plugins"]
+    )
+    url = urlsplit(page["path"])
+    assert url.path == "/admin/core/snapshot/"
+    assert parse_qs(url.query) == {
+        "view": [mode.parent.name],
+        "q": [mode.with_name("query.txt").read_text().strip()],
+    }
 
 
 @pytest.mark.parametrize(
@@ -40,6 +81,8 @@ def test_snapshot_list_view(name, title, kind):
         assert "{{ track.path|urlencode }}?preview=ytdlp" in template
     assert "?header=collapsed#" in template
     assert "data-snapshot-id" in template
+    assert template.count('name="_selected_action"') == 1
+    assert 'data-snapshot-select="select-' in template
     for ext in ("css", "js"):
         asset = f"{plugin.name}/{plugin.name}.{ext}"
         assert (plugin / "static" / asset).is_file()
@@ -47,9 +90,9 @@ def test_snapshot_list_view(name, title, kind):
 
 
 def test_citation_graph_follows_papers():
-    papers, graph = (
+    papers, graph = [
         json.loads((PLUGINS / name / "config.json").read_text())
         for name in ("papersdl", "citationgraph")
-    )
+    ]
     assert graph["snapshot_output_group"] == papers["snapshot_output_group"]
     assert graph["snapshot_output_order"] == papers["snapshot_output_order"] + 1

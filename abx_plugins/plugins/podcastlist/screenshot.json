@@ -1,0 +1,18 @@
+{
+  "view": "Podcasts",
+  "app_page": {
+    "path": "/admin/core/snapshot/?view=podcastlist&q=filetype%3Apodcast+AND+%28output_size__gt%3A60MB+OR+%28plugins%3Apodcast_archiver+AND+output_size__gt%3A50MB%29%29",
+    "source": "templates/snapshot_list/podcastlist/index.html",
+    "wait_for_selector": "abx-musiclist:has(.music-cover strong:not(:empty))",
+    "plugins": [
+      "podcast_archiver"
+    ],
+    "urls": [
+      "https://feeds.npr.org/510289/podcast.xml",
+      "https://feeds.npr.org/510325/podcast.xml"
+    ],
+    "config_overrides": {
+      "PODCAST_ARCHIVER_MAX_EPISODES": 4
+    }
+  }
+}

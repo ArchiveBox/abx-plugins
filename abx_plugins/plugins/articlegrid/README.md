@@ -1,0 +1,1 @@
+Articles uses the first available reader in the snapshot output order. A preview needs saved HTML and at least 500 bytes of extracted text from Readability or Defuddle. When saved SEO metadata is available, it supplies the image, author and publication date.

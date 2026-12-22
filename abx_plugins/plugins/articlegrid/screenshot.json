@@ -1,0 +1,21 @@
+{
+  "view": "Articles",
+  "app_page": {
+    "path": "/admin/core/snapshot/?view=articlegrid&q=filetype%3Aarticle",
+    "source": "templates/snapshot_list/articlegrid/index.html",
+    "wait_for_selector": ".articlegrid:has(.card-thumbnail iframe)",
+    "plugins": [
+      "title",
+      "seo",
+      "readability",
+      "defuddle"
+    ],
+    "urls": [
+      "https://railsatscale.com/2026-12-19-ruby-4-1-is-the-most-memory-efficient-version-of-ruby/",
+      "https://www.gradiated.com/library/train-your-own-decision-model/",
+      "https://www.garygitton.com/notes/rattle-lineage-audit",
+      "https://www.w3.org/blog/2026/security-incident-of-19-20-december-2026/",
+      "https://mistral.ai/news/mistral-discovery/"
+    ]
+  }
+}

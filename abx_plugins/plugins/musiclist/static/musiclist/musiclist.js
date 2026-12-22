@@ -128,6 +128,8 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                 const url = files[stem + '.info.json'] || files[path + '.info.json']
                     || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
                 const track = trackInfo(row.cloneNode(true), images, {}, snapshot.dataset.snapshotId);
+                // A search refresh can restore the selection before albums render.
+                track.row.querySelector('[data-snapshot-select]').checked = snapshot.querySelector('.action-select').checked;
                 const checkDuration = () => {
                     if (!track.time && snapshot.isConnected) this.durations.observe(track.row);
                 };

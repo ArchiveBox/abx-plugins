@@ -20,7 +20,9 @@
                 </a>
               </div>
               {% if forloop.first %}
-                <input type="checkbox" class="action-select" aria-label="Select snapshot: {{ obj.title|default:obj.url }}" name="_selected_action" value="{{ obj.pk }}"/>
+                <input type="checkbox" class="action-select" id="select-{{ obj.pk }}" aria-label="Select snapshot: {{ obj.title|default:obj.url }}" name="_selected_action" value="{{ obj.pk }}"/>
+              {% else %}
+                <input type="checkbox" data-snapshot-select="select-{{ obj.pk }}" aria-label="Select snapshot: {{ obj.title|default:obj.url }}"/>
               {% endif %}
               <div class="paper-authors"></div>
               <a class="card-url" href="{{ obj.url }}" title="{{ obj.url }}"><code>{{ obj.domain }}</code></a>

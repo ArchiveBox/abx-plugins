@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Articles",
+  "description": "Read saved articles with author bylines, cover images and publication dates.",
+  "type": "object",
+  "additionalProperties": false,
+  "screenshot": "screenshot.json",
+  "category": "utilities",
+  "display_order": 1040,
+  "required_plugins": [],
+  "required_binaries": [],
+  "output_mimetypes": [],
+  "x-auto-run": false,
+  "properties": {}
+}

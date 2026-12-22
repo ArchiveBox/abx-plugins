@@ -9,7 +9,7 @@
         <audio controls preload="none"></audio>
       </div>
       <div class="music-head">
-        <span>{% translate "Album" %}</span><span>#</span><span>{% translate "Title" %}</span>
+        <span>{% translate "Album" %}</span><span></span><span>#</span><span>{% translate "Title" %}</span>
         <span>{% translate "Artist" %}</span><span>{% translate "Time" %}</span><span>{% translate "Date added" %}</span>
       </div>
       <div class="music-albums"></div>
@@ -20,8 +20,11 @@
   {% regroup tracks by snapshot as groups %}
   {% for group in groups %}
     <div data-snapshot-id="{{ group.grouper.pk }}" data-files="{{ group.list.0.related_files }}">
+      {# Only this input contributes to the action counter and POST. Tracks can move between albums. #}
+      <input type="checkbox" class="action-select" name="_selected_action" value="{{ group.grouper.pk }}" id="select-{{ group.grouper.pk }}">
       {% for track in group.list %}
         <div class="music-row" data-path="{{ track.path }}">
+          <input type="checkbox" data-snapshot-select="select-{{ track.snapshot.pk }}" aria-label="Select snapshot: {{ track.snapshot.title|default:track.snapshot.url }}">
           <button type="button" data-src="{{ track.raw_url }}">
             <span class="music-number"></span>
             <span class="music-title">{{ track.snapshot.title|default:track.name }}</span>

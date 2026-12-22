@@ -1,0 +1,26 @@
+{
+  "view": "Music",
+  "app_page": {
+    "path": "/admin/core/snapshot/?view=musiclist&q=filetype%3Amusic",
+    "source": "templates/snapshot_list/musiclist/index.html",
+    "wait_for_selector": "abx-musiclist:has(.music-cover img)",
+    "plugins": [
+      "ytdlp",
+      "title"
+    ],
+    "urls": [
+      "https://lofigirl.bandcamp.com/album/aerial-drift",
+      "https://lofigirl.bandcamp.com/album/becoming",
+      "https://lofigirl.bandcamp.com/album/outpost"
+    ],
+    "config_overrides": {
+      "YTDLP_ARGS_EXTRA": [
+        "--yes-playlist",
+        "--playlist-end",
+        "6",
+        "--format",
+        "bestaudio/best"
+      ]
+    }
+  }
+}
