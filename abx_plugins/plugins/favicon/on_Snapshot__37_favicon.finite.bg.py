@@ -47,7 +47,6 @@ from abx_plugins.plugins.base.utils import (
     captured_document_path,
     has_binary_source_navigation,
     has_failed_source_navigation,
-    read_source_navigation,
     get_config,
     iri_to_uri,
 )
@@ -264,21 +263,15 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
     # Four more connections to a dead origin can consume the entire hook
     # budget before the independent favicon provider gets a chance.
     unreachable = has_failed_source_navigation(url, SNAP_DIR, connection_only=True)
-    # A gateway timeout applies to this document. The same host may still
-    # serve its static icons, so keep those requests and the provider fallback.
-    gateway_timeout = read_source_navigation(url, SNAP_DIR).get("status") == 504
+    document_failed = has_failed_source_navigation(url, SNAP_DIR)
     # Try to extract favicon URL from HTML link tags
     try:
         document = captured_document_path(SNAP_DIR, url)
         if document:
             status_code, body = 200, document.read_bytes()
-        elif (
-            unreachable
-            or gateway_timeout
-            or has_binary_source_navigation(url, SNAP_DIR)
-        ):
-            # A binary has no HTML icon links. Keep the independent origin
-            # icons and provider below without downloading the document again.
+        elif document_failed or has_binary_source_navigation(url, SNAP_DIR):
+            # The document already failed or has no HTML links. The origin
+            # can still serve its own static icons unless it was unreachable.
             status_code, body = 0, b""
         else:
             status_code, body = http_get(url, headers=headers, deadline=hook_deadline)
@@ -305,7 +298,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
     # Try each URL until we find one that works
     for favicon_url in favicon_urls:
         if (unreachable and urlparse(favicon_url).netloc == parsed.netloc) or (
-            gateway_timeout and favicon_url == url
+            document_failed and favicon_url == url
         ):
             if body := next(captured_icon(favicon_url), None):
                 return True, save_favicon(body), ""

@@ -22,7 +22,6 @@ from abx_plugins.plugins.base.utils import (
     captured_document_path,
     has_binary_source_navigation,
     has_failed_source_navigation,
-    read_source_navigation,
     emit_archive_result_record,
     load_config,
 )
@@ -94,12 +93,9 @@ def main(url: str) -> None:
         if not document and has_binary_source_navigation(url, output_dir.parent):
             emit_archive_result_record("noresults", "Not a podcast feed")
             return
-        # A feed probe would repeat the same TCP or upstream gateway
-        # timeout Chrome already waited through for this exact document.
-        if not document and (
-            has_failed_source_navigation(url, output_dir.parent, connection_only=True)
-            or read_source_navigation(url, output_dir.parent).get("status") == 504
-        ):
+        # Feed discovery must not spend the episode download budget
+        # repeating a document request that already failed in Chrome.
+        if not document and has_failed_source_navigation(url, output_dir.parent):
             emit_archive_result_record("failed", "Source navigation failed")
             raise SystemExit(1)
         with (

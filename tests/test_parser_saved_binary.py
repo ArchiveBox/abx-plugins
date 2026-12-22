@@ -161,7 +161,9 @@ def test_pdf_navigation_preserves_favicon_without_refetching_document(
     ]
 
 
-def test_gateway_timeout_does_not_repeat_document_or_block_origin_icon(
+@pytest.mark.parametrize("status", [403, 504])
+def test_http_error_does_not_repeat_document_or_block_origin_icon(
+    status,
     tmp_path,
     httpserver_ipv4,
     ensure_chrome_test_prereqs,
@@ -176,8 +178,8 @@ def test_gateway_timeout_does_not_repeat_document_or_block_origin_icon(
     from abx_plugins.plugins.favicon.tests.test_favicon import TEST_ICON_BYTES
 
     httpserver_ipv4.expect_request("/article").respond_with_data(
-        "Gateway Timeout",
-        status=504,
+        "Document unavailable",
+        status=status,
     )
     url = httpserver_ipv4.url_for("/article")
     with chrome_session(tmp_path, test_url=url, navigate=False) as (_, _, chrome, env):
@@ -191,9 +193,9 @@ def test_gateway_timeout_does_not_repeat_document_or_block_origin_icon(
         )
         assert navigation.returncode != 0, navigation.stdout
         state = json.loads((chrome / "navigation.json").read_text())
-        assert state["status"] == 504 and state["url"] == url
+        assert state["status"] == status and state["url"] == url
     # The origin may still serve static files even when its application
-    # gateway timed out. Only the exact failed document is redundant.
+    # returned an error. Only the exact failed document is redundant.
     httpserver_ipv4.expect_request("/favicon.ico").respond_with_data(
         TEST_ICON_BYTES,
         content_type="image/png",
