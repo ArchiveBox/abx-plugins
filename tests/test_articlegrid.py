@@ -14,3 +14,5 @@ def test_view_registration():
     assert 'snapshots_grid page filetype="article"' in template
     assert "articlegrid/articlegrid.css" in template
     assert (plugin / "static/articlegrid/articlegrid.css").is_file()
+    assert "articlegrid/articlegrid.js" in template
+    assert (plugin / "static/articlegrid/articlegrid.js").is_file()

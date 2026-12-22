@@ -14,7 +14,8 @@
   "default_output_path": "works.json",
   "category": "postprocessing",
   "display_order": 22,
-  "snapshot_output_group": "metadata",
+  "snapshot_output_group": "embedded_media",
+  "snapshot_output_order": 1,
   "properties": {
     "CITATIONGRAPH_ENABLED": {
       "type": "boolean",

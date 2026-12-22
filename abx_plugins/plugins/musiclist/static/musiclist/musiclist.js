@@ -1,0 +1,186 @@
+const text = (...values) => values.find(value => typeof value === 'string' && value.trim())?.trim() || '';
+
+function duration(value) {
+    if (typeof value === 'string' && /^\d+:\d\d(:\d\d)?$/.test(value)) return value;
+    if (!(Number(value) > 0 && Number.isFinite(Number(value)))) return '';
+    const seconds = Math.floor(value);
+    const parts = [Math.floor(seconds / 60) % 60, seconds % 60];
+    if (seconds >= 3600) parts.unshift(Math.floor(seconds / 3600));
+    return parts.map((part, i) => i ? String(part).padStart(2, '0') : part).join(':');
+}
+
+function trackInfo(row, images, info, snapshot) {
+    const path = row.dataset.path;
+    const stem = path.replace(/\.[^/.]+$/, '');
+    const show = path.startsWith('podcast_archiver/episodes/') ? path.split('/').at(-2) : '';
+    const album = text(info.album, info.series, info.podcast, info.podcast_title, show, info.playlist_title, info.playlist);
+    const artist = text(info.artist, info.author?.name, info.author, info.creator, info.album_artist, info.uploader, info.channel);
+    const number = Number(info.track_number || info.episode_number || info.playlist_index) || 0;
+    const title = text(info.track, info.title, info.original_title, row.querySelector('.music-title').textContent);
+    // Prefer the track's saved thumbnail. Reuse a cover from the same
+    // folder for playlists and feeds with just one piece of artwork.
+    const folder = path.slice(0, path.lastIndexOf('/') + 1);
+    const thumbnail = text(info.thumbnail, info.image?.href, info.image);
+    const cover = images.get(stem) || images.get(folder + thumbnail.replace(/\.[^/.]+$/, ''))
+        || images.get(folder + 'cover') || images.get(folder + 'folder') || images.get(folder + 'thumbnail')
+        || images.get(folder + 'artwork') || images.get(folder);
+    const owner = text(info.album_artist, show, info.album && artist, info.playlist_uploader, artist);
+    // Distinguish albums called "Live" by different artists. For a playlist
+    // without album tags use the parent playlist, even across guest artists.
+    const key = album ? JSON.stringify([album, info.album ? owner : show || info.playlist_id || snapshot]).toLowerCase() : snapshot;
+    return {row, key, album, artist, owner, title, number, cover, time: duration(info.duration || info.duration_string)};
+}
+
+function albumGroup(tracks) {
+    const section = document.createElement('section');
+    section.className = 'music-album';
+    const {album, owner} = tracks[0];
+    const heading = document.createElement('div');
+    heading.className = 'music-cover';
+    const art = document.createElement('span');
+    art.textContent = '♫';
+    const cover = tracks.find(track => track.cover)?.cover;
+    heading.hidden = !album && !owner && !cover;
+    if (cover) {
+        const image = new Image();
+        image.alt = '';
+        image.loading = 'lazy';
+        image.onerror = () => image.remove();
+        image.src = cover;
+        art.append(image);
+    }
+    const label = document.createElement('strong');
+    label.textContent = album || owner || '—';
+    label.title = label.textContent;
+    const byline = document.createElement('small');
+    byline.textContent = album && album !== owner ? owner : '';
+    heading.append(art, label, byline);
+    const rows = document.createElement('div');
+    rows.className = 'music-tracks';
+    tracks.sort((a, b) => (a.number || Infinity) - (b.number || Infinity));
+    for (const [index, track] of tracks.entries()) {
+        const {row, title, artist, time, number} = track;
+        row.querySelector('.music-number').textContent = number || (tracks.length > 1 ? index + 1 : '');
+        row.querySelector('.music-title').textContent = title;
+        row.querySelector('.music-artist').textContent = artist;
+        const clock = row.querySelector('.music-time');
+        clock.textContent = time || clock.textContent || '—';
+        row.querySelector('button').title = [title, artist, album].filter(Boolean).join(' · ');
+        rows.append(row);
+    }
+    section.append(heading, rows);
+    return section;
+}
+
+customElements.define('abx-musiclist', class extends HTMLElement {
+    connectedCallback() {
+        const source = this.querySelector('[data-snapshot-rows]');
+        const albums = this.querySelector('.music-albums');
+        const player = this.querySelector('audio');
+        const label = this.querySelector('.music-player strong');
+        const cache = new WeakMap();
+        // Direct MP3 links often have no duration in yt-dlp's JSON. Ask
+        // the browser for metadata only once those rows are on screen.
+        this.durations = new IntersectionObserver(entries => {
+            for (const {target, isIntersecting} of entries) {
+                if (!isIntersecting) continue;
+                this.durations.unobserve(target);
+                const probe = new Audio();
+                probe.preload = 'metadata';
+                probe.onloadedmetadata = () => {
+                    const time = duration(probe.duration);
+                    if (time) target.querySelector('.music-time').textContent = time;
+                    probe.removeAttribute('src');
+                    probe.load();
+                };
+                probe.src = target.querySelector('button').dataset.src;
+            }
+        });
+        const sync = () => {
+            for (const button of albums.querySelectorAll('button')) {
+                const current = player.src === button.dataset.src;
+                button.classList.toggle('playing', current && !player.paused);
+                button.setAttribute('aria-pressed', String(current && !player.paused));
+                if (current && player.duration) button.querySelector('.music-time').textContent = duration(player.duration);
+            }
+        };
+        // Keep the player outside the regrouped results so appended search
+        // batches and late metadata cannot interrupt an in-progress track.
+        // Index sidecars once per snapshot. A large feed can have hundreds
+        // of entries, and the search stream may append more captures later.
+        const readTracks = snapshot => {
+            const files = JSON.parse(snapshot.dataset.files);
+            const images = new Map();
+            const sidecars = [];
+            for (const [name, url] of Object.entries(files)) {
+                if (name.endsWith('.info.json')) {
+                    sidecars.push(name);
+                } else {
+                    images.set(name.slice(0, name.lastIndexOf('.')), url);
+                    const folder = name.slice(0, name.lastIndexOf('/') + 1);
+                    images.set(folder, images.has(folder) ? null : url);
+                }
+            }
+            const rows = snapshot.querySelectorAll('.music-row');
+            return Array.from(rows, row => {
+                const path = row.dataset.path;
+                const stem = path.replace(/\.[^/.]+$/, '');
+                const url = files[stem + '.info.json'] || files[path + '.info.json']
+                    || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
+                const track = trackInfo(row.cloneNode(true), images, {}, snapshot.dataset.snapshotId);
+                const checkDuration = () => {
+                    if (!track.time && snapshot.isConnected) this.durations.observe(track.row);
+                };
+                if (url) {
+                    fetch(url, {mode: 'same-origin'}).then(response => response.ok && response.json()).then(info => {
+                        if (info && typeof info === 'object' && snapshot.isConnected) {
+                            Object.assign(track, trackInfo(track.row, images, info, snapshot.dataset.snapshotId));
+                            schedule();
+                        }
+                    }).then(checkDuration, checkDuration);
+                } else {
+                    checkDuration();
+                }
+                return track;
+            });
+        };
+        const render = () => {
+            const groups = new Map();
+            const focus = albums.contains(document.activeElement) ? document.activeElement : null;
+            for (const snapshot of source.children) {
+                if (!cache.has(snapshot)) cache.set(snapshot, readTracks(snapshot));
+                for (const track of cache.get(snapshot)) {
+                    if (!groups.has(track.key)) groups.set(track.key, []);
+                    groups.get(track.key).push(track);
+                }
+            }
+            albums.replaceChildren(...Array.from(groups.values(), albumGroup));
+            focus?.focus({preventScroll: true});
+            this.querySelector('.library-empty').hidden = groups.size > 0;
+            sync();
+        };
+        const schedule = () => {
+            cancelAnimationFrame(this.frame);
+            this.frame = requestAnimationFrame(render);
+        };
+        albums.onclick = event => {
+            const button = event.target.closest('button');
+            if (!button) return;
+            if (player.src === button.dataset.src && !player.paused) return player.pause();
+            if (player.src !== button.dataset.src) player.src = button.dataset.src;
+            label.textContent = button.title;
+            player.play().catch(sync);
+        };
+        player.onplay = player.onpause = player.ondurationchange = sync;
+        this.observer = new MutationObserver(schedule);
+        this.observer.observe(source, {childList: true});
+        render();
+    }
+
+    disconnectedCallback() {
+        this.observer?.disconnect();
+        this.durations?.disconnect();
+        cancelAnimationFrame(this.frame);
+        this.querySelector('audio')?.pause();
+    }
+});

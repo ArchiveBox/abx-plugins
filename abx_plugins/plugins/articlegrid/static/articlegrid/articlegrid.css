@@ -3,9 +3,18 @@
     background: white;
 }
 
-/* Keep the last visible lines from running behind the tags and date. */
+/* Fade just the article text at the cover, or at the tags if no image loaded. */
 .model-snapshot.change-list .cards.articlegrid .card-thumbnail {
-    mask-image: linear-gradient(black calc(100% - 48px), transparent calc(100% - 26px));
+    --cover-height: 0px;
+}
+
+.model-snapshot.change-list .cards.articlegrid .card-thumbnail:has(.article-cover:not([hidden])) {
+    --cover-height: calc((100% - 26px) / 3);
+}
+
+.articlegrid .card-thumbnail > span {
+    --text-end: calc(100% - 26px - var(--cover-height));
+    mask-image: linear-gradient(black calc(var(--text-end) - 22px), transparent var(--text-end));
 }
 
 /* Reserve the second line even for short titles so adjacent previews align. */
@@ -21,4 +30,37 @@
 .model-snapshot.change-list .cards.articlegrid .link-favicon {
     align-self: flex-start;
     margin-top: 2px;
+}
+
+/* Keep both the two-line title and the iframe aligned as bylines load. */
+.articlegrid abx-article-author {
+    display: block;
+    height: 1.3em;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.articlegrid .card-title:has(.link-favicon:not([hidden])) abx-article-author {
+    padding-inline-start: 17px;
+}
+
+.articlegrid .article-cover {
+    position: absolute;
+    inset: auto 0 26px;
+    width: 100%;
+    height: var(--cover-height);
+    object-fit: cover;
+    background: white;
+}
+
+/* Use the grid's absolute date even for today's captures, keeping the
+   permissions indicator and the link to edit the snapshot. */
+.model-snapshot.change-list .cards.articlegrid .snapshot-created-at--today .snapshot-created-at__date {
+    display: inline;
+}
+
+.model-snapshot.change-list .cards.articlegrid .snapshot-created-at--today .snapshot-created-at__relative {
+    display: none;
 }

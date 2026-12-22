@@ -1,0 +1,45 @@
+{% load core_tags static i18n %}
+{% if not streaming %}
+  <link rel="stylesheet" href="{% static 'musiclist/musiclist.css' %}">
+  <script type="module" src="{% static 'musiclist/musiclist.js' %}"></script>
+  <div class="results">
+    <abx-musiclist>
+      <div class="music-player">
+        <strong></strong>
+        <audio controls preload="none"></audio>
+      </div>
+      <div class="music-head">
+        <span>{% translate "Album" %}</span><span>#</span><span>{% translate "Title" %}</span>
+        <span>{% translate "Artist" %}</span><span>{% translate "Time" %}</span><span>{% translate "Date added" %}</span>
+      </div>
+      <div class="music-albums"></div>
+      <p class="library-empty" hidden>{% translate "No playable audio on this page." %}</p>
+{% endif %}
+{# Keep one child per snapshot for search stream reconciliation and pagination. #}
+<div data-snapshot-rows hidden>
+  {% regroup tracks by snapshot as groups %}
+  {% for group in groups %}
+    <div data-snapshot-id="{{ group.grouper.pk }}" data-files="{{ group.list.0.related_files }}">
+      {% for track in group.list %}
+        <div class="music-row" data-path="{{ track.path }}">
+          <button type="button" data-src="{{ track.raw_url }}">
+            <span class="music-number"></span>
+            <span class="music-title">{{ track.snapshot.title|default:track.name }}</span>
+            <span class="music-artist"></span>
+            <span class="music-time"></span>
+            <span class="music-date">{{ track.snapshot.created_at|date:"Y-m-d" }}</span>
+          </button>
+          <a href="{% snapshot_detail_url track.snapshot %}?header=collapsed#{{ track.path|urlencode }}?preview=ytdlp" title="{% translate 'Open snapshot' %}" aria-label="{% translate 'Open snapshot' %}">
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>
+            </svg>
+          </a>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</div>
+{% if not streaming %}
+    </abx-musiclist>
+  </div>
+{% endif %}

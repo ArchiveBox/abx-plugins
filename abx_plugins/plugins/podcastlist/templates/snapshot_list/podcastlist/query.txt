@@ -1,0 +1,1 @@
+filetype:podcast AND (output_size__gt:60MB OR (plugins:podcast_archiver AND output_size__gt:50MB))

@@ -1,0 +1,45 @@
+{% load core_tags static %}
+{% snapshot_files page filetype="paper" related="pdftoppm,citationgraph" as papers %}
+{% if not streaming %}
+  <link rel="stylesheet" href="{% static 'articlegrid/articlegrid.css' %}">
+  <link rel="stylesheet" href="{% static 'pdfgrid/pdfgrid.css' %}">
+  <script type="module" src="{% static 'pdfgrid/pdfgrid.js' %}"></script>
+{% endif %}
+<section class="cards articlegrid pdfgrid">
+  {% regroup papers by snapshot as groups %}
+  {% for group in groups %}
+    {% with obj=group.grouper %}
+      {% snapshot_detail_url obj as detail_url %}
+      <abx-papers data-snapshot-id="{{ obj.pk }}" data-works="{{ group.list.0.works|default:'' }}">
+        {% for paper in group.list %}
+          <div class="card" data-path="{{ paper.path }}">
+            <div class="card-info">
+              <div class="card-title">
+                <a href="{{ detail_url }}?header=collapsed#{{ paper.path|urlencode }}?preview=1">
+                  <span class="title-text">{{ obj.title|default:obj.domain }}</span>
+                </a>
+              </div>
+              {% if forloop.first %}
+                <input type="checkbox" class="action-select" aria-label="Select snapshot: {{ obj.title|default:obj.url }}" name="_selected_action" value="{{ obj.pk }}"/>
+              {% endif %}
+              <div class="paper-authors"></div>
+              <a class="card-url" href="{{ obj.url }}" title="{{ obj.url }}"><code>{{ obj.domain }}</code></a>
+            </div>
+            <div class="card-media">
+              <a href="{{ detail_url }}?header=collapsed#{{ paper.path|urlencode }}?preview=1" class="card-thumbnail">
+                <svg aria-hidden="true" width="52" height="64" viewBox="0 0 52 64" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M34 2H3v60h46V17L34 2v15h15"/><path d="M12 28h28M12 36h28M12 44h20"/>
+                </svg>
+                {% if paper.thumbnail %}<img src="{{ paper.thumbnail }}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true">{% endif %}
+              </a>
+              <div class="card-tags">
+                {{ paper.tags }}
+                <a href="{% url 'admin:core_snapshot_change' obj.pk %}" class="card-date">{{ paper.date }}</a>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </abx-papers>
+    {% endwith %}
+  {% endfor %}
+</section>

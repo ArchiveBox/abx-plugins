@@ -1,0 +1,25 @@
+/* The stream reconciles one element per snapshot, while each paper occupies
+   its own position in the regular grid. */
+abx-papers { display: contents; }
+.pdfgrid .paper-authors {
+    grid-column: 1 / -1;
+    margin: 0 6px 3px;
+    height: 1.3em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pdfgrid .card-thumbnail svg {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    color: #a8b4c0;
+}
+.pdfgrid .card-thumbnail img {
+    position: absolute;
+    width: 100%;
+    height: calc(100% - 26px);
+    object-fit: contain;
+    object-position: top;
+    background: white;
+}
