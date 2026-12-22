@@ -173,6 +173,17 @@ function setupPlayer(bar, albums) {
     };
     seek.oninput = () => { player.currentTime = Number(seek.value); };
     volume.oninput = () => { player.volume = Number(volume.value); };
+    const speed = bar.querySelector('.music-speed input');
+    if (speed) {
+        const readout = bar.querySelector('.music-speed output');
+        speed.oninput = () => {
+            // Loading a new episode resets playbackRate to defaultPlaybackRate.
+            player.defaultPlaybackRate = player.playbackRate = speed.valueAsNumber;
+            readout.value = speed.value + '×';
+            speed.setAttribute('aria-valuetext', readout.value);
+        };
+        speed.oninput();
+    }
     player.ontimeupdate = updateTime;
     player.onplay = player.onpause = player.ondurationchange = sync;
     player.onended = () => step(1, true);

@@ -38,7 +38,7 @@ abx-musiclist .music-player:not([hidden]) {
     grid-template-areas: "track shuffle prev play next repeat progress volume download";
     align-items: center;
     gap: 6px;
-    height: 66px;
+    grid-template-rows: 65px;
     box-sizing: border-box;
     padding: 0 16px;
     border-top: var(--rule);
@@ -116,6 +116,48 @@ abx-musiclist .music-player input[type=range] {
     cursor: pointer;
     accent-color: var(--accent);
 }
+abx-musiclist .music-player:has(.music-speed) {
+    grid-template-rows: 60px;
+    row-gap: 0;
+}
+.music-speed {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-self: center;
+    width: min(100%, 680px);
+    gap: 8px;
+    padding-bottom: 7px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.music-speed output {
+    width: 44px;
+    line-height: 24px;
+    text-align: center;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border-radius: 5px;
+}
+.music-speed-scale { flex: 1; min-width: 0; margin-inline: 6px; }
+abx-musiclist .music-player .music-speed input { display: block; direction: ltr; }
+/* The thumb stops half its width from either edge. Label every other
+   notch and keep the quarter-speed ticks visible between labels. */
+.music-speed-ticks {
+    display: flex;
+    justify-content: space-between;
+    direction: ltr;
+    margin: -4px 8px 0;
+    color: var(--body-quiet-color);
+    font-size: 11px;
+    line-height: 15px;
+    font-weight: 500;
+    background: linear-gradient(to right, transparent calc(50% - .5px),
+        currentColor 0 calc(50% + .5px), transparent 0) left top / calc(100% / 7) 3px repeat-x;
+    pointer-events: none;
+}
+.music-speed-ticks span { display: flex; flex-direction: column; align-items: center; width: 0; white-space: nowrap; }
+.music-speed-ticks span::before { content: ""; height: 6px; border-left: 1px solid; }
 @container (max-width: 980px) {
     abx-musiclist .music-player:not([hidden]) {
         grid-template-columns: minmax(170px, 1fr) repeat(5, auto) minmax(160px, 1fr) auto;
@@ -125,18 +167,22 @@ abx-musiclist .music-player input[type=range] {
 }
 @container (max-width: 767px) {
     abx-musiclist .music-player:not([hidden]) {
-        height: 92px;
         grid-template-columns: 36px 36px minmax(0, 1fr) 36px 40px 36px;
         grid-template-areas: "track track track prev play next" "shuffle repeat progress progress progress download";
         grid-template-rows: 48px 36px;
         gap: 0 2px;
-        padding: 4px 8px 0;
+        padding: 4px 8px 3px;
     }
     .music-progress { padding-inline: 5px; gap: 5px; font-size: 11px; }
     .music-current { gap: 7px; }
     .music-current strong { font-size: 13px; }
     .music-current small { font-size: 11px; }
     .music-art { width: 40px; height: 40px; }
+    .music-speed { gap: 4px; font-size: 11px; }
+    .music-speed-ticks { font-size: 10px; }
+}
+@container (max-width: 375px) {
+    .music-speed > span { display: none; }
 }
 .music-head, .music-album, .music-row, .music-row button {
     display: grid;

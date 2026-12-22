@@ -79,6 +79,7 @@ def test_snapshot_list_view(name, title, kind):
         assert "articlegrid/articlegrid.css" in template
     else:
         assert 'plugin_ui "musiclist" "musiclist/tracks"' in template
+        assert ("playback_speed=True" in template) == (kind == "podcast")
         plugin = PLUGINS / "musiclist"
         template = (plugin / "templates/musiclist/tracks.html").read_text()
         assert "track.raw_url" in template
@@ -110,6 +111,8 @@ def test_audio_player_stays_inside_the_swapped_results():
     # on a short album, even if the footer itself is sticky.
     assert "align-self: stretch" in css
     assert "position: sticky" in css
+    assert "{% if playback_speed %}" in template
+    assert 'min="0.5" max="4" step="0.25" value="1"' in template
     assert "position: fixed" not in css
     assert "#container" not in css
     assert "#progress-monitor" not in css

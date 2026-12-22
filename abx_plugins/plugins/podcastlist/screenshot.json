@@ -3,7 +3,7 @@
   "app_page": {
     "path": "/admin/core/snapshot/?view=podcastlist&q=plugins%3Apodcast_archiver+OR+%28plugins%3Aytdlp+AND+filetype%3Apodcast%29",
     "source": "templates/snapshot_list/podcastlist/index.html",
-    "wait_for_selector": "body:has(.music-album:nth-child(3) .music-cover img)",
+    "wait_for_selector": "body:has(.music-album:nth-child(3) .music-cover img):has(.music-player:not([hidden]) .music-speed input)",
     "plugins": [
       "podcast_archiver"
     ],
