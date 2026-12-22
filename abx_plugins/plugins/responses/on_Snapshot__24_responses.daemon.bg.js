@@ -175,7 +175,10 @@ async function publishResponse(indexPath, entry, target, paths) {
     console.error(`ERROR: Cannot save response: ${message}`);
   });
   pendingWrites.push({paths, aliases, done});
-  if (pendingWrites.length >= 8) await pendingWrites.shift().done;
+  // On FUSE a single deep alias can require several remote directory
+  // listings. Let independent paths progress past it while the ordered
+  // index waits. Only metadata queues here, never response bodies.
+  if (pendingWrites.length >= (fuse ? 64 : 8)) await pendingWrites.shift().done;
 }
 
 // FUSE_SUPER_MAGIC on Linux. On an S3 mount an unlisted directory
