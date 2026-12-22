@@ -1,5 +1,7 @@
 docs/index.html.j2
   s_53684f69a960d9::t_712b21388c94d3 195-198,218-220,242-243,256-257,355,357,970,1101-1103,1142,1144-1155
+abx_plugins/plugins/search_backend_sonic/config.json
+  s_3edee46b0f31d6::t_40c4161a462791 18
 ---
 {
   "schema_version": "authorship/3.0.0",
