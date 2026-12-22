@@ -4,10 +4,6 @@ abx-papers { display: contents; }
 .pdfgrid .paper-authors {
     grid-column: 1 / -1;
     margin: 0 6px 3px;
-    height: 1.3em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 .pdfgrid .card-thumbnail svg {
     position: absolute;

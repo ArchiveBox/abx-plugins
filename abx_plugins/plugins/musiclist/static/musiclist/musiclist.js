@@ -57,10 +57,13 @@ function albumGroup(tracks) {
     heading.append(art, label, byline);
     const rows = document.createElement('div');
     rows.className = 'music-tracks';
-    tracks.sort((a, b) => (a.number || Infinity) - (b.number || Infinity));
+    // Some feeds number only their main episodes. Keep the original order
+    // and use row numbers rather than mixing episode IDs with row numbers.
+    const numbered = tracks.every(track => track.number);
+    if (numbered) tracks.sort((a, b) => a.number - b.number);
     for (const [index, track] of tracks.entries()) {
         const {row, title, artist, time, number} = track;
-        row.querySelector('.music-number').textContent = number || (tracks.length > 1 ? index + 1 : '');
+        row.querySelector('.music-number').textContent = numbered ? number : (tracks.length > 1 ? index + 1 : '');
         row.querySelector('.music-title').textContent = title;
         row.querySelector('.music-artist').textContent = artist;
         const clock = row.querySelector('.music-time');
@@ -125,7 +128,9 @@ customElements.define('abx-musiclist', class extends HTMLElement {
             return Array.from(rows, row => {
                 const path = row.dataset.path;
                 const stem = path.replace(/\.[^/.]+$/, '');
-                const url = files[stem + '.info.json'] || files[path + '.info.json']
+                // yt-dlp can trim a trailing period from the final audio name
+                // while keeping it in the original metadata filename.
+                const url = files[stem + '.info.json'] || files[path + '.info.json'] || files[stem + '..info.json']
                     || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
                 const track = trackInfo(row.cloneNode(true), images, {}, snapshot.dataset.snapshotId);
                 // A search refresh can restore the selection before albums render.

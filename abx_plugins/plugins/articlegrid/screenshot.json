@@ -3,7 +3,7 @@
   "app_page": {
     "path": "/admin/core/snapshot/?view=articlegrid&q=filetype%3Aarticle",
     "source": "templates/snapshot_list/articlegrid/index.html",
-    "wait_for_selector": ".articlegrid:has(.card-thumbnail iframe)",
+    "wait_for_selector": "body:has(.articlegrid .card-thumbnail iframe):has(.article-cover):has(abx-article-author:not(:empty))",
     "plugins": [
       "title",
       "seo",
@@ -11,11 +11,23 @@
       "defuddle"
     ],
     "urls": [
-      "https://railsatscale.com/2026-12-19-ruby-4-1-is-the-most-memory-efficient-version-of-ruby/",
-      "https://www.gradiated.com/library/train-your-own-decision-model/",
-      "https://www.garygitton.com/notes/rattle-lineage-audit",
-      "https://www.w3.org/blog/2026/security-incident-of-19-20-december-2026/",
-      "https://mistral.ai/news/mistral-discovery/"
+      "https://www.universetoday.com/articles/top-skywatching-events-for-2027",
+      "https://blog.nature.org/2026/09/06/a-nature-conservancy-volunteers-hunt-for-champion-trees/",
+      "https://www.dezeen.com/2026/12/22/kapsimalis-architects-santo-1911/",
+      "https://www.thisiscolossal.com/2026/12/carson-teal-stained-glass-sculpture/",
+      "https://www.creativeboom.com/inspiration/how-valeria-duque-turns-photographs-into-embroidered-works-of-art/",
+      "https://www.thisiscolossal.com/2026/12/kento-iida-digital-illustrations/",
+      "https://www.thecommonwanderer.com/blog/kandy-to-ella-train-guide",
+      "https://blog.nature.org/2026/08/23/following-whimbrels-across-the-hemisphere/",
+      "https://www.thisiscolossal.com/2026/12/poh-sin-studio-first-light-public-art-installation/",
+      "https://petapixel.com/2026/12/22/nat-geos-animal-oddballs-turns-the-lens-toward-the-worlds-weirdest-wildlife/",
+      "https://www.creativeboom.com/inspiration/how-illustrator-jake-foreman-swapped-agency-life-for-4am-sketching-sessions-and-a-global-client-list/",
+      "https://www.dezeen.com/2026/12/22/schorn-architects-treehouses-river-camp-iowa/",
+      "https://blog.nature.org/2026/08/17/reforesting-the-gran-chaco-with-drones/",
+      "https://www.thisiscolossal.com/2026/12/zhongwen-hu-walking-meditation-taoist-landscape-paintings/",
+      "https://petapixel.com/2026/12/21/camera-traps-capture-first-known-white-giant-panda-to-survive-into-adulthood/",
+      "https://www.thisiscolossal.com/2026/12/leah-gardner-sunlit-still-life-paintings-books/",
+      "https://petapixel.com/2026/12/22/a-bright-supermoon-will-shine-bright-the-night-before-christmas/"
     ]
   }
 }

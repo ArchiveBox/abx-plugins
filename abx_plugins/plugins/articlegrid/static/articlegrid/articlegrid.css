@@ -32,18 +32,24 @@
     margin-top: 2px;
 }
 
-/* Keep both the two-line title and the iframe aligned as bylines load. */
-.articlegrid abx-article-author {
+/* Reserve the byline while SEO or citation metadata loads so previews stay aligned. */
+.articlegrid :is(abx-article-author, .paper-authors) {
     display: block;
     height: 1.3em;
-    font-size: 11px;
+    padding-inline-start: 6px;
+    color: #435264;
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+.articlegrid :is(abx-article-author, .paper-authors):not(:empty)::before {
+    content: "- ";
+}
+
 .articlegrid .card-title:has(.link-favicon:not([hidden])) abx-article-author {
-    padding-inline-start: 17px;
+    padding-inline-start: 23px;
 }
 
 .articlegrid .article-cover {

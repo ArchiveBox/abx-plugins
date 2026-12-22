@@ -18,7 +18,7 @@
   "snapshot_output_group": "embedded_media",
   "snapshot_display_name": "Podcast",
   "x-auto-run": false,
-  "output_mimetypes": ["audio/", "video/", "application/json"],
+  "output_mimetypes": ["audio/", "video/", "application/json", "image/"],
   "properties": {
     "PODCAST_ARCHIVER_ENABLED": {"type": "boolean", "default": true, "description": "Download episodes from podcast feeds"},
     "PODCAST_ARCHIVER_BINARY": {"type": "string", "default": "podcast-archiver", "description": "Path to podcast-archiver"},

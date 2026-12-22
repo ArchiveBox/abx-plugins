@@ -3,15 +3,37 @@
   "app_page": {
     "path": "/admin/core/snapshot/?view=vidgrid&q=filetype%3Avideo",
     "source": "templates/snapshot_list/vidgrid/index.html",
-    "wait_for_selector": "abx-vidgrid:has(video)",
+    "wait_for_selector": "body:has(.vidgrid > div:nth-child(8) video)",
     "plugins": [
       "ytdlp"
     ],
     "urls": [
-      "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
-      "https://media.w3.org/2010/05/sintel/trailer.webm",
-      "https://www.w3schools.com/tags/mov_bbb.mp4",
-      "https://media.w3.org/2010/05/video/movie_300.webm"
+      "https://assets.mixkit.co/videos/51502/51502-360.mp4",
+      "https://assets.mixkit.co/active_storage/video_items/100195/1721338072/100195-video-360.mp4",
+      "https://assets.mixkit.co/videos/7271/7271-360.mp4",
+      "https://assets.mixkit.co/videos/51492/51492-360.mp4",
+      "https://assets.mixkit.co/videos/15209/15209-360.mp4",
+      "https://assets.mixkit.co/active_storage/video_items/100223/1721860447/100223-video-360.mp4",
+      "https://assets.mixkit.co/videos/44496/44496-360.mp4",
+      "https://assets.mixkit.co/videos/4477/4477-360.mp4",
+      "https://assets.mixkit.co/videos/50847/50847-360.mp4",
+      "https://assets.mixkit.co/videos/44974/44974-360.mp4",
+      "https://assets.mixkit.co/active_storage/video_items/100174/1721166924/100174-video-360.mp4",
+      "https://assets.mixkit.co/videos/5008/5008-360.mp4",
+      "https://assets.mixkit.co/videos/51585/51585-360.mp4",
+      "https://assets.mixkit.co/videos/44868/44868-360.mp4",
+      "https://assets.mixkit.co/videos/51445/51445-360.mp4",
+      "https://assets.mixkit.co/active_storage/video_items/100415/1724198576/100415-video-360.mp4",
+      "https://assets.mixkit.co/videos/15169/15169-360.mp4",
+      "https://assets.mixkit.co/videos/4075/4075-360.mp4",
+      "https://assets.mixkit.co/videos/44370/44370-360.mp4",
+      "https://assets.mixkit.co/videos/1186/1186-360.mp4",
+      "https://assets.mixkit.co/videos/41576/41576-360.mp4",
+      "https://assets.mixkit.co/videos/44499/44499-360.mp4",
+      "https://assets.mixkit.co/videos/48525/48525-360.mp4",
+      "https://assets.mixkit.co/videos/4881/4881-360.mp4",
+      "https://assets.mixkit.co/videos/4132/4132-360.mp4",
+      "https://assets.mixkit.co/videos/2213/2213-360.mp4"
     ]
   }
 }

@@ -3,21 +3,27 @@
   "app_page": {
     "path": "/admin/core/snapshot/?view=musiclist&q=filetype%3Amusic",
     "source": "templates/snapshot_list/musiclist/index.html",
-    "wait_for_selector": "abx-musiclist:has(.music-cover img)",
+    "wait_for_selector": "body:has(.music-album:nth-child(5) .music-cover img)",
     "plugins": [
       "ytdlp",
       "title"
     ],
     "urls": [
-      "https://lofigirl.bandcamp.com/album/aerial-drift",
-      "https://lofigirl.bandcamp.com/album/becoming",
-      "https://lofigirl.bandcamp.com/album/outpost"
+      "https://heliosmusic.bandcamp.com/album/eingya",
+      "https://caribouband.bandcamp.com/album/suddenly",
+      "https://emancipator.bandcamp.com/album/soon-it-will-be-cold-enough",
+      "https://bonobomusic.bandcamp.com/album/migration",
+      "https://floatingpoints.bandcamp.com/album/crush",
+      "https://boardsofcanada.bandcamp.com/album/geogaddi",
+      "https://khruangbin.bandcamp.com/album/con-todo-el-mundo",
+      "https://tycho.bandcamp.com/album/awake",
+      "https://bonobomusic.bandcamp.com/album/fragments"
     ],
     "config_overrides": {
       "YTDLP_ARGS_EXTRA": [
         "--yes-playlist",
         "--playlist-end",
-        "6",
+        "4",
         "--format",
         "bestaudio/best"
       ]

@@ -38,6 +38,10 @@ def test_live_podcast_capture(tmp_path):
     audio = tmp_path / record["output_str"]
     assert audio.is_file() and audio.stat().st_size > 1000
     assert list(audio.parent.glob("*.info.json"))
+    assert json.loads(audio.with_suffix(".info.json").read_text())["author"]
+    (cover,) = audio.parent.glob("cover.*")
+    assert cover.stat().st_size > 1000
+    assert cover.read_bytes().startswith((b"\xff\xd8\xff", b"\x89PNG", b"RIFF"))
 
 
 def test_disabled(tmp_path):

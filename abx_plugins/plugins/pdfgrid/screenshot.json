@@ -3,7 +3,7 @@
   "app_page": {
     "path": "/admin/core/snapshot/?view=pdfgrid&q=filetype%3Apaper",
     "source": "templates/snapshot_list/pdfgrid/index.html",
-    "wait_for_selector": ".pdfgrid:has(.card-thumbnail img):has(.title-text[title])",
+    "wait_for_selector": "body:has(.pdfgrid .card-thumbnail img):has(.paper-authors:not(:empty))",
     "plugins": [
       "title",
       "papersdl",
@@ -13,7 +13,19 @@
     "urls": [
       "https://arxiv.org/abs/1706.03762",
       "https://arxiv.org/abs/1810.04805",
-      "https://arxiv.org/abs/1512.03385"
+      "https://arxiv.org/abs/1512.03385",
+      "https://arxiv.org/abs/1409.1556",
+      "https://arxiv.org/abs/2005.14165",
+      "https://arxiv.org/abs/2010.11929",
+      "https://arxiv.org/abs/2103.00020",
+      "https://arxiv.org/abs/1502.03167",
+      "https://arxiv.org/abs/2106.09685",
+      "https://arxiv.org/abs/1611.07004",
+      "https://arxiv.org/abs/1802.05365",
+      "https://arxiv.org/abs/1505.04597",
+      "https://arxiv.org/abs/1907.11692",
+      "https://arxiv.org/abs/1603.05027",
+      "https://arxiv.org/abs/1704.04861"
     ]
   }
 }

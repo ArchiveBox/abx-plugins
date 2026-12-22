@@ -3,16 +3,20 @@
   "app_page": {
     "path": "/admin/core/snapshot/?view=podcastlist&q=filetype%3Apodcast+AND+%28output_size__gt%3A60MB+OR+%28plugins%3Apodcast_archiver+AND+output_size__gt%3A50MB%29%29",
     "source": "templates/snapshot_list/podcastlist/index.html",
-    "wait_for_selector": "abx-musiclist:has(.music-cover strong:not(:empty))",
+    "wait_for_selector": "body:has(.music-album:nth-child(3) .music-cover img)",
     "plugins": [
       "podcast_archiver"
     ],
     "urls": [
+      "https://feeds.npr.org/510282/podcast.xml",
+      "https://feeds.npr.org/510019/podcast.xml",
+      "https://feeds.npr.org/510325/podcast.xml",
       "https://feeds.npr.org/510289/podcast.xml",
-      "https://feeds.npr.org/510325/podcast.xml"
+      "https://feeds.npr.org/510298/podcast.xml",
+      "https://feeds.npr.org/510351/podcast.xml"
     ],
     "config_overrides": {
-      "PODCAST_ARCHIVER_MAX_EPISODES": 4
+      "PODCAST_ARCHIVER_MAX_EPISODES": 6
     }
   }
 }

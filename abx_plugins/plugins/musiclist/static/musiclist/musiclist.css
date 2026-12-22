@@ -66,6 +66,16 @@ abx-musiclist :is(strong, small, button span) {
 @media (min-width: 651px) {
     .music-album:has(.music-row:nth-child(2)) .music-cover span { width: 56px; height: 56px; }
     .music-album:has(.music-row:nth-child(3)) .music-cover span { width: 84px; height: 84px; }
+    .music-album:has(.music-row:nth-child(3)) .music-cover strong {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        white-space: normal;
+    }
+}
+/* Four rows leave space for a larger cover without stretching the track list. */
+@media (min-width: 1200px) {
+    .music-album:has(.music-row:nth-child(4)) .music-cover span { width: 124px; height: 124px; }
 }
 .music-row { grid-template-columns: 28px minmax(0, 1fr) 36px; }
 .music-row input[type=checkbox] { margin: 0; justify-self: center; accent-color: #61798b; }
@@ -85,6 +95,8 @@ abx-musiclist .music-row button {
     background: transparent;
 }
 .music-row button span { padding: 0 6px; line-height: 1.35; }
+/* Leave room for four-digit episode numbers in the compact track column. */
+.music-row button .music-number { padding-inline: 0; }
 .music-number, .music-time, .music-date { text-align: center; color: var(--body-quiet-color); font-size: 12px; }
 .music-title { font-weight: 500; }
 .music-row:hover, .music-row:has(.playing) { background: color-mix(in srgb, var(--archivebox-accent, #862447) 12%, var(--body-bg)); }
