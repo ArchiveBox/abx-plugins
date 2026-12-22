@@ -1,1 +1,1 @@
-plugins:podcast_archiver OR (plugins:ytdlp AND filetype:podcast)
+filetype:podcast
