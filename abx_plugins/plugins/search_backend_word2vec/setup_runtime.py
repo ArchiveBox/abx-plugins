@@ -110,6 +110,9 @@ def _install_packages(preset: str, deadline: float) -> Path:
         for name in ("package.json", "pnpm-lock.yaml"):
             shutil.copyfile(package / name, staging / name)
         env = os.environ.copy()
+        # abxpkg projects PNPM_HOME into the installed toolchain. This local
+        # install belongs to the collection and pnpm must not mkdir in /opt.
+        env.pop("PNPM_HOME", None)
         if node := shutil.which(env.get("NODE_BINARY", "node")):
             # pnpm's launcher resolves Node through PATH, not NODE_BINARY.
             apply_exec_env({"PATH": f"{Path(node).parent}:"}, env)
