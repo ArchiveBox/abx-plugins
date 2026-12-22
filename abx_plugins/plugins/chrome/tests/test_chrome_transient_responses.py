@@ -634,3 +634,34 @@ def test_failed_navigation_does_not_restart_during_capture(tmp_path):
             assert not select.select([origin], [], [], 3)[0], (
                 "Chrome reconnected after reporting the final navigation failure"
             )
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_archivebox_queues_retry_after_without_waiting(tmp_path, httpserver, status):
+    with chrome_session(
+        tmp_path, test_url=httpserver.url_for("/busy"), navigate=False
+    ) as (_, _, chrome_dir, env):
+        start = time.time()
+        hint = (
+            "120"
+            if status == 429
+            else format_datetime(
+                datetime.now(UTC) + timedelta(seconds=120), usegmt=True
+            )
+        )
+        httpserver.expect_request("/busy").respond_with_data(
+            "Busy",
+            status=status,
+            headers={"Retry-After": hint},
+            content_type="text/html",
+        )
+        result, record, navigation = run_navigation(
+            httpserver.url_for("/busy"),
+            chrome_dir,
+            {**env, "ABX_RUNTIME": "archivebox"},
+            timeout=10,
+        )
+        assert result.returncode == 1 and record["status"] == "failed"
+        assert navigation["attempts"] == 1
+        retry = datetime.fromisoformat(record["output_json"]["retry_at"]).timestamp()
+        assert start + (122 if status == 429 else 121) <= retry <= time.time() + 123

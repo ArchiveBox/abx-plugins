@@ -257,6 +257,11 @@ function ingest(data) {
   const now = data.time,
     delta = previous ? now - previous.time : 0,
     present = new Set();
+  for (const site of sites.values()) site.limits = null;
+  for (const limit of data.limits || []) {
+    const site = group(sites, limit.domain);
+    (site.limits ||= []).push(limit);
+  }
   for (const row of data.processes) {
     const old = previousProcesses.get(row.id),
       fg = !background(row);
@@ -553,6 +558,15 @@ function renderCard(card, g, kind, chartMaximum) {
         )
       );
     if (stats.childElementCount) card.append(stats);
+    for (const { ip, interval, count, retry, persona } of g.limits || []) {
+      const row = el("div", null, "site-stats");
+      const seconds = Math.ceil(retry - Date.now() / 1000);
+      row.append(chip("interfaces", persona || "WAN IP", ip),
+        chip("sites", "Recent captures in the last minute", `${count}/min`));
+      if (interval) row.append(chip("pulse", "Capture interval", `1 per ${interval}s`));
+      if (seconds > 0) row.append(el("span", `Next in ${seconds}s`, "status-badge"));
+      card.append(row);
+    }
   }
 
   const traffic = el("div", null, "traffic-strip");
@@ -674,7 +688,7 @@ function render() {
       sort === "cpu" ? g.cpu : sort === "disk" ? g.disk : g.windows[2].bytes;
     const groups = [...map.values()]
       .filter((g) => id !== "sites" || g.id)
-      .filter((g) => (!rangeSeconds && g.hasHistory) || g.active || g.windows[2].measured || g.windows[2].hits || g.windows[2].observations || (
+      .filter((g) => (!rangeSeconds && g.hasHistory) || g.active || g.limits || g.windows[2].measured || g.windows[2].hits || g.windows[2].observations || (
         ["crawls", "plugins"].includes(id) && g.last >= (rangeSeconds ? now - rangeSeconds : 0)
       ))
       .sort(

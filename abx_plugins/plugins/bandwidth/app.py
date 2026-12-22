@@ -13,6 +13,8 @@ import stat
 import time
 from urllib.parse import urlencode, urlsplit
 
+from .limits import get_snapshot_admission as get_snapshot_admission
+from .limits import site_limits
 from .network import sample_sockets
 
 ROOT = Path(__file__).parent
@@ -158,6 +160,7 @@ def view(request, *, host, data=False, asset=None):
             }
         elif before is None:
             result = sample(page)
+            result["limits"] = site_limits(host, config)
         else:
             result = {
                 "time": time.time(),
