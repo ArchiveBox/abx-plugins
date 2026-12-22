@@ -13,7 +13,7 @@
 <form id="domain-limits" method="post">{% csrf_token %}
 <h2>Domain Rate Limits</h2>
 <p>Requests per domain, estimated from hook starts. Global limits cover all nodes. Leave blank to inherit or use 0 for unlimited.</p>
-<div class="limit-rule headings"><span>Domain</span>{% for label in scopes.values %}<span>{{ label }}</span>{% endfor %}</div>
+<div class="limit-rule headings"><span>Domain</span>{% for scope, label in scopes.items %}<span data-scope="{{ scope }}">{{ label }}</span>{% endfor %}</div>
 {% for domain, values in limits %}
 <div class="limit-rule">
 {% if domain == "*" %}<strong>Default (*)</strong><input type="hidden" name="domain" value="*">{% else %}<input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">{% endif %}
