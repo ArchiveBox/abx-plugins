@@ -805,7 +805,7 @@ function hasFailedSourceNavigation(url, snapshotDir) {
     const navigation = JSON.parse(fs.readFileSync(path.join(snapshotDir, "chrome/navigation.json"), "utf8"));
     if (!navigation || navigation.url !== url) return false;
     return (Number.isInteger(navigation.status) && navigation.status >= 400 && navigation.status < 600) ||
-      (navigation.status == null && String(navigation.error || "").includes("net::ERR_"));
+      (navigation.status == null && /net::ERR_|Navigation timeout of /.test(navigation.error || ""));
   } catch {
     return false;
   }

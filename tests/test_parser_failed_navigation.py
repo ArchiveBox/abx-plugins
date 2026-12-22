@@ -63,7 +63,7 @@ def test_parser_http_request_completes_with_idle_browser_connection(
     assert [request.path for request, _ in httpserver.log] == ["/bookmarks"]
 
 
-@pytest.mark.parametrize("failure_status", [None, 404, 503])
+@pytest.mark.parametrize("failure_status", [None, "timeout", 404, 503])
 @pytest.mark.parametrize(
     ("plugin", "body", "content_type"),
     [
@@ -106,8 +106,14 @@ def test_parser_does_not_retry_failed_capture(
         chrome,
         env,
     ):
-        if failure_status is None:
+        listener = None
+        if failure_status in (None, "timeout"):
             httpserver.stop()
+            if failure_status == "timeout":
+                # Accept TCP connections without sending a document. The
+                # navigation deadline expires before Chrome's network timeout.
+                listener = socket.create_server((httpserver.host, httpserver.port))
+                env["CHROME_PAGELOAD_TIMEOUT"] = "1"
         else:
             httpserver.expect_request("/source").respond_with_data(
                 '<html><head><link rel="icon" href="data:,"></head>'
@@ -125,7 +131,9 @@ def test_parser_does_not_retry_failed_capture(
                 timeout=45,
             )
         finally:
-            if failure_status is None:
+            if listener:
+                listener.close()
+            if failure_status in (None, "timeout"):
                 httpserver.start()
         recorded = json.loads((chrome / "navigation.json").read_text())
         assert navigation.returncode == 1, navigation.stdout
@@ -134,7 +142,10 @@ def test_parser_does_not_retry_failed_capture(
             "status": "failed",
             "output_str": recorded["error"],
         }
-        if failure_status is None:
+        if failure_status == "timeout":
+            assert "Navigation timeout" in recorded["error"], recorded
+            assert not recorded["status"], recorded
+        elif failure_status is None:
             assert "ERR_CONNECTION_REFUSED" in recorded["error"], recorded
             assert not recorded["status"], recorded
         else:

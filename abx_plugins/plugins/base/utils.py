@@ -1534,19 +1534,24 @@ def has_failed_source_navigation(
     """Whether this source already failed navigation or returned an HTTP error."""
     navigation = read_source_navigation(url, snap_dir)
     status = navigation.get("status")
+    error = str(navigation.get("error", ""))
+    # The navigation deadline can expire before Chromium reports a network
+    # error. With no response, each fallback GET would repeat the same wait.
+    if status is None and "Navigation timeout of " in error:
+        return True
     if connection_only:
         # Browser policy failures, HTTP errors and download aborts can still
         # leave a working origin for independent feed and icon requests.
         return status is None and bool(
             re.search(
                 r"\bnet::ERR_(?:TIMED_OUT|CONNECTION_TIMED_OUT|CONNECTION_REFUSED|NAME_NOT_RESOLVED|ADDRESS_UNREACHABLE)\b",
-                str(navigation.get("error", "")),
+                error,
             ),
         )
     # Capture already tried this source. An HTTP error must not turn each
     # parser into another network retry; saved/imported text takes precedence.
     return (isinstance(status, int) and 400 <= status < 600) or (
-        status is None and "net::ERR_" in str(navigation.get("error", ""))
+        status is None and "net::ERR_" in error
     )
 
 
