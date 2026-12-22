@@ -1,0 +1,24 @@
+.model-snapshot.change-list .cards.articlegrid .card-media {
+    aspect-ratio: 3 / 4;
+    background: white;
+}
+
+/* Keep the last visible lines from running behind the tags and date. */
+.model-snapshot.change-list .cards.articlegrid .card-thumbnail {
+    mask-image: linear-gradient(black calc(100% - 48px), transparent calc(100% - 26px));
+}
+
+/* Reserve the second line even for short titles so adjacent previews align. */
+.model-snapshot.change-list .cards.articlegrid .title-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    height: 2lh;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.model-snapshot.change-list .cards.articlegrid .link-favicon {
+    align-self: flex-start;
+    margin-top: 2px;
+}

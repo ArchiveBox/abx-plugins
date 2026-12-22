@@ -1,0 +1,5 @@
+{% load core_tags static %}
+{% if not streaming %}
+  <link rel="stylesheet" href="{% static 'articlegrid/articlegrid.css' %}">
+{% endif %}
+{% snapshots_grid page filetype="article" %}
