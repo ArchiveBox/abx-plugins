@@ -148,7 +148,11 @@ def sonic_daemon_bind_host(config: Mapping[str, Any] | Any) -> str:
     return host
 
 
-def build_config_text(config: Mapping[str, Any] | Any, sonic_dir: Path) -> str:
+def build_config_text(
+    config: Mapping[str, Any] | Any,
+    sonic_dir: Path,
+    version: tuple[int, ...],
+) -> str:
     kv_dir = (sonic_dir / "store" / "kv").resolve()
     fst_dir = (sonic_dir / "store" / "fst").resolve()
     daemon_host = sonic_daemon_bind_host(config)
@@ -162,7 +166,8 @@ def build_config_text(config: Mapping[str, Any] | Any, sonic_dir: Path) -> str:
             "tcp_timeout = 300",
             f'auth_password = "{config_value(config, "SEARCH_BACKEND_SONIC_PASSWORD")}"',
             "",
-            "[search]",
+            # Native installs can still use the pre-1.6 channel layout.
+            "[channel.search]" if version < (1, 6) else "[search]",
             "query_limit_default = 10",
             "query_limit_maximum = 100",
             "query_alternates_try = 4",
@@ -182,12 +187,14 @@ def build_config_text(config: Mapping[str, Any] | Any, sonic_dir: Path) -> str:
             "",
             "[store.kv.database]",
             "flush_after = 900",
-            'compression_type = "zstd"',
+            'compression_type = "zstd"' if version >= (1, 8) else "compress = true",
             "parallelism = 2",
             "max_files = 100",
             "max_compactions = 1",
             "max_flushes = 1",
-            "write_buffer_size = 16384",
+            "write_buffer_size = 16384"
+            if version >= (1, 8)
+            else "write_buffer = 16384",
             "write_ahead_log = true",
             "",
             "[store.fst]",
@@ -209,12 +216,13 @@ def prepare_sonic_daemon(
     config: Mapping[str, Any] | Any,
     *,
     crawl_dir: Path | None = None,
+    version: tuple[int, ...] = (1, 10),
 ) -> SonicDaemon:
     sonic_dir = get_sonic_dir(config, crawl_dir=crawl_dir)
     (sonic_dir / "store" / "kv").mkdir(parents=True, exist_ok=True)
     (sonic_dir / "store" / "fst").mkdir(parents=True, exist_ok=True)
     config_path = sonic_dir / "config.cfg"
-    write_text_atomic(config_path, build_config_text(config, sonic_dir))
+    write_text_atomic(config_path, build_config_text(config, sonic_dir, version))
 
     host = str(config_value(config, "SEARCH_BACKEND_SONIC_HOST_NAME"))
     port = int(config_value(config, "SEARCH_BACKEND_SONIC_PORT"))
@@ -234,7 +242,6 @@ def get_sonic_supervisord_worker(
     if not is_sonic_backend_enabled(config):
         return None
 
-    daemon_event = prepare_sonic_daemon(config)
     config_payload = dict(config) if isinstance(config, Mapping) else vars(config)
     requested_binary = str(config_value(config, "SONIC_BINARY", "sonic"))
     loaded_binary = load_required_binary_from_config(
@@ -245,6 +252,7 @@ def get_sonic_supervisord_worker(
     )
     if not loaded_binary.loaded_abspath:
         raise RuntimeError("abxpkg did not resolve SONIC_BINARY")
+    daemon_event = prepare_sonic_daemon(config, version=loaded_binary.loaded_version)
     sonic_binary = str(loaded_binary.loaded_abspath)
     data_dir = config_value(config, "DATA_DIR")
     return {

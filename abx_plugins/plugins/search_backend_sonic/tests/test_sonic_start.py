@@ -1,6 +1,7 @@
 import json
 import socket
 import shlex
+import tomllib
 from pathlib import Path
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
@@ -73,6 +74,17 @@ def test_sonic_daemon_config_normalizes_localhost_bind_host(tmp_path: Path) -> N
             daemon_event.config_path,
         ).read_text()
     )
+
+    current = tomllib.loads(Path(daemon_event.config_path).read_text())
+    assert current["search"]["list_limit_maximum"] == 500
+    assert current["store"]["kv"]["database"]["compression_type"] == "zstd"
+
+    # The Docker upgrade can reach clients before their native daemon changes.
+    legacy = prepare_sonic_daemon(config, version=(1, 4, 9))
+    old = tomllib.loads(Path(legacy.config_path).read_text())
+    assert old["channel"]["search"] == current["search"]
+    assert old["store"]["kv"]["database"]["compress"] is True
+    assert old["store"]["kv"]["database"]["write_buffer"] == 16384
 
 
 def test_sonic_required_binary_avoids_build_chain_on_linux_x86_64() -> None:
