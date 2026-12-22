@@ -19,9 +19,6 @@
             <span class="music-art">♫<img alt="" hidden></span>
             <div><strong></strong><small></small></div>
           </div>
-          <button type="button" class="music-shuffle" aria-pressed="false" title="{% translate 'Shuffle' %}" aria-label="{% translate 'Shuffle' %}">
-            <svg viewBox="0 0 24 24"><path d="M3 5h2c6 0 8 14 14 14h2m-4-4 4 4-4 4M3 19h2c2 0 3.5-1.5 5-4m4-6c1.5-2.5 3-4 5-4h2m-4-4 4 4-4 4"/></svg>
-          </button>
           <button type="button" class="music-prev" title="{% translate 'Previous' %}" aria-label="{% translate 'Previous' %}">
             <svg viewBox="0 0 24 24"><path d="M5 5v14"/><path fill="currentColor" d="M19 5 8 12l11 7z"/></svg>
           </button>
@@ -32,31 +29,41 @@
           <button type="button" class="music-next" title="{% translate 'Next' %}" aria-label="{% translate 'Next' %}">
             <svg viewBox="0 0 24 24"><path d="M19 5v14"/><path fill="currentColor" d="M5 5l11 7-11 7z"/></svg>
           </button>
-          <button type="button" class="music-repeat" aria-pressed="false" title="{% translate 'Repeat track' %}" aria-label="{% translate 'Repeat track' %}">
-            <svg viewBox="0 0 24 24"><path d="m16 2 4 4-4 4m4-4H7a4 4 0 0 0-4 4v2m5 10-4-4 4-4m-4 4h13a4 4 0 0 0 4-4v-2"/></svg>
-          </button>
           <div class="music-progress">
             <span>0:00</span>
             <input type="range" min="0" max="0" value="0" step="1" aria-label="{% translate 'Seek' %}">
             <span>0:00</span>
           </div>
-          <div class="music-volume">
-            <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></svg>
-            <input type="range" min="0" max="1" value="1" step=".01" aria-label="{% translate 'Volume' %}">
-          </div>
-          <a class="music-download" download title="{% translate 'Download' %}" aria-label="{% translate 'Download' %}">{% include 'static/download_icon.html' %}</a>
           {% if playback_speed %}
             <div class="music-speed">
-              <span>{% translate "Speed" %}</span>
               <output>1×</output>
+              <button type="button" class="music-speed-toggle" aria-expanded="false" aria-label="{% translate 'Playback speed' %}">1×</button>
               <div class="music-speed-scale">
-                <input type="range" min="0.5" max="4" step="0.25" value="1" aria-label="{% translate 'Playback speed' %}" aria-valuetext="1×">
-                <div class="music-speed-ticks" aria-hidden="true">
-                  <span>0.5×</span><span>1×</span><span>1.5×</span><span>2×</span><span>2.5×</span><span>3×</span><span>3.5×</span><span>4×</span>
-                </div>
+                <input type="range" min="0" max="10" step="any" value="1" aria-label="{% translate 'Playback speed' %}" aria-valuetext="1×">
+                <div class="music-speed-ticks" aria-hidden="true"></div>
               </div>
             </div>
+            <button type="button" class="music-more" aria-expanded="false" aria-label="{% translate 'More controls' %}">
+              <svg viewBox="0 0 24 24"><path stroke-width="4" d="M4 12h.1M12 12h.1M20 12h.1"/></svg>
+            </button>
           {% endif %}
+          <div class="music-options">
+            <button type="button" class="music-shuffle" aria-pressed="false" title="{% translate 'Shuffle' %}" aria-label="{% translate 'Shuffle' %}">
+              <svg viewBox="0 0 24 24"><path d="M3 5h2c6 0 8 14 14 14h2m-4-4 4 4-4 4M3 19h2c2 0 3.5-1.5 5-4m4-6c1.5-2.5 3-4 5-4h2m-4-4 4 4-4 4"/></svg>
+            </button>
+            <button type="button" class="music-repeat" aria-pressed="false" title="{% translate 'Repeat track' %}" aria-label="{% translate 'Repeat track' %}">
+              <svg viewBox="0 0 24 24"><path d="m16 2 4 4-4 4m4-4H7a4 4 0 0 0-4 4v2m5 10-4-4 4-4m-4 4h13a4 4 0 0 0 4-4v-2"/></svg>
+            </button>
+            <div class="music-volume">
+              {% if playback_speed %}<button type="button" aria-expanded="false" title="{% translate 'Volume' %}" aria-label="{% translate 'Volume' %}">{% endif %}
+              <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12"/></svg>
+              {% if playback_speed %}</button>{% endif %}
+              <div class="music-volume-slider">
+                <input type="range" min="0" max="1" value="1" step=".01" aria-label="{% translate 'Volume' %}">
+              </div>
+            </div>
+            <a class="music-download" download title="{% translate 'Download' %}" aria-label="{% translate 'Download' %}">{% include 'static/download_icon.html' %}</a>
+          </div>
         </div>
       </div>
 {% endif %}

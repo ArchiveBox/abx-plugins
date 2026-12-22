@@ -176,13 +176,56 @@ function setupPlayer(bar, albums) {
     const speed = bar.querySelector('.music-speed input');
     if (speed) {
         const readout = bar.querySelector('.music-speed output');
+        const toggle = bar.querySelector('.music-speed-toggle');
+        const ticks = bar.querySelector('.music-speed-ticks');
+        // Equally spaced anchors give 1–2.5× most of the travel. Interpolate
+        // between them so the labels are shortcuts, not snapping points.
+        const rates = [0.5, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4];
+        rates.forEach((rate, index) => {
+            const tick = document.createElement('span');
+            tick.textContent = rate + '×';
+            tick.onmousedown = event => event.preventDefault();
+            tick.onclick = () => {
+                speed.value = index;
+                speed.oninput();
+                speed.focus({preventScroll: true});
+            };
+            ticks.append(tick);
+        });
         speed.oninput = () => {
+            const position = speed.valueAsNumber;
+            const i = Math.min(Math.floor(position), rates.length - 2);
+            const rate = Number((rates[i] + (rates[i + 1] - rates[i]) * (position - i)).toFixed(2));
             // Loading a new episode resets playbackRate to defaultPlaybackRate.
-            player.defaultPlaybackRate = player.playbackRate = speed.valueAsNumber;
-            readout.value = speed.value + '×';
-            speed.setAttribute('aria-valuetext', readout.value);
+            player.defaultPlaybackRate = player.playbackRate = rate;
+            readout.value = toggle.textContent = rate + '×';
+            speed.setAttribute('aria-valuetext', toggle.textContent);
         };
         speed.oninput();
+
+        // Keep menus local to this player, including when it is swapped out.
+        for (const button of bar.querySelectorAll('[aria-expanded]')) {
+            const panel = button.nextElementSibling;
+            const close = () => button.setAttribute('aria-expanded', 'false');
+            // Safari doesn't focus clicked buttons. Keep focus in the menu
+            // when opening the volume control from More.
+            button.onmousedown = event => event.preventDefault();
+            button.onclick = () => {
+                button.focus({preventScroll: true});
+                button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
+            };
+            const dismiss = event => {
+                if (event.relatedTarget !== button && !panel.contains(event.relatedTarget)) close();
+            };
+            button.addEventListener('focusout', dismiss);
+            panel.addEventListener('focusout', dismiss);
+            button.onkeydown = panel.onkeydown = event => {
+                if (event.key !== 'Escape' || button.getAttribute('aria-expanded') !== 'true') return;
+                event.stopPropagation();
+                button.focus({preventScroll: true});
+                close();
+            };
+        }
     }
     player.ontimeupdate = updateTime;
     player.onplay = player.onpause = player.ondurationchange = sync;

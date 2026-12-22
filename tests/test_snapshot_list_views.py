@@ -112,7 +112,12 @@ def test_audio_player_stays_inside_the_swapped_results():
     assert "align-self: stretch" in css
     assert "position: sticky" in css
     assert "{% if playback_speed %}" in template
-    assert 'min="0.5" max="4" step="0.25" value="1"' in template
+    # Slider positions interpolate between the labeled rates so a listener
+    # can choose intermediate speeds as well as the common quarter steps.
+    script = (plugin / "static/musiclist/musiclist.js").read_text()
+    assert 'min="0" max="10" step="any" value="1"' in template
+    assert "[0.5, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 3, 3.5, 4]" in script
+    assert 'class="music-volume-slider"' in template
     assert "position: fixed" not in css
     assert "#container" not in css
     assert "#progress-monitor" not in css
