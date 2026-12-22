@@ -11,7 +11,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write
+  packages: write
 
 concurrency:
   group: sonic
@@ -31,12 +31,16 @@ jobs:
     outputs:
       version: ${{ steps.test.outputs.version }}
     env:
-      IMAGE: archivebox/sonic:sha-${{ github.sha }}-${{ matrix.arch }}
+      IMAGE: ghcr.io/archivebox/sonic:sha-${{ github.sha }}-${{ matrix.arch }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
-      - run: docker build -t "$IMAGE" abx_plugins/plugins/search_backend_sonic/hub
+      - run: |
+          docker build -t "$IMAGE" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            abx_plugins/plugins/search_backend_sonic/hub
       - id: test
         shell: bash
         run: |
@@ -84,25 +88,55 @@ jobs:
           [[ "$pending" == PENDING* ]]
           read -rt 5 -u 3 event
           [[ "$event" == *$' doc\r' ]]
-      - uses: docker/login-action@06fb636fac595d6fb4b28a5dfcb21a6f5091859c # v4.5.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
-          username: archivebox
-        env:
-          DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - run: docker push "$IMAGE"
 
   publish:
     needs: build
     runs-on: ubuntu-24.04
     steps:
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish both tested architectures
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          docker buildx imagetools create -t "ghcr.io/archivebox/sonic:$VERSION" -t ghcr.io/archivebox/sonic:latest \
+            "ghcr.io/archivebox/sonic:sha-$GITHUB_SHA-amd64" "ghcr.io/archivebox/sonic:sha-$GITHUB_SHA-arm64"
+
+  dockerhub:
+    needs: [build, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: read
+      id-token: write
+    steps:
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
       - uses: docker/login-action@06fb636fac595d6fb4b28a5dfcb21a6f5091859c # v4.5.0
         with:
           username: archivebox
         env:
           DOCKERHUB_OIDC_CONNECTIONID: ${{ vars.DOCKERHUB_OIDC_CONNECTIONID }}
-      - name: Publish both tested architectures
+      # Mirror the tested manifest without rebuilding either architecture.
+      - name: Publish the same image to Docker Hub
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          docker buildx imagetools create -t "archivebox/sonic:$VERSION" -t archivebox/sonic:latest \
-            "archivebox/sonic:sha-$GITHUB_SHA-amd64" "archivebox/sonic:sha-$GITHUB_SHA-arm64"
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y skopeo
+          fi
+          for tag in "$VERSION" latest; do
+            skopeo copy --all "docker://ghcr.io/archivebox/sonic:$VERSION" "docker://docker.io/archivebox/sonic:$tag"
+          done
