@@ -11,15 +11,127 @@ abx-musiclist :is(strong, small, button span) {
     text-overflow: ellipsis;
     overflow: hidden;
 }
-.music-player {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 6px 10px;
-    background: var(--darkened-bg);
+/* The desktop library scrolls inside #content-main. Tablets scroll the
+   document instead. Reserve the same space below both panes in either layout. */
+#container:has(abx-musiclist .music-player:not([hidden])) {
+    --player-height: 66px;
+    --player-bottom: calc(var(--player-height) + env(safe-area-inset-bottom));
 }
-.music-player audio { width: min(440px, 100%); height: 32px; flex-shrink: 0; }
-.music-player strong { flex: 1; }
+#container:has(abx-musiclist .music-player:not([hidden])) > #content { margin-bottom: var(--player-bottom); }
+.music-player:not([hidden]) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 95;
+    display: grid;
+    grid-template-columns: minmax(190px, 1fr) repeat(5, auto) minmax(185px, 1.4fr) auto auto;
+    grid-template-areas: "track shuffle prev play next repeat progress volume download";
+    align-items: center;
+    gap: 6px;
+    height: var(--player-bottom);
+    box-sizing: border-box;
+    padding: 0 16px env(safe-area-inset-bottom);
+    border-top: var(--rule);
+    background: var(--body-bg, white);
+    color: var(--body-fg);
+    box-shadow: 0 -3px 14px #14253b10;
+    --accent: var(--archivebox-accent, #862447);
+}
+.music-current { grid-area: track; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.music-current div { min-width: 0; }
+.music-current strong, .music-current small { display: block; line-height: 1.5; }
+.music-current strong { font-size: 14px; }
+.music-current small { color: var(--body-quiet-color); font-size: 12px; }
+.music-art {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 46px;
+    height: 46px;
+    background: var(--darkened-bg);
+    color: var(--body-quiet-color);
+    border-radius: 5px;
+    overflow: hidden;
+}
+.music-art img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.music-shuffle { grid-area: shuffle; }
+.music-prev { grid-area: prev; }
+.music-play { grid-area: play; }
+.music-next { grid-area: next; }
+.music-repeat { grid-area: repeat; }
+.music-download { grid-area: download; }
+.music-player svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    fill: none;
+    pointer-events: none;
+}
+#changelist .music-player :is(button, a) {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 50%;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+#changelist .music-player :is(button, a):hover { background: var(--darkened-bg); }
+#changelist .music-player [aria-pressed=true] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#changelist .music-player button.music-play { color: white; background: var(--accent); width: 40px; height: 40px; }
+.music-play:not(.playing) svg:last-child, .music-play.playing svg:first-child { display: none; }
+.music-progress, .music-volume { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.music-progress {
+    grid-area: progress;
+    font-size: 12px;
+    color: var(--body-quiet-color);
+    padding-inline: 12px;
+}
+.music-volume { grid-area: volume; width: 114px; }
+#changelist .music-player input[type=range] {
+    width: 100%;
+    height: 26px;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    cursor: pointer;
+    accent-color: var(--accent);
+}
+@media (max-width: 980px) {
+    .music-player:not([hidden]) {
+        grid-template-columns: minmax(170px, 1fr) repeat(5, auto) minmax(160px, 1fr) auto;
+        grid-template-areas: "track shuffle prev play next repeat progress download";
+    }
+    .music-volume { display: none; }
+}
+@media (max-width: 767px) {
+    #container:has(abx-musiclist .music-player:not([hidden])) { --player-height: 92px; }
+    /* The live progress strip already reserves its own space on phones. */
+    #container:has(abx-musiclist .music-player:not([hidden])) > #progress-monitor {
+        bottom: var(--player-bottom);
+        padding-bottom: 0;
+    }
+    .music-player:not([hidden]) {
+        grid-template-columns: 36px 36px minmax(0, 1fr) 36px 40px 36px;
+        grid-template-areas: "track track track prev play next" "shuffle repeat progress progress progress download";
+        grid-template-rows: 48px 36px;
+        gap: 0 2px;
+        padding: 4px 8px env(safe-area-inset-bottom);
+    }
+    .music-progress { padding-inline: 5px; gap: 5px; font-size: 11px; }
+    .music-current { gap: 7px; }
+    .music-current strong { font-size: 13px; }
+    .music-current small { font-size: 11px; }
+    .music-art { width: 40px; height: 40px; }
+}
 .music-head, .music-album, .music-row, .music-row button {
     display: grid;
     align-items: center;
@@ -104,14 +216,14 @@ abx-musiclist .music-row button {
 .music-number:empty { font-size: 0; }
 .music-row :is(button:hover, .playing, button:focus-visible) .music-number::before,
 .music-number:empty::before { content: '▶'; font-size: 11px; color: var(--archivebox-accent, #862447); }
-.music-row .playing .music-number::before { content: 'Ⅱ'; }
+.music-row button.playing .music-number::before { content: 'Ⅱ'; }
 @media (max-width: 900px) {
     abx-musiclist { --columns: 32px minmax(0, 2fr) minmax(0, 1fr) 60px; }
     .music-date, .music-head span:last-child { display: none; }
 }
 @media (max-width: 650px) {
     abx-musiclist { --columns: 28px minmax(0, 1fr) 56px; }
-    .music-head, .music-player strong, .music-cover[hidden] { display: none; }
+    .music-head, .music-cover[hidden] { display: none; }
     .music-album { display: block; }
     .music-cover { border: 0; background: var(--darkened-bg); }
     .music-cover strong { margin-bottom: 1px; }

@@ -1,7 +1,7 @@
 {
   "view": "Podcasts",
   "app_page": {
-    "path": "/admin/core/snapshot/?view=podcastlist&q=filetype%3Apodcast+AND+%28output_size__gt%3A60MB+OR+%28plugins%3Apodcast_archiver+AND+output_size__gt%3A50MB%29%29",
+    "path": "/admin/core/snapshot/?view=podcastlist&q=plugins%3Apodcast_archiver+OR+%28plugins%3Aytdlp+AND+filetype%3Apodcast%29",
     "source": "templates/snapshot_list/podcastlist/index.html",
     "wait_for_selector": "body:has(.music-album:nth-child(3) .music-cover img)",
     "plugins": [

@@ -11,21 +11,21 @@
       "pdftoppm"
     ],
     "urls": [
-      "https://arxiv.org/abs/1706.03762",
-      "https://arxiv.org/abs/1810.04805",
-      "https://arxiv.org/abs/1512.03385",
-      "https://arxiv.org/abs/1409.1556",
-      "https://arxiv.org/abs/2005.14165",
-      "https://arxiv.org/abs/2010.11929",
+      "https://aclanthology.org/2023.acl-long.416/",
       "https://arxiv.org/abs/2103.00020",
-      "https://arxiv.org/abs/1502.03167",
-      "https://arxiv.org/abs/2106.09685",
+      "https://dreamfusion3d.github.io/",
+      "https://arxiv.org/abs/2203.02155",
+      "https://aclanthology.org/2024.acl-long.66/",
+      "https://arxiv.org/abs/2303.04137",
+      "https://www.matthewtancik.com/nerf",
       "https://arxiv.org/abs/1611.07004",
-      "https://arxiv.org/abs/1802.05365",
-      "https://arxiv.org/abs/1505.04597",
-      "https://arxiv.org/abs/1907.11692",
-      "https://arxiv.org/abs/1603.05027",
-      "https://arxiv.org/abs/1704.04861"
+      "https://huggingface.co/papers/2304.02643",
+      "https://arxiv.org/abs/2308.04079",
+      "https://research.nvidia.com/labs/toronto-ai/GET3D/",
+      "https://aclanthology.org/2022.acl-long.172/",
+      "https://arxiv.org/abs/2112.10752",
+      "https://jonbarron.info/mipnerf360/",
+      "https://arxiv.org/abs/2211.09800"
     ]
   }
 }

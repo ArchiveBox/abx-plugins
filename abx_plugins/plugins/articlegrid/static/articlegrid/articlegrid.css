@@ -3,18 +3,25 @@
     background: white;
 }
 
-/* Fade just the article text at the cover, or at the tags if no image loaded. */
-.model-snapshot.change-list .cards.articlegrid .card-thumbnail {
-    --cover-height: 0px;
+/* Keep the reader in normal flow beneath the optional cover. The bottom
+   26px belongs to the tags and date, even when the image is unavailable. */
+.model-snapshot.change-list .cards.articlegrid .card-thumbnail:has(> span[inert]) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding-bottom: 26px;
 }
-
-.model-snapshot.change-list .cards.articlegrid .card-thumbnail:has(.article-cover:not([hidden])) {
-    --cover-height: calc((100% - 26px) / 3);
+.articlegrid .card-thumbnail > span[inert] {
+    flex: 1;
+    min-height: 0;
+    mask-image: linear-gradient(black calc(100% - 22px), transparent);
 }
-
-.articlegrid .card-thumbnail > span {
-    --text-end: calc(100% - 26px - var(--cover-height));
-    mask-image: linear-gradient(black calc(var(--text-end) - 22px), transparent var(--text-end));
+.articlegrid .article-cover {
+    order: -1;
+    width: 100%;
+    flex: 0 0 33.333%;
+    min-height: 0;
+    object-fit: cover;
 }
 
 /* Reserve the second line even for short titles so adjacent previews align. */
@@ -50,15 +57,6 @@
 
 .articlegrid .card-title:has(.link-favicon:not([hidden])) abx-article-author {
     padding-inline-start: 23px;
-}
-
-.articlegrid .article-cover {
-    position: absolute;
-    inset: auto 0 26px;
-    width: 100%;
-    height: var(--cover-height);
-    object-fit: cover;
-    background: white;
 }
 
 /* Use the grid's absolute date even for today's captures, keeping the

@@ -63,11 +63,13 @@ def test_snapshot_list_view(name, title, kind):
     assert (mode / "title.txt").read_text().strip() == title
     assert (mode / "icon.svg").read_text().startswith("<svg")
     query = (mode / "query.txt").read_text().strip()
-    assert query.split()[0] == f"filetype:{kind}"
+    if kind == "podcast":
+        assert query == "plugins:podcast_archiver OR (plugins:ytdlp AND filetype:podcast)"
+    else:
+        assert query == f"filetype:{kind}"
     template = (mode / "index.html").read_text()
     assert f'snapshot_files page filetype="{kind}"' in template
     if kind == "podcast":
-        assert "plugins:podcast_archiver" in query
         assert 'related="ytdlp,podcast_archiver"' in template
     if kind == "paper":
         assert "paper.thumbnail" in template

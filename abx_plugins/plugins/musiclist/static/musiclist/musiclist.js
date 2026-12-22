@@ -75,12 +75,122 @@ function albumGroup(tracks) {
     return section;
 }
 
+// Use the displayed album order, including split tracks. Match by URL
+// so replacing streamed rows does not interrupt active playback.
+function setupPlayer(bar, albums) {
+    const player = bar.querySelector('audio');
+    const play = bar.querySelector('.music-play');
+    const repeat = bar.querySelector('.music-repeat');
+    const shuffle = bar.querySelector('.music-shuffle');
+    const art = bar.querySelector('img');
+    const label = bar.querySelector('strong');
+    const credit = bar.querySelector('small');
+    const download = bar.querySelector('.music-download');
+    const progress = bar.querySelector('.music-progress');
+    const seek = progress.querySelector('input');
+    const volume = bar.querySelector('.music-volume input');
+    let order = [];
+    let displayed = [];
+    let current;
+    let shuffled = false;
+
+    function updateTime() {
+        const end = Number.isFinite(player.duration) ? player.duration : 0;
+        seek.disabled = !end;
+        seek.max = Math.ceil(end);
+        seek.value = player.currentTime || 0;
+        progress.firstElementChild.textContent = duration(player.currentTime) || '0:00';
+        progress.lastElementChild.textContent = duration(end) || current?.time || '0:00';
+        seek.setAttribute('aria-valuetext', progress.firstElementChild.textContent);
+    }
+    function sync() {
+        const playing = !player.paused;
+        play.classList.toggle('playing', playing);
+        play.title = playing ? play.dataset.pause : play.dataset.play;
+        play.setAttribute('aria-label', play.title);
+        for (const button of albums.querySelectorAll('button')) {
+            const active = button.dataset.src === player.src;
+            button.classList.toggle('playing', active && playing);
+            button.setAttribute('aria-pressed', String(active && playing));
+            if (active && player.duration) button.querySelector('.music-time').textContent = duration(player.duration);
+        }
+        updateTime();
+    }
+    function select(track) {
+        current = track;
+        label.textContent = track.title;
+        credit.textContent = [track.artist, track.album].filter(Boolean).join(' · ');
+        label.title = [track.title, credit.textContent].filter(Boolean).join(' · ');
+        const cover = track.cover || track.row.closest('.music-album')?.querySelector('.music-cover img')?.src;
+        art.hidden = !cover;
+        if (cover && art.getAttribute('src') !== cover) art.src = cover;
+        const url = new URL(track.src, document.baseURI);
+        if (url.searchParams.has('raw')) url.searchParams.set('download', '1');
+        download.href = url.href;
+        download.download = track.row.dataset.path.split('/').pop();
+    }
+    function start(track) {
+        select(track);
+        if (player.src !== track.src) player.src = track.src;
+        player.play().catch(sync);
+    }
+    function step(direction, automatic = false) {
+        const index = order.indexOf(current);
+        if (!order.length || (automatic && (index < 0 || index === order.length - 1))) return sync();
+        if (index < 0) return start(direction > 0 ? order[0] : order.at(-1));
+        start(order[(index + direction + order.length) % order.length]);
+    }
+    // Preserve the current track and shuffle the rest once. Back and Next
+    // then follow the same sequence without repeating random picks.
+    function reorder() {
+        order = displayed.slice();
+        if (!shuffled) return;
+        const index = order.indexOf(current);
+        if (index > 0) order.unshift(...order.splice(index, 1));
+        for (let i = order.length - 1; i > 1; i--) {
+            const j = 1 + Math.floor(Math.random() * i);
+            [order[i], order[j]] = [order[j], order[i]];
+        }
+    }
+    art.onerror = () => { art.hidden = true; };
+    albums.onclick = event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if (player.src === button.dataset.src && !player.paused) return player.pause();
+        start(order.find(track => track.row === button.closest('.music-row')));
+    };
+    play.onclick = () => player.paused ? start(current) : player.pause();
+    bar.querySelector('.music-prev').onclick = () => step(-1);
+    bar.querySelector('.music-next').onclick = () => step(1);
+    shuffle.onclick = () => {
+        shuffled = !shuffled;
+        shuffle.setAttribute('aria-pressed', String(shuffled));
+        reorder();
+    };
+    repeat.onclick = () => {
+        player.loop = !player.loop;
+        repeat.setAttribute('aria-pressed', String(player.loop));
+    };
+    seek.oninput = () => { player.currentTime = Number(seek.value); };
+    volume.oninput = () => { player.volume = Number(volume.value); };
+    player.ontimeupdate = updateTime;
+    player.onplay = player.onpause = player.ondurationchange = sync;
+    player.onended = () => step(1, true);
+    return tracks => {
+        displayed = tracks;
+        const selected = tracks.find(track => track.src === player.src) || (player.src ? current : tracks[0]);
+        bar.hidden = !selected;
+        if (selected) select(selected);
+        reorder();
+        sync();
+    };
+}
+
 customElements.define('abx-musiclist', class extends HTMLElement {
     connectedCallback() {
         const source = this.querySelector('[data-snapshot-rows]');
         const albums = this.querySelector('.music-albums');
-        const player = this.querySelector('audio');
-        const label = this.querySelector('.music-player strong');
+        const updatePlayer = setupPlayer(this.querySelector('.music-player'), albums);
         const cache = new WeakMap();
         // Direct MP3 links often have no duration in yt-dlp's JSON. Ask
         // the browser for metadata only once those rows are on screen.
@@ -99,14 +209,6 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                 probe.src = target.querySelector('button').dataset.src;
             }
         });
-        const sync = () => {
-            for (const button of albums.querySelectorAll('button')) {
-                const current = player.src === button.dataset.src;
-                button.classList.toggle('playing', current && !player.paused);
-                button.setAttribute('aria-pressed', String(current && !player.paused));
-                if (current && player.duration) button.querySelector('.music-time').textContent = duration(player.duration);
-            }
-        };
         // Keep the player outside the regrouped results so appended search
         // batches and late metadata cannot interrupt an in-progress track.
         // Index sidecars once per snapshot. A large feed can have hundreds
@@ -133,6 +235,7 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                 const url = files[stem + '.info.json'] || files[path + '.info.json'] || files[stem + '..info.json']
                     || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
                 const track = trackInfo(row.cloneNode(true), images, {}, snapshot.dataset.snapshotId);
+                track.src = row.querySelector('button').dataset.src;
                 // A search refresh can restore the selection before albums render.
                 track.row.querySelector('[data-snapshot-select]').checked = snapshot.querySelector('.action-select').checked;
                 const checkDuration = () => {
@@ -164,21 +267,12 @@ customElements.define('abx-musiclist', class extends HTMLElement {
             albums.replaceChildren(...Array.from(groups.values(), albumGroup));
             focus?.focus({preventScroll: true});
             this.querySelector('.library-empty').hidden = groups.size > 0;
-            sync();
+            updatePlayer(Array.from(groups.values()).flat());
         };
         const schedule = () => {
             cancelAnimationFrame(this.frame);
             this.frame = requestAnimationFrame(render);
         };
-        albums.onclick = event => {
-            const button = event.target.closest('button');
-            if (!button) return;
-            if (player.src === button.dataset.src && !player.paused) return player.pause();
-            if (player.src !== button.dataset.src) player.src = button.dataset.src;
-            label.textContent = button.title;
-            player.play().catch(sync);
-        };
-        player.onplay = player.onpause = player.ondurationchange = sync;
         this.observer = new MutationObserver(schedule);
         this.observer.observe(source, {childList: true});
         render();

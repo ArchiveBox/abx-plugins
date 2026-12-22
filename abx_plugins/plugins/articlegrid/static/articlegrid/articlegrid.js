@@ -25,8 +25,39 @@ function publicationDate(...values) {
     }
 }
 
+function checkCover(card, seo) {
+    const image = card.querySelector('.article-cover');
+    const frame = card.querySelector('.card-thumbnail iframe');
+    if (!image || !frame || !seo) return;
+    // Follow the SEO extractor's image preference. Resolve relative paths
+    // against the original page, never against the admin origin.
+    const sources = [seo['og:image:secure_url'], seo['og:image'], seo['og:image:url'],
+        seo['twitter:image'], seo['twitter:image:src'], seo.image].flat();
+    const articleCover = [];
+    for (const src of sources) {
+        if (typeof src !== 'string' || !src.trim()) continue;
+        try { articleCover.push(new URL(src, card.querySelector('.card-url').href).href); }
+        catch { /* Ignore invalid optional metadata. */ }
+    }
+    if (!articleCover.length) return;
+    const compare = () => {
+        if (image.hidden || !frame.contentWindow) return;
+        // A private reply port ties the result to this particular thumbnail.
+        const {port1, port2} = new MessageChannel();
+        port1.onmessage = event => {
+            if (event.data === true) image.hidden = true;
+            port1.close();
+        };
+        frame.contentWindow.postMessage({articleCover}, new URL(frame.src).origin, [port2]);
+    };
+    // Lazy cards and SEO metadata can finish in either order.
+    frame.addEventListener('load', compare, {once: true});
+    compare();
+}
+
 async function showMetadata(element) {
     const seo = await metadata(element.dataset.seo);
+    checkCover(element.closest('.card'), seo);
     let author = byline(seo?.author) || byline(seo?.['article:author']);
     let published = publicationDate(seo?.['article:published_time'], seo?.datePublished, seo?.pubdate, seo?.citation_publication_date);
     if ((!author || !published) && element.dataset.jsonld) {

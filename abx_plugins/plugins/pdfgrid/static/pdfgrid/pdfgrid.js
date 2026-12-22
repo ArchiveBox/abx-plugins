@@ -6,7 +6,7 @@ function doiOf(value) {
     return arxiv ? '10.48550/arXiv.' + arxiv[1] : '';
 }
 
-function matchWork(works, path, source, single) {
+function matchWork(works, path, source, title, single) {
     // Citation Graph can also include references. File order is unrelated
     // to citation order, so only use an identifier or an exact title match.
     const key = value => String(value || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -18,7 +18,12 @@ function matchWork(works, path, source, single) {
     });
     if (explicit) return explicit;
     const doi = doiOf(source);
-    if (doi && single) return works.find(work => key(doiOf(work?.doi)) === key(doi));
+    if (doi && single) {
+        // OpenAlex may return the conference DOI for an arXiv preprint.
+        // Require an exact title match before using that publication's authors.
+        return works.find(work => key(doiOf(work?.doi)) === key(doi))
+            || works.find(work => work?.title && key(work.title) === key(title));
+    }
     if (single && works.length === 1) return works[0];
 }
 
@@ -41,8 +46,8 @@ customElements.define('abx-papers', class extends HTMLElement {
             const path = card.dataset.path;
             const producer = path.split('/')[0];
             const single = papers.filter(item => item.dataset.path.startsWith(producer + '/')).length === 1;
-            const work = matchWork(works, path, link.href, single);
             const title = card.querySelector('.title-text');
+            const work = matchWork(works, path, link.href, title.textContent, single);
             const domain = link.querySelector('code');
             if (typeof work?.title === 'string' && work.title.trim()) title.textContent = work.title;
             else if (/\.pdf$/i.test(title.textContent.trim()) || title.textContent === link.href) title.textContent = domain.textContent;
