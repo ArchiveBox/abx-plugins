@@ -62,7 +62,9 @@ def extract(url, api):
     text = ""
     if any(f["name"] == "README.md" for f in files):
         card = api.fetch(
-            f"{page}/raw/{sha}/README.md", accept="text/plain", optional=True
+            f"{page}/raw/{sha}/README.md",
+            accept="text/plain",
+            optional=True,
         )
         if card:
             api.save("README.md", card)

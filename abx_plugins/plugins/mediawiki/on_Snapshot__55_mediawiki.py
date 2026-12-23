@@ -27,7 +27,7 @@ def extract(url, api):
         return None
     endpoint = f"https://{host}" + ("/api.php?" if fandom else "/w/api.php?")
 
-    def pages(optional=False, **params):
+    def pages(optional=False, /, **params):
         data = api.fetch(
             endpoint
             + urlencode(dict(action="query", format="json", formatversion=2, **params)),

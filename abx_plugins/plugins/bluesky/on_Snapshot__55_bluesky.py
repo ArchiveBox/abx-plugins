@@ -16,10 +16,14 @@ def extract(url, api):
         return None
     actor, key = match.groups()
     params = urlencode(
-        {"uri": f"at://{actor}/app.bsky.feed.post/{key}", "depth": 6, "parentHeight": 0}
+        {
+            "uri": f"at://{actor}/app.bsky.feed.post/{key}",
+            "depth": 6,
+            "parentHeight": 0,
+        },
     )
     raw = api.fetch(
-        "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?" + params
+        "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?" + params,
     )
     if not raw.get("thread", {}).get("post"):
         return None
@@ -68,7 +72,7 @@ def extract(url, api):
                     "url": src,
                     "contentUrl": local or src,
                     "caption": image.get("alt", ""),
-                }
+                },
             )
         quote = embed.get("record", {})
         quote = quote.get("record", quote)

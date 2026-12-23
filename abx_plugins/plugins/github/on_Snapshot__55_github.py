@@ -20,7 +20,7 @@ class Discussion(HTMLParser):
         self.url = url
         self.root = {}
         self.parent = None
-        self.current = None
+        self.current = {}
         self.body = False
         self.title = False
         self.headline = ""
@@ -40,17 +40,23 @@ class Discussion(HTMLParser):
                 nested = "js-targetable-element" not in classes
                 parent = self.parent if nested and self.parent else self.root
                 self.current = _post(
-                    "", url=self.url + "#" + identifier, reply=parent["url"]
+                    "",
+                    url=self.url + "#" + identifier,
+                    reply=parent["url"],
                 )
                 parent.setdefault("comment", []).append(self.current)
                 if not nested:
                     self.parent = self.current
         if not self.current:
             return
-        if fields.get("data-hovercard-type") == "user" and "author" not in self.current:
+        if (
+            fields.get("data-hovercard-type") == "user"
+            and "author" not in self.current
+            and (href := fields.get("href"))
+        ):
             self.current["author"] = {
                 "@type": "Person",
-                "name": fields["href"].strip("/"),
+                "name": href.strip("/"),
             }
         if tag == "relative-time" and fields.get("datetime"):
             self.current.setdefault("datePublished", fields["datetime"])
@@ -89,7 +95,7 @@ def message(raw, parent=None):
     )
     if reactions := raw.get("reactions"):
         item["interactionStatistic"] = [
-            _counter("ReactAction", reactions["total_count"])
+            _counter("ReactAction", reactions["total_count"]),
         ]
     if raw.get("path"):
         item["about"] = raw["path"]
@@ -155,7 +161,8 @@ def extract(url, api):
         records = []
         for number in range(1, 6):
             batch = api.fetch(
-                f"{base}/{path}?per_page=100&page={number}", optional=True
+                f"{base}/{path}?per_page=100&page={number}",
+                optional=True,
             )
             if not isinstance(batch, list):
                 break
@@ -188,7 +195,9 @@ def extract(url, api):
             entry["parentItem"] = {"@id": parent["url"]}
             parent.setdefault("comment", []).append(entry)
         if diff := api.fetch(
-            f"{base}/pulls/{num}", accept="application/vnd.github.diff", optional=True
+            f"{base}/pulls/{num}",
+            accept="application/vnd.github.diff",
+            optional=True,
         ):
             if diff.startswith(b"diff --git"):
                 api.save("changes.diff", diff)

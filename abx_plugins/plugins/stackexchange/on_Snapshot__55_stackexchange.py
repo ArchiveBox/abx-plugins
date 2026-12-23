@@ -54,7 +54,9 @@ def extract(url, api):
     if not data.get("backoff"):
         ids = [q["question_id"]] + [a["answer_id"] for a in q.get("answers", [])]
         if revisions := get(
-            "posts/" + ";".join(map(str, ids[:100])) + "/revisions", "withbody", True
+            "posts/" + ";".join(map(str, ids[:100])) + "/revisions",
+            "withbody",
+            True,
         ):
             api.save("revisions.json", revisions)
 
@@ -70,7 +72,8 @@ def extract(url, api):
             "url": link,
             "author": {"@type": "Person", "name": unescape(author)},
             "datePublished": datetime.fromtimestamp(
-                item["creation_date"], UTC
+                item["creation_date"],
+                UTC,
             ).isoformat(),
             "text": unescape(re.sub("<[^>]+>", "", item["body"])).strip(),
             "interactionStatistic": [_counter("VoteAction", item["score"])],
