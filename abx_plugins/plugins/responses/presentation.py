@@ -76,9 +76,11 @@ def _encoded_responses_image_url(image_url: str, page_url: str | None) -> str | 
     return quote(absolute_url, safe="").replace("%", "_")
 
 
-def _saved_response_records(index: Path) -> list[dict] | None:
+def _saved_response_records(index: Path, recorded_files=None) -> list[dict] | None:
     records = []
     try:
+        if recorded_files and not index.is_file():
+            recorded_files(["responses/index.jsonl"], restore=True)
         lines = index.open(errors="replace")
     except (FileNotFoundError, NotADirectoryError):
         return None
@@ -103,6 +105,7 @@ def _index_responses_paths_for_html_images(
     html_rel_path: str,
     encoded_urls: set[str],
     records: list[dict] | None = None,
+    recorded_files=None,
 ) -> dict[str, str]:
     responses_root = snapshot_root / "responses"
     if not encoded_urls:
@@ -116,7 +119,7 @@ def _index_responses_paths_for_html_images(
     # The index retains complete URLs even when response filenames are shortened.
     index = responses_root / "index.jsonl"
     if records is None:
-        records = _saved_response_records(index)
+        records = _saved_response_records(index, recorded_files)
     if records is not None:
         requested: list[tuple[set[str], str]] = []
         for record in records:
@@ -142,6 +145,21 @@ def _index_responses_paths_for_html_images(
 
         if not requested:
             return {}
+        if recorded_files:
+            # The index names bodies relative to responses/. A cold serving
+            # node can link the recorded keys without downloading any images.
+            paths = {
+                path: "responses/" + path.removeprefix("./") for _, path in requested
+            }
+            saved = recorded_files(paths.values())
+            for matches, relative in requested:
+                if paths[relative] in saved:
+                    target = posixpath.relpath(
+                        paths[relative], posixpath.dirname(html_rel_path) or "."
+                    )
+                    for encoded in matches:
+                        best_matches[encoded] = target
+            return best_matches
         # A snapshot may be reached through a timestamp or date symlink.
         # Compare targets against the physical directory, but emit URLs in
         # the snapshot's namespace. A filesystem path would send the browser
@@ -273,6 +291,7 @@ def _rewrite_html_image_sources_to_responses(
     page_url: str | None,
     replay_url: str | None = None,
     source_html: str | None = None,
+    recorded_files=None,
 ) -> tuple[str, int]:
     # Parse real start tags, preserving script/comment data and untouched bytes.
     same_dom_source = html_rel_path == "dom/output.html" and source_html == html_text
@@ -296,6 +315,11 @@ def _rewrite_html_image_sources_to_responses(
     # recover that base from Chrome's optional navigation artifact.
     if html_rel_path == "dom/output.html":
         try:
+            if (
+                recorded_files
+                and not (snapshot_root / "chrome/navigation.json").is_file()
+            ):
+                recorded_files(["chrome/navigation.json"], restore=True)
             navigation = json.loads(
                 (snapshot_root / "chrome/navigation.json").read_text(),
             )
@@ -310,7 +334,7 @@ def _rewrite_html_image_sources_to_responses(
             pass
 
     index = snapshot_root / "responses" / "index.jsonl"
-    records = _saved_response_records(index)
+    records = _saved_response_records(index, recorded_files)
     if records is not None:
         for record in records:
             # Response HTML can be a different page from the snapshot URL.
@@ -373,6 +397,7 @@ def _rewrite_html_image_sources_to_responses(
         html_rel_path,
         wanted | {aliases[key] for key in wanted if key in aliases},
         records=records,
+        recorded_files=recorded_files,
     )
     rewrites = 0
 
@@ -389,6 +414,10 @@ def _rewrite_html_image_sources_to_responses(
             stylesheet = snapshot_root / posixpath.normpath(
                 posixpath.join(posixpath.dirname(html_rel_path), local_path),
             )
+            if recorded_files and not stylesheet.is_file():
+                recorded_files(
+                    [stylesheet.relative_to(snapshot_root).as_posix()], restore=True
+                )
             with stylesheet.open("rb") as stream:
                 stylesheet_bytes = stream.read(10 * 1024 * 1024 + 1)
             if len(stylesheet_bytes) <= 10 * 1024 * 1024:
@@ -399,6 +428,7 @@ def _rewrite_html_image_sources_to_responses(
                         posixpath.join(posixpath.dirname(html_rel_path), local_path),
                     ),
                     records=records,
+                    recorded_files=recorded_files,
                 )
         if base_href:
             # An external <base> must never send a rewritten local asset live.
@@ -440,10 +470,11 @@ def _rewrite_css_sources_to_responses(
     rel_path: str,
     *,
     records: list[dict] | None = None,
+    recorded_files=None,
 ) -> tuple[str, int]:
     if records is None:
         index = snapshot_root / "responses" / "index.jsonl"
-        records = _saved_response_records(index)
+        records = _saved_response_records(index, recorded_files)
     if records is None:
         return css_text, 0
     page_url = next(
@@ -487,6 +518,7 @@ def _rewrite_css_sources_to_responses(
         rel_path,
         {url for url in wanted if url},
         records=records,
+        recorded_files=recorded_files,
     )
     chunks = []
     previous = 0
@@ -518,10 +550,13 @@ def rewrite_replay_document(
     page_url=None,
     replay_url=None,
     source_text=None,
+    recorded_files=None,
 ):
     """Resolve saved HTML/CSS resources using this plugin's recorded responses."""
     if content_type == "text/css":
-        return _rewrite_css_sources_to_responses(text, snapshot_root, rel_path)
+        return _rewrite_css_sources_to_responses(
+            text, snapshot_root, rel_path, recorded_files=recorded_files
+        )
     return _rewrite_html_image_sources_to_responses(
         text,
         snapshot_root,
@@ -529,6 +564,7 @@ def rewrite_replay_document(
         page_url,
         replay_url,
         source_html=source_text,
+        recorded_files=recorded_files,
     )
 
 
