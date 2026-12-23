@@ -1,0 +1,1 @@
+Social Media shows archived discussions, channel posts and replies. Expand the reply count to read a thread, or select a post to act on its entire snapshot. Images and videos use saved files. The viewer reads forum-dl JSON Lines, channel and pin metadata, SEO structured data, gallery-dl and yt-dlp sidecars. Without usable post metadata the snapshot link stays available.

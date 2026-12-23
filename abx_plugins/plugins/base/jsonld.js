@@ -38,6 +38,31 @@ function structuredData(root) {
   return entries;
 }
 
+// Keep channel, pin and conversation records interchangeable outside the UI.
+// Leave pointers into the SEO graph intact instead of duplicating its contents.
+function normalizePosting(item, url) {
+  if (item["@type"] === "ItemList") {
+    item.url ??= url;
+    for (const child of item.itemListElement || []) normalizePosting(child);
+    return;
+  }
+  if (!["SocialMediaPosting", "Comment"].includes(item["@type"])) return;
+  if (url) item.url ??= url;
+  if (typeof item.author === "string" && item.author)
+    item.author = { "@type": "Person", name: item.author };
+  for (const counter of [item.interactionStatistic].flat()) {
+    if (!counter || counter.userInteractionCount != null) continue;
+    // Abbreviated counts (8.5M, 18K) are labels, not exact measurements.
+    const label = counter.description?.trim();
+    if (/^\d+$/.test(label)) counter.userInteractionCount = Number(label);
+  }
+  for (const reply of [item.comment].flat()) {
+    if (!reply || typeof reply !== "object") continue;
+    if (item.url) reply.parentItem ??= { "@id": item.url };
+    normalizePosting(reply);
+  }
+}
+
 async function capture(name, config, matches, extract) {
   const key = name.toUpperCase() + "_ENABLED";
   if (!config[key]) return emitArchiveResultRecord("skipped", key + "=False");
@@ -89,6 +114,7 @@ async function capture(name, config, matches, extract) {
         "noresults",
         "No saved " + name + " content",
       );
+    normalizePosting(result, page.url());
     const folder = path.join(root, name);
     fs.mkdirSync(folder, { recursive: true });
     const file = name + ".json";

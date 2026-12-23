@@ -36,6 +36,7 @@ def test_telegram_capture(tmp_path, ensure_chrome_test_prereqs):
         assert record["output_str"] == "telegram/telegram.json"
         data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert data["@type"] == "SocialMediaPosting"
+        assert data["url"] == "https://t.me/telegram/83"
         assert "Bonus track" in data["articleBody"]
         assert any(
             item["url"].endswith("/telegram/81") for item in data["sharedContent"]

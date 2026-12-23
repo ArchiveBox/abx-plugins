@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Social Media",
+  "description": "Read saved posts, threaded replies and reactions from forums and social networks.",
+  "type": "object",
+  "additionalProperties": false,
+  "screenshot": "screenshot.json",
+  "category": "utilities",
+  "presentation_module": "abx_plugins.plugins.sociallist.presentation",
+  "display_order": 1080,
+  "required_plugins": [],
+  "required_binaries": [],
+  "output_mimetypes": [],
+  "x-auto-run": false,
+  "properties": {}
+}

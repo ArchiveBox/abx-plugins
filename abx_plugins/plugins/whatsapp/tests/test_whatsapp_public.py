@@ -36,6 +36,7 @@ def test_whatsapp_capture(tmp_path, ensure_chrome_test_prereqs):
         assert record["output_str"] == "whatsapp/whatsapp.json"
         data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert data["@type"] == "ItemList"
+        assert data["url"] == url
         posts = data["itemListElement"]
         assert posts
         for item in posts:

@@ -30,6 +30,7 @@ async function extract(page, url, entries, seo) {
       const read = (el, selector) =>
         el.querySelector(selector)?.innerText.trim();
       const message = (el) => ({
+        url: el.querySelector(".tgme_widget_message_date")?.href,
         author: read(el, ".tgme_widget_message_owner_name"),
         datePublished: el.querySelector("time")?.dateTime,
         articleBody: read(el, ".tgme_widget_message_text"),
@@ -66,12 +67,15 @@ async function extract(page, url, entries, seo) {
       const photo = row.querySelector(".tgme_widget_message_photo_wrap")?.style
         .backgroundImage;
       if (photo) item.image = photo.slice(5, -2);
+      const video = row.querySelector("video[src], video source[src]")?.src;
+      if (video?.startsWith("https://"))
+        item.video = { "@type": "VideoObject", contentUrl: video };
       return { item };
     }, id);
     if (result.item) post = result.item;
     if (result.comments) comments.push(...result.comments);
   }
-  if (!post?.articleBody && !post?.image && !post?.sharedContent.length) {
+  if (!post?.articleBody && !post?.image && !post?.video && !post?.sharedContent.length) {
     // Require an explicit post identifier as well as a message preview.
     // Login pages, private links and channel bios must not create cards.
     if (url.pathname.startsWith("/s/")) return null;

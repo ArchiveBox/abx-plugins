@@ -1,0 +1,246 @@
+import {loadPosts} from './posts.js';
+
+function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+}
+
+function link(value, base, label) {
+    try {
+        const url = new URL(value, base);
+        if (!['https:', 'http:'].includes(url.protocol)) return null;
+        const a = el('a', null, label || url.hostname.replace(/^www\./, ''));
+        a.href = url.href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        return a;
+    } catch { return null; }
+}
+
+// Never mount captured markup in the admin. An inert template also avoids
+// loading remote images while interpreting a forum's HTML and entities.
+function body(row, url, root) {
+    const text = el('div', 'social-body');
+    if (row.html) {
+        const source = el('template');
+        source.innerHTML = row.html;
+        const copy = (node, parent) => {
+            if (node.nodeType === Node.TEXT_NODE) return parent.append(node.data);
+            if (['STYLE', 'SCRIPT', 'IFRAME', 'OBJECT', 'SVG', 'TEMPLATE'].includes(node.tagName)) return;
+            // Responses keeps a host/path alias for each archived resource.
+            // Use that alias only on the isolated snapshot origin. Never load
+            // an image, tracking pixel or video from the original website.
+            if (['IMG', 'VIDEO', 'SOURCE'].includes(node.tagName)) {
+                const src = node.getAttribute('src');
+                const saved = src && link(src, url);
+                if (!saved || !root) return;
+                const original = new URL(saved.href);
+                const alias = 'responses/' + original.hostname + original.pathname;
+                const media = mediaBox({[alias]: root.replace(/\/$/, '') + '/' + alias + '?raw=1'}, [alias]);
+                if (media.childElementCount) parent.append(media);
+                return;
+            }
+            let child;
+            if (node.tagName === 'A') child = link(node.getAttribute('href'), url, ' ');
+            if (['P', 'BR', 'EM', 'I', 'STRONG', 'B', 'BLOCKQUOTE', 'CODE', 'PRE', 'UL', 'OL', 'LI', 'DEL'].includes(node.tagName))
+                child = el(node.tagName);
+            if (child) parent.append(child);
+            for (const item of node.childNodes) copy(item, child || parent);
+        };
+        for (const node of source.content.childNodes) copy(node, text);
+    } else if (typeof row.text === 'string') {
+        text.classList.add('plain');
+        text.dir = 'auto';
+        for (const part of row.text.split(/(https?:\/\/[^\s<>]+)/g))
+            text.append(/^https?:/.test(part) ? link(part, url, part) || part : part);
+    }
+    return text;
+}
+
+const number = new Intl.NumberFormat(undefined, {notation: 'compact', maximumFractionDigits: 1});
+function stats(row) {
+    const bar = el('div', 'social-stats');
+    for (const [value, icon, label] of [[row.score,'▲','points'], [row.likes,'♥','likes'], [row.views,'','views']]) {
+        if (value == null || !Number.isFinite(Number(value))) continue;
+        const stat = el('span', null, (icon ? icon + ' ' : '') + number.format(value) + ' ' + label);
+        stat.title = Number(value).toLocaleString() + ' ' + label;
+        bar.append(stat);
+    }
+    for (const value of row.counters || []) if (value) bar.append(el('span', null, value));
+    return bar;
+}
+
+function dateLabel(value) {
+    if (!value) return '';
+    if (/^\d{10,13}$/.test(value)) value = Number(value);
+    const time = new Date(typeof value === 'number' && value < 1e12 ? value * 1000 : value);
+    return Number.isNaN(time.getTime()) ? String(value) : time.toISOString().slice(0, 10);
+}
+
+function replies(row, base, root, files) {
+    if (!row.replies.length) return null;
+    const panel = el('details', 'social-replies');
+    // Render only the visible level. A single board can have thousands of
+    // comments; closed descendants cost no DOM and initiate no requests.
+    const pending = [...row.replies];
+    let count = 0;
+    while (pending.length) {
+        const current = pending.pop();
+        count++;
+        for (const child of current.replies) pending.push(child);
+    }
+    const label = count.toLocaleString() + (count === 1 ? ' reply' : ' replies');
+    panel.append(el('summary', null, row.count > count ? label + ' saved · ' + Number(row.count).toLocaleString() + ' total' : label));
+    panel.addEventListener('toggle', () => {
+        if (!panel.open || panel.childElementCount > 1) return;
+        const section = el('section');
+        for (const reply of row.replies) {
+            const item = el('div', 'social-comment');
+            const header = el('div', 'social-byline');
+            header.append(el('b', null, reply.author || '[deleted]'));
+            if (reply.date) header.append(el('time', null, dateLabel(reply.date)));
+            header.append(stats(reply));
+            const source = reply.url && link(reply.url, base, '↗');
+            if (source) {
+                source.setAttribute('aria-label', 'Open original reply');
+                header.append(source);
+            }
+            item.append(header, body(reply, base, root));
+            const media = mediaBox(files, reply.media || []);
+            if (media.childElementCount) item.append(media);
+            const children = replies(reply, base, root, files);
+            if (children) item.append(children);
+            section.append(item);
+        }
+        panel.append(section);
+    });
+    return panel;
+}
+
+function mediaBox(files, paths) {
+    const box = el('div', 'social-media');
+    const images = paths.filter(path => /\.(?:jpe?g|gif|png|webp|avif)$/i.test(path));
+    const videos = paths.filter(path => /\.(?:mp4|webm|mov|m4v|mkv|ogv)$/i.test(path));
+    const audios = paths.filter(path => /\.(?:mp3|m4a|aac|ogg|wav|opus|flac)$/i.test(path));
+    for (const path of [...videos, ...audios]) {
+        const video = videos.includes(path);
+        const player = el(video ? 'video' : 'audio');
+        player.controls = true;
+        player.preload = 'none';
+        player.playsInline = true;
+        player.src = files[path];
+        const i = images.findIndex(img => img.replace(/\.[^.]+$/, '') === path.replace(/\.[^.]+$/, ''));
+        if (i >= 0 && video) player.poster = files[images.splice(i, 1)[0]];
+        box.append(player);
+    }
+    for (const path of images) {
+        const button = el('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Expand saved image');
+        button.setAttribute('aria-expanded', 'false');
+        const img = el('img');
+        img.loading = 'lazy';
+        img.alt = '';
+        img.src = files[path];
+        img.onerror = () => button.remove();
+        button.append(img);
+        button.onclick = () => {
+            const open = button.classList.toggle('expanded');
+            button.setAttribute('aria-expanded', String(open));
+            button.setAttribute('aria-label', open ? 'Collapse saved image' : 'Expand saved image');
+        };
+        box.append(button);
+    }
+    return box;
+}
+
+function render(template, row, files, multiple, root) {
+    const article = template.cloneNode(true);
+    const header = article.querySelector('.social-byline');
+    const site = header.querySelector('a');
+    const original = site.href;
+    const host = site.hostname.replace(/^(www|old)\./, '');
+    const channel = new URL(original).pathname.match(/^\/(r\/[^/]+|@[^/]+)\//);
+    site.textContent = channel?.[1] || host;
+    if (row.url) site.href = link(row.url, original)?.href || original;
+    site.title = site.href;
+    const icon = el('span', 'social-avatar', host === 'news.ycombinator.com' ? 'Y' : host.charAt(0).toUpperCase());
+    icon.style.setProperty('--hue', [...host].reduce((x,c) => (x * 31 + c.charCodeAt(0)) % 360, 0));
+    icon.setAttribute('aria-hidden', 'true');
+    header.prepend(icon);
+    const time = header.querySelector('time');
+    if (row.author) header.insertBefore(el('b', null, row.author), time);
+    if (row.date) time.textContent = dateLabel(row.date);
+    else if (row.url && row.url !== original && row.replies.length) time.remove();
+    else time.title = 'Date added';
+    const title = article.querySelector('.social-title');
+    if (row.path) {
+        const fragment = row.path.split('/').map(encodeURIComponent).join('/');
+        title.hash = fragment;
+        article.querySelector('.social-open').href = title.href;
+    }
+    const content = article.querySelector('.social-content');
+    if (row.title) title.textContent = row.title;
+    if (typeof row.text === 'string' && row.text && !row.title && (multiple || row.replies.length || title.textContent.trim() === row.author || title.textContent.includes(row.text.slice(0, 32)))) title.remove();
+    const text = body(row, original, root);
+    if (text.querySelector('.social-media') || text.textContent.trim() && text.textContent.trim() !== title.textContent.trim()) {
+        content.append(text);
+        requestAnimationFrame(() => {
+            if (!text.isConnected || text.scrollHeight <= text.clientHeight + 2) return;
+            const more = el('button', 'social-more', 'Read more');
+            more.type = 'button';
+            more.onclick = () => { more.textContent = text.classList.toggle('expanded') ? 'Show less' : 'Read more'; };
+            text.after(more);
+        });
+    }
+    const media = mediaBox(files, row.media || []);
+    if (media.childElementCount) article.append(media);
+    const bar = stats(row);
+    if (row.link && row.link !== original) {
+        const target = link(row.link, original);
+        if (target) bar.append(target);
+    }
+    if (!row.replies.length && row.count) bar.append(el('span', null, row.count + ' comments'));
+    if (bar.childElementCount) content.append(bar);
+    const comments = replies(row, original, root, files);
+    if (comments) article.append(comments);
+    return article;
+}
+
+const visible = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+        if (!isIntersecting) continue;
+        visible.unobserve(target);
+        target.load();
+    }
+}, {rootMargin: '500px'});
+
+customElements.define('abx-sociallist', class extends HTMLElement {
+    connectedCallback() {
+        if (!this.loaded) visible.observe(this);
+    }
+    disconnectedCallback() {
+        visible.unobserve(this);
+        this.controller?.abort();
+    }
+    async load() {
+        const controller = this.controller = new AbortController();
+        const files = JSON.parse(this.dataset.files);
+        const owner = this.querySelector('.action-select');
+        const template = this.querySelector('article');
+        try {
+            const rows = await loadPosts(files, controller.signal, template.querySelector('.social-byline a').href);
+            if (controller.signal.aborted) return;
+            const items = rows.map(row => render(template, row, files, rows.length > 1, this.dataset.root));
+            // Only the hidden Django checkbox is submitted. The library syncs
+            // each visible checkbox, including those added after select-all.
+            for (const item of items) item.querySelector('input').checked = owner.checked;
+            template.replaceWith(...items);
+            this.loaded = true;
+        } catch (error) {
+            if (!controller.signal.aborted) console.warn('Social Media', error);
+        }
+    }
+});
