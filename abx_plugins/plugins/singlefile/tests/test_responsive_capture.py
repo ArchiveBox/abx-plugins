@@ -82,9 +82,17 @@ const chromeUtils = require({json.dumps(str(CHROME_UTILS))});
     if (process.argv[1] === 'prepare') {{
       // A shared constructable sheet stays small in Chrome. Expanding it in
       // each component would exceed V8's string limit before the file exists.
-      const {{ needsStylesheetGrouping }} = require({json.dumps(str(SINGLEFILE_HELPER))});
+      const {{ needsStylesheetGrouping, needsFontPruning }} = require({json.dumps(str(SINGLEFILE_HELPER))});
       const assert = require('node:assert/strict');
       assert.equal(await needsStylesheetGrouping(page), false);
+      assert.equal(await needsFontPruning(page), false);
+      await page.evaluate(() => {{
+        const style = document.head.appendChild(document.createElement('style'));
+        style.id = 'repeated-fonts';
+        style.textContent = '@font-face{{font-family:ArchiveMobile;src:url("/mobile.woff")}}'.repeat(100);
+      }});
+      assert.equal(await needsFontPruning(page), true);
+      await page.evaluate(() => document.querySelector('#repeated-fonts').remove());
       await page.evaluate(() => {{
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(':host {{--text:"' + 'a'.repeat(512 * 1024) + '"}}');

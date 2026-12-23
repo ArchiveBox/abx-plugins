@@ -155,6 +155,37 @@ function needsStylesheetGrouping(page) {
   }, require("node:buffer").constants.MAX_STRING_LENGTH);
 }
 
+function needsFontPruning(page) {
+  return page.evaluate(() => {
+    // SingleFile otherwise embeds a data URL for every @font-face before
+    // deduplication. When redundant faces alone outnumber DOM elements,
+    // checking used fonts per element is cheaper than expanding them all.
+    // Keep distinct faces for responsive layouts on ordinary pages.
+    if (!document.fonts.size) return false;
+    const elements = document.getElementsByTagName("*").length;
+    if (document.fonts.size <= elements) return false;
+    let duplicates = 0;
+    for (const sheet of document.styleSheets) {
+      if (sheet.disabled) continue;
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch (error) {
+        if (error.name === "SecurityError") continue; // Cross-origin stylesheet.
+        throw error;
+      }
+      const seen = new Set();
+      for (const rule of rules) {
+        if (!(rule instanceof CSSFontFaceRule)) continue;
+        const text = rule.cssText;
+        if (seen.has(text) && ++duplicates > elements) return true;
+        seen.add(text);
+      }
+    }
+    return false;
+  });
+}
+
 async function saveSinglefileWithExtension(page, extension, options = {}) {
   if (!extension?.version) {
     throw new Error("SingleFile extension not found or not loaded");
@@ -243,7 +274,10 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     // Only SingleFile's temporary shared profile and toolbar action need
     // serialization. Chrome's persistent owner keeps GUID download routing;
     // holding a browser-wide lock here stalled unrelated WACZ exports.
-    const groupStylesheets = await needsStylesheetGrouping(page);
+    const [groupStylesheets, pruneFonts] = await Promise.all([
+      needsStylesheetGrouping(page),
+      needsFontPruning(page),
+    ]);
     const lockStartedAt = Date.now();
     console.error("[singlefile] phase=singlefile-lock waiting");
     releaseSinglefileLock = await chromeUtils.acquireSessionLock(
@@ -259,12 +293,13 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     // A snapshot is replayed at other viewport sizes. SingleFile's default
     // optimizations discard currently hidden images and alternate media rules.
     // Font pruning also drops fonts used only by other media rules and walks
-    // every element's computed/pseudo-element styles. Preserve those fonts too.
+    // every element's computed/pseudo-element styles. Prefer keeping those
+    // fonts unless a repeated font table would be even more expensive.
     // Use its normal configuration API, restoring the persona's preferences
     // after this capture while still holding the SingleFile profile lock.
     console.error(`[singlefile] phase=helper-profile started elapsed_ms=${Date.now() - saveStartedAt}`);
     const { profileName, profile, captureProfile } = await chromeUtils.withTimeout(
-      () => helperPage.evaluate(async (tabId, groupStylesheets) => {
+      () => helperPage.evaluate(async (tabId, groupStylesheets, pruneFonts) => {
         const [result] = await chrome.scripting.executeScript({
           target: { tabId },
           func: async () => chrome.runtime.sendMessage({ method: "bootstrap.init" }),
@@ -278,10 +313,10 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
         }
         for (const key of ["removeHiddenElements", "removeUnusedStyles", "removeAlternativeMedias", "removeAlternativeImages", "removeUnusedFonts"]) {
           profile[key] = options[key];
-          captureProfile[key] = false;
+          captureProfile[key] = key === "removeUnusedFonts" && pruneFonts;
         }
         return { profileName: options.profileName, profile, captureProfile };
-      }, tab.id, groupStylesheets),
+      }, tab.id, groupStylesheets, pruneFonts),
       handshakeMs,
       "SingleFile profile lookup timed out"
     );
@@ -590,5 +625,6 @@ module.exports = {
   EXTENSION,
   getSinglefileDownloadWaitTimeoutMs,
   needsStylesheetGrouping,
+  needsFontPruning,
   saveSinglefileWithExtension,
 };
