@@ -6498,7 +6498,7 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
       if (frameStoppedLoading(frameId)) break;
       await new Promise(resolve => setTimeout(resolve, Math.min(50, remaining())));
     }
-    const images = await frame.waitForFunction(() => {
+    const images = await frame.waitForFunction(async () => {
       if (document.readyState === "loading") return false;
       const images = [...document.images].filter((img) => {
         const rect = img.getBoundingClientRect();
@@ -6510,19 +6510,28 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
           && img.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
       });
       if (images.some((img) => !img.complete)) return false;
-      return images.filter((img) => img.naturalWidth > 0);
+      // Virtualized galleries remove images and clear src on scroll. Start
+      // decoding in the same browser task that selected these visible images,
+      // before a CDP round trip can leave us holding detached elements.
+      const ready = images.filter((img) => img.naturalWidth > 0);
+      const sources = ready.map((img) => img.currentSrc);
+      const decoded = await Promise.allSettled(ready.map((img) => img.decode()));
+      let changed = false;
+      for (const [i, outcome] of decoded.entries()) {
+        const replaced = !ready[i].isConnected || ready[i].currentSrc !== sources[i];
+        if (outcome.status === "rejected" && !(replaced && outcome.reason.name === "EncodingError")) {
+          return { error: outcome.reason };
+        }
+        changed ||= replaced;
+      }
+      // The replacement may still be loading. Let the same readiness wait
+      // observe the current viewport, under its original deadline.
+      return !changed;
     }, {timeout: remaining()});
     try {
-      // Keep the exact images selected by the readiness check. Separate the
-      // phases so a stalled renderer/decode is not reported as network loading.
-      console.error(`[screenshot] ${kind} frame decoding images ${JSON.stringify(state.url || "")}`);
-      await withTimeout(
-        () => images.evaluate(async (readyImages) => {
-          await Promise.all(readyImages.map((img) => img.decode()));
-        }),
-        remaining(),
-        "Timed out decoding visible screenshot images"
-      );
+      await images.evaluate((result) => {
+        if (result.error) throw result.error;
+      });
     } finally {
       await images.dispose();
     }
