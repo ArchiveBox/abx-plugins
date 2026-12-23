@@ -238,6 +238,10 @@ def test_replay_storage_fix_preserves_installed_bundle_and_rejects_changes(tmp_p
     assert result is not None
     transformed, content_type, headers = result
     assert transformed != original
+    # A browser upgrade and the final HTTP document may share the same
+    # second. The WACZ redirect must retain the exact record timestamp.
+    assert b"r=(0,M.QH)(l.date.toISOString()),c=t,o=l" in transformed
+    assert b"r=(0,M.ap)(l.date.toISOString()),c=t,o=l" not in transformed
     assert source.read_bytes() == original
     assert content_type == "application/javascript; charset=utf-8"
     assert headers["Service-Worker-Allowed"] == "/"

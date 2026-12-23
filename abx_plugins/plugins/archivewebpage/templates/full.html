@@ -125,7 +125,7 @@
             !doc.URL.startsWith(prefix)) return;
         // Keep the collection, WACZ digest and timestamp fixed. Only the
         // original http(s) resource at the end of the replay URL varies.
-        const parts = doc.URL.slice(prefix.length).match(/^([^/]+\/(?::[^/]+\/)?\d{0,14})mp_\/(https?:\/\/.+)$/);
+        const parts = doc.URL.slice(prefix.length).match(/^([^/]+\/(?::[^/]+\/)?\d{0,17})mp_\/(https?:\/\/.+)$/);
         if (!parts) return;
         const archive = prefix + parts[1] + 'id_/';
         const pageUrl = parts[2];
