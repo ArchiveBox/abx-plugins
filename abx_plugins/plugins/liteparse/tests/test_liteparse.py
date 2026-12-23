@@ -779,6 +779,32 @@ def test_document_discovery_uses_saved_response_type(
     assert all(path.is_symlink() for path in aliases.iterdir())
 
 
+def test_document_discovery_distinguishes_ranges_and_previews(tmp_path):
+    # Chrome fetches individual PDF ranges while document repositories
+    # serve page images under the PDF filename.
+    response = requests.get(PDF_URL_A, headers={"Range": "bytes=0-255"}, timeout=60)
+    assert response.status_code == 206 and len(response.content) == 256
+    responses = tmp_path / "responses"
+    part = responses / "all" / "partial.pdf"
+    part.parent.mkdir(parents=True)
+    part.write_bytes(response.content)
+    (responses / "alias.pdf").symlink_to(part)
+    (responses / "index.jsonl").write_text(
+        json.dumps({"status": response.status_code, "path": "./all/partial.pdf"}) + "\n"
+    )
+    preview = tmp_path / "wget" / "preview" / "document.pdf"
+    preview.parent.mkdir(parents=True)
+    image = _download_png(IMAGE_URL_OCR)
+    preview.write_bytes(image)
+    result = _run_hook(tmp_path, PDF_URL_A)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert parse_jsonl_output(result.stdout)["status"] == "succeeded"
+    output = tmp_path / "liteparse" / "document.pdf.txt"
+    assert list(output.parent.glob("*.txt")) == [output]
+    assert "quick" in output.read_text().lower()
+    assert part.read_bytes() == response.content and preview.read_bytes() == image
+
+
 def test_invalid_image_content_still_fails(tmp_path):
     # A producer declaring an image with invalid bytes is different from an
     # alias pointing to a known HTML response. Preserve the real parser error.

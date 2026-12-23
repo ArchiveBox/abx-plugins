@@ -118,6 +118,37 @@ TESSDATA_CANDIDATES = (
 )
 
 
+def _partial_responses(root: Path) -> set[Path]:
+    """The optional responses/index.jsonl records HTTP status and a relative path."""
+    paths = set()
+    index = root / "index.jsonl"
+    if index.is_file() and not index.is_symlink():
+        with index.open(errors="replace") as stream:
+            for line in stream:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if (
+                    isinstance(record, dict)
+                    and record.get("status") == 206
+                    and isinstance(record.get("path"), str)
+                ):
+                    paths.add(root / record["path"])
+    return paths
+
+
+def _preview_suffix(header: bytes) -> str:
+    # Institutional repositories serve page thumbnails at paths ending
+    # in the original PDF's filename. Preserve it in the archive and stage
+    # the actual type for the native parser.
+    if header.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    return ""
+
+
 def _image_is_too_small(path: Path, min_dim: int) -> bool:
     """Return True for image files smaller than min_dim in BOTH dimensions.
 
@@ -225,6 +256,9 @@ def find_document_sources(
         if resolved in seen_paths:
             return
         suffix = match.suffix.lower()
+        if suffix in PDF_EXTENSIONS:
+            with resolved_path.open("rb") as source:
+                suffix = _preview_suffix(source.read(8)) or suffix
         if suffix in IMAGE_EXTENSIONS and not include_images:
             return
         if suffix in IMAGE_EXTENSIONS and _image_is_too_small(
@@ -257,6 +291,14 @@ def find_document_sources(
                 for part in resolved_root.relative_to(SNAP_DIR).parts
             ):
                 continue
+            # Browser PDF viewers fetch byte ranges. Keep every captured
+            # response but never parse a 206 fragment as a complete document,
+            # including through a symlink alias.
+            partial = (
+                _partial_responses(resolved_root)
+                if root.endswith("responses")
+                else set()
+            )
             candidates = (
                 directory / name
                 for directory, _, files in walk_output_dir(root_dir)
@@ -307,6 +349,8 @@ def find_document_sources(
                         and target_suffix not in archive_extensions
                     ):
                         continue
+                if resolved in partial:
+                    continue
                 if suffix in SUPPORTED_EXTENSIONS:
                     consider(match, source_stat, resolved)
                 # Office/HTML exports may contain images even when the
@@ -665,6 +709,10 @@ def _process_batch(
             # Normalize only the disposable OCR input, preserving the archive.
             with staged.open("rb") as source:
                 header = source.read(32)
+            if src.suffix.lower() in PDF_EXTENSIONS and (
+                suffix := _preview_suffix(header)
+            ):
+                link_name = str(Path(link_name).with_suffix(suffix))
             is_jxl = header.startswith((b"\xff\x0a", b"\x00\x00\x00\x0cJXL \r\n\x87\n"))
             if is_jxl or (header[4:8] == b"ftyp" and b"avif" in header[8:]):
                 image_format = "JPEG XL" if is_jxl else "AVIF"
