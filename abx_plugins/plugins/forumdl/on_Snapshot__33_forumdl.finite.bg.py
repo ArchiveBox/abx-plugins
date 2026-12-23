@@ -28,6 +28,7 @@ import os
 import subprocess
 import threading
 from pathlib import Path
+from urllib.parse import urlparse
 
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
@@ -235,6 +236,24 @@ def main(url: str):
 
         if is_non_html_document():
             emit_archive_result_record("noresults", "Browser document is not HTML")
+            sys.exit(0)
+
+        # forum-dl 0.3.0 claims every HN URL, fetches maxitem.json, then
+        # raises ValueError for anything outside its board and item routes.
+        # Reject unsupported listings here so real extraction errors still fail.
+        parsed = urlparse(url)
+        if parsed.netloc == "news.ycombinator.com" and parsed.path not in {
+            "",
+            "/",
+            "/item",
+            "/newest",
+            "/news",
+            "/best",
+            "/ask",
+            "/show",
+            "/jobs",
+        }:
+            emit_archive_result_record("noresults", "No forum found")
             sys.exit(0)
 
         # Let skipped captures finish without waiting for the package installer.

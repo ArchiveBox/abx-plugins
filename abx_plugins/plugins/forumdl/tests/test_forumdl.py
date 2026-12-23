@@ -479,10 +479,12 @@ def test_binary_phpbb_probe_is_not_decoded(httpserver, tmp_path, forum_link):
     [
         "https://www.facebook.com/nikisweeting/posts/pfbid02fqyuKpQ8m8P9RDi4Nzpgmcg2nitD1iXaZDGdWXaqKZLEef8a7ANWLDpwYrZ66Hhml",
         "https://en.wikipedia.org/wiki/Control_theory",
+        "https://news.ycombinator.com/threads?id=nikisweeting&next=39187646",
+        "https://news.ycombinator.com/from?site=allanrbo.blogspot.com",
     ],
 )
-def test_non_forum_phpbb_probe_is_noresults(tmp_path, url):
-    """Real production pages must be rejected before constructing a phpBB board."""
+def test_unsupported_forum_url_is_noresults(tmp_path, url):
+    """Unsupported URLs must not be mistaken for downloadable boards or threads."""
     result = subprocess.run(
         [str(FORUMDL_HOOK), f"--url={url}"],
         cwd=tmp_path,
