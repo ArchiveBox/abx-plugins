@@ -702,7 +702,7 @@ def load_required_binary(
         if cached:
             entry, _, _, _ = cached
             owner = str(
-                entry.get("resolved_provider_name") or entry.get("provider_name")
+                entry.get("resolved_provider_name") or entry.get("provider_name"),
             )
             # The validated launch plan may target the real binary behind
             # env/bin. Keep the exact path the caller requested for argv[0].
