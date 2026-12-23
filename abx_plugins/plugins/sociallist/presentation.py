@@ -105,7 +105,10 @@ def _facebook(records):
             url=story.get("permalink_url") or story.get("url"),
             likes=_get(info, "reaction_count", "count"),
             comments=_get(
-                info, "comment_rendering_instance", "comments", "total_count"
+                info,
+                "comment_rendering_instance",
+                "comments",
+                "total_count",
             ),
         )
         # A group can have many posts. Never attach a comment from a different
@@ -153,7 +156,7 @@ def _comments(obj, parent):
                 continue
             key_id = comment.get("pk") or comment.get("cid") or comment.get("id")
             target = comment.get("parent_comment_id") or comment.get(
-                "reply_to_reply_id"
+                "reply_to_reply_id",
             )
             if not target or target == "0":
                 target = comment.get("reply_id")
@@ -199,7 +202,8 @@ class _Discussion(HTMLParser):
                 comments=attrs.get("comment-count"),
             )
             self.current.update(
-                headline=attrs.get("post-title"), score=attrs.get("score")
+                headline=attrs.get("post-title"),
+                score=attrs.get("score"),
             )
             self.posts.append(self.current)
         if tag == "article" and self.twitter:
@@ -343,7 +347,7 @@ def saved_posts(data, url):
         {
             (item.get("url"), item.get("@id"), item.get("articleBody")): item
             for item in parser.items()
-        }.values()
+        }.values(),
     )
 
 

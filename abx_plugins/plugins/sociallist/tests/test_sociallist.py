@@ -32,7 +32,9 @@ def test_nested_forum_posts(tmp_path):
         None,
         cwd=tmp_path,
         env=dict(
-            os.environ, SNAP_DIR=str(tmp_path), FORUMDL_BINARY=str(binary.abspath)
+            os.environ,
+            SNAP_DIR=str(tmp_path),
+            FORUMDL_BINARY=str(binary.abspath),
         ),
         timeout=90,
     )
