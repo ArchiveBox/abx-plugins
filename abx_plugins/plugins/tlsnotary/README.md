@@ -22,7 +22,7 @@ uv run --no-sync --exclude-newer-package abx-dl=2100-01-01 --with abx-dl==1.12.2
 TLSNOTARY_ENABLED=true uv run --no-sync --exclude-newer-package abx-dl=2100-01-01 --with abx-dl==1.12.276 abx-dl dl \
   --plugins=title,screenshot,tlsnotary --dir="$capture_dir" 'https://news.ycombinator.com/'
 node abx_plugins/plugins/tlsnotary/tests/check_capture.mjs \
-  "$capture_dir/tlsnotary" "${TLSNOTARY_TRUSTED_KEY:-MCowBQYDK2VwAyEA0H35h4fS0zKwPykdHg5ST/w/Byeek4VGQBSsmKBsr+E=}"
+  "$capture_dir/tlsnotary" "${TLSNOTARY_TRUSTED_KEY:-MCowBQYDK2VwAyEAHUKal/2rh03VnsN9CUPGLf7NlGfr62mldeJyIsDjo/c=}"
 ```
 
 Run these source-checkout examples from the abx-plugins repository root. The
@@ -152,8 +152,8 @@ node abx_plugins/plugins/tlsnotary/tests/check_capture.mjs \
   MCowBQYDK2VwAyEA0H35h4fS0zKwPykdHg5ST/w/Byeek4VGQBSsmKBsr+E=
 ```
 
-Replace the real public Hacker News fixture path with your snapshot's
-`tlsnotary` directory. Replace the key for a different trusted server.
+For your own capture, use its `tlsnotary` directory and the public key trusted
+at capture time. The fixture uses the original signing key.
 
 This checks the real signature and response and also asserts that five altered
 versions are rejected. The public key is pinned in `hub/web/verify.mjs`; do not trust

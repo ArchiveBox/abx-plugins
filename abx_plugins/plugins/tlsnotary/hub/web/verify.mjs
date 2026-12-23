@@ -1,5 +1,5 @@
 export const TRUSTED_PUBLIC_KEY =
-  "MCowBQYDK2VwAyEA0H35h4fS0zKwPykdHg5ST/w/Byeek4VGQBSsmKBsr+E=";
+  "MCowBQYDK2VwAyEAHUKal/2rh03VnsN9CUPGLf7NlGfr62mldeJyIsDjo/c=";
 // Shared by the browser viewer, capture hook and offline CLI. No network access.
 const from64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const hex = (bytes) =>
