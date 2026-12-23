@@ -1,0 +1,1 @@
+Bilibili reads videos, articles and reply votes from the saved DOM and SEO metadata. It writes `bilibili.json` with Schema.org `SocialMediaPosting` and nested `Comment` entries. Missing or unreadable captures produce no result. Reply counts can include replies the page did not load.

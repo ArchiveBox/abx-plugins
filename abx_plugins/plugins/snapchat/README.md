@@ -1,0 +1,1 @@
+Snapchat reads Spotlight posts, stories and engagement from the saved DOM and SEO metadata. It writes `snapchat.json` with Schema.org `SocialMediaPosting` and nested `Comment` entries. Missing or unreadable captures produce no result. Reply counts can include replies the page did not load.

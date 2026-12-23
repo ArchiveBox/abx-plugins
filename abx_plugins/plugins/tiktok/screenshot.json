@@ -1,0 +1,7 @@
+{
+  "url": "https://www.tiktok.com/@bellapoarch/video/6862153058223197445",
+  "wait_for_text": "Original post",
+  "config_overrides": {
+    "CHROME_WAIT_FOR": "networkidle2"
+  }
+}

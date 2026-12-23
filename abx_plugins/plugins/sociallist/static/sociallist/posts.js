@@ -56,7 +56,7 @@ function forum(records) {
                 date: entry.creation_time || data.created_at || data.time,
                 html: entry.content || data.cooked || data.text || data.body,
                 url: extractor === 'hackernews' && id ? 'https://news.ycombinator.com/item?id=' + id : entry.url,
-                score: data.score, likes: data.like_count, replies: [],
+                score: data.score ?? data.upvoteCount ?? entry.score ?? data.votes, likes: data.like_count ?? data.likes_count ?? entry.like_count ?? data.actions_summary?.find?.(a => a?.id === 2)?.count, replies: [],
             };
         };
         const top = item(opening);
@@ -74,12 +74,13 @@ function post(node) {
     const author = node.author || node.owner || node.user || node.uploader || node.channel;
     const counters = objects(node.interactionStatistic).map(counter => {
         const action = String(counter.interactionType?.['@type'] ?? counter.interactionType ?? '').split('/').pop();
-        const label = {ViewAction:'views', WatchAction:'views', LikeAction:'likes', ShareAction:'shares', CommentAction:'comments', ReactAction:'reactions'}[action];
+        const label = {ViewAction:'views', WatchAction:'views', LikeAction:'likes', VoteAction:'votes', DislikeAction:'dislikes', ShareAction:'shares', CommentAction:'comments', ReactAction:'reactions'}[action];
         const value = counter.userInteractionCount ?? counter.description;
         if (!value && value !== 0) return '';
         if (action === 'ReactAction' && counter.description) return counter.description;
         const formatted = typeof value === 'number' ? value.toLocaleString() : value;
-        return [formatted, counter.description === 'Saves' ? 'saves' : label].filter(Boolean).join(' ');
+        const unit = counter.description === 'Saves' ? 'saves' : label;
+        return [formatted, Number(value) === 1 ? unit?.replace(/s$/, '') : unit].filter(Boolean).join(' ');
     });
     const comments = node.comment || node.comments?.data || node.comments || node.replies?.data || node.replies;
     const children = [...objects(comments), ...objects(node.acceptedAnswer), ...objects(node.suggestedAnswer)];
@@ -101,8 +102,8 @@ function post(node) {
         author: nameOf(author) || node.author_name,
         date: node.datePublished || node.dateCreated || node.uploadDate || node.timestamp || node.date || node.created_utc || node.createTime,
         text: node.articleBody || node.text || node.selftext || node.body || node.full_text || node.content || node.caption?.text || node.caption || node.description || node.desc,
-        score: node.score ?? node.upvoteCount ?? node.ups,
-        likes: node.like_count ?? node.likes_count ?? node.favorite_count ?? node.stats?.diggCount ?? node.digg_count ?? (typeof node.likes === 'number' ? node.likes : null),
+        score: node.score ?? node.upvoteCount ?? node.ups, downvotes: node.downvoteCount ?? node.downs,
+        likes: node.like_count ?? node.comment_like_count ?? node.likeCount ?? node.likes_count ?? node.favorite_count ?? node.stats?.diggCount ?? node.digg_count ?? (typeof node.likes === 'number' ? node.likes : null),
         views: node.view_count ?? node.stats?.playCount,
         count: node.commentCount ?? node.comment_count ?? node.num_comments ?? node.reply_count ?? node.stats?.commentCount,
         counters, url: node.webpage_url || node.permalink || node.url || (/^https?:/.test(node['@id']) ? node['@id'] : null),
@@ -161,10 +162,13 @@ async function downloads(files, paths, signal) {
 export async function loadPosts(files, signal, source) {
     const paths = Object.keys(files);
     const host = new URL(source).hostname.replace(/^www\./, '');
-    const channel = paths.find(path => /^(whatsapp|telegram|pinterest)\/\1\.json$/.test(path));
-    const [records, entry, graph, meta] = await Promise.all(
-        ['forumdl/forum.jsonl', channel, 'seo/jsonld.json', 'seo/seo.json'].map(path => read(files[path], signal))
-    );
+    const channel = paths.find(path => /^(?!seo\/|gallerydl\/|ytdlp\/)([a-z0-9_]+)\/\1\.json$/.test(path));
+    // Native post files contain their own metadata. Only older captures
+    // and providers that save pointers need the SEO graph as well.
+    const [records, entry] = await Promise.all(['forumdl/forum.jsonl', channel].map(path => read(files[path], signal)));
+    const pointers = typeof entry?.isBasedOn === 'string' || channel?.startsWith('whatsapp/');
+    const [graph, meta] = !records?.length && (!entry || pointers)
+        ? await Promise.all(['seo/jsonld.json', 'seo/seo.json'].map(path => read(files[path], signal))) : [];
     const seo = key => first(meta?.[key]);
     let rows = forum(records);
     if (!rows.length && entry) {
@@ -180,13 +184,19 @@ export async function loadPosts(files, signal, source) {
             return row;
         });
     }
+    const sidecars = paths.filter(p => /^(?:gallerydl\/.+\.json|ytdlp\/.+\.info\.json)$/i.test(p));
+    if (channel && rows.length === 1 && !rows[0].replies.length && sidecars.length === 1) {
+        // Media downloads can finish after the post hook. Only attach a
+        // download's comments to the exact post they were captured from.
+        const [saved] = await downloads(files, sidecars, signal);
+        if (saved && (saved.url === source || saved.url === rows[0].url)) rows[0].replies = saved.replies;
+    }
     if (!rows.length) {
-        const sidecars = paths.filter(p => /^(?:gallerydl\/.+\.json|ytdlp\/.+\.info\.json)$/i.test(p));
         rows = await downloads(files, sidecars, signal);
         const data = structured(graph);
         // Only ask the host to project page data for platforms with a DOM
         // reader. Never download raw page scripts into the admin document.
-        if (files['dom/output.html'] && /(^|\.)(facebook|instagram|reddit|x|twitter|tiktok)\.com$/.test(host)) {
+        if (files['dom/output.html'] && /(^|\.)(facebook|instagram|reddit|x|twitter|tiktok|threads)\.(com|net)$/.test(host)) {
             const saved = structured(await read(files['dom/output.html'], signal));
             // A single SEO block often describes the page or a video while
             // the page itself holds the replies or a whole feed of posts.

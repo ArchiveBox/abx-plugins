@@ -1,0 +1,7 @@
+{
+  "url": "https://www.answeroverflow.com/m/1167614539831967814",
+  "wait_for_text": "Original post",
+  "config_overrides": {
+    "CHROME_WAIT_FOR": "networkidle2"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Discord",
+  "description": "Save Discord message permalinks and community discussion threads from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_discord": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "discord.com",
+        "discordapp.com",
+        "answeroverflow.com"
+      ],
+      "noresults": "No matching discord URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "DISCORD_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save Discord message permalinks and community discussion threads from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 255,
+  "required_binaries": [],
+  "snapshot_display_name": "Discord",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "discord.json"
+}

@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "QQ",
+  "description": "Save QQ Qzone posts and Tencent News discussions from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_qq": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "qzone.qq.com",
+        "news.qq.com"
+      ],
+      "noresults": "No matching qq URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "QQ_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save QQ Qzone posts and Tencent News discussions from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 249,
+  "required_binaries": [],
+  "snapshot_display_name": "QQ",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "qq.json"
+}

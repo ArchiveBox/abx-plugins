@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Weibo",
+  "description": "Save Weibo posts, articles and replies from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_weibo": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "weibo.com",
+        "weibo.cn"
+      ],
+      "noresults": "No matching weibo URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "WEIBO_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save Weibo posts, articles and replies from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 248,
+  "required_binaries": [],
+  "snapshot_display_name": "Weibo",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "weibo.json"
+}

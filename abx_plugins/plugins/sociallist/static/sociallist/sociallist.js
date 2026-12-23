@@ -62,10 +62,11 @@ function body(row, url, root) {
 const number = new Intl.NumberFormat(undefined, {notation: 'compact', maximumFractionDigits: 1});
 function stats(row) {
     const bar = el('div', 'social-stats');
-    for (const [value, icon, label] of [[row.score,'▲','points'], [row.likes,'♥','likes'], [row.views,'','views']]) {
+    for (const [value, icon, label] of [[row.score,'▲','points'], [row.downvotes,'▼','downvotes'], [row.likes,'♥','likes'], [row.views,'','views']]) {
         if (value == null || !Number.isFinite(Number(value))) continue;
-        const stat = el('span', null, (icon ? icon + ' ' : '') + number.format(value) + ' ' + label);
-        stat.title = Number(value).toLocaleString() + ' ' + label;
+        const unit = Number(value) === 1 ? label.replace(/s$/, '') : label;
+        const stat = el('span', null, (icon ? icon + ' ' : '') + number.format(value) + ' ' + unit);
+        stat.title = Number(value).toLocaleString() + ' ' + unit;
         bar.append(stat);
     }
     for (const value of row.counters || []) if (value) bar.append(el('span', null, value));

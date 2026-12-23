@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WeChat",
+  "description": "Save WeChat public account articles and comments from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_wechat": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "mp.weixin.qq.com"
+      ],
+      "noresults": "No matching wechat URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "WECHAT_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save WeChat public account articles and comments from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 244,
+  "required_binaries": [],
+  "snapshot_display_name": "WeChat",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "wechat.json"
+}

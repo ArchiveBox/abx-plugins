@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MAX",
+  "description": "Save MAX public channel messages and responses from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_max": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "max.ru"
+      ],
+      "noresults": "No matching max URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "MAX_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save MAX public channel messages and responses from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 258,
+  "required_binaries": [],
+  "snapshot_display_name": "MAX",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "max.json"
+}

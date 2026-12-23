@@ -1,0 +1,1 @@
+QQ reads Qzone posts and Tencent News discussions from the saved DOM and SEO metadata. It writes `qq.json` with Schema.org `SocialMediaPosting` and nested `Comment` entries. Missing or unreadable captures produce no result. Reply counts can include replies the page did not load.

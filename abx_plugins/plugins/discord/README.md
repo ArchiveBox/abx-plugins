@@ -1,0 +1,1 @@
+Discord reads message permalinks and community discussion threads from the saved DOM and SEO metadata. It writes `discord.json` with Schema.org `SocialMediaPosting` and nested `Comment` entries. Missing or unreadable captures produce no result. Reply counts can include replies the page did not load.

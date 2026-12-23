@@ -36,11 +36,38 @@ function panel(title) {
   section.append(el("summary",title));
   return section;
 }
+function engagement(item) {
+  const stats = [];
+  const labels = {LikeAction:"♥ likes",VoteAction:"▲ points",ViewAction:"views",WatchAction:"views",ShareAction:"shares",DislikeAction:"dislikes",ReactAction:"reactions"};
+  for (const metric of [item.interactionStatistic].flat()) {
+    if (!metric) continue;
+    const type = String(metric.interactionType?.["@type"] || metric.interactionType).split("/").pop();
+    const value = metric.userInteractionCount ?? metric.description;
+    if (value != null && labels[type]) {
+      const label = Number(value) === 1 ? labels[type].replace(/s$/, "") : labels[type];
+      const icon = /^[♥▲] /.test(label) ? label.slice(0,2) : "";
+      stats.push(icon + value.toLocaleString() + " " + label.slice(icon.length));
+    }
+  }
+  for (const [key,one,many] of [["upvoteCount","upvote","upvotes"],["downvoteCount","downvote","downvotes"],["commentCount","reply","replies"]]) {
+    const value = item[key];
+    if (value == null || (key === "commentCount" && !Number(value))) continue;
+    stats.push(value.toLocaleString()+" "+(Number(value) === 1 ? one : many));
+  }
+  return stats.join(" · ");
+}
 function comments(value, parent) {
   for (const reply of [value].flat()) {
     if (!reply?.text && !reply?.articleBody) continue;
     const item = panel(reply.author?.name || reply.author || "Comment");
+    const meta = [reply.datePublished?.slice?.(0,10),engagement(reply)].filter(Boolean).join(" · ");
+    if (meta) item.firstChild.append(el("small",meta));
     item.append(el("p", reply.text || reply.articleBody));
+    // Keep deeper replies lazy. Expanding one comment must not render the
+    // full discussion, especially in a small snapshot card.
+    if (reply.comment) item.addEventListener("toggle",() => {
+      if (item.open && !item.querySelector("details")) comments(reply.comment,item);
+    });
     parent.append(item);
   }
 }

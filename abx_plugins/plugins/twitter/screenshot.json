@@ -1,0 +1,7 @@
+{
+  "url": "https://x.com/ArchiveBoxApp/status/1877264551613190437",
+  "wait_for_text": "Original post",
+  "config_overrides": {
+    "CHROME_WAIT_FOR": "networkidle2"
+  }
+}

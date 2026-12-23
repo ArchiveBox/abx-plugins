@@ -1,0 +1,1 @@
+Threads reads conversation threads and individual reply likes from the saved DOM and SEO metadata. It writes `threads.json` with Schema.org `SocialMediaPosting` and nested `Comment` entries. Missing or unreadable captures produce no result. Reply counts can include replies the page did not load.

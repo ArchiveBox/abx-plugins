@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "YouTube",
+  "description": "Save YouTube videos, Shorts and comment threads from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_youtube": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "youtube.com",
+        "youtu.be"
+      ],
+      "noresults": "No matching youtube URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "YOUTUBE_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save YouTube videos, Shorts and comment threads from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 242,
+  "required_binaries": [],
+  "snapshot_display_name": "YouTube",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "youtube.json"
+}

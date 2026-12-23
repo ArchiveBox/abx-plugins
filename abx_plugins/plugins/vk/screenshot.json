@@ -1,0 +1,7 @@
+{
+  "url": "https://vk.com/wall-165395895_28264",
+  "wait_for_text": "Original post",
+  "config_overrides": {
+    "CHROME_WAIT_FOR": "networkidle2"
+  }
+}

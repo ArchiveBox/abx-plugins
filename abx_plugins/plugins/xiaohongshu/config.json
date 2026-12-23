@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Xiaohongshu",
+  "description": "Save Xiaohongshu notes, photos and comment threads from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_xiaohongshu": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "xiaohongshu.com",
+        "rednote.com"
+      ],
+      "noresults": "No matching xiaohongshu URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "XIAOHONGSHU_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save Xiaohongshu notes, photos and comment threads from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 253,
+  "required_binaries": [],
+  "snapshot_display_name": "Xiaohongshu",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "xiaohongshu.json"
+}

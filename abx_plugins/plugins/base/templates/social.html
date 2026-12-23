@@ -1,0 +1,33 @@
+{% load core_tags %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title }}</title>
+<style>
+body{--width:800px;--accent:#8f2250}main article+article{margin-top:22px;padding-top:22px;border-top:1px solid #dfe5ed}
+article>strong{display:block;font-size:18px}article>small{display:block;margin:3px 0 12px}
+main article h1{font-size:23px}main p{margin:10px 0;unicode-bidi:plaintext}
+main img{margin:14px auto;max-height:44vh}
+main details{margin-top:12px;border:0;border-left:2px solid #e3d9e0;padding:0 0 0 14px}
+main summary{font-size:14px;color:var(--accent)}main summary small{margin-left:10px;font-weight:500;font-size:13px}
+@media(max-width:520px){main details{padding-left:7px}main summary small{display:block;margin:0}}
+</style></head><body>
+{% plugin_ui "base" "jsonld" %}
+<script>
+render((entry, data, image) => {
+  const posts = entry.itemListElement || [entry];
+  for (const item of posts) {
+    const article = el("article");
+    const author = item.author?.name || item.author;
+    if (author) article.append(el("strong",author));
+    if (item.datePublished) article.append(el("small",item.datePublished.slice(0,10)));
+    if (item.headline && item.headline !== item.articleBody) article.append(el("h1",item.headline));
+    if (item.articleBody || item.text) article.append(el("p",item.articleBody || item.text));
+    if (image && posts.length === 1) article.append(image);
+    const stats = engagement(item);
+    if (stats) article.append(el("small",stats));
+    if (item.url) article.append(safeLink(item.url, "Original post ↗"));
+    comments(item.comment,article);
+    post.append(article);
+  }
+});
+</script></body></html>

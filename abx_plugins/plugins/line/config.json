@@ -1,0 +1,41 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LINE",
+  "description": "Save LINE VOOM posts and LINE TODAY discussions from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_line": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "linevoom.line.me",
+        "timeline.line.me",
+        "today.line.me"
+      ],
+      "noresults": "No matching line URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "LINE_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save LINE VOOM posts and LINE TODAY discussions from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 256,
+  "required_binaries": [],
+  "snapshot_display_name": "LINE",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "line.json"
+}

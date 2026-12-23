@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ShareChat",
+  "description": "Save ShareChat photo posts, videos and comments from archived pages as JSON-LD.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_sharechat": {
+      "navigation_file": "chrome/navigation.json",
+      "scheme": "https",
+      "domain": [
+        "sharechat.com"
+      ],
+      "noresults": "No matching sharechat URL"
+    }
+  },
+  "required_plugins": [
+    "dom",
+    "seo"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "SHARECHAT_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save ShareChat photo posts, videos and comments from archived pages as JSON-LD."
+    }
+  },
+  "category": "text",
+  "display_order": 257,
+  "required_binaries": [],
+  "snapshot_display_name": "ShareChat",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "sharechat.json"
+}

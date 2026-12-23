@@ -4,7 +4,7 @@
   <script type="module" src="{% static 'sociallist/sociallist.js' %}"></script>
   <div class="results">
 {% endif %}
-{% snapshot_related_files page "forumdl,whatsapp,telegram,pinterest,seo,gallerydl,ytdlp,media,staticfile,dom" as sources %}
+{% snapshot_related_files page "forumdl,facebook,instagram,youtube,tiktok,wechat,linkedin,snapchat,weibo,qq,reddit,threads,twitter,xiaohongshu,bilibili,discord,line,sharechat,max,vk,kuaishou,whatsapp,telegram,pinterest,seo,gallerydl,ytdlp,media,staticfile,dom" as sources %}
 <div data-snapshot-rows class="sociallist">
   {% for source in sources %}
     {% with snapshot=source.snapshot %}

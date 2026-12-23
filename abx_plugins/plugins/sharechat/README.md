@@ -1,0 +1,1 @@
+ShareChat reads photo posts, videos and comments from the saved DOM and SEO metadata. It writes `sharechat.json` with Schema.org `SocialMediaPosting` and nested `Comment` entries. Missing or unreadable captures produce no result. Reply counts can include replies the page did not load.
