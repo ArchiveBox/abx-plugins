@@ -1,5 +1,5 @@
 {
-  "url": "https://www.xiaohongshu.com/explore/6411cf99000000001300b6d9",
+  "url": "https://www.rednote.com/discovery/item/6a36bbd6000000002103c0bb",
   "wait_for_text": "Original post",
   "config_overrides": {
     "CHROME_WAIT_FOR": "networkidle2"

@@ -11,7 +11,7 @@ capture(
     r"/(?:explore|discovery/item)/[a-f0-9]{24}",
     body="detail-desc",
     headline="detail-title",
-    author="author-wrapper",
+    author="username",
     comment="comment-item",
     text="note-text",
     user="author",

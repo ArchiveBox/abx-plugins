@@ -548,6 +548,20 @@ class _Markup(HTMLParser):
         ] + (attr.get("class") or "").split()
         field = next((self.fields[t] for t in tokens if t in self.fields), None)
         element_id = attr.get("id") or ""
+        if self.rednote:
+            # Rednote repeats the author in its mobile header and puts replies
+            # in a sibling container inside the same parent-comment block.
+            if field == "author" and self.main.get("author"):
+                field = None
+            if "parent-comment" in tokens:
+                self.rednote_parent = None
+            if field == "comment":
+                if "comment-item-sub" in tokens:
+                    attr["data-parent-id"] = (
+                        attr.get("data-parent-id") or self.rednote_parent
+                    )
+                else:
+                    self.rednote_parent = element_id
         if self.discord:
             # Public Discord exports and the chat client both preserve message
             # IDs. Only connect replies when an explicit message link exists.
@@ -605,6 +619,8 @@ class _Markup(HTMLParser):
             self.current.setdefault(self.field, []).append(data)
 
     def extract(self, data, url):
+        self.rednote = "detail-desc" in self.fields
+        self.rednote_parent = None
         self.youtube = "ytd-comment-view-model" in self.fields
         self.youtube_parent = None
         self.discord = (urlsplit(url).hostname or "").removeprefix("www.") in (
