@@ -265,3 +265,26 @@ def test_replay_css_font_after_escaped_selector(tmp_path):
         page_url="https://mistral.ai/news/",
     )
     assert 'href="../responses/font.woff2"' in output
+
+
+def test_saved_app_uses_its_initial_path_for_requests_in_the_preview(tmp_path):
+    path = "/osxfuse/filesystems/tree/master/filesystems-objc/AccessibilityFS"
+    source = (
+        '<html><head><script type="module" src="/assets/code-view.js"></script></head>'
+        f'<body><react-app app-name="code-view" initial-path="{path}"></react-app></body></html>'
+    )
+    kwargs = dict(
+        snapshot_root=tmp_path,
+        rel_path="dom/output.html",
+        content_type="text/html",
+        page_url="https://github.com" + path,
+    )
+    preview = "https://snap-6d3d17009483.archivebox.localhost/dom/output.html"
+    body, count = rewrite_replay_document(source, replay_url=preview, **kwargs)
+    assert count == 1
+    assert body.index(f'data-path="{path}"') < body.index('src="/assets/code-view.js"')
+    assert "base.href = location.href" in body
+    assert "location.origin + document.currentScript.dataset.path" in body
+    assert rewrite_replay_document(source, **kwargs) == (source, 0)
+    other = source.replace(path, "/other")
+    assert rewrite_replay_document(other, replay_url=preview, **kwargs) == (other, 0)

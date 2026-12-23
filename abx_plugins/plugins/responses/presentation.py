@@ -273,9 +273,17 @@ class _ResponseResources(Resources):
         super().__init__(html_text)
         self.image_aliases: list[tuple[str, str]] = []
         self.srcsets = []
+        self.initial_path = None
 
     def handle_starttag(self, tag, attrs):
         super().handle_starttag(tag, attrs)
+        if tag == "head":
+            line, col = self.getpos()
+            self.head_end = (
+                self.offsets[line - 1] + col + len(self.get_starttag_text() or "")
+            )
+        if not self.initial_path and "initial-path" in (self.get_starttag_text() or ""):
+            self.initial_path = dict(attrs).get("initial-path")
         if tag not in {"img", "source", "link"}:
             return
         values = dict(attrs)
@@ -430,6 +438,28 @@ def _rewrite_html_image_sources_to_responses(
     rewrites = 0
 
     edits = []
+    if (
+        resources.initial_path
+        and page_url
+        and replay_url
+        and resources.head_end
+        and not base_href
+    ):
+        page = urlsplit(page_url)
+        route = page.path + ("?" + page.query if page.query else "")
+        if route == resources.initial_path:
+            # Apps that hydrate against their original route must see it before
+            # startup. Keep local assets relative to the served document.
+            setup = f'''<script data-path="{html.escape(route, quote=True)}">
+if (window.frameElement?.id === "document") {{
+    const base = document.createElement("base");
+    base.href = location.href;
+    document.head.append(base);
+    history.replaceState(history.state, "", location.origin + document.currentScript.dataset.path + location.hash);
+}}
+</script>'''
+            edits.append((resources.head_end, resources.head_end, setup))
+            rewrites += 1
     for start, end, candidates in resources.srcsets:
         kept = []
         changed = False

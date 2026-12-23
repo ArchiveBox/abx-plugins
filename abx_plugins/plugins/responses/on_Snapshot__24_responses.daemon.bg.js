@@ -73,6 +73,8 @@ let lastProgressLine = "";
 let lastProgressAt = 0;
 let pendingProgressTimer = null;
 let pendingResponseWork = Promise.resolve();
+const recording = new WeakSet();
+const onRequest = (request) => recording.add(request);
 let responseListener = null;
 const PROGRESS_DEBOUNCE_MS = 3000;
 
@@ -487,7 +489,12 @@ async function setupListener() {
   // Queue only completed requests: the response event fires at headers, and
   // its body promise can remain unresolved if Chrome closes before completion.
   // Materialize one body at a time to bound retained response buffers.
+  // Puppeteer starts tracking requests before our byte collector is ready.
+  // An in-flight request can finish after startup without ever having a body
+  // in our CDP session. Own requests from the same boundary as the recorder.
+  page.on("request", onRequest);
   responseListener = (request) => {
+    if (!recording.has(request)) return;
     const response = request.response();
     if (!response) return;
     pendingResponseWork = pendingResponseWork.then(() =>
@@ -533,6 +540,7 @@ async function handleShutdown(signal) {
     }
   }
   if (page && responseListener) {
+    page.off("request", onRequest);
     page.off("requestfinished", responseListener);
   }
   // Distinguish pending body writes from collector shutdown: a final count
