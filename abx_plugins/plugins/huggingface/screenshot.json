@@ -1,0 +1,4 @@
+{
+  "url": "https://huggingface.co/openai/whisper-large-v3",
+  "wait_for_text": "whisper-large-v3"
+}

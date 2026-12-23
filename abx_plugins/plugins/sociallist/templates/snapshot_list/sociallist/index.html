@@ -2,6 +2,9 @@
 {% if not streaming %}
   <link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
   <script type="module" src="{% static 'sociallist/sociallist.js' %}"></script>
+  <template data-social-domains="github.com">{% plugin_icon "github" %}</template>
+  <template data-social-domains="bsky.app">{% plugin_icon "bluesky" %}</template>
+  <template data-social-domains="stackoverflow.com stackexchange.com superuser.com serverfault.com askubuntu.com mathoverflow.net stackapps.com">{% plugin_icon "stackexchange" %}</template>
   <template data-social-domains="facebook.com fb.com">{% plugin_icon "facebook" %}</template>
   <template data-social-domains="instagram.com">{% plugin_icon "instagram" %}</template>
   <template data-social-domains="youtube.com youtu.be">{% plugin_icon "youtube" %}</template>
@@ -27,7 +30,7 @@
   <template data-social-domains="pinterest.com pinterest.ca pinterest.fr pinterest.de pinterest.es pinterest.it pinterest.ch pinterest.jp pinterest.pt pinterest.se pinterest.at pinterest.co.uk pinterest.com.au pinterest.com.mx pinterest.com.br pin.it">{% plugin_icon "pinterest" %}</template>
   <div class="results">
 {% endif %}
-{% snapshot_related_files page "forumdl,facebook,instagram,youtube,tiktok,wechat,linkedin,snapchat,weibo,qq,reddit,threads,twitter,xiaohongshu,bilibili,discord,line,sharechat,max,vk,kuaishou,whatsapp,telegram,pinterest,seo,gallerydl,ytdlp,media,staticfile,dom" as sources %}
+{% snapshot_related_files page "forumdl,github,bluesky,stackexchange,facebook,instagram,youtube,tiktok,wechat,linkedin,snapchat,weibo,qq,reddit,threads,twitter,xiaohongshu,bilibili,discord,line,sharechat,max,vk,kuaishou,whatsapp,telegram,pinterest,seo,gallerydl,ytdlp,media,staticfile,dom" as sources %}
 <div data-snapshot-rows class="sociallist">
   {% for source in sources %}
     {% with snapshot=source.snapshot %}

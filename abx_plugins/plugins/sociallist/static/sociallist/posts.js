@@ -83,7 +83,7 @@ function post(node) {
         return [formatted, Number(value) === 1 ? unit?.replace(/s$/, '') : unit].filter(Boolean).join(' ');
     });
     const comments = node.comment || node.comments?.data || node.comments || node.replies?.data || node.replies;
-    const children = [...objects(comments), ...objects(node.acceptedAnswer), ...objects(node.suggestedAnswer)];
+    const children = [...objects(node.acceptedAnswer), ...objects(node.suggestedAnswer), ...objects(comments)];
     const seen = new Set();
     const replies = children.flatMap(entry => {
         // Reddit listings wrap comments in kind/data pairs, including "more"
@@ -93,7 +93,9 @@ function post(node) {
         const id = entry['@id'] || entry.id || entry.url;
         if (id && seen.has(id)) return [];
         if (id) seen.add(id);
-        return [post(entry.kind === 't1' ? entry.data : entry)];
+        const child = post(entry.kind === 't1' ? entry.data : entry);
+        if (entry === node.acceptedAnswer) child.counters.unshift('✓ Accepted answer');
+        return [child];
     });
     return {
         ids: [node.id, node['@id'], node.url, node.tweet_id, node.post_id, node.comment_id, node.pk, node.cid],

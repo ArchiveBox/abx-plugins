@@ -1,0 +1,1 @@
+Question pages and short links use the public Stack Exchange API. The original response preserves both HTML and Markdown. The viewer marks the accepted answer and keeps comments with their posts. The default preview reads `stackexchange.json`.

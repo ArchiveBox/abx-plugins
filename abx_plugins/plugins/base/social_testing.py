@@ -11,7 +11,7 @@ from abx_plugins.plugins.base.testing import (
 )
 
 
-def check_social_hook(plugin, tmp_path):
+def check_url_hook(plugin, tmp_path, *, saved=False):
     config = load_plugin_config(plugin)
     name = plugin.name
     hook = get_hook_script(plugin, f"on_Snapshot__*_{name}.py")
@@ -20,7 +20,7 @@ def check_social_hook(plugin, tmp_path):
     pattern = config["input_url_patterns"][hook.stem]
     assert pattern["navigation_file"] == "chrome/navigation.json"
     assert config["default_output_path"] == f"{name}.json"
-    for target, enabled, status, message in [
+    cases = [
         (
             "https://news.ycombinator.com/item?id=1",
             "true",
@@ -28,8 +28,10 @@ def check_social_hook(plugin, tmp_path):
             pattern["noresults"],
         ),
         (url, "false", "skipped", f"{name.upper()}_ENABLED=False"),
-        (url, "true", "noresults", f"No saved {name} content"),
-    ]:
+    ]
+    if saved:
+        cases.append((url, "true", "noresults", f"No saved {name} content"))
+    for target, enabled, status, message in cases:
         code, stdout, stderr = run_hook(
             hook,
             target,
@@ -47,3 +49,32 @@ def check_social_hook(plugin, tmp_path):
         assert record and record["status"] == status, stdout
         assert record["output_str"] == message
         assert not (tmp_path / name).exists()
+
+
+def check_social_hook(plugin, tmp_path):
+    check_url_hook(plugin, tmp_path, saved=True)
+
+
+def capture_public(plugin, tmp_path, url=None):
+    """Exercise the same public URL used by the screenshot gallery."""
+    config = load_plugin_config(plugin)
+    recipe = json.loads((plugin / config["screenshot"]).read_text())
+    hook = get_hook_script(plugin, f"on_Snapshot__*_{plugin.name}.py")
+    assert hook
+    code, stdout, stderr = run_hook(
+        hook,
+        url or recipe["url"],
+        None,
+        cwd=tmp_path,
+        env={**os.environ, "SNAP_DIR": str(tmp_path)},
+        timeout=40,
+    )
+    assert code == 0, stderr
+    record = parse_jsonl_output(stdout)
+    assert record and record["status"] == "succeeded", stdout
+    assert record["output_str"] == f"{plugin.name}/{config['default_output_path']}"
+    result = json.loads((tmp_path / record["output_str"]).read_bytes())
+    assert result["@context"] == "https://schema.org"
+    if not url:
+        assert recipe["wait_for_text"] in json.dumps(result)
+    return result

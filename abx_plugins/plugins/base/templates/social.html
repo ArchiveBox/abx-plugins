@@ -22,7 +22,18 @@ render((entry, data, image) => {
     if (item.datePublished) article.append(el("small",item.datePublished.slice(0,10)));
     if (item.headline && item.headline !== item.articleBody) article.append(el("h1",item.headline));
     if (item.articleBody || item.text) article.append(el("p",item.articleBody || item.text));
-    if (image && posts.length === 1) article.append(image);
+    const photos = [item.image].flat().filter(i => /^image-\d+\.(jpg|png|webp)$/.test(i?.contentUrl));
+    for (const photo of photos) {
+      const img = el("img");
+      img.src = savedFile(photo.contentUrl);
+      img.alt = photo.caption || "";
+      article.append(img);
+    }
+    if (!photos.length && image && posts.length === 1) article.append(image);
+    if (item.sharedContent?.url) {
+      const quote = item.sharedContent;
+      article.append(safeLink(quote.url, quote.articleBody || quote.headline || quote.url));
+    }
     const stats = engagement(item);
     if (stats) article.append(el("small",stats));
     if (item.url) article.append(safeLink(item.url, "Original post ↗"));

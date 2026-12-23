@@ -1,0 +1,1 @@
+The MediaWiki Action API supplies article text, wikitext, a lead image, external references, recent revisions and the available talk page. Links with an oldid preserve that revision. The default preview reads `mediawiki.json`.

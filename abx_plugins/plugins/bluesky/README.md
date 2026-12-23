@@ -1,0 +1,1 @@
+The public AppView supplies the post, visible replies, engagement counts and quoted posts. The archive includes local copies of post images and video posters when available. The default preview reads `bluesky.json`.

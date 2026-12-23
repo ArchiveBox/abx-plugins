@@ -38,7 +38,7 @@ function panel(title) {
 }
 function engagement(item) {
   const stats = [];
-  const labels = {LikeAction:"♥ likes",VoteAction:"▲ points",ViewAction:"views",WatchAction:"views",ShareAction:"shares",DislikeAction:"dislikes",ReactAction:"reactions"};
+  const labels = {LikeAction:"♥ likes",VoteAction:"▲ points",ViewAction:"views",WatchAction:"views",ShareAction:"shares",DislikeAction:"dislikes",ReactAction:"reactions",DownloadAction:"downloads"};
   for (const metric of [item.interactionStatistic].flat()) {
     if (!metric) continue;
     const type = String(metric.interactionType?.["@type"] || metric.interactionType).split("/").pop();
@@ -63,6 +63,7 @@ function comments(value, parent) {
     const meta = [reply.datePublished?.slice?.(0,10),engagement(reply)].filter(Boolean).join(" · ");
     if (meta) item.firstChild.append(el("small",meta));
     item.append(el("p", reply.text || reply.articleBody));
+    if (reply.url) item.append(safeLink(reply.url, "Original reply ↗"));
     // Keep deeper replies lazy. Expanding one comment must not render the
     // full discussion, especially in a small snapshot card.
     if (reply.comment) item.addEventListener("toggle",() => {
@@ -70,6 +71,13 @@ function comments(value, parent) {
     });
     parent.append(item);
   }
+}
+
+function savedFile(filename) {
+  // Preview URLs include a query string. Resolve sibling files against
+  // the archived JSON itself, never a URL supplied by the original page.
+  const url = new URL("{{ output_path|escapejs }}", location.href);
+  return new URL(filename + "?raw=1", url).href;
 }
 
 async function render(draw) {
@@ -85,7 +93,8 @@ async function render(draw) {
   };
   try {
     const result = await read(output);
-    const data = await read(new URL("../seo/seo.json?raw=1",output)).catch(()=>({}));
+    const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
+    const data = files.includes("seo.json") ? await read(new URL("../seo/seo.json?raw=1",output)).catch(()=>({})) : {};
     for (const [key,value] of Object.entries(data)) {
       if (Array.isArray(value)) data[key] = value[0];
     }
@@ -98,7 +107,6 @@ async function render(draw) {
       source = ref.split("#/")[1].split("/").reduce((item,key)=>item?.[key],graph);
       if (!source) throw new Error("Missing JSON-LD");
     }
-    const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
     const featured = files.find(file=>/^featured-image\.[a-z0-9]+$/i.test(file));
     let image;
     if (featured) {

@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Bluesky",
+  "description": "Save posts, nested replies, likes, reposts, quotes and attached images.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_bluesky": {
+      "scheme": "https",
+      "domain": [
+        "bsky.app"
+      ],
+      "noresults": "No matching bluesky URL",
+      "navigation_file": "chrome/navigation.json"
+    }
+  },
+  "required_plugins": [],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json",
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+  ],
+  "properties": {
+    "BLUESKY_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save posts, nested replies, likes, reposts, quotes and attached images."
+    },
+    "BLUESKY_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "x-fallback": "TIMEOUT",
+      "description": "Time limit in seconds for the entire capture"
+    }
+  },
+  "category": "text",
+  "display_order": 261,
+  "required_binaries": [],
+  "snapshot_display_name": "Bluesky",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "bluesky.json"
+}

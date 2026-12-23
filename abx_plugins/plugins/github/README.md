@@ -1,0 +1,1 @@
+Public issues and pull requests include comments, reactions, reviews and available patches. Discussions use the public HTML, including expanded replies. Release pages include notes and asset metadata. The Git plugin handles repository files. The default preview reads `github.json`.

@@ -1,0 +1,47 @@
+{% load core_tags %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MediaWiki</title>
+<style>
+body{--accent:#36c;--bg:#f8f9fa;--width:1080px}
+body main{border:1px solid #eaecf0;border-radius:2px;box-shadow:none}
+main h1{font:normal 34px Georgia,serif;border-bottom:1px solid #a2a9b1;padding-bottom:7px}
+main img{width:42%;float:right;margin:0 0 20px 24px;padding:5px;border:1px solid #c8ccd1;border-radius:0;background:#f8f9fa}
+main p{line-height:1.65}
+main nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;margin-bottom:18px}
+main details{margin:8px 0;padding:6px 0;font-size:14px}
+main summary{color:#36c}main article{margin-top:18px}main details a{display:block}
+@media(max-width:600px){main img{float:none;width:100%;margin:0 0 12px}main h1{font-size:26px}}
+</style></head><body>
+{% with title="MediaWiki" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+
+<script>
+render(item => {
+  const nav = el("nav");
+  nav.append(safeLink(item.url,"Revision "+item.version+" ↗"),el("small",item.dateModified.slice(0,10)),safeLink(savedFile("source.wiki"),"Wikitext"));
+  if (item.discussionUrl) nav.append(safeLink(savedFile("talk.wiki"),"Talk"));
+  post.append(el("h1",item.headline),nav);
+  if (item.hasPart?.length) {
+    const history = panel("Revision history · "+item.hasPart.length);
+    for (const revision of item.hasPart) {
+      const link = new URL("/wiki/Special:PermanentLink/"+revision.version,item.url);
+      history.append(safeLink(link.href,[revision.dateModified.slice(0,10),revision.author,revision.description].filter(Boolean).join(" · ")));
+    }
+    post.append(history);
+  }
+  if (item.citation?.length) {
+    const links = panel("External references · "+item.citation.length);
+    for (const url of item.citation) links.append(safeLink(url,url));
+    post.append(links);
+  }
+  const article = el("article");
+  if (/^thumbnail\.(jpg|png|webp)$/.test(item.image)) {
+    const image = el("img");
+    image.src = savedFile(item.image);
+    image.alt = item.headline;
+    article.append(image);
+  }
+  for (const para of item.articleBody.split(/\n{2,}/)) article.append(el("p",para.trim()));
+  post.append(article);
+});
+</script></body></html>

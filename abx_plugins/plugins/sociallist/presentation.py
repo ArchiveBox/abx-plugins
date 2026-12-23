@@ -26,6 +26,9 @@ snapshot_preview_metadata = {
     **{
         f"{name}/{name}.json": saved_json
         for name in (
+            "github",
+            "bluesky",
+            "stackexchange",
             "facebook",
             "instagram",
             "youtube",

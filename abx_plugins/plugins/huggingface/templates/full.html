@@ -1,0 +1,52 @@
+{% load core_tags %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hugging Face</title>
+<style>
+body{--accent:#275fb8;--width:1060px;--bg:white}
+body main{box-shadow:none;padding:10px;margin:18px auto}
+main h1{font-size:28px;margin-bottom:12px}
+main .meta{display:inline-block;border:1px solid #dce2e9;background:#f8fafc;border-radius:6px;padding:3px 8px;font-size:13px;margin:0 5px 7px 0}
+main .numbers{font-weight:600;color:#34435a;margin-bottom:10px}
+main .columns{display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:24px;margin:16px 0}
+main section,main aside{border-top:1px solid #e5e7eb;padding:14px 0}
+main aside>div,main aside>small{display:block;font:13px/1.6 ui-monospace,monospace;padding:6px;border-bottom:1px solid #eff2f6}
+main aside>small{color:#287849}
+main h2{font-size:21px;margin:16px 0 8px}
+main pre{font-size:13px;background:#f5f7fa;padding:10px;overflow:auto}
+main a{margin-right:12px}
+@media(max-width:640px){main .columns{display:block}main h1{font-size:23px}}
+</style></head><body>
+{% with title="Hugging Face" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+
+<script>
+render(item => {
+  post.append(el("h1",item.name), el("div",engagement(item),"numbers"));
+  const tags = item.keywords.filter(s => !s.startsWith("license:")).slice(0,8);
+  if (item.license) tags.unshift("License · "+item.license);
+  for (const tag of tags) post.append(el("span",tag,"meta"));
+  const columns = el("div",null,"columns"), card = el("section"), files = el("aside");
+  card.append(safeLink(item.url,"View on Hub ↗"));
+  if (item.text) card.append(safeLink(savedFile("README.md"),"README.md"));
+  // Only generate text nodes and validated links from user-authored cards.
+  for (const [i,block] of item.text.split("\x60\x60\x60").entries()) {
+    if (i%2) { card.append(el("pre",block)); continue; }
+    for (const text of block.trim().split(/\n\s*\n/)) {
+      if (!text) continue;
+      const para = el(/^#+ /.test(text) ? "h2":"p");
+      const source = text.replace(/^#+ /,"").replace(/\n/g," ");
+      let at = 0;
+      for (const m of source.matchAll(/!?\[([^\]]*)\]\((https?:\/\/[^)]+)\)/g)) {
+        para.append(source.slice(at,m.index),safeLink(m[2],m[1] || "Image"));
+        at = m.index + m[0].length;
+      }
+      para.append(source.slice(at));
+      card.append(para);
+    }
+  }
+  files.append(el("strong",item.hasPart.length+" files"),el("small",item.version.slice(0,10)+" · "+item.dateModified.slice(0,10)));
+  for (const file of item.hasPart) files.append(el("div",file.name));
+  columns.append(card,files);
+  post.append(columns);
+});
+</script></body></html>

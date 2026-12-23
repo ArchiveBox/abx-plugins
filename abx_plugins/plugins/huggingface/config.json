@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Hugging Face",
+  "description": "Save model, dataset and Space cards, licenses, revision IDs and repository file inventories.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_huggingface": {
+      "scheme": "https",
+      "domain": [
+        "huggingface.co"
+      ],
+      "noresults": "No matching huggingface URL",
+      "navigation_file": "chrome/navigation.json"
+    }
+  },
+  "required_plugins": [],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json",
+    "text/markdown"
+  ],
+  "properties": {
+    "HUGGINGFACE_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save model, dataset and Space cards, licenses, revision IDs and repository file inventories."
+    },
+    "HUGGINGFACE_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "x-fallback": "TIMEOUT",
+      "description": "Time limit in seconds for the entire capture"
+    }
+  },
+  "category": "text",
+  "display_order": 264,
+  "required_binaries": [],
+  "snapshot_display_name": "Hugging Face",
+  "snapshot_output_group": "embedded_media",
+  "default_output_path": "huggingface.json"
+}

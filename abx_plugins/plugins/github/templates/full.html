@@ -1,0 +1,49 @@
+{% load core_tags %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GitHub</title>
+<style>
+body{--accent:#0969da;--bg:#fff;--width:960px}
+body main{box-shadow:none;padding:12px;margin:12px auto}
+main h1{font-size:28px;font-weight:600;margin:8px 0 12px}
+main h1 span{color:#656d76;font-weight:400}
+main article,main details{border:1px solid #d0d7de;border-radius:8px;padding:0;margin:16px 0;overflow:hidden}
+main article>div,main summary{padding:10px 14px;background:#f6f8fa;border-bottom:1px solid #d0d7de}
+main article>div{background:#ddf4ff}
+main p,main details>a{display:block;font-size:15px;padding:0 16px;margin:12px 0}
+main details details{margin:10px}
+main summary small{margin-left:12px;font-weight:400}
+.status{padding:4px 12px;border-radius:20px;background:#1a7f37;color:white;text-transform:capitalize;font-size:14px}
+.merged,.closed{background:#8250df}
+nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
+main code{background:#eff1f3;border-radius:4px;padding:2px 5px}
+</style></head><body>
+{% with title="GitHub" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+{% snapshot_results snapshot 'git' as repositories %}
+{% for repo in repositories %}{% if repo.status == 'succeeded' and forloop.first %}<a id="repo" href="{% snapshot_detail_url snapshot repo %}" target="_top">Repository files</a>{% endif %}{% endfor %}
+<script>
+render(item => {
+  post.append(el("strong",item.isPartOf));
+  const title = el("h1",item.headline);
+  if (item.identifier) title.append(el("span"," "+item.identifier));
+  const links = el("nav");
+  if (item.creativeWorkStatus) links.append(el("b",item.creativeWorkStatus,"status "+item.creativeWorkStatus));
+  links.append(safeLink(item.url,"Original ↗"));
+  if (item.encoding?.contentUrl === "changes.diff") links.append(safeLink(savedFile("changes.diff"),"View diff"));
+  const repo = document.getElementById("repo");
+  if (repo) links.append(repo);
+  const article = el("article");
+  const byline = el("div");
+  byline.append(el("strong",item.author?.name), el("small","  ·  "+item.datePublished?.slice(0,10)));
+  article.append(byline);
+  const body = el("p");
+  for (const [i,part] of item.articleBody.split("\x60").entries()) body.append(i%2 ? el("code",part) : part);
+  article.append(body);
+  if (engagement(item)) article.append(el("p",engagement(item)));
+  post.append(title,links,article);
+  if (item.comment?.length) post.append(el("strong","Conversation · "+item.comment.length));
+  comments(item.comment,post);
+  for (const reply of Array.from(post.querySelectorAll(":scope > details")).slice(0,2)) reply.open = true;
+  for (const asset of item.hasPart || []) { const p=el("p"); p.append(safeLink(asset.url,asset.name)); post.append(p); }
+});
+</script></body></html>

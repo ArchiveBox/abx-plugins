@@ -1,0 +1,44 @@
+{% load core_tags %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stack Exchange</title>
+<style>
+body{--accent:#0969aa;--width:920px}
+body main{border-radius:8px;border-top:4px solid #ee872d}
+main h1{font-size:26px;font-weight:600}
+main section{margin:18px 0;padding-top:16px;border-top:1px solid #d8dfe6}
+main section>b{display:block;color:#147940;margin:0 0 6px}
+main p{line-height:1.55;margin:12px 0;white-space:pre-wrap}
+main .tag{font:13px system-ui;display:inline-block;background:#e3eff7;color:#285677;border-radius:4px;padding:4px 7px;margin:0 6px 6px 0}
+main summary{font-size:14px}main summary small{margin-left:10px}
+main details{padding:6px 0;margin:6px 0}
+main details p{font-size:14px}
+main h2{margin:18px 0 0;font-size:20px}
+</style></head><body>
+{% with title="Stack Exchange" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+
+<script>
+render(item => {
+  post.append(el("h1",item.headline));
+  const byline = node => el("small",[engagement(node),node.author?.name,node.datePublished?.slice(0,10)].filter(Boolean).join("  ·  "));
+  post.append(byline(item),el("p",item.text));
+  for (const tag of item.keywords) post.append(el("span",tag,"tag"));
+  const showComments = (node,parent) => {
+    if (!node.comment?.length) return;
+    const thread = panel("Comments · "+node.comment.length);
+    comments(node.comment,thread);
+    parent.append(thread);
+  };
+  showComments(item,post);
+  post.append(el("h2",item.answerCount+" answers"));
+  for (const answer of [item.acceptedAnswer,...item.suggestedAnswer].filter(Boolean)) {
+    const section = el("section");
+    if (answer === item.acceptedAnswer) section.append(el("b","✓ Accepted answer"));
+    section.append(byline(answer), el("p",answer.text), safeLink(answer.url,"Original answer ↗"));
+    showComments(answer,section);
+    post.append(section);
+  }
+  post.append(safeLink(item.url,"Original question ↗"));
+  if (item.encoding?.contentUrl === "revisions.json") post.append(" · ",safeLink(savedFile("revisions.json"),"Revision history"));
+});
+</script></body></html>
