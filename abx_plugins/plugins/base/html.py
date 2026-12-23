@@ -117,7 +117,13 @@ class Resources(HTMLParser):
         if (
             not self.navigation
             and tag == "link"
-            and "stylesheet" in (values.get("rel") or "").lower().split()
+            and (
+                "stylesheet" in (values.get("rel") or "").lower().split()
+                or (
+                    (values.get("as") or "").lower() == "font"
+                    and "preload" in (values.get("rel") or "").lower().split()
+                )
+            )
         ):
             names = {"href"}
         if not names:
@@ -162,7 +168,11 @@ class Resources(HTMLParser):
                     # lazy image from saved bytes instead of its placeholder.
                     resource_url = lazy_src
                 self.spans.append((start, offset + match.end(group), resource_url))
-                if tag == "link" and integrity:
+                if (
+                    tag == "link"
+                    and integrity
+                    and (values.get("as") or "").lower() != "font"
+                ):
                     self.stylesheet_integrities[start] = (
                         offset + integrity.start(),
                         offset + integrity.end(),

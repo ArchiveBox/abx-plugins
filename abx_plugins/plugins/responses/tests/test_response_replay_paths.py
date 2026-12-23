@@ -1,3 +1,4 @@
+import pytest
 import json
 import os
 import sys
@@ -11,13 +12,16 @@ from abx_plugins.plugins.responses.presentation import (
 )
 
 
-def test_relative_module_imports_use_the_recorded_url(tmp_path):
+@pytest.mark.parametrize(
+    "script",
+    ["0r-4a2b771052825f69.js", "ScrollTrigger.el9mRxnR.js", "client.pJ-PYQgA.js"],
+)
+def test_relative_module_imports_use_the_recorded_url(tmp_path, script):
     legacy = "all/20261024T192541__GET__0139ea00-41e7-4a17-8d24-cc44ebc55e05__https_3A_2F_2Fsea2.discourse-cdn.com_2Fflex002_2Ftheme-javascrip.js"
     assert replay_asset_path(tmp_path, legacy) == f"responses/{legacy}"
     assert replay_asset_path(tmp_path, "all/main.js") is None
     directory = tmp_path / "responses/all"
     directory.mkdir(parents=True)
-    script = "0r-4a2b771052825f69.js"
     body = "all/20261029T153209__GET__0r-4a2b77105282.js"
     record = {
         "method": "GET",
@@ -187,3 +191,77 @@ def test_github_readme_attachment_matches_saved_image():
         saved.replace("githubusercontent.com", "github.com"),
         None,
     )
+
+
+def test_replay_srcset_selects_only_saved_candidates(tmp_path):
+    root = tmp_path / "responses"
+    root.mkdir()
+    records = []
+    for width in (400, 1280):
+        name = f"saved-{width}.webp"
+        (root / name).touch()
+        records.append(
+            json.dumps(
+                {
+                    "method": "GET",
+                    "status": 200,
+                    "url": f"https://mistral.ai/_astro/news.webp?w={width}&v=1",
+                    "path": name,
+                },
+            ),
+        )
+    (root / "index.jsonl").write_text("\n".join(records))
+    candidates = ", ".join(
+        f"/_astro/news.webp?w={w}&amp;v=1 {w}w" for w in (400, 768, 1280)
+    )
+    source = f'<picture><source srcset="{candidates}"><img srcset="data:image/gif;base64,R0lGODlh 1x, /_astro/news.webp?w=1280&amp;v=1 2x"></picture>'
+    output, _ = rewrite_replay_document(
+        source,
+        snapshot_root=tmp_path,
+        rel_path="dom/output.html",
+        content_type="text/html",
+        page_url="https://mistral.ai/news/",
+    )
+    assert output == (
+        '<picture><source srcset="../responses/saved-400.webp 400w, ../responses/saved-1280.webp 1280w">'
+        '<img srcset="data:image/gif;base64,R0lGODlh 1x, ../responses/saved-1280.webp 2x"></picture>'
+    )
+
+
+def test_replay_css_font_after_escaped_selector(tmp_path):
+    root = tmp_path / "responses"
+    root.mkdir()
+    (root / "font.woff2").touch()
+    (root / "index.jsonl").write_text(
+        "\n".join(
+            json.dumps(
+                {
+                    "method": "GET",
+                    "status": 200,
+                    "url": "https://mistral.ai/" + url,
+                    "path": path,
+                },
+            )
+            for url, path in (
+                ("style.css", "style.css"),
+                ("fonts/alt.woff2", "font.woff2"),
+            )
+        ),
+    )
+    text = r""".before\:content-\[\'\'\]:before{--tw-content:""}@font-face{src:url(/fonts/alt.woff2)format("woff2")}"""
+    result, count = rewrite_replay_document(
+        text,
+        snapshot_root=tmp_path,
+        rel_path="responses/style.css",
+        content_type="text/css",
+    )
+    assert count == 1
+    assert result == text.replace("/fonts/alt.woff2", '"font.woff2"')
+    output, _ = rewrite_replay_document(
+        '<link rel="preload" href="/fonts/alt.woff2" as="font">',
+        snapshot_root=tmp_path,
+        rel_path="dom/output.html",
+        content_type="text/html",
+        page_url="https://mistral.ai/news/",
+    )
+    assert 'href="../responses/font.woff2"' in output

@@ -3859,7 +3859,8 @@ def test_navigation_follows_immediate_meta_refresh(tmp_path, httpserver):
         content_type="text/html",
     )
     httpserver.expect_request("/embedded").respond_with_data(
-        "<p>Embedded</p>", content_type="text/html"
+        "<p>Embedded</p>",
+        content_type="text/html",
     )
     httpserver.expect_request("/new").respond_with_data(
         "<title>Moved article</title><p>The current article.</p>",
@@ -3878,7 +3879,9 @@ def test_navigation_follows_immediate_meta_refresh(tmp_path, httpserver):
 
 
 def test_late_unreachable_document_cannot_be_captured(
-    tmp_path, chrome_test_url, free_tcp_port
+    tmp_path,
+    chrome_test_url,
+    free_tcp_port,
 ):
     # The original navigation really completed. A later page redirect can
     # replace that tab before the independent capture hooks connect.

@@ -155,7 +155,8 @@ def _index_responses_paths_for_html_images(
             for matches, relative in requested:
                 if paths[relative] in saved:
                     target = posixpath.relpath(
-                        paths[relative], posixpath.dirname(html_rel_path) or "."
+                        paths[relative],
+                        posixpath.dirname(html_rel_path) or ".",
                     )
                     for encoded in matches:
                         best_matches[encoded] = target
@@ -271,11 +272,37 @@ class _ResponseResources(Resources):
     def __init__(self, html_text):
         super().__init__(html_text)
         self.image_aliases: list[tuple[str, str]] = []
+        self.srcsets = []
 
     def handle_starttag(self, tag, attrs):
         super().handle_starttag(tag, attrs)
+        if tag not in {"img", "source", "link"}:
+            return
+        values = dict(attrs)
+        # The browser selects a srcset candidate before falling back to src.
+        # Keep each set together so missing widths never win at another DPR.
+        name = "imagesrcset" if tag == "link" else "srcset"
+        if values.get(name):
+            line, col = self.getpos()
+            offset = self.offsets[line - 1] + col
+            for match in self.attribute.finditer(self.get_starttag_text() or ""):
+                if match[1].lower() != name:
+                    continue
+                group = next(i for i in (2, 3, 4) if match[i] is not None)
+                # Commas inside URLs (including data URLs) are not separators.
+                candidates = re.findall(
+                    r"(?:^|,)\s*([^,\s]\S*?)(?=,(?:\s|$)|\s|$)(?:\s+([^,]*))?",
+                    html.unescape(match[group]),
+                )
+                self.srcsets.append(
+                    (
+                        offset + match.start(group),
+                        offset + match.end(group),
+                        candidates,
+                    ),
+                )
+                break
         if tag == "img":
-            values = dict(attrs)
             if (original := values.get("data-canonical-src")) and (
                 proxy := values.get("src")
             ):
@@ -295,16 +322,14 @@ def _rewrite_html_image_sources_to_responses(
 ) -> tuple[str, int]:
     # Parse real start tags, preserving script/comment data and untouched bytes.
     same_dom_source = html_rel_path == "dom/output.html" and source_html == html_text
-    resources = (
-        _ResponseResources(html_text) if same_dom_source else Resources(html_text)
-    )
+    resources = _ResponseResources(html_text)
     resources.feed(html_text)
     spans = resources.spans
     inserted_sources = resources.inserted_sources
     background_styles = resources.background_styles
     stylesheet_integrities = resources.stylesheet_integrities
     base_href = resources.base_href
-    if not any(
+    if not resources.srcsets and not any(
         src and not src.startswith(("#", "data:", "blob:", "about:", "javascript:"))
         for _, _, src in spans
     ):
@@ -347,6 +372,9 @@ def _rewrite_html_image_sources_to_responses(
     encoded_urls_by_src = {
         src: _encoded_responses_image_url(src, page_url) for _, _, src in spans
     }
+    for _, _, candidates in resources.srcsets:
+        for src, _ in candidates:
+            encoded_urls_by_src[src] = _encoded_responses_image_url(src, page_url)
     wanted = {encoded for encoded in encoded_urls_by_src.values() if encoded}
     if not wanted:
         return html_text, 0
@@ -377,7 +405,7 @@ def _rewrite_html_image_sources_to_responses(
         if re.search("data-canonical-src", document, re.IGNORECASE):
             ImageAliases().feed(document)
 
-    if isinstance(resources, _ResponseResources):
+    if same_dom_source:
         for original, proxy in resources.image_aliases:
             record_alias(original, proxy)
     elif html_rel_path == "dom/output.html" and source_html is not None:
@@ -402,6 +430,20 @@ def _rewrite_html_image_sources_to_responses(
     rewrites = 0
 
     edits = []
+    for start, end, candidates in resources.srcsets:
+        kept = []
+        changed = False
+        for src, descriptor in candidates:
+            local = response_paths.get(encoded_urls_by_src[src] or "")
+            if local and (not base_href or replay_url):
+                src = urljoin(replay_url, local) if base_href and replay_url else local
+                changed = True
+            elif not src.startswith("data:"):
+                continue
+            kept.append(f"{src} {descriptor}".rstrip())
+        if changed:
+            edits.append((start, end, html.escape(", ".join(kept), quote=True)))
+            rewrites += 1
     for start, end, resource_url in spans:
         encoded_url = encoded_urls_by_src.get(resource_url)
         local_path = response_paths.get(encoded_url or "") or response_paths.get(
@@ -416,7 +458,8 @@ def _rewrite_html_image_sources_to_responses(
             )
             if recorded_files and not stylesheet.is_file():
                 recorded_files(
-                    [stylesheet.relative_to(snapshot_root).as_posix()], restore=True
+                    [stylesheet.relative_to(snapshot_root).as_posix()],
+                    restore=True,
                 )
             with stylesheet.open("rb") as stream:
                 stylesheet_bytes = stream.read(10 * 1024 * 1024 + 1)
@@ -493,7 +536,9 @@ def _rewrite_css_sources_to_responses(
     # Consume comments and ordinary strings as whole tokens so their apparent
     # url() text is inert. Escaped CSS URLs are left unchanged, never guessed.
     token = re.compile(
-        r"/\*[\s\S]*?\*/|(?P<prefix>url\(\s*|@import\s+(?=[\"']))(?:\"(?P<double>[^\"\\]*)\"|'(?P<single>[^'\\]*)'|(?P<bare>[^\s()'\"\\]+))"
+        # Escaped quotes in selectors don't open strings. Missing this
+        # consumes later font URLs as if they were part of a string.
+        r"\\.|/\*[\s\S]*?\*/|(?P<prefix>url\(\s*|@import\s+(?=[\"']))(?:\"(?P<double>[^\"\\]*)\"|'(?P<single>[^'\\]*)'|(?P<bare>[^\s()'\"\\]+))"
         r"|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'",
         re.IGNORECASE,
     )
@@ -555,7 +600,10 @@ def rewrite_replay_document(
     """Resolve saved HTML/CSS resources using this plugin's recorded responses."""
     if content_type == "text/css":
         return _rewrite_css_sources_to_responses(
-            text, snapshot_root, rel_path, recorded_files=recorded_files
+            text,
+            snapshot_root,
+            rel_path,
+            recorded_files=recorded_files,
         )
     return _rewrite_html_image_sources_to_responses(
         text,
@@ -592,7 +640,11 @@ def replay_asset_path(snapshot_root: Path, rel_path: str) -> str | None:
     mirrored = path.parts[0] == "wget"
     if not mirrored and not (
         path.parent == PurePosixPath("responses/all")
-        and re.search(r"[.-][0-9a-fA-F]{8,}\.m?js$", path.name)
+        # Vite also emits eight-character, URL-safe base64 hashes.
+        and re.search(
+            r"[.-](?:[0-9a-fA-F]{8,}|(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[A-Za-z0-9_-]{8})\.m?js$",
+            path.name,
+        )
     ):
         return None
     target = path.name.encode()

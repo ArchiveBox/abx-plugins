@@ -790,7 +790,8 @@ def test_document_discovery_distinguishes_ranges_and_previews(tmp_path):
     part.write_bytes(response.content)
     (responses / "alias.pdf").symlink_to(part)
     (responses / "index.jsonl").write_text(
-        json.dumps({"status": response.status_code, "path": "./all/partial.pdf"}) + "\n"
+        json.dumps({"status": response.status_code, "path": "./all/partial.pdf"})
+        + "\n",
     )
     preview = tmp_path / "wget" / "preview" / "document.pdf"
     preview.parent.mkdir(parents=True)
@@ -798,7 +799,8 @@ def test_document_discovery_distinguishes_ranges_and_previews(tmp_path):
     preview.write_bytes(image)
     result = _run_hook(tmp_path, PDF_URL_A)
     assert result.returncode == 0, result.stdout + result.stderr
-    assert parse_jsonl_output(result.stdout)["status"] == "succeeded"
+    record = parse_jsonl_output(result.stdout)
+    assert record is not None and record["status"] == "succeeded", result.stdout
     output = tmp_path / "liteparse" / "document.pdf.txt"
     assert list(output.parent.glob("*.txt")) == [output]
     assert "quick" in output.read_text().lower()
