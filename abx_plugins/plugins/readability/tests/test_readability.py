@@ -183,6 +183,8 @@ def test_direct_hook_resolves_dependencies_and_extracts_article():
                 "</picture>",
                 '</picture><img src="/assets/example.svg" alt="Repeated illustration">'
                 '<img src="/assets/%65xample.svg?copy=1" alt="Same archived path">'
+                f'<img src="/assets/{"x" * 512}" alt="Indexed image">'
+                f'<img src="/assets/{"y" * 512}" alt="Uncaptured image">'
                 '<img src="/assets/collision.svg" alt="Parent image path">'
                 '<img src="/assets/collision.svg/nested.svg" alt="Conflicting image path">',
             ),
@@ -192,6 +194,21 @@ def test_direct_hook_resolves_dependencies_and_extracts_article():
         )
         archived_image.parent.mkdir(parents=True)
         archived_image.write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+        # Long URLs have a canonical response body but no URL-shaped alias.
+        body = snap_dir / "responses" / "all" / "diagram.svg"
+        body.parent.mkdir()
+        body.write_bytes(archived_image.read_bytes())
+        (snap_dir / "responses" / "index.jsonl").write_text(
+            json.dumps(
+                {
+                    "method": "GET",
+                    "status": 200,
+                    "url": TEST_URL + "/assets/" + "x" * 512,
+                    "path": "./all/diagram.svg",
+                    "resourceType": "image",
+                },
+            ),
+        )
         wget_image = snap_dir / "wget" / "example.com" / "assets" / "example.svg"
         wget_image.parent.mkdir(parents=True)
         wget_image.write_text(
@@ -302,6 +319,11 @@ def test_direct_hook_resolves_dependencies_and_extracts_article():
         )
         assert 'src="./images/example.com/assets/example.svg"' in html_content
         assert html_content.count('src="./images/example.com/assets/example.svg"') == 3
+        assert 'src="./images/example.com/diagram.svg"' in html_content
+        assert (
+            snap_dir / "readability/images/example.com/diagram.svg"
+        ).resolve() == body.resolve()
+        assert "Uncaptured image" not in html_content
         assert 'src="./images/example.com/assets/collision.svg"' in html_content
         assert "Conflicting image path" not in html_content
         assert "srcset=" not in html_content

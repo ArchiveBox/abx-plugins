@@ -22,6 +22,7 @@ Note: Requires readability-extractor from https://github.com/ArchiveBox/readabil
 """
 
 import sys
+import errno
 import html
 import json
 import os
@@ -31,6 +32,7 @@ import subprocess
 import tempfile
 import time
 from contextlib import ExitStack
+from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 
@@ -74,7 +76,52 @@ def link_archived_images(content: str, url: str, output_dir: Path) -> str:
 
     # Repeated image URLs in this document share one validated alias. Keep
     # this local to the render so no filesystem decisions survive a capture.
-    linked_images: dict[tuple[str, ...], str] = {}
+    linked_images: dict[str, str] = {}
+
+    @cache
+    def indexed_images() -> dict[str, str]:
+        # The optional responses index keeps exact URLs even when no filename
+        # can represent them. Read it only once, on the first missing alias.
+        images = {}
+        try:
+            index = SNAP_DIR / "responses/index.jsonl"
+            if index.parent.is_symlink() or index.is_symlink() or not index.is_file():
+                return images
+            lines = index.open(errors="replace")
+        except (FileNotFoundError, NotADirectoryError):
+            return images
+        with lines:
+            for line in lines:
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if (
+                    isinstance(entry, dict)
+                    and entry.get("method") == "GET"
+                    and entry.get("status") == 200
+                    and entry.get("resourceType") == "image"
+                    and isinstance(entry.get("url"), str)
+                    and isinstance(entry.get("path"), str)
+                    and re.fullmatch(r"(?:\./)?all/[\w.-]+", entry["path"])
+                ):
+                    images[entry["url"]] = entry["path"]
+        return images
+
+    def candidates(path: Path, source_url: str):
+        for root in ("responses/image", "responses", "wget"):
+            candidate = SNAP_DIR / root / path
+            try:
+                if candidate.is_file():
+                    yield candidate, path
+            except OSError as error:
+                # Python <3.14 raises for an unrepresentable alias.
+                if error.errno != errno.ENAMETOOLONG:
+                    raise
+                break
+        if body := indexed_images().get(source_url):
+            candidate = SNAP_DIR / "responses" / body
+            yield candidate, Path(path.parts[0], candidate.name)
 
     def replace(match: re.Match) -> str:
         tag = match.group(0)
@@ -90,16 +137,14 @@ def link_archived_images(content: str, url: str, output_dir: Path) -> str:
         )
         if not path_parts or any(part in {".", ".."} for part in path_parts):
             return ""
-        key = (parsed.hostname, *path_parts)
-        archived = linked_images.get(key)
+        source_url = parsed._replace(fragment="").geturl()
+
+        archived = linked_images.get(source_url)
         if archived is None:
-            for root in ("responses/image", "responses", "wget"):
-                candidate = SNAP_DIR / root / parsed.hostname / Path(*path_parts)
-                # Most fallback paths are absent. Probe existence before paying
-                # for resolve's ancestor lookups, but do not read or link the
-                # file until its target passes the snapshot boundary below.
-                if not candidate.is_file():
-                    continue
+            for candidate, relative in candidates(
+                Path(parsed.hostname, *path_parts),
+                source_url,
+            ):
                 try:
                     resolved = candidate.resolve()
                 except (OSError, RuntimeError):
@@ -113,7 +158,7 @@ def link_archived_images(content: str, url: str, output_dir: Path) -> str:
                 ):
                     continue
                 if resolved.is_file():
-                    link = output_dir / "images" / parsed.hostname / Path(*path_parts)
+                    link = images_dir / relative
                     try:
                         link.parent.mkdir(parents=True, exist_ok=True)
                         target = os.path.relpath(resolved, link.parent)
@@ -128,7 +173,7 @@ def link_archived_images(content: str, url: str, output_dir: Path) -> str:
                     except OSError:
                         return ""
                     archived = f"./{link.relative_to(output_dir).as_posix()}"
-                    linked_images[key] = archived
+                    linked_images[source_url] = archived
                     break
         if archived is None:
             return ""
