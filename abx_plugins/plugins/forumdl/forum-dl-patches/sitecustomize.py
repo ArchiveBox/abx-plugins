@@ -36,6 +36,16 @@ _upstream_phpbb_detect = PhpbbExtractor._detect
 
 
 def _detect_phpbb(session, url, options):
+    # Earlier extractors already cached the requested page. Only follow
+    # phpBB links from that page: inventing a .php path on unrelated sites
+    # can return gigabytes of compressed data even with a text/html header.
+    page = session.try_get(url, should_cache=True, should_retry=False)
+    if not any(
+        link in page.content
+        for link in (b"ucp.php", b"viewforum.php", b"viewtopic.php")
+    ):
+        return None
+
     # Validate the probe before upstream constructs a board and fetches its
     # root URL. Non-forum pages can pass its loose HTML check, then fail during
     # construction before a post-construction check could reject them.

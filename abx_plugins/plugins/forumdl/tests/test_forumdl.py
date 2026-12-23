@@ -431,7 +431,8 @@ def test_redirected_phpbb_probe_is_noresults(httpserver, tmp_path):
     assert not (tmp_path / "forumdl" / "forum.jsonl").exists()
 
 
-def test_binary_phpbb_probe_is_not_decoded(httpserver, tmp_path):
+@pytest.mark.parametrize("forum_link", ["", '<a href="ucp.php">Profile</a>'])
+def test_binary_phpbb_probe_is_not_decoded(httpserver, tmp_path, forum_link):
     """A compressed binary at the probe URL is not a forum document."""
     import gzip
 
@@ -445,7 +446,7 @@ def test_binary_phpbb_probe_is_not_decoded(httpserver, tmp_path):
         headers={"Content-Encoding": "gzip"},
     )
     httpserver.expect_request(re.compile(".*")).respond_with_data(
-        "<!doctype html><html><body>A page, not a forum.</body></html>",
+        f"<!doctype html><html><body>A page, not a forum.{forum_link}</body></html>",
         content_type="text/html",
     )
     result = subprocess.run(
@@ -462,6 +463,9 @@ def test_binary_phpbb_probe_is_not_decoded(httpserver, tmp_path):
         timeout=60,
     )
     assert result.returncode == 0, (result.stdout, result.stderr)
+    assert sum(
+        request.path == "/viewforum.php" for request, _ in httpserver.log
+    ) == int(bool(forum_link))
     assert parse_jsonl_output(result.stdout) == {
         "type": "ArchiveResult",
         "status": "noresults",
