@@ -3850,6 +3850,79 @@ def test_http_only_navigation_does_not_require_https_first_dialog(
         assert "Deterministic Local Fixture" in page["bodyText"]
 
 
+def test_navigation_follows_immediate_meta_refresh(tmp_path, httpserver):
+    # A real resource can keep load pending after DOMContentLoaded. Chrome
+    # schedules zero-delay refreshes only when the first document finishes.
+    httpserver.expect_request("/old").respond_with_data(
+        '<meta http-equiv="REFRESH" content="0;url=/new">'
+        '<iframe src="/embedded"></iframe>',
+        content_type="text/html",
+    )
+    httpserver.expect_request("/embedded").respond_with_data(
+        "<p>Embedded</p>", content_type="text/html"
+    )
+    httpserver.expect_request("/new").respond_with_data(
+        "<title>Moved article</title><p>The current article.</p>",
+        content_type="text/html",
+    )
+    with chrome_session(tmp_path, test_url=httpserver.url_for("/old")) as (
+        _,
+        _,
+        chrome,
+        env,
+    ):
+        navigation = json.loads((chrome / "navigation.json").read_text())
+        assert navigation["status"] == 200, navigation
+        assert navigation["finalUrl"] == httpserver.url_for("/new"), navigation
+        assert _probe_current_snapshot_page(chrome, env)["title"] == "Moved article"
+
+
+def test_late_unreachable_document_cannot_be_captured(
+    tmp_path, chrome_test_url, free_tcp_port
+):
+    # The original navigation really completed. A later page redirect can
+    # replace that tab before the independent capture hooks connect.
+    with chrome_session(tmp_path, test_url=chrome_test_url) as (_, _, chrome, env):
+        script = """
+const utils = require(process.argv[1]);
+(async () => {
+  const {browser, page, cdpSession} = await utils.connectToPage({chromeSessionDir: process.argv[2]});
+  const result = await cdpSession.send('Page.navigate', {url: process.argv[3]});
+  await page.waitForFunction(() => location.protocol === 'chrome-error:');
+  console.log(result.errorText, page.url());
+  await browser.disconnect();
+})().catch(error => { console.error(error); process.exit(1); });
+"""
+        target = f"http://127.0.0.1:{free_tcp_port}/"
+        changed = subprocess.run(
+            [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), str(chrome), target],
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=20,
+        )
+        assert changed.returncode == 0, changed.stderr
+        assert "net::ERR_CONNECTION_REFUSED" in changed.stdout
+        for plugin, hook, filename in (
+            ("screenshot", "on_Snapshot__51_screenshot.js", "screenshot.png"),
+            ("chrome_mhtml", "on_Snapshot__54_chrome_mhtml.js", "snapshot.mhtml"),
+        ):
+            result = subprocess.run(
+                [
+                    str(CHROME_UTILS.parent.parent / plugin / hook),
+                    f"--url={chrome_test_url}",
+                ],
+                cwd=chrome.parent,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            assert result.returncode == 1, result.stdout + result.stderr
+            assert "unreachable error page" in result.stdout
+            assert not (chrome.parent / plugin / filename).exists()
+
+
 def test_navigation_detects_history_back_to_blank(tmp_path, httpserver):
     """A committed history entry has no pending HTTP response to wait for."""
     httpserver.expect_request("/return.html").respond_with_data(
@@ -3874,13 +3947,17 @@ def test_navigation_detects_history_back_to_blank(tmp_path, httpserver):
         assert navigation["attempts"] == 1
 
 
+@pytest.mark.parametrize("redirect", ["script", "refresh"])
 def test_navigation_rejects_unreachable_client_side_replacement(
     tmp_path,
     free_tcp_port,
+    redirect,
 ):
     target = f"http://127.0.0.1:{free_tcp_port}/"
     (tmp_path / "redirect.html").write_text(
-        f"<script>location.replace({json.dumps(target)})</script>",
+        f"<script>location.replace({json.dumps(target)})</script>"
+        if redirect == "script"
+        else f'<meta http-equiv="refresh" content="0; url={target}">',
     )
     handler = partial(SimpleHTTPRequestHandler, directory=str(tmp_path))
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:

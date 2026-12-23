@@ -5101,6 +5101,14 @@ async function connectToPage(options = {}) {
       if (getTargetIdFromPage(page) !== targetId) {
         throw new Error(`Resolved page does not match target ${targetId}`);
       }
+      // A redirect can replace the captured page after navigation.json
+      // was written. Chrome's internal error document is a live target,
+      // so waiting for another attachment would only capture it again.
+      if (shouldWaitForNavigationComplete && page.url().startsWith("chrome-error:")) {
+        throw Object.assign(new Error("Navigation committed an unreachable error page"), {
+          code: "UNREACHABLE_DOCUMENT",
+        });
+      }
       if (options.captureResponseBodies === false) {
         // Puppeteer has already enabled Network on its own frame client.
         // Keep its request/response events, but let the responses recorder
@@ -5128,7 +5136,7 @@ async function connectToPage(options = {}) {
       try {
         await browser.disconnect();
       } catch (disconnectError) {}
-      if (lastError.code === "TARGET_NOT_FOUND_STABLE") {
+      if (lastError.code === "TARGET_NOT_FOUND_STABLE" || lastError.code === "UNREACHABLE_DOCUMENT") {
         break;
       }
     }

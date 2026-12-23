@@ -28,8 +28,6 @@ const {
 ensureNodeModuleResolution(module);
 const {
   connectToPage,
-  resolvePuppeteerModule,
-  waitForNavigationComplete,
   waitForVisibleImages,
   withTimeout,
 } = require("../chrome/chrome_utils.js");
@@ -221,24 +219,15 @@ async function takeScreenshot(url) {
   }
   const timeoutMs = timeoutSeconds * 1000;
 
-  // Navigation is the lifecycle gate for screenshot capture. Check that marker
-  // before loading Puppeteer or opening a CDP connection so a missing/failed
-  // chrome_navigate result fails on SCREENSHOT_TIMEOUT itself instead of paying
-  // browser module startup cost first.
-  // Startup and configuration already consumed some of the hook's budget.
-  await waitForNavigationComplete(
-    CHROME_SESSION_DIR,
-    Math.max(0, timeoutMs - performance.now()),
-  );
-
-  const puppeteer = resolvePuppeteerModule();
   const { browser, page } = await connectToPage({
     // Rendering and image readiness use the DOM. The recorder already
     // collects the resources requested by viewport changes.
     networkEnabled: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs,
-    puppeteer,
+    // Charge startup against the deadline before attaching to the loaded page.
+    waitForNavigationComplete: true,
+    pageLoadTimeoutMs: Math.max(0, timeoutMs - performance.now()),
   });
   console.log("Screenshot capture started");
   const captureStartedAt = Date.now();

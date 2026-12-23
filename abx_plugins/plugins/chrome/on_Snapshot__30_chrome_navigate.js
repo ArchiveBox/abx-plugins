@@ -417,11 +417,22 @@ async function navigate(url) {
         // must still settle, and an initial download still fails navigation.
         const documentResponse = (mainDocumentResponse || mainRequestAborted) ? lastDocument : null;
         const { frameTree: currentTree } = await network.send("Page.getFrameTree");
-        const state = await page.evaluate(() => ({
-          url: location.href,
-          readyState: document.readyState,
-          contentType: document.contentType,
-        })).catch(() => null);
+        if (currentTree.frame.unreachableUrl || currentTree.frame.url.startsWith("chrome-error:")) {
+          throw new Error("Navigation committed an unreachable error page");
+        }
+        const state = await page.evaluate(() => {
+          // Chrome schedules an immediate meta refresh after load. Even a
+          // complete document can still be the redirect page at this point.
+          const refresh = document.querySelector('meta[http-equiv="refresh" i]');
+          const target = refresh?.content.match(/^\s*0+(?:\.0*)?\s*[;,]\s*(?:url\s*=\s*)?["']?(.+?)["']?\s*$/i)?.[1];
+          const next = target && URL.parse(target, document.baseURI);
+          return {
+            url: location.href,
+            readyState: document.readyState,
+            contentType: document.contentType,
+            redirecting: next && /^https?:$/.test(next.protocol) && next.href !== location.href,
+          };
+        }).catch(() => null);
         // history.back() can restore this tab's initial about:blank after
         // the HTTP document loads. That committed loader has no network
         // response to wait for. A pending HTTP replacement clears
@@ -432,7 +443,7 @@ async function navigate(url) {
             state.readyState === "complete") {
           throw new Error("Navigation returned to about:blank");
         }
-        if (requestId === mainRequestId && readyStates.includes(state?.readyState) &&
+        if (requestId === mainRequestId && readyStates.includes(state?.readyState) && (!state.redirecting || mainRequestAborted) &&
             (!requestId || (documentResponse && documentResponse.loaderId === currentTree.frame.loaderId))) {
           return { ...state, status: documentResponse?.status || null };
         }
