@@ -55,7 +55,7 @@
       "description": "Import your X bookmarks. Learns the browser workflow on first use and repairs it when needed.",
       "auth": "persona",
       "timeout": 900,
-      "task": "- Discover canonical URLs for this account's X bookmarks.\n- Start at the configured URL, or https://x.com.\n- Identify the signed-in account; exclude unrelated recommendations.",
+      "task": "- Discover canonical URLs for this account's X bookmarks.\n- Start at the configured URL, or https://x.com/i/bookmarks.\n- Verify the active account independently of the expected account and post authors. Collect status links from the Bookmarks timeline only. Exclude recommendations and quoted posts inside a bookmark.",
       "config_fields": [
         "IMPORTERS_BROWSER_ACCOUNT",
         "IMPORTERS_BROWSER_URL"
