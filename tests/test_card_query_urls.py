@@ -20,7 +20,7 @@ class FrameSources(HTMLParser):
 
 @pytest.mark.parametrize(
     "plugin",
-    ["readability", "hashes", "chrome_mhtml", "consolelog", "forumdl"],
+    ["readability", "defuddle", "hashes", "chrome_mhtml", "consolelog", "forumdl"],
 )
 @pytest.mark.parametrize("query", ["", "?_abx_rev=1792091956.733234&reader=1"])
 def test_card_preview_keeps_output_query(plugin, query):

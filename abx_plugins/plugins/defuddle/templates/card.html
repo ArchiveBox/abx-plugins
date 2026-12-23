@@ -3,5 +3,5 @@
 html,body{margin:0;width:100%;height:100%;overflow:hidden}
 iframe{display:block;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:top left}
 </style></head><body><iframe src="{{ output_path }}{% if "?" in output_path %}&amp;{% else %}?{% endif %}preview=1&amp;titlebar=0" title="defuddle view" loading="lazy" sandbox="allow-scripts allow-same-origin"></iframe>
-{% if "_abx_thumbnail" in request.GET %}{% load core_tags %}{% plugin_ui "articlegrid" "articlegrid/cover" %}{% endif %}
+{% if request and "_abx_thumbnail" in request.GET %}<script defer src="/static/articlegrid/cover.js"></script>{% endif %}
 </body></html>

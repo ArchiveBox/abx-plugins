@@ -1,4 +1,3 @@
-<script>
 // Only this snapshot-origin card can see the nested reader. Never expose
 // the archived document to the admin page, just report an image match.
 window.addEventListener('message', event => {
@@ -37,4 +36,3 @@ window.addEventListener('message', event => {
     card.addEventListener('load', check, {once: true});
     check();
 });
-</script>
