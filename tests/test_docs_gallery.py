@@ -8,6 +8,19 @@ import shlex
 import subprocess
 
 
+def test_every_visible_plugin_has_an_svg_icon() -> None:
+    gallery = runpy.run_path("docs/generate.py")
+    # Emoji render at the surrounding text size. Only the SVG artwork scales
+    # between snapshot rows and marketplace cards.
+    missing = [
+        plugin["name"]
+        for plugin in gallery["collect_plugins"]()
+        if "abx-output-icon--fallback" in plugin["icon_html"]
+        or not re.search(r"<svg\b[^>]*\bviewBox=", plugin["icon_html"])
+    ]
+    assert not missing, missing
+
+
 def test_every_visible_plugin_has_an_explicit_screenshot_recipe() -> None:
     gallery = runpy.run_path("docs/generate.py")
     visible = {plugin["name"] for plugin in gallery["collect_plugins"]()}
