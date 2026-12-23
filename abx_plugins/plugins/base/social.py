@@ -470,6 +470,9 @@ def _thread(items, url, parent=None, depth=0):
             ("view_count", "ViewAction"),
             ("score", "VoteAction"),
         ):
+            # VideoObject may already report this view count as WatchAction.
+            if field == "view_count" and "WatchAction" in stats:
+                continue
             if counter := _counter(action, entry.get(field)):
                 stats[action] = counter
         if stats:
@@ -548,6 +551,22 @@ class _Markup(HTMLParser):
         ] + (attr.get("class") or "").split()
         field = next((self.fields[t] for t in tokens if t in self.fields), None)
         element_id = attr.get("id") or ""
+        if self.reddit_embed:
+            if tag == "embed-event-handler":
+                self.main["post_id"] = element_id
+            if tag == "a" and (
+                match := re.match(
+                    r"https://www\.reddit\.com/user/([\w-]+)",
+                    attr.get("href") or "",
+                )
+            ):
+                self.main.setdefault("author", [match[1]])
+            if tag == "faceplate-timeago":
+                self.main.setdefault("date", attr.get("ts"))
+            if tag == "faceplate-number":
+                self.main.setdefault("score", attr.get("number"))
+            if element_id == self.main.get("post_id", "") + "-post-rtjson-content":
+                field = "body"
         if self.rednote:
             # Rednote repeats the author in its mobile header and puts replies
             # in a sibling container inside the same parent-comment block.
@@ -619,6 +638,7 @@ class _Markup(HTMLParser):
             self.current.setdefault(self.field, []).append(data)
 
     def extract(self, data, url):
+        self.reddit_embed = urlsplit(url).hostname == "embed.reddit.com"
         self.rednote = "detail-desc" in self.fields
         self.rednote_parent = None
         self.youtube = "ytd-comment-view-model" in self.fields
@@ -635,6 +655,16 @@ class _Markup(HTMLParser):
 
         main = _post(text(self.main, "body"), text(self.main, "author"), url=url)
         main["headline"] = text(self.main, "headline")
+        if self.reddit_embed:
+            # Embedded posts have no shreddit-post wrapper. Require Reddit's
+            # own matching post ID so error and recommendation pages cannot match.
+            post_id = self.main.get("post_id", "")
+            if not post_id.startswith("t3_") or f"/comments/{post_id[3:]}/" not in url:
+                return {}
+            main.update(
+                datePublished=self.main.get("date"),
+                score=self.main.get("score"),
+            )
         if reactions := text(self.main, "reactions"):
             main["like_count"] = reactions
         comments = []
@@ -869,7 +899,26 @@ def capture(script, pattern, **fields):
     ):
         return emit_archive_result_record("noresults", gate["noresults"])
     items = []
-    if not navigation.get("error") and (navigation.get("status") or 200) < 400:
+    if name == "reddit" and host == "embed.reddit.com":
+        # The browser and wget archive independently. Only inspect this
+        # permalink's own files, never a linked page or a directory scan.
+        paths = [root / "dom/output.html"]
+        if re.fullmatch(r"/r/[\w-]+/comments/[a-z0-9]+/[\w-]+/", parsed.path):
+            paths.append(root / "wget" / host / parsed.path.strip("/") / "index.html")
+        for path in paths:
+            try:
+                if not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
+                    continue
+                post = _Markup({"headline": "h1"}).extract(
+                    path.read_text(errors="replace"),
+                    url,
+                )
+            except (OSError, ValueError, RecursionError):
+                continue
+            if post.get("headline") and post.get("author"):
+                items = _thread([post], url)
+                break
+    elif not navigation.get("error") and (navigation.get("status") or 200) < 400:
         try:
             items = _thread(_extract(name, root, url, fields), url)
         except (OSError, ValueError, RecursionError):

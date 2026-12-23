@@ -1,6 +1,6 @@
 {
-  "url": "https://www.tiktok.com/@bellapoarch/video/6862153058223197445",
-  "wait_for_text": "Original post",
+  "url": "https://www.tiktok.com/@scout2015/video/6718335390845095173",
+  "wait_for_text": "Scout, Suki & Stella",
   "config_overrides": {
     "CHROME_WAIT_FOR": "networkidle2"
   }

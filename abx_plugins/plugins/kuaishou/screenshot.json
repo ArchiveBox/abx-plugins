@@ -1,7 +1,4 @@
 {
-  "url": "https://www.kuaishou.com/short-video/3x5pf8ia4zc76tc",
-  "wait_for_text": "Original post",
-  "config_overrides": {
-    "CHROME_WAIT_FOR": "networkidle2"
-  }
+  "url": "https://www.kuaishou.com/short-video/3x9n9td8cgjbr2e",
+  "wait_for_text": "大毛得势那还了得"
 }

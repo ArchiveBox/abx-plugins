@@ -20,6 +20,9 @@
     "dom",
     "seo"
   ],
+  "hook_wait_for_output_groups": {
+    "on_Snapshot__55_reddit": ["saved-documents"]
+  },
   "output_mimetypes": [
     "application/ld+json",
     "application/json"

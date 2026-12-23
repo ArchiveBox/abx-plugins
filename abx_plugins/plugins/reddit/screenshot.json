@@ -1,4 +1,7 @@
 {
-  "url": "https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/",
-  "wait_for_text": "Original post"
+  "url": "https://embed.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/",
+  "wait_for_text": "PresidentObama",
+  "config_overrides": {
+    "WGET_ENABLED": true
+  }
 }

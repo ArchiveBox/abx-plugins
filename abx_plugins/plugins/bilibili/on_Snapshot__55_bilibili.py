@@ -8,7 +8,7 @@ from abx_plugins.plugins.base.social import capture
 
 capture(
     __file__,
-    r"/(?:video/(?:BV[\w]+|av\d+)|opus/\d+|read/cv\d+)",
+    r"/(?:en/)?(?:video/(?:BV[\w]+|av\d+)|opus/\d+|read/cv\d+)",
     body="basic-desc-info",
     author="up-name",
     comment="reply-item sub-reply-item",
