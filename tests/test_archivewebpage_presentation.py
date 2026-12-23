@@ -30,6 +30,24 @@ def test_replay_uses_supplied_asset_base_without_inferring_host_routes():
     assert "scope: '/assets/replay/'" in body
 
 
+def test_replay_pins_the_served_generation_without_mutating_cached_zip_metadata():
+    fixture = Path(__file__).parent / "fixtures/replay/iframetest.wacz"
+    for etag in ('"generation-1"', '"generation-2"', ""):
+        response = presentation.render_full_response(
+            "capture.wacz",
+            "/saved/capture.wacz",
+            source_path=fixture,
+            replay_base="/assets/replay/",
+            etag=etag,
+        )
+        assert response is not None
+        body, _, headers = response
+        index, _ = json.JSONDecoder().raw_decode(body.split("const index = ", 1)[1])
+        assert index["size"] == fixture.stat().st_size
+        assert index.get("etag", "") == etag
+        assert "ETag" not in headers
+
+
 @pytest.mark.parametrize(
     "supported, missing_record, shared_host",
     [

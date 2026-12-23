@@ -580,6 +580,10 @@ def render_replay_html(
         # An incomplete replacement must not reopen an older hash-only browser
         # collection. A saved hashes row cannot validate an unreadable ZIP.
         replay_revision = ""
+    if replay_index and source_revision:
+        # The worker can fetch its very first range from another replica.
+        # Pin the served ETag without modifying the cached ZIP metadata.
+        replay_index = {**replay_index, "etag": f'"{source_revision}"'}
     if replay_revision:
         # A distinct collection enables payload caching for viewers previously
         # opened with noCache. Replacing the archive also creates a new identity.

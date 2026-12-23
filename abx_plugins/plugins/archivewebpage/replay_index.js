@@ -37,7 +37,9 @@
       }
       const etag = response.headers.get('ETag');
       const modified = response.headers.get('Last-Modified');
-      if ((index.etag && etag !== index.etag) || (index.modified && modified && modified !== index.modified)) {
+      // Local cache mtimes differ across replicas. A strong ETag identifies
+      // the archived bytes even when Last-Modified describes a different copy.
+      if (index.etag ? etag !== index.etag : index.modified && modified && modified !== index.modified) {
         index.invalid = true;
         await response.body?.cancel();
         throw new Error('WACZ changed during replay');
@@ -80,7 +82,7 @@
     const url = new URL(event.data.url, client);
     if (client.origin !== self.location.origin || url.origin !== client.origin ||
         url.pathname !== client.pathname || client.searchParams.get('preview') !== '1') return;
-    const {size, ranges, version} = event.data.index;
+    const {size, ranges, version, etag} = event.data.index;
     // Share the existing initialization handshake. A recording with no
     // inline ZIP index still needs the worker's replay policy.
     const ready = () => event.ports[0]?.postMessage({ready: true, scriptless: !!self.sw?.archiveboxScriptless});
@@ -100,7 +102,7 @@
     // The ZIP was inspected before rendering the viewer. Check its modification
     // time on the first network block too, even when hashes are disabled.
     const modified = /^\d+-/.test(version || '') ? new Date(Number(version.split('-')[0]) / 1e6).toUTCString() : null;
-    indexes.set(url.href, previous || {size, ranges: decoded, version, modified});
+    indexes.set(url.href, previous || {size, ranges: decoded, version, modified, etag});
     if (indexes.size > 4) indexes.delete(indexes.keys().next().value);
     for (const [key, block] of blocks) {
       // Evicted sources can still have pending reads. Keep counting those in
