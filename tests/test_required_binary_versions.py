@@ -82,3 +82,58 @@ def test_git_binary_preserves_configured_launcher(tmp_path: Path) -> None:
     executable.unlink()
     with pytest.raises(BinaryLoadError):
         load_required_binary_from_config("git", config, environ=env, install=True)
+
+
+def test_hook_reuses_binary_service_projection(tmp_path: Path) -> None:
+    import asyncio
+    import os
+    import sys
+
+    import abxbus
+    from abxpkg import EnvProvider
+    from abxpkg.binary_service import BinaryRequestEvent, BinaryService
+
+    lib = tmp_path / "lib"
+    provider = EnvProvider(install_root=lib / "env")
+    installed = provider.load("uv")
+    assert installed is not None
+    path = provider.project_binary(installed, "uv")
+    assert path is not None
+    env = {**os.environ, "ABXPKG_LIB_DIR": str(lib), "UV_BINARY": "uv"}
+
+    async def prepare_image() -> None:
+        bus = abxbus.EventBus(name="prepare_image")
+        BinaryService(bus, auto_install=False, lib_dir=lib)
+        await bus.emit(
+            BinaryRequestEvent(name="uv", binproviders="env", base_env=env),
+        ).now()
+        await bus.wait_until_idle()
+        await bus.destroy(clear=False)
+
+    asyncio.run(prepare_image())
+    # The hook receives the absolute path after image setup by name.
+    # Equal metadata alone cannot distinguish a cache hit from a fresh probe.
+    probes = []
+
+    def trace(frame, event, arg):
+        if event == "call" and frame.f_code.co_name in {
+            "_run_exec",
+            "get_sha256",
+            "file_digest",
+        }:
+            probes.append(frame.f_code.co_name)
+
+    previous = sys.getprofile()
+    sys.setprofile(trace)
+    try:
+        loaded = load_required_binary(
+            {"name": "{UV_BINARY}", "binproviders": "env"},
+            environ={**env, "UV_BINARY": str(path)},
+        )
+    finally:
+        sys.setprofile(previous)
+
+    assert loaded.loaded_abspath == path
+    assert loaded.loaded_version == installed.loaded_version
+    assert loaded.loaded_sha256 == installed.loaded_sha256
+    assert not probes

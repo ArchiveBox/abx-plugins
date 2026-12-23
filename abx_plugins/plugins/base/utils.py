@@ -685,6 +685,40 @@ def load_required_binary(
         postinstall_scripts=hydrated_record.get("postinstall_scripts"),
         overrides=overrides,
     )
+    # Hooks inherit resolved paths. Pinning the path in provider overrides
+    # changes the provider cache key, so first ask abxpkg to validate the
+    # original request against the exact executable and this hook's runtime.
+    lib_dir = payload.get("ABXPKG_LIB_DIR")
+    names = [provider.name for provider in providers]
+    if lib_dir and Path(name).is_absolute() and not hydrated_record.get("no_cache"):
+        from abxpkg.config import _load_cached_request_projection
+
+        cached = _load_cached_request_projection(
+            lib_dir,
+            hydrated_record,
+            names,
+            base_env=payload,
+        )
+        if cached:
+            entry, _, _, _ = cached
+            owner = str(
+                entry.get("resolved_provider_name") or entry.get("provider_name")
+            )
+            # The validated launch plan may target the real binary behind
+            # env/bin. Keep the exact path the caller requested for argv[0].
+            if (
+                entry.get("abspath") == name
+                and owner in names
+                and entry.get("loaded_version")
+            ):
+                return binary._validated_loaded_copy(
+                    binary.get_binprovider(owner),
+                    abspath=Path(name),
+                    version=SemVer(str(entry["loaded_version"])),
+                    sha256=cast(str | None, entry.get("loaded_sha256")),
+                    mtime=cast(int | None, entry.get("mtime")),
+                    euid=cast(int | None, entry.get("loaded_euid")),
+                )
     return binary.install() if install else binary.load()
 
 
