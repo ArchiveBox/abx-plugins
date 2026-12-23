@@ -2,6 +2,29 @@
 {% if not streaming %}
   <link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
   <script type="module" src="{% static 'sociallist/sociallist.js' %}"></script>
+  <template data-social-domains="facebook.com fb.com">{% plugin_icon "facebook" %}</template>
+  <template data-social-domains="instagram.com">{% plugin_icon "instagram" %}</template>
+  <template data-social-domains="youtube.com youtu.be">{% plugin_icon "youtube" %}</template>
+  <template data-social-domains="tiktok.com">{% plugin_icon "tiktok" %}</template>
+  <template data-social-domains="weixin.qq.com wechat.com">{% plugin_icon "wechat" %}</template>
+  <template data-social-domains="linkedin.com">{% plugin_icon "linkedin" %}</template>
+  <template data-social-domains="snapchat.com">{% plugin_icon "snapchat" %}</template>
+  <template data-social-domains="kuaishou.com">{% plugin_icon "kuaishou" %}</template>
+  <template data-social-domains="weibo.com weibo.cn">{% plugin_icon "weibo" %}</template>
+  <template data-social-domains="qq.com">{% plugin_icon "qq" %}</template>
+  <template data-social-domains="reddit.com redd.it">{% plugin_icon "reddit" %}</template>
+  <template data-social-domains="threads.com threads.net">{% plugin_icon "threads" %}</template>
+  <template data-social-domains="x.com twitter.com">{% plugin_icon "twitter" %}</template>
+  <template data-social-domains="xiaohongshu.com rednote.com">{% plugin_icon "xiaohongshu" %}</template>
+  <template data-social-domains="bilibili.com">{% plugin_icon "bilibili" %}</template>
+  <template data-social-domains="discord.com discordapp.com answeroverflow.com discord.gg">{% plugin_icon "discord" %}</template>
+  <template data-social-domains="line.me">{% plugin_icon "line" %}</template>
+  <template data-social-domains="sharechat.com">{% plugin_icon "sharechat" %}</template>
+  <template data-social-domains="max.ru">{% plugin_icon "max" %}</template>
+  <template data-social-domains="vk.com vk.ru">{% plugin_icon "vk" %}</template>
+  <template data-social-domains="t.me telegram.me telegram.dog telegram.org">{% plugin_icon "telegram" %}</template>
+  <template data-social-domains="whatsapp.com wa.me">{% plugin_icon "whatsapp" %}</template>
+  <template data-social-domains="pinterest.com pinterest.ca pinterest.fr pinterest.de pinterest.es pinterest.it pinterest.ch pinterest.jp pinterest.pt pinterest.se pinterest.at pinterest.co.uk pinterest.com.au pinterest.com.mx pinterest.com.br pin.it">{% plugin_icon "pinterest" %}</template>
   <div class="results">
 {% endif %}
 {% snapshot_related_files page "forumdl,facebook,instagram,youtube,tiktok,wechat,linkedin,snapchat,weibo,qq,reddit,threads,twitter,xiaohongshu,bilibili,discord,line,sharechat,max,vk,kuaishou,whatsapp,telegram,pinterest,seo,gallerydl,ytdlp,media,staticfile,dom" as sources %}

@@ -40,12 +40,20 @@ abx-sociallist { display: block; }
     color: var(--muted);
 }
 .sociallist .social-byline > a { font-weight: 650; }
-.sociallist .social-avatar {
+.sociallist .social-avatar, .sociallist .social-byline > .abx-output-icon {
     display: grid;
     place-items: center;
     width: 22px;
     height: 22px;
     margin-right: -4px;
+}
+.sociallist .social-byline > .abx-output-icon svg {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    background: white;
+}
+.sociallist .social-avatar {
     font: 700 12px system-ui;
     background: hsl(var(--hue) 45% 39%);
     color: white;

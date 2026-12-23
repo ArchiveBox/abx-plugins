@@ -1,5 +1,25 @@
 import {loadPosts} from './posts.js';
 
+// Keep one copy of each installed icon in the view. Matching the original
+// host also covers older captures without a dedicated network result.
+const brands = new Map();
+for (const template of document.querySelectorAll('template[data-social-domains]')) {
+    const icon = template.content.querySelector('.abx-output-icon');
+    if (icon) for (const domain of template.dataset.socialDomains.split(' ')) brands.set(domain, icon);
+}
+
+function siteIcon(host) {
+    // Match whole labels, preferring weixin.qq.com over qq.com.
+    for (let domain = host; domain.includes('.'); domain = domain.slice(domain.indexOf('.') + 1)) {
+        const brand = brands.get(domain);
+        if (brand) return brand.cloneNode(true);
+    }
+    const icon = el('span', 'social-avatar', host === 'news.ycombinator.com' ? 'Y' : host.charAt(0).toUpperCase());
+    icon.style.setProperty('--hue', [...host].reduce((x,c) => (x * 31 + c.charCodeAt(0)) % 360, 0));
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+}
+
 function el(tag, cls, text) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -167,10 +187,7 @@ function render(template, row, files, multiple, root) {
     site.textContent = channel?.[1] || host;
     if (row.url) site.href = link(row.url, original)?.href || original;
     site.title = site.href;
-    const icon = el('span', 'social-avatar', host === 'news.ycombinator.com' ? 'Y' : host.charAt(0).toUpperCase());
-    icon.style.setProperty('--hue', [...host].reduce((x,c) => (x * 31 + c.charCodeAt(0)) % 360, 0));
-    icon.setAttribute('aria-hidden', 'true');
-    header.prepend(icon);
+    header.prepend(siteIcon(host));
     const time = header.querySelector('time');
     if (row.author) header.insertBefore(el('b', null, row.author), time);
     if (row.date) time.textContent = dateLabel(row.date);
