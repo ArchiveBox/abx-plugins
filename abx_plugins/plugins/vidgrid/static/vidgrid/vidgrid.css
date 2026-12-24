@@ -92,20 +92,6 @@ abx-vidgrid {
     inset: 0 0 min(60px, 45%);
     z-index: 1;
 }
-.vidgrid > div > a svg {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    padding: 6px;
-    box-sizing: content-box;
-    border-radius: 5px;
-    color: white;
-    background: #000a;
-}
 /* Mobile tiles have no native control strip. */
 .vidgrid.mobile > div > a { inset: 0; }
-.vidgrid.mobile > div > a svg { display: none; }
 .vidgrid video:fullscreen { object-fit: contain; }
-@media (hover: hover) {
-    .vidgrid > div:not(:hover, :focus-within) > a { opacity: 0; }
-}

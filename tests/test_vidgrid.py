@@ -20,6 +20,8 @@ def test_view_registration():
     assert "video.raw_url" in template
     assert "{% snapshot_detail_url video.snapshot %}?header=collapsed#" in template
     assert "{{ video.path|urlencode }}?preview=ytdlp" in template
+    assert "aria-label=\"{% translate 'Open video' %}\"" in template
+    assert "<svg" not in template
     for name in ("vidgrid.css", "vidgrid.js"):
         assert (plugin / "static" / "vidgrid" / name).is_file()
         assert f'static "vidgrid/{name}"' in template
