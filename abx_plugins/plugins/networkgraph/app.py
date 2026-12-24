@@ -108,7 +108,9 @@ def snapshot_detail_card(host, request, *, snapshot_id):
         # Ask for actual crawl edges and saved links only when the card is
         # visible. Depth-zero captures can still have many outgoing URLs.
         neighbors = host.snapshot_relationships(
-            request, snapshot_id=snapshot_id, limit=5
+            request,
+            snapshot_id=snapshot_id,
+            limit=5,
         )
         if not neighbors or not neighbors["root"]:
             return ""
@@ -147,7 +149,7 @@ def graph_thumbnail(neighbors, saved):
             return False
         path = urlsplit(target).path.lower()
         return bool(path.strip("/")) and not path.endswith(
-            (".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".avif")
+            (".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".avif"),
         )
 
     for url in [*targets, *sorted(saved, key=page_link, reverse=True)]:
@@ -159,7 +161,7 @@ def graph_thumbnail(neighbors, saved):
         domain = (parts.hostname or "").removeprefix("www.")
         if domain in domains:
             extra.append(
-                (target, parts.path + ("?" + parts.query if parts.query else ""))
+                (target, parts.path + ("?" + parts.query if parts.query else "")),
             )
         else:
             domains.add(domain)
@@ -172,7 +174,8 @@ def graph_thumbnail(neighbors, saved):
         if not graph_url(url):
             return Truncator(url).chars(16, truncate="…")
         return Truncator((urlsplit(url).hostname or "").removeprefix("www.")).chars(
-            16, truncate="…"
+            16,
+            truncate="…",
         )
 
     links = format_html_join(
@@ -540,7 +543,7 @@ def snapshot_neighborhood(host, request, root_capture):
                 for url in islice(targets, 512):
                     if target := graph_url(url):
                         backlinks.setdefault(target, set()).add(
-                            (candidate, record["id"])
+                            (candidate, record["id"]),
                         )
         for url, pk in backlinks.get(source, ()):
             yield url, pk, -1
@@ -582,7 +585,10 @@ def snapshot_neighborhood(host, request, root_capture):
             sampled_domains.add(domain)
             try:
                 page = host.snapshot_records(
-                    request, domain=domain, after=None, limit=32
+                    request,
+                    domain=domain,
+                    after=None,
+                    limit=32,
                 )
             except ValueError:
                 continue
@@ -640,7 +646,8 @@ def snapshot_neighborhood(host, request, root_capture):
         # have multiple parents, but only its shortest path schedules a read.
         # A depth limit alone doesn't protect the renderer from huge fanouts.
         for chunk in batched(
-            islice(discover(frontier, depth, following), remaining), 16
+            islice(discover(frontier, depth, following), remaining),
+            16,
         ):
             yield resolve(chunk)
             remaining -= len(chunk)
@@ -648,7 +655,8 @@ def snapshot_neighborhood(host, request, root_capture):
                 return
         if not any(url in captures for url in following):
             for chunk in batched(
-                islice(related(frontier, depth, following), remaining), 16
+                islice(related(frontier, depth, following), remaining),
+                16,
             ):
                 yield resolve(chunk, same_domain=True)
                 remaining -= len(chunk)

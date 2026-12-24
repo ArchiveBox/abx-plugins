@@ -339,7 +339,7 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
             generic_args = []
             for previous, arg in pairwise(cmd):
                 if previous == "--extractor-args" or arg.startswith(
-                    "--extractor-args="
+                    "--extractor-args=",
                 ):
                     value = arg.removeprefix("--extractor-args=")
                     if value.lower().startswith("generic:"):

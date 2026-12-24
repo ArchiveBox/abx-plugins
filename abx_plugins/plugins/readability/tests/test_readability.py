@@ -397,8 +397,9 @@ def test_falls_back_to_wget_images():
         # Only the latter is available when a peer replays shared storage.
         page.write_text(
             page.read_text().replace(
-                "</picture>", '</picture><img src="/assets/inline.svg">'
-            )
+                "</picture>",
+                '</picture><img src="/assets/inline.svg">',
+            ),
         )
         poisoned.with_name("inline.svg").symlink_to(saved)
         env = os.environ.copy()

@@ -50,7 +50,7 @@ def test_thumbnail_includes_saved_links_without_crawl_children():
                 "https://archive.org/about?x=<script>",
                 "https://archive.org/about?x=<script>#more",
             ],
-        )
+        ),
     )
     assert svg.count("<path ") == 2
     assert "docs.archivebox.io" in svg and "archive.org" in svg
