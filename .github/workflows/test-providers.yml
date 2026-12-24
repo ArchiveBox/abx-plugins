@@ -223,7 +223,12 @@ jobs:
     name: ${{ matrix.test.api && 'API' || 'Public' }} provider / ${{ matrix.test.path }}
     needs: prepare
     if: needs.prepare.outputs.public-provider-matrix != '[]' && github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-26.04
+    # The WASM prover gets four cores on ARM. On x64 the same four logical
+    # CPUs shared two cores and the proof was still running at the deadline.
+    runs-on: ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' && 'ubuntu-24.04-arm' || matrix.test.os }}
+    # Keep a failed check and its JUnit evidence visible if Lemon is busy
+    # or offline, without making other providers depend on its availability.
+    continue-on-error: ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' }}
     env:
       # Public and model API fixtures never receive a browser persona.
       AUTH_STORAGE_FILE: ""
@@ -312,7 +317,8 @@ jobs:
           ANTHROPIC_API_KEY: ${{ matrix.test.api && !contains(matrix.test.path, '/twocaptcha/') && secrets.ANTHROPIC_API_KEY || '' }}
           TWOCAPTCHA_API_KEY: ${{ matrix.test.api && contains(matrix.test.path, '/twocaptcha/') && secrets.TWOCAPTCHA_API_KEY || '' }}
           TEST_PATH: ${{ matrix.test.path }}
-          CHROME_HEADLESS: "false"
+          CHROME_HEADLESS: ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' && 'true' || 'false' }}
+          PYTEST_ADDOPTS: ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' && '-rP' || '' }}
           # The public Google Docs export timeout otherwise has no stage evidence.
           ARCHIVEBOX_DEBUG_GOOGLEDOCS_STAGES: ${{ matrix.test.path == 'abx_plugins/plugins/googledocs/tests/test_googledocs_live.py' && '1' || '' }}
         run: |

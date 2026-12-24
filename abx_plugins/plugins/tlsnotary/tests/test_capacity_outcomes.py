@@ -384,7 +384,7 @@ def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier,
     _check_proof_memory(tmp_path, verifier, url)
 
 
-def _check_proof_memory(tmp_path, verifier, url):
+def _check_proof_memory(tmp_path, verifier, url, *, timeout=90):
     """A proof that is admitted must be able to finish above its stop reserve.
 
     Otherwise a host with just enough admission headroom spends minutes in MPC
@@ -415,7 +415,7 @@ def _check_proof_memory(tmp_path, verifier, url):
         env_overrides={
             **verifier,
             "TLSNOTARY_ENABLED": "true",
-            "TLSNOTARY_TIMEOUT": "90",
+            "TLSNOTARY_TIMEOUT": str(timeout),
         },
         crawl_setup=_prepare,
     ) as (_process, chrome_pid, _chrome_dir, env):
@@ -451,7 +451,8 @@ def _check_proof_memory(tmp_path, verifier, url):
                 env=env,
                 capture_output=True,
                 text=True,
-                timeout=100,
+                # Let the hook finish its own cleanup and report the failure.
+                timeout=timeout + 10,
                 check=False,
             )
         finally:
@@ -489,12 +490,19 @@ def _check_proof_memory(tmp_path, verifier, url):
         if url.endswith("genindex-all.html"):
             # Count the compressed body after HTTP chunk decoding. Neither
             # headers nor a large inflated document can meet the target.
-            proof = json.loads(checked.stdout.splitlines()[0])
+            # Node 22 writes a TAP header before the receipt. Require exactly
+            # one result, independent of the test reporter's other output.
+            (proof,) = [
+                json.loads(line)
+                for line in checked.stdout.splitlines()
+                if line.startswith("{")
+            ]
             assert proof["encoding"] == "gzip"
             assert proof["encoded_body_bytes"] >= 250 * 1024
             assert proof["decoded_body_bytes"] > proof["encoded_body_bytes"]
             assert proof["response_bytes"] <= 294912
             assert proof["tamper_checks"] == 5
+            print("Verified TLSNotary receipt", proof)
         assert peak - baseline > 0
         assert peak - baseline + reserves["stop"] <= reserves["start"], (
             peak - baseline,

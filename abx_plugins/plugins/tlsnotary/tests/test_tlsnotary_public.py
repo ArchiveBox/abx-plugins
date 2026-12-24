@@ -44,4 +44,7 @@ def test_public_verifier_authenticates_250_kib_compressed(tmp_path):
         tmp_path,
         verifier,
         "https://docs.python.org/3.14/genindex-all.html",
+        # A hosted ARM runner needed 96s for the proof alone. Exercise the
+        # shipped deadline here, leaving the local verifier tests at 90s.
+        timeout=config["properties"]["TLSNOTARY_TIMEOUT"]["default"],
     )
