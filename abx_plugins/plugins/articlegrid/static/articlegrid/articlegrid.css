@@ -16,6 +16,35 @@
     min-height: 0;
     mask-image: linear-gradient(black calc(100% - 22px), transparent);
 }
+/* Match the half-scale 18px reader without moving the cover or footer. */
+.articlegrid .card-thumbnail > span[inert][data-description] {
+    position: relative;
+    box-sizing: border-box;
+    padding: 6px 12px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    color: #443f39;
+    font: 9px/1.68 Georgia, "Times New Roman", serif;
+    text-align: left;
+}
+.articlegrid .card-thumbnail > span[inert][data-description]::before {
+    content: attr(data-description);
+    display: inline-block;
+    vertical-align: top;
+}
+.articlegrid .card-thumbnail > span[inert][data-description]::after {
+    content: "";
+    display: block;
+    height: 50px;
+    margin-top: 10px;
+    background: repeating-linear-gradient(#eef1f4 0 5px, transparent 5px 15px) top / 100% 45px no-repeat,
+                linear-gradient(#eef1f4, #eef1f4) bottom left / 60% 5px no-repeat;
+}
+.articlegrid .card-thumbnail > span[inert][data-description] > iframe {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+}
 .articlegrid .article-cover {
     order: -1;
     width: 100%;

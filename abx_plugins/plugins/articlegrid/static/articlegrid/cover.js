@@ -1,5 +1,5 @@
 // Only this snapshot-origin card can see the nested reader. Never expose
-// the archived document to the admin page, just report an image match.
+// the archived document to the admin page, just readiness and an image match.
 window.addEventListener('message', event => {
     if (event.source !== parent || !event.ports[0] || !Array.isArray(event.data?.articleCover)) return;
     const card = document.querySelector('iframe');
@@ -20,15 +20,21 @@ window.addEventListener('message', event => {
         const reader = card.contentDocument?.querySelector('#reader');
         if (!reader) return;
         const inspect = () => {
-            const images = reader.contentDocument?.images;
-            if (!images) return;
-            for (const image of images) {
+            // The outer iframe loads before the lazy reader. Keep the SEO
+            // description through about:blank and the lead image's first load.
+            const doc = reader.contentDocument;
+            if (doc?.readyState !== 'complete' || !doc.body || (!doc.body.textContent.trim() && !doc.images.length)) return;
+            for (const image of doc.images) {
                 if (!covers.has(key(image.src)) && !covers.has(key(image.currentSrc))) continue;
                 // Keep the saved cover when an inline image failed to load.
-                const notify = () => event.ports[0].postMessage(true);
-                if (image.naturalWidth) notify();
-                else if (!image.complete) image.addEventListener('load', notify, {once: true});
+                if (image.naturalWidth) return event.ports[0].postMessage(true);
+                if (!image.complete) {
+                    image.addEventListener('load', () => event.ports[0].postMessage(true), {once: true});
+                    image.addEventListener('error', () => event.ports[0].postMessage(false), {once: true});
+                    return event.ports[0].postMessage('ready');
+                }
             }
+            event.ports[0].postMessage(false);
         };
         reader.addEventListener('load', inspect, {once: true});
         inspect();

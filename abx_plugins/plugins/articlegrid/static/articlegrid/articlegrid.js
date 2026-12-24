@@ -25,10 +25,14 @@ function publicationDate(...values) {
     }
 }
 
-function checkCover(card, seo) {
+function showPreview(card, seo) {
     const image = card.querySelector('.article-cover');
     const frame = card.querySelector('.card-thumbnail iframe');
-    if (!image || !frame || !seo) return;
+    if (!frame || !seo) return;
+    const description = [seo.description, seo['og:description'], seo['twitter:description']]
+        .flat().find(text => typeof text === 'string' && text.trim());
+    const preview = frame.parentElement;
+    if (description) preview.dataset.description = description.trim();
     // Follow the SEO extractor's image preference. Resolve relative paths
     // against the original page, never against the admin origin.
     const sources = [seo['og:image:secure_url'], seo['og:image'], seo['og:image:url'],
@@ -39,14 +43,15 @@ function checkCover(card, seo) {
         try { articleCover.push(new URL(src, card.querySelector('.card-url').href).href); }
         catch { /* Ignore invalid optional metadata. */ }
     }
-    if (!articleCover.length) return;
+    if (!description && !(image && articleCover.length)) return;
     const compare = () => {
-        if (image.hidden || !frame.contentWindow) return;
+        if (!frame.contentWindow) return;
         // A private reply port ties the result to this particular thumbnail.
         const {port1, port2} = new MessageChannel();
         port1.onmessage = event => {
-            if (event.data === true) image.hidden = true;
-            port1.close();
+            delete preview.dataset.description;
+            if (image && event.data === true) image.hidden = true;
+            if (event.data !== 'ready') port1.close();
         };
         frame.contentWindow.postMessage({articleCover}, new URL(frame.src).origin, [port2]);
     };
@@ -57,7 +62,9 @@ function checkCover(card, seo) {
 
 async function showMetadata(element) {
     const seo = await metadata(element.dataset.seo);
-    checkCover(element.closest('.card'), seo);
+    const card = element.closest('.card');
+    if (!card) return;
+    showPreview(card, seo);
     let author = byline(seo?.author) || byline(seo?.['article:author']);
     let published = publicationDate(seo?.['article:published_time'], seo?.datePublished, seo?.pubdate, seo?.citation_publication_date);
     if ((!author || !published) && element.dataset.jsonld) {
@@ -73,7 +80,7 @@ async function showMetadata(element) {
     author ||= byline(seo?.citation_author) || byline(seo?.['twitter:creator']);
     published ||= publicationDate(seo?.date);
     if (author) element.textContent = element.title = author;
-    const date = element.closest('.card')?.querySelector('.snapshot-created-at__date');
+    const date = card.querySelector('.snapshot-created-at__date');
     if (date && published) date.textContent = published;
 }
 
