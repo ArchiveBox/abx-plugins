@@ -56,6 +56,47 @@
     border-radius: 4px;
     font-size: 17px;
   }
+  nav :is(a, button):not([hidden]),
+  #selection :is(#expand, #close, #snapshots, #hide):not([hidden]) {
+    display: inline-grid;
+    place-items: center;
+    height: 36px;
+    min-width: 36px;
+    padding: 6px;
+    font: 600 14px system-ui, sans-serif;
+    vertical-align: middle;
+  }
+  svg:not(#distribution) {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  #play.paused .pause,
+  #play:not(.paused) .resume {
+    display: none;
+  }
+  .graph-search {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    margin: 0;
+  }
+  .graph-search svg {
+    position: absolute;
+    left: 9px;
+    color: var(--graph-muted);
+    pointer-events: none;
+  }
+  #search {
+    height: 36px;
+    padding-left: 33px;
+    margin: 0;
+  }
   button:hover,
   a:hover,
   button.active {
@@ -77,7 +118,11 @@
     font: inherit;
   }
   #connection {
-    font-size: 9px;
+    flex: none;
+    width: 7px;
+    height: 7px;
+    background: currentColor;
+    border-radius: 50%;
     color: #08784d;
     margin: 0 9px;
   }
@@ -99,11 +144,20 @@
     justify-content: space-between;
     padding: 14px 12px;
     border-bottom: 1px solid var(--graph-rule);
-    font-size: 10px;
+    font-size: 12px;
+    flex-wrap: wrap;
+    gap: 4px;
     color: #225b73;
   }
   .meter span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     white-space: nowrap;
+  }
+  .meter svg:not(#distribution) {
+    width: 15px;
+    height: 15px;
   }
   #domains {
     overflow: auto;
@@ -226,7 +280,7 @@
       max-height: 34vh;
     }
     .meter {
-      font-size: 9px;
+      font-size: 10px;
       padding: 10px 6px;
       gap: 4px;
     }
@@ -325,18 +379,28 @@
     color: var(--graph-muted);
   }
   button:disabled {
-    opacity: 0.25;
+    opacity: 0.5;
     cursor: default;
   }
   @media (max-width: 760px) {
     nav {
       gap: 0;
     }
-    nav input {
-      width: 60px;
+    .graph-search {
+      flex: 1;
+    }
+    nav :is(a, button):not([hidden]) {
+      min-width: 29px;
+      padding: 4px;
+    }
+    #search {
+      min-width: 0;
+    }
+    #connection {
+      margin: 0 6px;
     }
     aside {
-      width: 150px;
+      width: 190px;
     }
     #distribution {
       height: 30px;
@@ -372,11 +436,10 @@
   #labels {
     z-index: 1;
   }
-  aside {
-    max-height: calc(100% - 32px);
-  }
-  #domains {
-    max-height: calc(100vh - 340px);
+  @media (min-width: 761px) {
+    #domains {
+      max-height: calc(100vh - 350px);
+    }
   }
   nav {
     margin: 0;
@@ -385,6 +448,9 @@
   input {
     line-height: normal;
   }
+  #play[hidden],
+  #expand[hidden],
+  #snapshots[hidden],
   #selection[hidden] {
     display: none;
   }
@@ -405,9 +471,6 @@
   white-space: nowrap;
   pointer-events: auto;
 }
-#networkgraph-ui .meter {
-  font-size: 13px;
-}
 #networkgraph-ui .domain img {
   flex: 0 0 18px;
   object-fit: contain;
@@ -415,6 +478,7 @@
 
 #networkgraph-ui[data-snapshot] .node-label {
   max-width: 175px;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
 }

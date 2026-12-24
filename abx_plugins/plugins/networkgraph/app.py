@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import errno
 from functools import partial
 from hashlib import sha256
+from itertools import batched, islice
 import json
 import os
 from pathlib import Path
@@ -436,19 +437,24 @@ def snapshot_neighborhood(host, request, root_capture):
     captures = {root: root_capture}
     positions = {root: 0}
     edges = set()
-    chunk_size = 16
-    incoming = [root]
-    outgoing = [root]
-    seen = {-1: {root}, 1: {root}}
+    sampled_domains = set()
+    backlinks = {}
+    looked_up = {root}
+    remote_budget = 16
 
-    def frame(urls, links):
+    def frame(urls, links, same_domain=False):
         return {
             "nodes": [
                 {"id": url, "column": positions[url], "count": int(url in captures)}
                 for url in urls
             ],
             "links": [
-                {"source": source, "target": target, "value": 1}
+                {
+                    "source": source,
+                    "target": target,
+                    "value": 1,
+                    **({"same_domain": True} if same_domain else {}),
+                }
                 for source, target in links
             ],
             "captures": [
@@ -472,53 +478,101 @@ def snapshot_neighborhood(host, request, root_capture):
             ],
         }
 
-    def discover(frontier, direction, depth, next_frontier):
+    def neighbors(source):
+        nonlocal remote_budget
+        record = captures.get(source)
+        if record:
+            for parent in record.get("parents", ()):
+                yield parent["url"], parent["id"], -1
+            for child in record.get("children", ()):
+                yield child["url"], child["id"], 1
+            local = False
+            for url in iter_saved_targets(record, default_paths=(), max_line=65536):
+                local = True
+                yield url, None, 1
+            # Peer captures may have only published outputs. Keep the number
+            # of remote reads bounded across the traversal, including misses.
+            if (
+                not local
+                and remote_budget
+                and (remote := record.get("remote_outlinks"))
+            ):
+                remote_budget -= 1
+                for url in remote():
+                    yield url, None, 1
+        if source == root:
+            # No reverse index exists for saved links. Sample one recent page
+            # once, matching every subsequent frontier against the same URLs.
+            for record in host.outlink_records(request, limit=32)["records"]:
+                candidate = graph_url(record["url"])
+                if not candidate or candidate == root or is_boilerplate_url(candidate):
+                    continue
+                targets = iter_saved_targets(record, default_paths=(), max_line=65536)
+                for url in islice(targets, 512):
+                    if target := graph_url(url):
+                        backlinks.setdefault(target, set()).add(
+                            (candidate, record["id"])
+                        )
+        for url, pk in backlinks.get(source, ()):
+            yield url, pk, -1
+
+    def discover(frontier, depth, following):
         for source in frontier:
-            if not (record := captures.get(source)):
-                continue
-            if direction == -1:
-                # Crawl parents are indexed. Saved outlinks have no reverse index.
-                parents = record.get("parents")
-                if parents is None:
-                    parents = [
-                        {
-                            "id": record.get("parent_id"),
-                            "url": record.get("parent_url"),
-                        },
-                    ]
-                links = ((item["url"], item["id"]) for item in parents)
-            else:
-                links = (
-                    (url, None)
-                    for url in iter_saved_targets(
-                        record,
-                        default_paths=(),
-                        max_line=64 * 1024,
-                    )
-                )
-            for url, capture_id in links:
+            for url, capture_id, direction in neighbors(source):
                 target = graph_url(url)
                 if (
                     not target
                     or target == source
-                    # Saved outlinks have already been filtered by the reader.
-                    or (
-                        direction == -1
-                        and target != root
-                        and is_boilerplate_url(target)
-                    )
+                    or (target != root and is_boilerplate_url(target))
                 ):
                     continue
-                if target not in seen[direction]:
-                    seen[direction].add(target)
-                    next_frontier.append(target)
-                    positions.setdefault(target, direction * depth)
                 edge = (target, source) if direction == -1 else (source, target)
-                if edge not in edges:
-                    edges.add(edge)
-                    yield target, capture_id, edge
+                if edge in edges:
+                    continue
+                edges.add(edge)
+                if target not in positions:
+                    positions[target] = direction * depth
+                    following.append(target)
+                yield target, capture_id, edge
 
-    def resolve(chunk):
+    def related(frontier, depth, following):
+        # When exact captures run out, try the most common hosts just once.
+        # Use separate, undirected edges so proximity never invents a hyperlink.
+        sources = {}
+        counts = Counter()
+        for url in frontier:
+            domain = urlsplit(url).hostname
+            if (
+                domain
+                and domain not in sampled_domains
+                and re.fullmatch(r"[\w.-]+", domain)
+            ):
+                sources.setdefault(domain, url)
+                counts[domain] += 1
+        for domain, _ in counts.most_common(4):
+            sampled_domains.add(domain)
+            try:
+                page = host.snapshot_records(
+                    request, domain=domain, after=None, limit=32
+                )
+            except ValueError:
+                continue
+            # A new crawl can put many empty rows ahead of saved pages.
+            candidates = sorted(
+                page["records"],
+                key=lambda row: bool(row["paths"] or row["size"]),
+                reverse=True,
+            )
+            for record in candidates[:6]:
+                target = graph_url(record["url"])
+                if not target or target in positions or is_boilerplate_url(target):
+                    continue
+                positions[target] = depth
+                following.append(target)
+                edge = (sources[domain], target)
+                yield target, record["id"], edge
+
+    def resolve(chunk, same_domain=False):
         ids = tuple(
             dict.fromkeys(
                 capture_id
@@ -530,9 +584,10 @@ def snapshot_neighborhood(host, request, root_capture):
             dict.fromkeys(
                 target
                 for target, capture_id, _ in chunk
-                if not capture_id and target not in captures
+                if not capture_id and target not in looked_up and target not in captures
             ),
         )
+        looked_up.update(urls)
         if ids or urls:
             for record in host.snapshot_neighborhood_records(
                 request,
@@ -544,24 +599,35 @@ def snapshot_neighborhood(host, request, root_capture):
         return frame(
             dict.fromkeys(target for target, _, _ in chunk),
             [edge for _, _, edge in chunk],
+            same_domain,
         )
 
     yield frame((root,), ())
-    for hop in (1, 2):
-        next_incoming, next_outgoing = [], []
-        for frontier, direction, next_frontier in (
-            (incoming, -1, next_incoming),
-            (outgoing, 1, next_outgoing),
+    frontier = [root]
+    remaining = 8192
+    for depth in range(1, 4):
+        following = []
+        # Resolve each small batch before advancing the frontier. A URL can
+        # have multiple parents, but only its shortest path schedules a read.
+        # A depth limit alone doesn't protect the renderer from huge fanouts.
+        for chunk in batched(
+            islice(discover(frontier, depth, following), remaining), 16
         ):
-            chunk = []
-            for edge in discover(frontier, direction, hop, next_frontier):
-                chunk.append(edge)
-                if len(chunk) == chunk_size:
-                    yield resolve(chunk)
-                    chunk.clear()
-            if chunk:
-                yield resolve(chunk)
-        incoming, outgoing = next_incoming, next_outgoing
+            yield resolve(chunk)
+            remaining -= len(chunk)
+            if not remaining:
+                return
+        if not any(url in captures for url in following):
+            for chunk in batched(
+                islice(related(frontier, depth, following), remaining), 16
+            ):
+                yield resolve(chunk, same_domain=True)
+                remaining -= len(chunk)
+                if not remaining:
+                    return
+        if not following:
+            return
+        frontier = following
 
 
 def saved_domain_targets(host, request, records, default_paths):

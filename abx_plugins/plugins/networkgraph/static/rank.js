@@ -24,9 +24,17 @@ function publishLayout(dimensions, nodes, clusters) {
 }
 function layoutSnapshot(dimensions, nodes) {
   const spacing = 24;
-  const direct = nodes.filter((n) => Math.abs(n.column) === 1).length;
-  const starts = [0, 30, Math.hypot(30, spacing * Math.sqrt(direct)) + spacing];
-  const offsets = [0, 0, 0];
+  // The stream finishes each ring before adding the next. Reserve the
+  // preceding ring's full radius so later hops never overlap earlier ones.
+  const counts = [0];
+  for (const { column } of nodes) {
+    const hop = Math.abs(column);
+    counts[hop] = (counts[hop] || 0) + 1;
+  }
+  const starts = [0, 30];
+  for (let hop = 2; hop < counts.length; hop++)
+    starts[hop] = Math.hypot(starts[hop - 1], spacing * Math.sqrt(counts[hop - 1] || 0)) + spacing;
+  const offsets = counts.fill(0);
   for (const n of nodes) {
     const hop = Math.abs(n.column);
     const i = offsets[hop]++;

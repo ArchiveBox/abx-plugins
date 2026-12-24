@@ -185,8 +185,9 @@ worker.onmessage = ({ data }) => {
   }
   communityLabels = snapshot ? [] : data.communities;
   layout();
-  if (snapshot && initialFit && catalogDone && !layoutDirty && visible.length) {
-    initialFit = false;
+  if (snapshot && initialFit && visible.length) {
+    // Keep new rings in view until the user takes control of the camera.
+    if (catalogDone && !layoutDirty) initialFit = false;
     let halfWidth = 0, halfHeight = 0;
     for (const node of visible) {
       halfWidth = Math.max(halfWidth, Math.abs(node.target.x) + (node.radius || 0));
@@ -213,7 +214,7 @@ function scheduleLayout() {
     layoutTimer = setTimeout(() => {
       layoutTimer = null;
       if (!drag && !pointerDown && !document.hidden) sendLayout();
-    }, 2000);
+    }, snapshot ? 250 : 2000);
   }
 }
 function requestLayout(urgent = true) {
@@ -257,14 +258,16 @@ const incident = (l) =>
   end(l.source) === focused().id ||
   end(l.target) === focused().id;
 const linkColor = (l) =>
-  !incident(l)
+  l.same_domain ? "#966931" : !incident(l)
     ? "#cbd7e3"
     : !focused()
     ? color(end(l.source))
     : end(l.target) === focused().id
     ? incomingColor
     : outgoingColor;
-const linkLabel = (l) => `${end(l.source)} → ${end(l.target)} · ${l.value}`;
+const linkLabel = (l) => l.same_domain
+  ? `Same domain · ${end(l.source)} · ${end(l.target)}`
+  : `${end(l.source)} → ${end(l.target)} · ${l.value}`;
 const graph = new window.ForceGraph3D($("graph"), {
   controlType: "orbit",
   rendererConfig: { antialias: false, powerPreference: "high-performance" },
@@ -293,14 +296,14 @@ const graph = new window.ForceGraph3D($("graph"), {
   )
   .linkResolution(3)
   .linkColor(linkColor)
-  .linkDirectionalArrowLength((l) => (l.emphasized ? 5 : 0))
+  .linkDirectionalArrowLength((l) => (l.emphasized && !l.same_domain ? 5 : 0))
   .linkDirectionalArrowRelPos(0.85)
   .linkCurvature((l) =>
     l.emphasized && links.has(`${end(l.target)}\0${end(l.source)}`) ? 0.14 : 0
   )
   .nodeLabel((n) => {
     const el = document.createElement("span");
-    el.textContent = `${n.id} · ▤ ${n.count ?? "…"} · ↙ ${
+    el.textContent = `${n.id} · Snapshots ${n.count ?? "…"} · ↙ ${
       n.incoming || 0
     } · ↗ ${n.outgoing || 0}`;
     return el;
@@ -440,6 +443,7 @@ function stopRenderer() {
   rendering = false;
   graph.pauseAnimation();
 }
+canvas.addEventListener("wheel", () => { initialFit = false; }, { passive: true });
 canvas.addEventListener(
   "pointerdown",
   () => {
@@ -690,6 +694,12 @@ function merge(data, source, catalog = false) {
       if (!nodes.has(id)) nodes.set(id, { id, count: 0, captures: new Map() });
     const id = `${edge.source}\0${edge.target}`;
     let link = links.get(id);
+    if (snapshot && !edge.same_domain) {
+      // A later saved backlink supersedes the undirected domain match.
+      const reverse = `${edge.target}\0${edge.source}`;
+      if (links.get(reverse)?.same_domain) links.delete(reverse);
+      if (link?.same_domain) delete link.same_domain;
+    }
     if (!link) {
       link = { ...edge, value: 0, overview: 0 };
       links.set(id, link);
@@ -771,8 +781,10 @@ function layout() {
   for (const l of activeLinks) {
     const a = end(l.source),
       b = end(l.target);
-    nodes.get(a).outgoing++;
-    nodes.get(b).incoming++;
+    if (!l.same_domain) {
+      nodes.get(a).outgoing++;
+      nodes.get(b).incoming++;
+    }
     if (!adjacency.has(a)) adjacency.set(a, new Set());
     if (!adjacency.has(b)) adjacency.set(b, new Set());
     adjacency.get(a).add(b);
@@ -907,14 +919,14 @@ function details() {
   $("selected-domain").textContent = n.id;
   const captures = [...n.captures.values()],
     size = n.size || captures.reduce((sum, c) => sum + c.size, 0);
-  $("selected-count").textContent = `▤ ${n.count ?? "…"}   ↙ ${
+  $("selected-count").textContent = `Snapshots ${n.count ?? "…"}   ↙ ${
     n.incoming || 0
   }   ↗ ${n.outgoing || 0}`;
   const rank =
     n.rank && (n.incoming || n.outgoing) ? pageRank.format(n.rank) : "—";
-  $("node-metrics").textContent = `PageRank ${rank} · ◫ ${
+  $("node-metrics").textContent = `PageRank ${rank} · ${
     captures.length < (n.count || 0) ? "≥ " : ""
-  }${bytes(size)}   ✓ ${captures.filter((c) => c.downloaded).length}   ◷ ${
+  }${bytes(size)}   ✓ ${captures.filter((c) => c.downloaded).length} · ${
     captures.length
       ? new Date(captures.at(-1).created).toLocaleDateString()
       : "·"
@@ -936,8 +948,10 @@ function details() {
       const b = document.createElement("button");
       const incoming = end(l.target) === n.id;
       const target = nodes.get(incoming ? end(l.source) : end(l.target));
-      b.textContent = `${incoming ? "↙" : "↗"} ${target.id} · ${l.value}`;
-      b.style.color = incoming ? incomingColor : outgoingColor;
+      b.textContent = l.same_domain
+        ? `Same domain · ${target.id}`
+        : `${incoming ? "↙" : "↗"} ${target.id} · ${l.value}`;
+      b.style.color = linkColor(l);
       b.onclick = () => select(target, true);
       return b;
     })
@@ -953,7 +967,7 @@ function details() {
         const icon = c.downloaded
           ? "✓"
           : c.status === "started"
-          ? "◌"
+          ? "…"
           : c.status === "failed"
           ? "×"
           : "○";
@@ -994,7 +1008,12 @@ async function streamSnapshot() {
   if (!response.ok || !response.body) throw new Error(String(response.status));
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
-  const accept = (line) => {
+  const accept = async (line) => {
+    // A proxy may deliver many NDJSON frames at once. Yield between batches
+    // so input and rendering can run before consuming the next one.
+    await new Promise(requestAnimationFrame);
+    while (loadingPaused)
+      await new Promise((resume) => { resumeSnapshot = resume; });
     const data = JSON.parse(line);
     for (const capture of data.captures) sampledCaptures.add(capture.id);
     sampled = sampledCaptures.size;
@@ -1008,12 +1027,11 @@ async function streamSnapshot() {
       buffer += value;
       let newline;
       while ((newline = buffer.indexOf("\n")) >= 0) {
-        if (loadingPaused) await new Promise((resume) => { resumeSnapshot = resume; });
-        accept(buffer.slice(0, newline));
+        await accept(buffer.slice(0, newline));
         buffer = buffer.slice(newline + 1);
       }
     }
-    if (buffer) accept(buffer);
+    if (buffer) await accept(buffer);
     catalogDone = linksDone = true;
     root.dataset.complete = root.dataset.linksComplete = "true";
     requestLayout();
@@ -1104,7 +1122,7 @@ async function step() {
     indicator.title = indicator.ariaLabel;
     loadingPaused = true;
     $("play").hidden = false;
-    $("play").textContent = "▶";
+    $("play").classList.add("paused");
     $("play").ariaLabel = "Resume loading";
     $("play").title = "Resume loading";
     console.error(error);
@@ -1115,7 +1133,7 @@ async function step() {
 }
 function togglePause() {
   loadingPaused = !loadingPaused;
-  $("play").textContent = loadingPaused ? "▶" : "Ⅱ";
+  $("play").classList.toggle("paused", loadingPaused);
   $("play").ariaLabel = loadingPaused ? "Resume loading" : "Pause loading";
   $("play").title = $("play").ariaLabel;
   if (!loadingPaused) {
