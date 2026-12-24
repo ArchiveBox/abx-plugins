@@ -28,7 +28,9 @@ const sessions = new Map(),
 const lifetime = 180000;
 // The browser's wasm32 prover can exhaust its 4 GiB address space during
 // reveal even with RAM free on both machines. Check before MPC and on upgrade.
-const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 40960);
+// A local verifier can complete 40 KiB. On the public route, streams
+// closed intermittently at 29,200 bytes even with ample verifier memory.
+const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 24576);
 // The browser sometimes failed to open a mux stream before reveal.
 // Leave room below the failures seen with a 2,500-byte query plus headers.
 const maxSent = Number(process.env.TLSNOTARY_MAX_SENT_BYTES || 2560);

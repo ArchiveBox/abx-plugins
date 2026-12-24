@@ -212,7 +212,7 @@ def test_real_hook_reports_expected_verifier_absence(
         ),
         # The former client default stalled on RFC 9112. The gateway must
         # lower it before registration and the hook must report the actual cap.
-        ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 40960, "9112.html"),
+        ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 24576, "9112.html"),
     ],
 )
 def test_real_hook_reports_explicit_transcript_size_limit(
@@ -351,12 +351,18 @@ def test_real_hook_rejects_a_receipt_signed_by_an_untrusted_key(tmp_path, verifi
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("url", "verifier"),
     [
-        PUBLIC_PROOF_URL,
-        # Multiple TLS records used to starve the browser while MPC was busy.
-        "https://www.rfc-editor.org/rfc/rfc9001.txt",
+        (PUBLIC_PROOF_URL, None),
+        ("https://www.rfc-editor.org/rfc/rfc7541.txt", None),
+        # Keep exercising the browser at 40 KiB with an explicitly configured
+        # local verifier. The public gateway negotiates a smaller budget.
+        (
+            "https://www.rfc-editor.org/rfc/rfc9001.txt",
+            {"TLSNOTARY_MAX_RECV_BYTES": "40960"},
+        ),
     ],
+    indirect=["verifier"],
 )
 def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier, url):
     """A proof that is admitted must be able to finish above its stop reserve.
@@ -440,6 +446,8 @@ def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier,
         assert result.returncode == 0, result.stdout + result.stderr
         assert [record["status"] for record in records] == ["succeeded"], records
         assert (output / "receipt.json").is_file()
+        if url.endswith("rfc7541.txt"):
+            assert 16384 < (output / "response.http").stat().st_size <= 24576
         if url.endswith("rfc9001.txt"):
             assert 32768 < (output / "response.http").stat().st_size <= 40960
         checked = subprocess.run(
