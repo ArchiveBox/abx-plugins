@@ -466,6 +466,10 @@ async function main() {
       "CHROME_TAB_TIMEOUT",
       getEnvInt("CHROME_TIMEOUT", getEnvInt("TIMEOUT", 60))
     );
+    const timeoutMs = timeoutSeconds * 1000;
+    const probeTimeoutMs = processIsLocal
+      ? 1000
+      : Math.min(timeoutMs, Math.max(Math.floor(timeoutMs / 4), 1000), 10000);
     const existingSnapshotSession = await inspectChromeSessionArtifacts(
       OUTPUT_DIR,
       {
@@ -561,10 +565,10 @@ async function main() {
 
     if (isolation === "snapshot") {
       const snapshotSession = await waitForChromeSessionState(OUTPUT_DIR, {
-        timeoutMs: timeoutSeconds * 1000,
+        timeoutMs,
         requireBrowserReady: true,
         requireConnectable: true,
-        probeTimeoutMs: 1000,
+        probeTimeoutMs,
         puppeteer,
       });
       if (!snapshotSession?.cdpUrl) {
@@ -621,10 +625,10 @@ async function main() {
     } else {
       const crawlChromeDir = path.join(CRAWL_DIR, "chrome");
       const crawlSession = await waitForChromeSessionState(crawlChromeDir, {
-        timeoutMs: timeoutSeconds * 1000,
+        timeoutMs,
         requireBrowserReady: true,
         requireConnectable: true,
-        probeTimeoutMs: 1000,
+        probeTimeoutMs,
         puppeteer,
       });
       if (!crawlSession?.cdpUrl) {
