@@ -6,33 +6,39 @@
 .node{display:flex;align-items:baseline;gap:6px;min-width:0;border:1px solid var(--line);border-top:4px solid #64748b;border-radius:9px;background:#fff;padding:14px}
 .node.start{border-top-color:#16805b}.node.end{border-top-color:#8b5aa7}
 .node-label{color:var(--muted);font-size:13px}
-.node a{display:block;font:13px/1.45 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere;text-decoration:none}
+.node a{display:block;color:var(--ink);font:13px/1.45 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere;text-decoration:none}
 .node a b{font-weight:600}
-.node a[href]:hover{color:var(--ink)}
+.node a[href]:hover{color:var(--http)}
 .edge{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:8px 0;overflow-wrap:anywhere}
-/* Keep the timestamp and elapsed time together when the arrow has little room. */
-.edge-info{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:4px 10px}
-.timing{display:flex;justify-content:center;align-items:baseline;gap:6px}
-.timing time{overflow-wrap:normal}
-.elapsed{white-space:nowrap;color:var(--muted);font-size:11px}
-.cause .muted{white-space:nowrap;font-size:11px}
-@media(max-width:440px){
-  .edge-info,.timing{column-gap:4px;letter-spacing:-.1px}
-  .edge-info .cause,.cause .muted,.timing .elapsed,.timing time{font-size:10px}
-  .cause .badge{font-size:inherit;padding:1px 5px;margin-left:3px}
-  .timing time{font-family:inherit}
+.edge-info{display:flex;width:100%;align-items:baseline;flex-wrap:wrap;gap:5px 7px;padding:0 14px;font-size:12px}
+.cause,.origin{display:inline-flex;align-items:baseline;gap:5px}
+.cause{font-weight:600}
+.cause.http{color:var(--http)}
+.cause.javascript{color:var(--js)}
+.cause.meta_refresh{color:var(--meta)}
+.edge:first-child .cause,.cause.http,.origin{white-space:nowrap}
+.edge-info .badge{font-size:11px;padding:1px 5px;font-variant-numeric:tabular-nums}
+.cause .badge,.elapsed{white-space:nowrap}
+.origin .badge{min-width:0;white-space:normal}
+/* Keep the times together when the row wraps, with the exact timestamp at the right edge. */
+.timing{display:flex;flex:1 0 auto;max-width:100%;align-items:baseline;gap:6px}
+.timing time{margin-left:auto;text-align:right;overflow-wrap:normal}
+@media(max-width:600px){
+  .edge-info{padding:0 4px;font-size:11px;column-gap:5px}
 }
 .edge-line{position:relative;height:24px;width:2px;background:#94a3b8;margin:2px}
 .edge-line::after{content:'';position:absolute;right:-4px;bottom:0;border-top:8px solid #94a3b8;border-left:5px solid transparent;border-right:5px solid transparent}
 /* Three page cards and their arrows need enough room for the hop details. */
 @media(min-width:900px){
   .chain.horizontal{flex-direction:row;align-items:center;padding:12px 0 20px}
-  .horizontal .node{flex:0 1 clamp(170px,24vw,240px)}
+  .horizontal .node{flex:0 1 clamp(170px,24vw,240px);padding:10px}
   .horizontal .edge{flex:0 1 clamp(110px,16vw,180px);min-width:min-content;align-self:stretch;align-items:stretch;padding:0 8px}
+  .horizontal .edge:first-child{min-width:128px}
+  .horizontal .edge-info{padding:0;justify-content:center;font-size:11px}
   .horizontal .edge-line{height:2px;width:auto;margin:4px -8px}
   .horizontal .edge-line::after{right:0;bottom:-4px;border-left:8px solid #94a3b8;border-block:5px solid transparent;border-right:0}
 }
-.cause{font-size:12px;font-weight:600}.cause.http{color:var(--http)}.cause.javascript{color:var(--js)}.cause.meta_refresh{color:var(--meta)}.detail{display:block;color:var(--muted);font:11px/1.4 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}.origin{font-size:10px;color:var(--muted)}.muted{color:var(--muted)}@media(max-width:600px){header{padding:10px;gap:8px}nav .label{display:none}nav a{min-width:40px;min-height:40px}main{padding:12px}.panel{padding:14px}.overview .badge:first-of-type{margin-left:0}}
+.detail{display:block;color:var(--muted);font:11px/1.4 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}.origin,.muted{color:var(--muted)}@media(max-width:600px){header{padding:10px;gap:8px}nav .label{display:none}nav a{min-width:40px;min-height:40px}main{padding:12px}.panel{padding:14px min(3vw,14px)}.overview .badge:first-of-type{margin-left:0}}
 </style></head><body>
 <header><h1>{{ plugin_icon }} Redirect Chain</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
 <main id="content"></main>
@@ -68,14 +74,23 @@
     const chain=el('div',null,transitions.length > 2 ? 'chain' : 'chain horizontal');
     let previousDate, previousTime;
     const edgeFor = (record, isInitial = false) => {
-      const info = isInitial ? ['↘', transitions.length ? 'Initial page' : 'Initial and final page'] : typeLabel(record.type);
+      const info = isInitial ? ['↘', 'Initial navigation'] : typeLabel(record.type);
       const edge = el('div', null, 'edge');
-      if (isInitial) edge.append(el('span', record.from_url || 'about:blank', 'origin'));
       const cause = el('span', info[0] + ' ' + info[1], 'cause ' + (record.type || ''));
-      if (record.status) cause.append(el('span', ' ' + record.status, 'badge'));
-      if (record === final) cause.append(el('span', ' · Final page', 'muted'));
+      if (record.status) cause.append(el('span', record.status, 'badge'));
       const details = el('div', null, 'edge-info');
       details.append(cause);
+      // A script can navigate from a different document than the previous recorded destination.
+      let source = isInitial ? 'about:blank' : '';
+      if (record.from_url) {
+        try { source = new URL(record.from_url).hostname || source; } catch {}
+      }
+      if (source) {
+        const origin = el('span', 'from', 'origin');
+        origin.append(el('span', source, 'badge'));
+        details.append(origin);
+      }
+      if (record === final || !final) details.append(el('span', 'to final page', 'muted'));
       edge.append(details);
       if (record.content) edge.append(el('span', record.content, 'detail'));
       const timestamp = Date.parse(record.timestamp);
@@ -86,12 +101,12 @@
         const time = el('time', label, 'detail');
         time.dateTime = time.title = record.timestamp;
         const timing = el('div', null, 'timing');
-        timing.append(time);
         const elapsed = timestamp - previousTime;
         if (elapsed >= 0) {
           const duration = elapsed < 1000 ? elapsed + 'ms' : elapsed / 1000 + 's';
-          timing.append(el('span', 'after ' + duration, 'elapsed'));
+          timing.append(el('span', 'after ' + duration, 'badge elapsed'));
         }
+        timing.append(time);
         details.append(timing);
         previousDate = date;
       }
