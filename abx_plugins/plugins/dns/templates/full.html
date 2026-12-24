@@ -83,43 +83,41 @@
     if(!groups.size && !checks.length && !domain?.server)return;
     const details=el('details',null,'domain-records');
     details.append(el('summary','DNS details'));
-    // Long keys, signatures and policy records need no DOM nodes until opened.
-    details.addEventListener('toggle',()=>{
-      if(!details.open||details.children.length>1)return;
-      if(domain?.server){
-        const source=el('div',null,'muted');
-        source.append(el('span',new Date(domain.ts).toLocaleString()+' · '),el('code',domain.server));
-        details.append(source);
-      }
-      const order=['CNAME','HTTPS','TLSA','CAA','NS','SOA','DNSLink','AT Protocol','MX','SPF','DMARC'];
-      const rows=[...groups.values()].sort((a,b)=>order.indexOf(a.type)-order.indexOf(b.type)||a.name.localeCompare(b.name));
-      for(const {type,name,values} of rows){
-        const line=el('div',null,'rr'),data=el('div');
-        line.append(el('strong',type),el('code',name,'muted'),data);
-        for(const row of values.values()){
-          const value=el('code',row.value);
-          if(row.ttl!=null)value.title='TTL '+row.ttl+' s';
-          data.append(value);
-          if(row.type==='TLSA'){
-            if(row.validated)data.append(el('span','DNSSEC verified','badge'));
-            if(typeof row.matches==='boolean'){
-              const badge=el('span',row.matches?'Certificate match':'No match in saved chain','badge');
-              if(row.fingerprint256)badge.title='SHA-256 '+row.fingerprint256;
-              data.append(badge);
-            }
+    details.open=true;
+    if(domain?.server){
+      const source=el('div',null,'muted');
+      source.append(el('span',new Date(domain.ts).toLocaleString()+' · '),el('code',domain.server));
+      details.append(source);
+    }
+    const order=['CNAME','HTTPS','TLSA','CAA','NS','SOA','DNSLink','AT Protocol','MX','SPF','DMARC'];
+    const rows=[...groups.values()].sort((a,b)=>order.indexOf(a.type)-order.indexOf(b.type)||a.name.localeCompare(b.name));
+    for(const {type,name,values} of rows){
+      const line=el('div',null,'rr'),data=el('div');
+      line.append(el('strong',type),el('code',name,'muted'),data);
+      for(const row of values.values()){
+        const value=el('code',row.value);
+        if(row.ttl!=null)value.title='TTL '+row.ttl+' s';
+        data.append(value);
+        if(row.type==='TLSA'){
+          if(row.validated)data.append(el('span','DNSSEC verified','badge'));
+          if(typeof row.matches==='boolean'){
+            const badge=el('span',row.matches?'Certificate match':'No match in saved chain','badge');
+            if(row.fingerprint256)badge.title='SHA-256 '+row.fingerprint256;
+            data.append(badge);
           }
         }
-        details.append(line);
       }
-      for(const item of checks){
-        const proof=el('details');
-        proof.append(el('summary','DNSSEC evidence · '+item.type+' · '+item.status));
-        proof.addEventListener('toggle',()=>{
-          if(proof.open && proof.children.length===1)proof.append(el('pre',[item.ts,item.server,item.answer,item.trace||item.error].filter(Boolean).join('\n')));
-        });
-        details.append(proof);
-      }
-    });
+      details.append(line);
+    }
+    for(const item of checks){
+      const proof=el('details');
+      proof.append(el('summary','DNSSEC evidence · '+item.type+' · '+item.status));
+      proof.addEventListener('toggle',()=>{
+        if(proof.open && proof.children.length===1)proof.append(el('pre',[item.ts,item.server,item.answer,item.trace||item.error].filter(Boolean).join('\n')));
+      });
+      details.append(proof);
+    }
+
     return details;
   }
   fetch(output).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(text=>{
