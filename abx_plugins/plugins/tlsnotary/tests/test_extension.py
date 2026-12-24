@@ -1,4 +1,4 @@
-"""Exercise the removable mux correction through the real preparation hook."""
+"""Check the installed beta.1 extension through the real preparation hook."""
 
 import hashlib
 import json
@@ -9,7 +9,6 @@ import pytest
 
 from abx_plugins.plugins.base.testing import install_required_binary_from_config
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import setup_test_env
-from abx_plugins.plugins.tlsnotary.vendor.mux_overlay import OVERLAY_DIR, _apply_delta
 
 PLUGIN_DIR = Path(__file__).resolve().parents[1]
 PREPARE_HOOK = PLUGIN_DIR / "on_CrawlSetup__80_tlsnotary_prepare.py"
@@ -22,7 +21,6 @@ def installed_extension(tmp_path):
         {
             "TLSNOTARY_ENABLED": "true",
             "TLSNOTARY_EXTENSION_DIR": "",
-            "TLSNOTARY_MUX_PATCH_ENABLED": "true",
         },
     )
     install_required_binary_from_config(PLUGIN_DIR, "tlsnotary", env=env)
@@ -48,7 +46,7 @@ def prepare(env):
     )
 
 
-def test_prepare_applies_mux_overlay_without_changing_download(installed_extension):
+def test_prepare_checks_beta1_without_changing_download(installed_extension):
     env, source = installed_extension
     before = {
         str(path.relative_to(source)): hashlib.sha256(path.read_bytes()).hexdigest()
@@ -64,16 +62,13 @@ def test_prepare_applies_mux_overlay_without_changing_download(installed_extensi
     assert prepared.returncode == 0, prepared.stderr
     metadata_path = Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json"
     metadata = json.loads(metadata_path.read_text())
-    assert metadata["mux_patch"] == 2
-    destination = Path(metadata["unpacked_path"])
-    assert destination != source and destination != legacy
-    assert destination.name.endswith("-mux2")
-    overlay = json.loads((OVERLAY_DIR / "manifest.json").read_text())
-    for name, specification in overlay["files"].items():
-        assert (
-            hashlib.sha256((destination / name).read_bytes()).hexdigest()
-            == specification["output_sha256"]
-        )
+    assert metadata["version"] == "0.1.1"
+    assert metadata["build"]["sources"]["tlsn"] == (
+        "40a069565a2eaecbb5e691dbc634be20e8498daf"
+    )
+    assert Path(metadata["unpacked_path"]) == source.resolve()
+    for name, digest in metadata["build"]["bundles"].items():
+        assert before[name] == digest
     # A second real preparation checks the cached output rather than mutating it.
     prepared_again = prepare(env)
     assert prepared_again.returncode == 0, prepared_again.stderr
@@ -87,7 +82,13 @@ def test_prepare_applies_mux_overlay_without_changing_download(installed_extensi
 
 @pytest.mark.parametrize(
     "filename",
-    ["tlsn_wasm_bg.wasm", "c215ca8b495a7eadf02b.wasm", "71.bundle.js", "tlsn_wasm.js"],
+    [
+        "tlsn_wasm_bg.wasm",
+        "687e50ef751da9924a5c.wasm",
+        "538e76306708aed6eb39.wasm",
+        "offscreen.bundle.js",
+        "background.bundle.js",
+    ],
 )
 def test_prepare_rejects_changed_upstream_assets(installed_extension, filename):
     env, source = installed_extension
@@ -95,7 +96,7 @@ def test_prepare_rejects_changed_upstream_assets(installed_extension, filename):
     target.write_bytes(target.read_bytes() + b"corruption")
     result = prepare(env)
     assert result.returncode != 0
-    assert f"mux overlay input checksum mismatch: {filename}" in result.stderr
+    assert f"extension checksum mismatch: {filename}" in result.stderr
     assert not (Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json").exists()
     assert not list((Path(env["PERSONAS_DIR"]) / ".tlsnotary").glob("*mux*"))
 
@@ -103,15 +104,15 @@ def test_prepare_rejects_changed_upstream_assets(installed_extension, filename):
 def test_prepare_rejects_a_different_release(installed_extension):
     env, source = installed_extension
     manifest = json.loads((source / "manifest.json").read_text())
-    manifest["version"] = "0.1.0.1502"
+    manifest["version"] = "0.1.0.1501"
     (source / "manifest.json").write_text(json.dumps(manifest))
     result = prepare(env)
     assert result.returncode != 0
-    assert "requires release 0.1.0.1501" in result.stderr
+    assert "requires extension 0.1.1" in result.stderr
     assert not (Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json").exists()
 
 
-@pytest.mark.parametrize("filename", ["tlsn_wasm_bg.wasm", "71.bundle.js"])
+@pytest.mark.parametrize("filename", ["tlsn_wasm_bg.wasm", "offscreen.bundle.js"])
 def test_prepare_rejects_changed_cached_assets(installed_extension, filename):
     env, _source = installed_extension
     result = prepare(env)
@@ -123,52 +124,36 @@ def test_prepare_rejects_changed_cached_assets(installed_extension, filename):
     target.write_bytes(target.read_bytes() + b"corruption")
     result = prepare(env)
     assert result.returncode != 0
-    assert "Prepared extension differs from the pinned version" in result.stderr
+    assert f"extension checksum mismatch: {filename}" in result.stderr
     assert target.read_bytes().endswith(b"corruption"), (
         "Never silently replace a changed cache"
     )
 
 
-def test_mux_delta_reconstructs_pinned_wasm_and_rejects_damage(installed_extension):
-    _env, source = installed_extension
-    specification = json.loads((OVERLAY_DIR / "manifest.json").read_text())
-    patch = (OVERLAY_DIR / "tlsn_wasm_bg.wasm.bsdiff").read_bytes()
-    assert hashlib.sha256(patch).hexdigest() == specification["patch_sha256"]
-    source_patch = (OVERLAY_DIR / "prover.patch").read_bytes()
-    assert (
-        hashlib.sha256(source_patch).hexdigest() == specification["prover_patch_sha256"]
-    )
-    wasm = specification["files"]["tlsn_wasm_bg.wasm"]
-    original = (source / "tlsn_wasm_bg.wasm").read_bytes()
-    output = _apply_delta(original, patch, wasm["output_size"])
-    assert hashlib.sha256(output).hexdigest() == wasm["output_sha256"]
-    for damaged in (b"invalid!" + patch[8:], patch[:31], patch[:-1]):
-        with pytest.raises((ValueError, OSError)):
-            _apply_delta(original, damaged, wasm["output_size"])
-
-
-def test_prepare_can_disable_mux_patch_and_switch_back(installed_extension):
+def test_prepare_rejects_rewritten_bundle_manifest(installed_extension):
     env, source = installed_extension
-    env["TLSNOTARY_MUX_PATCH_ENABLED"] = "false"
+    # A swapped bundle plus its own checksum must still fail the release pin.
+    bundle = source / "offscreen.bundle.js"
+    bundle.write_bytes(bundle.read_bytes() + b"corruption")
+    path = source / "archivebox-build.json"
+    build = json.loads(path.read_text())
+    build["bundles"][bundle.name] = hashlib.sha256(bundle.read_bytes()).hexdigest()
+    path.write_text(json.dumps(build))
+    result = prepare(env)
+    assert result.returncode != 0
+    assert "build manifest checksum mismatch" in result.stderr
+    assert not (Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json").exists()
+
+
+def test_prepare_checks_explicit_source_build(installed_extension):
+    env, source = installed_extension
+    env["TLSNOTARY_EXTENSION_DIR"] = str(source)
     result = prepare(env)
     assert result.returncode == 0, result.stderr
-    metadata_path = Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json"
-    metadata = json.loads(metadata_path.read_text())
-    assert metadata["mux_patch"] == 0
-    unpatched = Path(metadata["unpacked_path"])
-    for name in ("tlsn_wasm_bg.wasm", "c215ca8b495a7eadf02b.wasm"):
-        assert (unpatched / name).read_bytes() == (source / name).read_bytes()
-    assert metadata["export_patch"] == 2
-    assert (unpatched / "offscreen.bundle.js").read_bytes() != (
-        source / "offscreen.bundle.js"
-    ).read_bytes()
-    env["TLSNOTARY_MUX_PATCH_ENABLED"] = "true"
+    manifest = source / "archivebox-build.json"
+    build = json.loads(manifest.read_text())
+    del build["bundles"]["tlsn_wasm_bg.wasm"]
+    manifest.write_text(json.dumps(build))
     result = prepare(env)
-    assert result.returncode == 0, result.stderr
-    patched_metadata = json.loads(metadata_path.read_text())
-    assert patched_metadata["mux_patch"] == 2
-    assert Path(patched_metadata["unpacked_path"]) != unpatched
-    env["TLSNOTARY_MUX_PATCH_ENABLED"] = "false"
-    result = prepare(env)
-    assert result.returncode == 0, result.stderr
-    assert json.loads(metadata_path.read_text()) == metadata
+    assert result.returncode != 0
+    assert "manifest omits tlsn_wasm_bg.wasm" in result.stderr

@@ -15,14 +15,14 @@
     {
       "name": "tlsnotary",
       "binproviders": "env,chromewebstore",
-      "min_version": null,
+      "min_version": "0.1.1",
       "overrides": {
         "chromewebstore": {
           "install_args": [
-            "gcfkkledipjbgdbimfpijgbkhajiaaph",
+            "tlsnotary-beta1-0e1a8a39",
             "--name=tlsnotary",
-            "--url=https://github.com/tlsnotary/tlsn-extension/releases/download/0.1.0.1501/extension-0.1.0.1501.zip",
-            "--sha256=1c312ad4305653b8d9351cf3eac46de4222a43be513260bf53053cfa1de45155"
+            "--url=https://github.com/ArchiveBox/abx-plugins/releases/download/tlsnotary-beta1-0e1a8a39/tlsnotary-beta1-extension.zip",
+            "--sha256=66bfc4b7960c9bb20242b4b8b382063097253139e3592906910a26f3706eaeb4"
           ]
         }
       }
@@ -40,11 +40,6 @@
       "default": false,
       "description": "Enable private extension proofs; significantly increases archiving time and bandwidth."
     },
-    "TLSNOTARY_MUX_PATCH_ENABLED": {
-      "type": "boolean",
-      "default": true,
-      "description": "Keep final proof frames and let the browser process network events while the prover waits for TLS."
-    },
     "TLSNOTARY_VERIFIER_URL": {
       "type": "string",
       "default": "https://tlsnotary.archivebox.io",
@@ -58,7 +53,7 @@
     "TLSNOTARY_EXTENSION_DIR": {
       "type": "string",
       "default": "",
-      "description": "Local extension directory produced by vendor/build.py; requires its matching source-built verifier. Empty uses the pinned upstream release."
+      "description": "Local extension directory produced by vendor/build.py for a matching verifier. Empty uses the pinned beta.1 build."
     },
     "TLSNOTARY_TIMEOUT": {
       "type": "integer",
@@ -69,10 +64,10 @@
     },
     "TLSNOTARY_MAX_RECV_BYTES": {
       "type": "integer",
-      "default": 40960,
+      "default": 393216,
       "minimum": 1024,
-      "maximum": 262144,
-      "description": "Maximum complete HTTP response bytes. Oversized pages produce noresults with an explicit warning; assets and video streams are excluded."
+      "maximum": 393216,
+      "description": "Maximum complete HTTP response bytes including headers and the encoded body. Oversized responses produce noresults."
     },
     "TLSNOTARY_MAX_SENT_BYTES": {
       "type": "integer",

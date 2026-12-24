@@ -54,11 +54,15 @@ await test(
       .publicKey.export({ type: "spki", format: "der" })
       .toString("base64");
     await assert.rejects(verifyReceipt(receipt, body, wrongKey), /signature/);
+    const encoded = parseResponse(body);
     console.log(
       JSON.stringify({
         server: verified.server_name,
         status: verified.status,
         response_bytes: body.length,
+        encoding: encoded.encoding || "identity",
+        encoded_body_bytes: encoded.body.length,
+        decoded_body_bytes: verified.body.length,
         receipt_bytes: fs.statSync(path.join(dir, "receipt.json")).size,
         tamper_checks: 5,
       })

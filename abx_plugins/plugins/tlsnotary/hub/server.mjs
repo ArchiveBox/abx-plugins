@@ -29,15 +29,14 @@ const sessions = new Map(),
   byId = new Map(),
   receipts = new Map();
 const lifetime = 180000;
-// The browser's wasm32 prover can exhaust its 4 GiB address space during
-// reveal even with RAM free on both machines. Check before MPC and on upgrade.
-// Proofs around 47 KB hit the WASM allocation limit intermittently.
-const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 40960);
+// The beta.1 verifier has a 120 s deadline. Leave margin below the
+// 436 KB proofs that took up to 81 s locally, including the response headers.
+const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 393216);
 // The browser sometimes failed to open a mux stream before reveal.
 // Leave room below the failures seen with a 2,500-byte query plus headers.
 const maxSent = Number(process.env.TLSNOTARY_MAX_SENT_BYTES || 2560);
-if (!Number.isInteger(maxRecv) || maxRecv < 1024 || maxRecv > 262144)
-  throw new Error("TLSNOTARY_MAX_RECV_BYTES must be an integer from 1024 to 262144");
+if (!Number.isInteger(maxRecv) || maxRecv < 1024 || maxRecv > 393216)
+  throw new Error("TLSNOTARY_MAX_RECV_BYTES must be an integer from 1024 to 393216");
 if (!Number.isInteger(maxSent) || maxSent < 512 || maxSent > 16384)
   throw new Error("TLSNOTARY_MAX_SENT_BYTES must be an integer from 512 to 16384");
 function proofMemoryAvailable(required) {

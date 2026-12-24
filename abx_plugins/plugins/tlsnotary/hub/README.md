@@ -3,9 +3,9 @@
 This directory is a complete Docker Compose deployment. Copy it to your server;
 it needs no ArchiveBox checkout, Node installation, Rust toolchain, or files from
 its parent directory. The gateway serves the public verification UI and signs
-compact receipts after the pinned official TLSNotary verifier completes MPC.
+compact receipts after the pinned ArchiveBox TLSNotary beta.1 verifier completes MPC.
 
-Install Docker with Compose v2.26 or newer and curl. The published gateway and official
+Install Docker with Compose v2.26 or newer and curl. The published gateway and beta.1
 verifier images are amd64, so an ARM host needs Docker's amd64 emulation. Allow up to 3 GiB
 for the verifier, 256 MiB for the gateway, and another 128 MiB for cloudflared
 when using the `public` profile, plus memory for the host OS. One session runs at a

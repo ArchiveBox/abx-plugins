@@ -30,13 +30,11 @@ temporary directory printed by abx-dl contains the capture; choose a persistent
 `--dir` for your archive. With an installed abx-dl environment, the equivalent
 capture command is `TLSNOTARY_ENABLED=true abx-dl dl --plugins=title,screenshot,tlsnotary URL`.
 
-`config.json` declares Chrome and the SHA-256-pinned official extension ZIP.
-The setup hook copies the extension into the persona's plugin cache and applies
-version-checked changes: return existing commitment openings and the received
-transcript to the local caller before cleanup, remove the opening debug log, and
-let Chrome position approval/managed windows inside the headless screen. The default installation needs no Rust compiler. A matching source build is
-available for the upstream performance fixes described below. See
-[the upstream API audit](research/EXTENSION_API_AUDIT.md).
+`config.json` pins the [ArchiveBox TLSNotary beta.1 extension](https://github.com/ArchiveBox/abx-plugins/releases/tag/tlsnotary-beta1-0e1a8a39)
+by SHA-256. The setup hook checks the build manifest and bundle hashes before
+loading extension 0.1.1. This build exports commitment openings and the received
+transcript locally. Its matching verifier is pinned by digest in the server Compose file.
+The default response budget is 384 KiB including headers and the encoded body.
 
 The hook uses Chrome's persisted snapshot target and sends the extension's own
 `PLUGIN_CONFIRM_RESPONSE` RPC through its offscreen document over CDP. It uses no
@@ -55,14 +53,10 @@ deadlines remain failures. `succeeded` always requires a verified proof.
 
 ## Source build with upstream performance fixes
 
-The optional [vendored build](vendor/README.md) applies [MPZ #455](https://github.com/tlsnotary/mpz2/pull/455)
-(bounded gate-OT allocation and consistency-buffer reuse) and
-[TLSN #1197](https://github.com/tlsnotary/tlsn/pull/1197) (readiness-driven wakeups).
-Build and use **both** the extension and verifier: they share an MPC protocol
-revision. Point `TLSNOTARY_EXTENSION_DIR` at the generated `extension/` directory
-and `TLSNOTARY_VERIFIER_URL`/`TLSNOTARY_TRUSTED_KEY` at the matching verifier.
-The normal pinned release remains the default. No service is deployed or
-restarted by the build command.
+The [vendored builder](vendor/README.md) produces a matched extension and verifier
+with `--profile beta1`. Both peers must use the same MPC protocol revision.
+Set `TLSNOTARY_EXTENSION_DIR` to the generated `extension/` directory and point
+`TLSNOTARY_VERIFIER_URL` and `TLSNOTARY_TRUSTED_KEY` at the matching verifier.
 
 ## Output and verification
 
@@ -121,7 +115,7 @@ The bundled key must match the deployed service; a new self-hosted server has it
 own key. Check `/key` independently before relying on an instance.
 
 The gateway allows one session by default, enforces request/response allocation caps and
-180-second deadlines, and signs only verifier webhooks containing a full-response
+a 180-second session deadline, and signs only verifier webhooks containing a full-response
 HASH commitment. The webhook listener and upstream verifier are isolated on a
 private Docker network. Public endpoints require no authentication. The bridge
 connects only to public IPv4 addresses on port 443, pinning DNS resolution.
@@ -136,7 +130,7 @@ and a third received HTTP 503. See [measured results](tests/RESULTS.md).
 
 YouTube's watch page did not complete within 180 seconds; ordinary title and
 screenshot outputs still succeeded. Large-response hashing remains constrained by
-the pinned upstream extension. This plugin does not certify video prefixes.
+the browser and the verifier’s 120-second deadline. This plugin does not certify video prefixes.
 
 The public hostname for the endpoint and verification UI is
 https://tlsnotary.archivebox.io/. It is a Cloudflare CNAME alias to the existing

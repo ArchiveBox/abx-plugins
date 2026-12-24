@@ -197,10 +197,10 @@ def test_real_hook_reports_expected_verifier_absence(
 
 
 @pytest.mark.parametrize(
-    ("setting", "limit", "direction", "effective", "rfc"),
+    ("setting", "limit", "direction", "effective", "rfc", "verifier"),
     [
-        ("TLSNOTARY_MAX_RECV_BYTES", 1024, "response", 1024, "8441.txt"),
-        ("TLSNOTARY_MAX_SENT_BYTES", 512, "request", 512, "8441.txt"),
+        ("TLSNOTARY_MAX_RECV_BYTES", 1024, "response", 1024, "8441.txt", None),
+        ("TLSNOTARY_MAX_SENT_BYTES", 512, "request", 512, "8441.txt", None),
         # A long request used to reach MPC and fail opening a mux stream.
         pytest.param(
             "TLSNOTARY_MAX_SENT_BYTES",
@@ -208,12 +208,23 @@ def test_real_hook_reports_expected_verifier_absence(
             "request",
             2560,
             "9052.txt?" + "a" * 2500,
+            None,
             id="long-query",
         ),
         # The former client default stalled on RFC 9112. The gateway must
         # lower it before registration and the hook must report the actual cap.
-        ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 40960, "9112.html"),
+        (
+            "TLSNOTARY_MAX_RECV_BYTES",
+            131072,
+            "response",
+            40960,
+            "9112.html",
+            {"TLSNOTARY_MAX_RECV_BYTES": "40960"},
+        ),
+        # RFC 8881 is just beyond the beta.1 gateway's default after gzip.
+        ("TLSNOTARY_MAX_RECV_BYTES", 393216, "response", 393216, "8881.txt", None),
     ],
+    indirect=["verifier"],
 )
 def test_real_hook_reports_explicit_transcript_size_limit(
     tmp_path,
@@ -361,6 +372,7 @@ def test_real_hook_rejects_a_receipt_signed_by_an_untrusted_key(tmp_path, verifi
         # At this size a burst of proof messages used to exhaust the
         # verifier's mux streams before the gateway paced delivery.
         ("https://www.rfc-editor.org/rfc/rfc9001.txt", None),
+        ("https://www.rfc-editor.org/rfc/rfc5661.txt", None),
     ],
     indirect=["verifier"],
 )
@@ -464,6 +476,15 @@ def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier,
             check=False,
         )
         assert checked.returncode == 0, checked.stdout + checked.stderr
+        if url.endswith("rfc5661.txt"):
+            # Count the compressed body after HTTP chunk decoding. Neither
+            # headers nor a large inflated document can meet the target.
+            proof = json.loads(checked.stdout.splitlines()[0])
+            assert proof["encoding"] == "gzip"
+            assert proof["encoded_body_bytes"] >= 250 * 1024
+            assert proof["decoded_body_bytes"] > proof["encoded_body_bytes"]
+            assert proof["response_bytes"] <= 393216
+            assert proof["tamper_checks"] == 5
         assert peak - baseline > 0
         assert peak - baseline + reserves["stop"] <= reserves["start"], (
             peak - baseline,

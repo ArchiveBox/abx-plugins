@@ -232,7 +232,7 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
             json.dumps(
                 {
                     "type": "register",
-                    "maxRecvData": 40960,
+                    "maxRecvData": 393216,
                     "maxSentData": 2560,
                     "sessionData": {
                         "receiptId": uuid.uuid4().hex + uuid.uuid4().hex,
@@ -253,12 +253,12 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
         with urllib.request.urlopen(f"{url}/session", timeout=2) as response:
             assert json.load(response) == {
                 "ok": True,
-                "maxRecvData": 40960,
+                "maxRecvData": 393216,
                 "maxSentData": 2560,
             }
         # A direct WebSocket client can skip the preflight. Neither limit
         # may consume verifier capacity if exceeded by even one byte.
-        for recv, sent in [(40961, 2560), (40960, 2561)]:
+        for recv, sent in [(393217, 2560), (393216, 2561)]:
             with connect(websocket_url, open_timeout=5) as client:
                 client.send(
                     json.dumps(
@@ -421,8 +421,8 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(
 
 @pytest.fixture(scope="module")
 def tlsnotary_env(tmp_path_factory):
-    # Download the pinned extension once. The prepare hook still patches a
-    # separate copy under each persona, with its own browser and proof state.
+    # Share the pinned extension download. Each crawl checks the bundle
+    # hashes and maintains its own browser and proof state.
     env, extensions = chrome_extension_install_env(
         tmp_path_factory.mktemp("tlsnotary-ext"),
     )

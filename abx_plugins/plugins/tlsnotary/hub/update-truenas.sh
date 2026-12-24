@@ -26,7 +26,7 @@ release=$(curl -fsS --max-time 20 "$compose" |
   docker compose --env-file /dev/null -p tlsnotary -f - --profile public config --format json --no-path-resolution)
 next=$(jq -ce --arg image "$image" --argjson release "$release" '
   $release.services as $s |
-  select($s.verifier.image | test("^ghcr.io/tlsnotary/tlsn-extension/demo-verifier-server@sha256:[0-9a-f]{64}$")) |
+  select($s.verifier.image | test("^ghcr[.]io/archivebox/tlsnotary-gateway@sha256:[0-9a-f]{64}$")) |
   select($s.cloudflared.image | test("^cloudflare/cloudflared@sha256:[0-9a-f]{64}$")) |
   .services.gateway.image = $image |
   .services.verifier.image = $s.verifier.image |
