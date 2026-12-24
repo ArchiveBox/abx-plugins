@@ -27,7 +27,7 @@
 }
 .edge-line{position:relative;height:24px;width:2px;background:#94a3b8;margin:2px}
 .edge-line::after{content:'';position:absolute;right:-4px;bottom:0;border-top:8px solid #94a3b8;border-left:5px solid transparent;border-right:5px solid transparent}
-/* Three page cards and their arrows need enough room for the hop details. */
+/* Even short chains need room for the URL cards and hop details. */
 @media(min-width:900px){
   /* Share spare width on short chains and keep every arrow inside the card height. */
   .chain.horizontal{flex-direction:row;padding:8px 0}
@@ -72,7 +72,7 @@
     const records=parseJsonl(text),initial=records.find(r=>r.type==='initial'),transitions=records.filter(r=>r.type!=='initial'&&r.to_url),start=initial?.to_url||transitions[0]?.from_url,final=transitions.at(-1);
     const panel=el('section',null,'panel'),overview=el('div',null,'overview');overview.append(el('strong','🧭 Navigation path'),el('span',transitions.length+' hop'+(transitions.length===1?'':'s'),'badge'));if(transitions.some(r=>r.type==='http'))overview.append(el('span','HTTP','badge'));if(transitions.some(r=>r.type==='javascript'))overview.append(el('span','⚡ Script / navigation','badge'));if(transitions.some(r=>r.type==='meta_refresh'))overview.append(el('span','⏱ Meta','badge'));panel.append(overview);
     // Count only redirects, since the initial navigation also draws an arrow.
-    const chain=el('div',null,transitions.length > 2 ? 'chain' : 'chain horizontal');
+    const chain=el('div',null,transitions.length >= 2 ? 'chain' : 'chain horizontal');
     let previousDate, previousTime;
     const edgeFor = (record, isInitial = false) => {
       const info = isInitial ? ['↘', 'Initial navigation'] : typeLabel(record.type);
