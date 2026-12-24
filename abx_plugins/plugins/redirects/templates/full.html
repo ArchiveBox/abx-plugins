@@ -112,6 +112,34 @@
     append('hash', hash);
     return a;
   };
+  // Decode only the visible text after diffing so links and returning IDs keep their raw spelling.
+  const decodeLink = link => {
+    const changes = [];
+    const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const raw = node.data;
+      const decoded = raw.replace(/(?:%[\da-f]{2})+/gi, run => {
+        try {
+          const text = decodeURIComponent(run);
+          return /[\p{Cc}\p{Bidi_Control}]/u.test(text) ? run : text;
+        } catch { return run; }
+      });
+      if (raw !== decoded) changes.push({node, raw, decoded});
+    }
+    if (!changes.length) return;
+    const update = () => {
+      const selection = getSelection();
+      const showRaw = link.matches(':hover,:focus,:active') || (!selection.isCollapsed && selection.containsNode(link, true));
+      for (const {node, raw, decoded} of changes) {
+        const text = showRaw ? raw : decoded;
+        if (node.data !== text) node.data = text;
+      }
+    };
+    link.onmouseenter = link.onmouseleave = link.onfocus = link.onblur = update;
+    link.onclick = () => link.focus({preventScroll:true});
+    document.addEventListener('selectionchange', update);
+    update();
+  };
   const parseJsonl=text=>text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).flatMap(line=>{try{return[JSON.parse(line)]}catch{return[]}});
   const typeLabel=type=>({http:['↳','HTTP'],javascript:['⚡','JavaScript / navigation'],meta_refresh:['⏱','Meta refresh']}[type]||['↪',String(type||'Redirect').replaceAll('_',' ')]);const content=document.getElementById('content');
   const palette = ['#8338ec', '#ca8a04', '#2563eb', '#c026d3', '#0891b2', '#854d0e', '#3730a3', '#ea820b', '#475569', '#a78bfa'];
@@ -203,11 +231,14 @@
     chain.append(edgeFor(initial || {}, true), urlNode(start, 1, 'start'));
     transitions.forEach((record, index) => {
       let destination = record.to_url;
-      try { destination = new URL(record.to_url, record.from_url || start).href; } catch {}
+      if (!/^https?:\/\//i.test(destination)) {
+        try { destination = new URL(record.to_url, record.from_url || start).href; } catch {}
+      }
       chain.append(edgeFor(record), urlNode(destination, index + 2, record === final ? 'end' : ''));
     });
     if (transitions.length > 2 && returning.size) highlightReturning();
     panel.append(chain);content.append(panel);
+    chain.querySelectorAll('.node a[href*="%"]').forEach(decodeLink);
   }).catch(()=>content.append(el('div','Unable to read redirect data.','panel muted')));
 })();
 </script></body></html>
