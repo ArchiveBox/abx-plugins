@@ -252,6 +252,7 @@ def view(request, *, host, data=False, asset=None):
     if asset is not None:
         if asset not in {
             "graph.mjs",
+            "snapshot.mjs",
             "graph.css",
             "rank.js",
             "vendor/3d-force-graph.min.js",
@@ -442,10 +443,38 @@ def snapshot_neighborhood(host, request, root_capture):
     looked_up = {root}
     remote_budget = 16
 
+    checked_icons = set()
+
     def frame(urls, links, same_domain=False):
+        # Apply the collection's public suffix rules without changing which
+        # URLs enter the BFS frontier. Only look up each site's saved icon once.
+        domains = target_domains(host, request, list(urls))
+        icons = {}
+        if len(checked_icons) < 30:
+            pending = [
+                d for d in dict.fromkeys(domains.values()) if d not in checked_icons
+            ]
+            pending = pending[: 30 - len(checked_icons)]
+            if pending:
+                checked_icons.update(pending)
+                icons = host.domain_favicons(
+                    request,
+                    pending,
+                    preferred={
+                        domains[url]: captures[url]["id"]
+                        for url in urls
+                        if url in captures and url in domains
+                    },
+                )
         return {
             "nodes": [
-                {"id": url, "column": positions[url], "count": int(url in captures)}
+                {
+                    "id": url,
+                    "column": positions[url],
+                    "count": int(url in captures),
+                    "domain": domains.get(url),
+                    "favicon": icons.get(domains.get(url)),
+                }
                 for url in urls
             ],
             "links": [

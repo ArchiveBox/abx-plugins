@@ -305,6 +305,15 @@
     pointer-events: none;
     overflow: hidden;
   }
+  .node-icon {
+    position: absolute;
+    left: 0;
+    top: 0;
+    object-fit: contain;
+    background: white;
+    border-radius: 50%;
+    pointer-events: none;
+  }
   .node-label {
     position: absolute;
     left: 0;
@@ -331,6 +340,33 @@
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 4px;
+  }
+  .domain:has(img:not([hidden])) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .domain[aria-expanded] span::before {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-1px) rotate(-45deg);
+    margin-right: 8px;
+  }
+  .domain[aria-expanded="true"] {
+    background: var(--graph-hover);
+  }
+  .domain[aria-expanded="true"] span::before {
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .domain.url {
+    padding-left: 24px;
+  }
+  .domain-urls {
+    max-height: 22vh;
+    overflow-y: auto;
+    scrollbar-width: thin;
   }
   .domain small {
     grid-column: 1/-1;
@@ -435,6 +471,27 @@
   }
   #labels {
     z-index: 1;
+  }
+  @media (max-width: 760px) {
+    /* Keep the root node and its click target clear of the domain list. */
+    :scope[data-snapshot] :is(#graph, #labels) {
+      inset: 52px 0 32%;
+    }
+    :scope[data-snapshot] aside {
+      display: flex;
+      flex-direction: column;
+      inset: 68% 12px 12px;
+      width: auto;
+    }
+    :scope[data-snapshot] #distribution {
+      display: none;
+    }
+    :scope[data-snapshot] #domains {
+      max-height: none;
+    }
+    :scope[data-snapshot] #axis {
+      bottom: 32%;
+    }
   }
   @media (min-width: 761px) {
     #domains {

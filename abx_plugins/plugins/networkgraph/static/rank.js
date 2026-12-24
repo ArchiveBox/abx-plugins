@@ -45,7 +45,7 @@ function layoutSnapshot(dimensions, nodes) {
     n.x = Math.cos(angle) * distance;
     n.y = Math.sin(angle) * distance;
     n.z = dimensions === 3 ? Math.sin(i * 2.25) * distance * 0.5 : 0;
-    n.radius = hop === 0 ? 10 : 5;
+    n.radius = hop === 0 ? 10 : 5 + Math.min(4, Math.log2(n.count || 1));
     n.community = URL.canParse(n.id) ? new URL(n.id).hostname : n.id;
   }
   publishLayout(dimensions, nodes, []);
