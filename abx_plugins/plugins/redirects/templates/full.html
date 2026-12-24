@@ -9,11 +9,19 @@
 .node a{display:block;font:13px/1.45 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere;text-decoration:none}
 .node a b{font-weight:600}
 .node a[href]:hover{color:var(--ink)}
-.edge{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:8px;overflow-wrap:anywhere}
+.edge{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:8px 0;overflow-wrap:anywhere}
+/* Keep the timestamp and elapsed time together when the arrow has little room. */
+.edge-info{display:flex;align-items:baseline;justify-content:center;flex-wrap:wrap;gap:4px 10px}
 .timing{display:flex;justify-content:center;align-items:baseline;gap:6px}
 .timing time{overflow-wrap:normal}
 .elapsed{white-space:nowrap;color:var(--muted);font-size:11px}
 .cause .muted{white-space:nowrap;font-size:11px}
+@media(max-width:440px){
+  .edge-info,.timing{column-gap:4px;letter-spacing:-.1px}
+  .edge-info .cause,.cause .muted,.timing .elapsed,.timing time{font-size:10px}
+  .cause .badge{font-size:inherit;padding:1px 5px;margin-left:3px}
+  .timing time{font-family:inherit}
+}
 .edge-line{position:relative;height:24px;width:2px;background:#94a3b8;margin:2px}
 .edge-line::after{content:'';position:absolute;right:-4px;bottom:0;border-top:8px solid #94a3b8;border-left:5px solid transparent;border-right:5px solid transparent}
 /* Three page cards and their arrows need enough room for the hop details. */
@@ -66,7 +74,9 @@
       const cause = el('span', info[0] + ' ' + info[1], 'cause ' + (record.type || ''));
       if (record.status) cause.append(el('span', ' ' + record.status, 'badge'));
       if (record === final) cause.append(el('span', ' · Final page', 'muted'));
-      edge.append(cause);
+      const details = el('div', null, 'edge-info');
+      details.append(cause);
+      edge.append(details);
       if (record.content) edge.append(el('span', record.content, 'detail'));
       const timestamp = Date.parse(record.timestamp);
       if (record.timestamp) {
@@ -82,7 +92,7 @@
           const duration = elapsed < 1000 ? elapsed + 'ms' : elapsed / 1000 + 's';
           timing.append(el('span', 'after ' + duration, 'elapsed'));
         }
-        edge.append(timing);
+        details.append(timing);
         previousDate = date;
       }
       // A missing timestamp breaks the interval so the next hop never spans two steps.
