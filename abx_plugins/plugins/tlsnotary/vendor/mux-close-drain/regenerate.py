@@ -68,9 +68,9 @@ def main() -> None:
         if hashlib.sha256(payload).hexdigest() != digest:
             raise ValueError(f"Pinned download checksum mismatch: {filename}")
         (output / filename).write_bytes(payload)
-    for name in ("Dockerfile", "mux-close-drain.patch"):
+    for name in ("Dockerfile", "mux-close-drain.patch", "prover.patch"):
         shutil.copy2(ROOT / name, output / name)
-    image = "abx-tlsnotary-mux-overlay:64722f7-close-drain-1"
+    image = "abx-tlsnotary-mux-overlay:64722f7-close-drain-2"
     subprocess.run(
         ["docker", "build", "--platform", "linux/amd64", "--tag", image, str(output)],
         check=True,

@@ -8,16 +8,11 @@ function readNumber(file) {
   return value;
 }
 
-// A real proof grows Chrome's memory before its cleanup: the resident set of
-// the browser process tree rose 2.2-2.5 GiB during real proofs (an upper bound,
-// since new extension processes also count shared pages). The client stops a
-// proof once headroom falls below PROOF_STOP_HEADROOM_BYTES, so it must only
-// start one with room for that whole growth plus the stop reserve, and other
-// snapshots on the same host keep allocating meanwhile. Admitting at a flat
-// 2 GiB let a proof on a host with ~2 GiB free run for minutes and then be
-// stopped at 0.43 GiB with no proof.
+// A 39 KiB response grew the client cgroup by over 3 GiB from admission to
+// peak. Include the stop reserve at admission so the browser can finish
+// even as other snapshots allocate memory on the same host.
 const GIB = 1024 ** 3;
-const PROOF_PEAK_BYTES = 3 * GIB;
+const PROOF_PEAK_BYTES = 3.5 * GIB;
 const PROOF_STOP_HEADROOM_BYTES = GIB / 2;
 const PROOF_START_HEADROOM_BYTES = PROOF_PEAK_BYTES + PROOF_STOP_HEADROOM_BYTES;
 

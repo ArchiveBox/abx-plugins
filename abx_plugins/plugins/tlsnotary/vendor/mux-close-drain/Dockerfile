@@ -11,6 +11,8 @@ COPY tlsn.tar.gz tlsn-utils.tar.gz mux-close-drain.patch /tmp/
 RUN printf '%s\n' 'f119bebd606782842d906068b171a0d73c492f03d8f2ef1dc3016c352729607c  /tmp/tlsn.tar.gz' 'db1a058dd27bcaa879ec6ad0f7867cd9d07192ce0e6493ab096488dbcf57eede  /tmp/tlsn-utils.tar.gz' '5128e2c747bd4656526bed16aae71cbdf1f95f545d0111439b2e643ba8c11bde  /tmp/mux-close-drain.patch' | sha256sum -c && mkdir -p /home/runner/work/tlsn/tlsn && tar xzf /tmp/tlsn.tar.gz -C /home/runner/work/tlsn/tlsn --strip-components=1 && mkdir -p /home/runner/work/tlsn/tlsn/vendor/tlsn-utils && tar xzf /tmp/tlsn-utils.tar.gz -C /home/runner/work/tlsn/tlsn/vendor/tlsn-utils --strip-components=1
 WORKDIR /home/runner/work/tlsn/tlsn
 RUN printf '\n[patch."https://github.com/tlsnotary/tlsn-utils"]\ntlsn-mux = { path = "vendor/tlsn-utils/mux/mux" }\n' >> Cargo.toml && sed -i '/^name = "tlsn-mux"$/,/^$/ { /^source = /d; }' Cargo.lock && cd vendor/tlsn-utils && patch --batch --fuzz=0 -p1 -i /tmp/mux-close-drain.patch
+COPY prover.patch /tmp/
+RUN echo 'b916a7ce568b0a878b3856b4d9ce60d3a14efd755dc8f6edcfd085abcfec36eb  /tmp/prover.patch' | sha256sum -c && patch --batch --fuzz=0 -p1 -i /tmp/prover.patch
 ENV CC=clang-18 CARGO_BUILD_JOBS=4 RUSTUP_TOOLCHAIN=nightly-2026-05-21
 WORKDIR /home/runner/work/tlsn/tlsn/crates/wasm
 RUN test "$(rustc --version)" = "rustc 1.97.0-nightly (b954122bb 2026-05-20)" && cargo build --locked --lib --profile wasm --target wasm32-unknown-unknown && wasm-bindgen ../../target/wasm32-unknown-unknown/wasm/tlsn_wasm.wasm --out-dir pkg --typescript --target web && wasm-opt pkg/tlsn_wasm_bg.wasm -o pkg/tlsn_wasm_bg.opt.wasm -O && mv pkg/tlsn_wasm_bg.opt.wasm pkg/tlsn_wasm_bg.wasm

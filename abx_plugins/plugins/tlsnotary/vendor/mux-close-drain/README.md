@@ -4,16 +4,18 @@
 can discard an accepted final proof frame during shutdown, leaving the verifier
 waiting. `mux-close-drain.patch` backports only the receiver drain from
 [tlsn-utils #122](https://github.com/tlsnotary/tlsn-utils/commit/67aab0bced6950530f960d89d866405e4557bd02).
+The prover also repeatedly wakes itself while buffered TLS data waits for MPC,
+starving browser I/O. `prover.patch` wakes it when the TLS client becomes ready.
 Protocol, verifier, proof checks, deadlines and retries are unchanged.
 
 **Optional:** TLSNotary defaults off. With it enabled, set
 `TLSNOTARY_MUX_PATCH_ENABLED=false` to use the official WASM, accepting the
-upstream shutdown bug. Local-proof export and window-position fixes remain;
+upstream shutdown and scheduling bugs. Local-proof export and window-position fixes remain;
 without export ArchiveBox cannot save its proof. Explicit source builds via
 `TLSNOTARY_EXTENSION_DIR` bypass this overlay and need their matching verifier.
 
-**Runtime:** `../mux_overlay.py` applies a 24,974-byte BSDIFF40 delta with Python's
-standard library to both WASM copies in a separate `0.1.0.1501-export2-mux1`
+**Runtime:** `../mux_overlay.py` applies a 25,398-byte BSDIFF40 delta with Python's
+standard library to both WASM copies in a separate `0.1.0.1501-export2-mux2`
 cache. Opt-out uses `0.1.0.1501-export2`; neither modifies the official download
 or older caches. Input, delta, output and original JS-glue hashes are checked.
 Corruption fails closed, never silently disables the fix. No Rust/Docker/build
@@ -32,7 +34,7 @@ checks and `tests/test_navigation_headers.py` for real browser proofs, including
 signature and tamper rejection. The separate performance builder is not this fix.
 
 **Remove when:** the pinned official extension's published WASM contains #122
-or equivalent, and setup plus real-proof tests pass. A merged PR or newer version
+or equivalent, handles pending TLS I/O without spinning, and passes setup and real-proof tests. A merged PR or newer version
 alone is insufficient. Remove the conditional import/call, config flag,
 `mux_patch` metadata and cache suffix from the prepare hook/config; delete this
 directory, `../mux_overlay.py` and overlay-specific tests. Retain old caches.

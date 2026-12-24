@@ -43,7 +43,7 @@
     "TLSNOTARY_MUX_PATCH_ENABLED": {
       "type": "boolean",
       "default": true,
-      "description": "Apply the temporary upstream mux-close fix. False keeps official WASM (final proof frames may be lost); local proof export remains enabled."
+      "description": "Keep final proof frames and let the browser process network events while the prover waits for TLS."
     },
     "TLSNOTARY_VERIFIER_URL": {
       "type": "string",
@@ -69,7 +69,7 @@
     },
     "TLSNOTARY_MAX_RECV_BYTES": {
       "type": "integer",
-      "default": 16384,
+      "default": 40960,
       "minimum": 1024,
       "maximum": 262144,
       "description": "Maximum complete HTTP response bytes. Oversized pages produce noresults with an explicit warning; assets and video streams are excluded."

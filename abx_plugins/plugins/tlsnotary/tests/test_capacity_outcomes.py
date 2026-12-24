@@ -203,7 +203,7 @@ def test_real_hook_reports_expected_verifier_absence(
         ("TLSNOTARY_MAX_SENT_BYTES", 512, "request", 512, "8441.txt"),
         # The former client default stalled on RFC 9112. The gateway must
         # lower it before registration and the hook must report the actual cap.
-        ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 16384, "9112.html"),
+        ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 40960, "9112.html"),
     ],
 )
 def test_real_hook_reports_explicit_transcript_size_limit(
@@ -341,7 +341,15 @@ def test_real_hook_rejects_a_receipt_signed_by_an_untrusted_key(tmp_path, verifi
                 assert {name: (output / name).read_bytes() for name in saved} == saved
 
 
-def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier):
+@pytest.mark.parametrize(
+    "url",
+    [
+        PUBLIC_PROOF_URL,
+        # Multiple TLS records used to starve the browser while MPC was busy.
+        "https://www.rfc-editor.org/rfc/rfc9001.txt",
+    ],
+)
+def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier, url):
     """A proof that is admitted must be able to finish above its stop reserve.
 
     Otherwise a host with just enough admission headroom spends minutes in MPC
@@ -365,7 +373,6 @@ def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier)
     )
     assert reserves["ram"] > 0, reserves
 
-    url = PUBLIC_PROOF_URL
     with chrome_session(
         tmp_path,
         test_url=url,
@@ -424,6 +431,22 @@ def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier)
         assert result.returncode == 0, result.stdout + result.stderr
         assert [record["status"] for record in records] == ["succeeded"], records
         assert (output / "receipt.json").is_file()
+        if url.endswith("rfc9001.txt"):
+            assert 32768 < (output / "response.http").stat().st_size <= 40960
+        checked = subprocess.run(
+            [
+                env["NODE_BINARY"],
+                str(CHECK_CAPTURE),
+                str(output),
+                verifier["TLSNOTARY_TRUSTED_KEY"],
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert checked.returncode == 0, checked.stdout + checked.stderr
         assert peak - baseline > 0
         assert peak - baseline + reserves["stop"] <= reserves["start"], (
             peak - baseline,

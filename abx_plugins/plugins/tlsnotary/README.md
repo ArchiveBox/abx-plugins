@@ -46,7 +46,7 @@ managed auth window when finished or cancelled. It disconnects
 from the shared browser without closing it. Proof failure produces a failed plugin
 result; other archiving outputs remain available.
 
-Before loading the prover, the hook requires 3.5 GiB of available RAM within
+Before loading the prover, the hook requires 4 GiB of available RAM within
 the host and container limits. Disk swap is excluded from proof headroom. It
 cancels its own proof if that headroom falls below 512 MiB, leaving the original
 snapshot tab and shared browser open. Insufficient memory or an unavailable verifier produces `noresults` with an

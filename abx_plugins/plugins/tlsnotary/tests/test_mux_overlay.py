@@ -64,9 +64,10 @@ def test_prepare_applies_mux_overlay_without_changing_download(installed_extensi
     assert prepared.returncode == 0, prepared.stderr
     metadata_path = Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json"
     metadata = json.loads(metadata_path.read_text())
-    assert metadata["mux_patch"] == 1
+    assert metadata["mux_patch"] == 2
     destination = Path(metadata["unpacked_path"])
     assert destination != source and destination != legacy
+    assert destination.name.endswith("-mux2")
     overlay = json.loads((OVERLAY_DIR / "manifest.json").read_text())
     for name, specification in overlay["files"].items():
         assert (
@@ -96,7 +97,7 @@ def test_prepare_rejects_changed_upstream_assets(installed_extension, filename):
     assert result.returncode != 0
     assert f"mux overlay input checksum mismatch: {filename}" in result.stderr
     assert not (Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json").exists()
-    assert not list((Path(env["PERSONAS_DIR"]) / ".tlsnotary").glob("*mux1"))
+    assert not list((Path(env["PERSONAS_DIR"]) / ".tlsnotary").glob("*mux*"))
 
 
 def test_prepare_rejects_a_different_release(installed_extension):
@@ -133,6 +134,10 @@ def test_mux_delta_reconstructs_pinned_wasm_and_rejects_damage(installed_extensi
     specification = json.loads((OVERLAY_DIR / "manifest.json").read_text())
     patch = (OVERLAY_DIR / "tlsn_wasm_bg.wasm.bsdiff").read_bytes()
     assert hashlib.sha256(patch).hexdigest() == specification["patch_sha256"]
+    source_patch = (OVERLAY_DIR / "prover.patch").read_bytes()
+    assert (
+        hashlib.sha256(source_patch).hexdigest() == specification["prover_patch_sha256"]
+    )
     wasm = specification["files"]["tlsn_wasm_bg.wasm"]
     original = (source / "tlsn_wasm_bg.wasm").read_bytes()
     output = _apply_delta(original, patch, wasm["output_size"])
@@ -161,7 +166,7 @@ def test_prepare_can_disable_mux_patch_and_switch_back(installed_extension):
     result = prepare(env)
     assert result.returncode == 0, result.stderr
     patched_metadata = json.loads(metadata_path.read_text())
-    assert patched_metadata["mux_patch"] == 1
+    assert patched_metadata["mux_patch"] == 2
     assert Path(patched_metadata["unpacked_path"]) != unpatched
     env["TLSNOTARY_MUX_PATCH_ENABLED"] = "false"
     result = prepare(env)

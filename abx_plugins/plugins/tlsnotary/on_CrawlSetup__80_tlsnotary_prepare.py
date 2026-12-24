@@ -57,7 +57,7 @@ if config.TLSNOTARY_ENABLED:
     if json.loads((source / "manifest.json").read_text())["version"] != "0.1.0.1501":
         raise RuntimeError("TLSNotary export patch requires release 0.1.0.1501")
     mux_enabled = config.TLSNOTARY_MUX_PATCH_ENABLED
-    cache_version = "0.1.0.1501-export2" + ("-mux1" if mux_enabled else "")
+    cache_version = "0.1.0.1501-export2" + ("-mux2" if mux_enabled else "")
     destination = Path(config.PERSONAS_DIR) / ".tlsnotary" / cache_version
     destination.parent.mkdir(parents=True, exist_ok=True)
     with (destination.parent / "prepare.lock").open("a+b") as lock:
@@ -124,9 +124,9 @@ if config.TLSNOTARY_ENABLED:
             background.write_text(
                 background_script.replace(managed_position, "width:t,height:s}"),
             )
-            # alpha.15 can drop the final proof frame at mux close (tlsn-utils #122).
-            # Remove this block/vendor resource once the pinned official WASM ships
-            # that fix and setup + real-proof tests pass; see vendor/mux-close-drain.
+            # alpha.15 can drop the final frame at mux close and spin waiting for
+            # TLS readiness. Retain both fixes until the official WASM handles
+            # both cases. See vendor/mux-close-drain for the removal checks.
             # Explicit opt-out uses upstream WASM, never a silent corruption fallback.
             mux_files = (
                 "tlsn_wasm_bg.wasm",
@@ -165,7 +165,7 @@ if config.TLSNOTARY_ENABLED:
                 "unpacked_path": str(destination.resolve()),
                 "version": "0.1.0.1501",
                 "export_patch": 2,
-                "mux_patch": int(mux_enabled),
+                "mux_patch": 2 if mux_enabled else 0,
                 "bundle_sha256": hashlib.sha256(script.encode()).hexdigest(),
             },
         ),
