@@ -248,7 +248,7 @@ try {
   const key='{{ tlsnotary_trusted_key|escapejs }}';
   const result=key ? await verifyReceipt(receipt,response,key) : await verifyArchivedReceipt(receipt,response);
   const signer=VERIFIER_KEYS.find(entry=>entry.publicKey===result.publicKey);
-  status.textContent='Content signed + attested to by '+(signer?.hosts.includes(verifier?.host) ? verifier.host : signer?.hosts[0] || 'trusted verifier key');status.classList.add('success');
+  status.textContent='Content signed + attested to by '+(signer?.hosts.includes(verifier?.host) ? verifier.host : 'trusted verifier key');status.classList.add('success');
   hash.textContent=result.hash;hash.title=result.hash;
 } catch(error) {status.textContent='Verification failed: '+error.message;status.classList.add('failed');}
 

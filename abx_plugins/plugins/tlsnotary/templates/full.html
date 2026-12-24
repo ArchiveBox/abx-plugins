@@ -128,7 +128,7 @@
         byId('key').value = result.publicKey;
         const signer = VERIFIER_KEYS.find(entry => entry.publicKey === result.publicKey);
         const host = metadata.verifier_url && new URL(metadata.verifier_url).host;
-        const verifierHost = signer?.hosts.includes(host) ? host : signer?.hosts[0] || 'trusted verifier key';
+        const verifierHost = signer?.hosts.includes(host) ? host : 'trusted verifier key';
         const statusHash = el('code', result.hash, 'status-hash'); statusHash.title = result.hash;
         byId('status').replaceChildren(el('span', 'Content signed + attested to by ' + verifierHost)); byId('status').className = 'status verified';
         byId('summary').replaceChildren(statusHash);
