@@ -50,6 +50,7 @@
     const panel=el('section',null,'panel'),overview=el('div',null,'overview');overview.append(el('strong','🧭 Navigation path'),el('span',transitions.length+' hop'+(transitions.length===1?'':'s'),'badge'));if(transitions.some(r=>r.type==='http'))overview.append(el('span','HTTP','badge'));if(transitions.some(r=>r.type==='javascript'))overview.append(el('span','⚡ Script / navigation','badge'));if(transitions.some(r=>r.type==='meta_refresh'))overview.append(el('span','⏱ Meta','badge'));panel.append(overview);
     // Count only redirects, since the initial navigation also draws an arrow.
     const chain=el('div',null,transitions.length > 2 ? 'chain' : 'chain horizontal');
+    let previousDate;
     const edgeFor = (record, isInitial = false) => {
       const info = isInitial ? ['↗', 'Initial navigation'] : typeLabel(record.type);
       const edge = el('div', null, 'edge');
@@ -58,7 +59,15 @@
       if (record.status) cause.append(el('span', ' ' + record.status, 'badge'));
       edge.append(cause);
       if (record.content) edge.append(el('span', record.content, 'detail'));
-      if (record.timestamp) edge.append(el('time', record.timestamp, 'detail'));
+      if (record.timestamp) {
+        // The hook writes UTC ISO timestamps, so a date change marks midnight in the capture.
+        const [date, clock] = String(record.timestamp).split('T');
+        const label = clock && date === previousDate ? clock : String(record.timestamp).replace('T', ' ');
+        const time = el('time', label, 'detail');
+        time.dateTime = time.title = record.timestamp;
+        edge.append(time);
+        previousDate = date;
+      }
       edge.append(el('span', null, 'edge-line'));
       return edge;
     };
