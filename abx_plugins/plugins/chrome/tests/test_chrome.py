@@ -1580,6 +1580,23 @@ def test_chrome_launch_configures_downloads_via_cdp_not_profile_prefs():
             kill_chromium_session(chrome_launch_process, chrome_dir)
 
 
+def test_crawl_daemon_reports_lost_browser(tmp_path):
+    env = _isolated_test_env(tmp_path, CHROME_ISOLATION="crawl", CHROME_HEADLESS="true")
+    chrome_dir = Path(env["CRAWL_DIR"]) / "chrome"
+    launch, cdp_url = launch_chromium_session(env, chrome_dir, "lost-browser")
+    try:
+        # Lose the real browser after readiness, while the hook is still
+        # responsible for keeping the shared session alive for future tabs.
+        assert _probe_browser_page_via_cdp(cdp_url, env)["targetId"]
+        assert launch._chrome_pid and launch._chrome_pid > 0
+        os.kill(launch._chrome_pid, signal.SIGKILL)
+        assert launch.wait(timeout=15) == 1
+        assert "SIGKILL" in launch._stderr_log.read_text()
+        assert not (chrome_dir / "cdp_url.txt").exists()
+    finally:
+        kill_chromium_session(launch, chrome_dir)
+
+
 def test_chrome_launch_and_tab_creation(chrome_test_url):
     """Integration test: Launch Chrome at crawl level and create tab at snapshot level."""
     with tempfile.TemporaryDirectory() as tmpdir:

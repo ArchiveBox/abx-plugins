@@ -84,6 +84,7 @@ let launchInProgress = true;
 let cleanupRequestedDuringLaunch = false;
 let launchPublished = false;
 let stopExportSweep = null;
+let browserExited = false;
 
 function recordLaunch(pid) {
   chromePid = pid;
@@ -139,7 +140,7 @@ async function cleanup() {
         console.error(`[*] Could not close browser export targets: ${error.message}`);
       }
     }
-    if (shouldCloseOnCleanup || cleanupDuringLocalLaunch) {
+    if (shouldCloseOnCleanup || cleanupDuringLocalLaunch || browserExited) {
       console.error(`shutting down ${CHROME_BINARY} cleanly...`);
       const closed = await closeBrowserInChromeSession({
         cdpUrl: chromeCdpUrl,
@@ -155,6 +156,7 @@ async function cleanup() {
         );
         process.exit(1);
       }
+      if (browserExited) process.exit(1);
       console.error(`${CHROME_BINARY} exited successfully`);
       console.log(JSON.stringify({ succeeded: true, skipped: false })); // we launched and we killed it (nothing was skipped)
     } else {
@@ -229,6 +231,17 @@ async function main() {
       onSpawn: (spawnedSession) => {
         startupPhase = "browser-spawned";
         recordLaunch(spawnedSession.pid);
+        // The daemon owns the shared browser. Report its loss to the crawl
+        // before the runner sends every remaining URL to a dead CDP endpoint.
+        spawnedSession.process.once("exit", (code, signal) => {
+          if (!launchPublished || cleanupPromise || cleanupRequestedDuringLaunch) return;
+          browserExited = true;
+          console.error(`ERROR: ${CHROME_BINARY} exited before cleanup (code=${code}, signal=${signal})`);
+          cleanup().catch((error) => {
+            console.error(error);
+            process.exit(1);
+          });
+        });
       },
       onCdpReady: (readySession) => {
         startupPhase = "cdp-ready";
