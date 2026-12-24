@@ -492,11 +492,11 @@ def _check_proof_memory(tmp_path, verifier, url, *, timeout=90):
             # headers nor a large inflated document can meet the target.
             # Node 22 writes a TAP header before the receipt. Require exactly
             # one result, independent of the test reporter's other output.
-            (proof,) = [
+            (proof,) = (
                 json.loads(line)
                 for line in checked.stdout.splitlines()
                 if line.startswith("{")
-            ]
+            )
             assert proof["encoding"] == "gzip"
             assert proof["encoded_body_bytes"] >= 250 * 1024
             assert proof["decoded_body_bytes"] > proof["encoded_body_bytes"]

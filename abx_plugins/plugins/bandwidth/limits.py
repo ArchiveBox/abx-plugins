@@ -108,7 +108,12 @@ def get_snapshot_admission(host, config, ip_public):
                 )
         usage = list(
             _usage(
-                _rules(limits, domain), ip_public or "", domain, windows, now, authority
+                _rules(limits, domain),
+                ip_public or "",
+                domain,
+                windows,
+                now,
+                authority,
             ),
         )
         due = max((row[3] for row in usage), default=0)

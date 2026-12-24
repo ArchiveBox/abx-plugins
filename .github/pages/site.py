@@ -103,10 +103,20 @@ def render_homepage_metadata(output, config):
         "name": "ArchiveBox",
         "url": "https://archivebox.io/",
         "logo": "https://archivebox.io/assets/icon.png",
-        "sameAs": ["https://github.com/ArchiveBox", "https://x.com/ArchiveBoxApp", "https://www.linkedin.com/company/archivebox/"],
+        "sameAs": [
+            "https://github.com/ArchiveBox",
+            "https://x.com/ArchiveBoxApp",
+            "https://www.linkedin.com/company/archivebox/",
+        ],
     }
     publisher = {"@id": organization["@id"]}
-    website = {"@type": "WebSite", "@id": base + "#website", "url": base, "name": "ArchiveBox", "publisher": publisher}
+    website = {
+        "@type": "WebSite",
+        "@id": base + "#website",
+        "url": base,
+        "name": "ArchiveBox",
+        "publisher": publisher,
+    }
     path = output / "index.html"
     text = path.read_text()
     page = Page()
@@ -121,11 +131,20 @@ def render_homepage_metadata(output, config):
         "inLanguage": "en",
         "description": page.metadata["description"],
     }
-    graph = {"@context": "https://schema.org", "@graph": [organization, website, product]}
+    graph = {
+        "@context": "https://schema.org",
+        "@graph": [organization, website, product],
+    }
     payload = json.dumps(graph, ensure_ascii=False).replace("<", "\\u003c")
     if "<!-- ARCHIVEBOX:JSON-LD -->" not in text:
         text = text.replace("</head>", "<!-- ARCHIVEBOX:JSON-LD -->\n</head>", 1)
-    path.write_text(replace_block(text, "JSON-LD", f'<script type="application/ld+json">{payload}</script>'))
+    path.write_text(
+        replace_block(
+            text,
+            "JSON-LD",
+            f'<script type="application/ld+json">{payload}</script>',
+        ),
+    )
 
 
 def render(output, source=None, baseurl=""):
@@ -188,9 +207,11 @@ def render(output, source=None, baseurl=""):
     (output / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
         + entries
-        + "</urlset>\n"
+        + "</urlset>\n",
     )
-    (output / "robots.txt").write_text(f'User-agent: *\nAllow: /\n\nSitemap: {config["url"]}sitemap.xml\n')
+    (output / "robots.txt").write_text(
+        f"User-agent: *\nAllow: /\n\nSitemap: {config['url']}sitemap.xml\n",
+    )
     # Site build provenance is independent of all original screenshot manifests.
     provenance_path = output / "build.json"
     provenance = (
