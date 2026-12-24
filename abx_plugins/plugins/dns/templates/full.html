@@ -4,6 +4,8 @@
 :root{color-scheme:light;--ink:#202b36;--muted:#64748b;--line:#e2e6eb;--accent:#446b97;--paper:#fff;--bg:#f5f6f8;--blue:#3b6f9e;--green:#16805b;--red:#b84040}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font-family-primary, system-ui, sans-serif)}header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;background:var(--paper);border-bottom:1px solid var(--line)}h1{font-size:17px;margin:0}h2{font-size:16px;margin:0}h3{font-size:13px;margin:0 0 8px;color:var(--muted);font-weight:600}nav{display:flex;gap:6px;margin-left:auto}nav a,button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);padding:6px 9px;text-decoration:none;font:inherit;cursor:pointer}nav a:hover,button:hover{background:#edf2f7}a{color:var(--accent);overflow-wrap:anywhere}main{max-width:1180px;margin:0 auto;padding:24px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:16px}.badge{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:5px;background:#f1f5f9;padding:2px 7px;font-size:12px;color:#475569}.mono,code{font:12px/1.5 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}.muted{color:var(--muted)}.host-head{display:flex;align-items:center;gap:9px;margin-bottom:16px;flex-wrap:wrap}.host-head .badge{margin-left:auto}.map{display:grid;grid-template-columns:minmax(180px,1.15fr) 32px minmax(160px,.8fr) 32px minmax(180px,1fr);gap:8px;align-items:stretch}.column{display:flex;flex-direction:column;gap:8px}.node{min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fbfcfd}.node.request{border-left:4px solid var(--blue)}.node.answer{border-left:4px solid var(--green)}.node.error{border-left-color:var(--red);background:#fff8f8}.node.resolver{border-style:dashed}.node strong,.node a{display:block;overflow-wrap:anywhere}.meta{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}.meta span{font-size:11px;color:var(--muted)}.arrow{display:grid;place-items:center;color:#94a3b8;font-size:20px}.resolver-note{font-size:11px;color:var(--muted);margin-top:7px}.copyline{display:flex;align-items:center;gap:6px}.copyline code{min-width:0;flex:1}.copy{padding:2px 5px;font-size:10px}@media(max-width:720px){header{padding:10px;gap:8px}nav .label{display:none}main{padding:12px}.panel{padding:14px}.map{grid-template-columns:1fr}.arrow{transform:rotate(90deg);height:24px}.host-head .badge{margin-left:0}}
 @media(max-width:600px){nav a{min-width:40px;min-height:40px}header{flex-wrap:wrap}nav{flex-shrink:0}main{min-width:0}}
 .node.resolver{font-size:12px;overflow-wrap:anywhere}.resolver .copyline{flex-wrap:wrap}.resolver .copyline code{flex:1 1 auto}.resolver .copyline span{font-size:11px}
+@media(min-width:721px) and (max-width:900px){main{padding:14px}.panel{padding:12px}.resolver .copyline{gap:4px}.node.resolver{padding:10px 8px}.resolver .copyline span{font-size:10px}.resolver .copyline code,.map h3,.map .badge,.node.resolver{font-size:11px}.map{grid-template-columns:minmax(0,1.1fr) 18px minmax(176px,1fr) 18px minmax(182px,1fr)}}
+.resolver .egress{display:flex;flex-wrap:wrap;gap:0 6px;font-size:11px}
 .column{min-width:0}h2,.meta{overflow-wrap:anywhere}
 @media(max-width:720px){.arrow{width:24px;justify-self:center}}
 </style></head><body>
@@ -37,23 +39,36 @@
     }else if(service)line.firstChild.after(el('span',service,'muted'));
     node.append(line);
     if(configured && configured!==observed && (!useLabel || service))node.append(el('div',configured));
-    const ip=info?.egress?.ip;
+    const matches=Array.isArray(info?.diagnostics)?info.diagnostics.filter(m=>typeof m?.service==='string'):[];
+    const ip=info?.egress?.ip,egress=el('div',null,'egress muted');
     if(typeof ip==='string'){
       const showNetwork=observed && useLabel!==observed;
       if(showNetwork)node.append(el('div',observed));
-      if(!ip.includes(':') || !observed)node.append(el('div','Egress '+ip,'muted'));
+      if(!ip.includes(':') || (!observed && !matches.length))egress.append(el('span','Egress '+ip));
       node.title=[ns,info.query,ip].filter(Boolean).join(' · ');
     }
+    // The provider diagnostic can pass through a forwarding resolver. It
+    // identifies a possible service, not the exact address Chrome queried.
+    for(const match of matches){
+      const name=match.service==='Cloudflare 1.1.1.1'?'1.1.1.1':match.service;
+      const protocols=Array.isArray(match.protocols)?match.protocols.map(p=>p?.protocol):[];
+      const transport=protocols.map(p=>p==='doh'?'DoH':p==='dot'?'DoT':'').filter(Boolean);
+      const hint=el('i',['maybe: '+name,...transport].join(' · '));
+      hint.title=[match.service,match.query,...protocols].join(' · ');
+      egress.append(hint);
+    }
+    if(egress.childElementCount)node.append(egress);
     return node;
   };
   fetch(output).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(text=>{
     const records=parseJsonl(text),groups=new Map(),resolversByServer=new Map();
-    let configuredAt;
+    let configuredAt,dnssec;
     // Resolver data is shared by every host in this capture. Older files
     // contain only the nameserver addresses on individual answers.
     records.forEach(record=>{
       if(record?.type==='RESOLVERS'){
         configuredAt=record.ts;
+        dnssec=record.dnssec;
         if(Array.isArray(record.resolvers))for(const info of record.resolvers){
           if(typeof info?.server==='string')resolversByServer.set(info.server,info);
         }
@@ -65,7 +80,17 @@
       const panel=el('section',null,'panel'),head=el('div',null,'host-head');head.append(el('span','◉'),el('h2',hostname),el('span',items.length+' record'+(items.length===1?'':'s'),'badge'));panel.append(head);
       const map=el('div',null,'map'),requests=el('div',null,'column'),answers=el('div',null,'column'),resolvers=el('div',null,'column');requests.append(el('h3','REQUESTS'));answers.append(el('h3','ANSWERS'));resolvers.append(el('h3','CONFIGURED RESOLVERS'));
       const requestKeys=new Set();items.forEach(item=>{const key=String(item.requestId||'')+'|'+String(item.url||'');if(requestKeys.has(key)||(!item.url&&!item.requestId))return;requestKeys.add(key);const node=el('div',null,'node request');node.append(safeLink(item.url,item.url||'Browser request'));const meta=el('div',null,'meta');if(item.requestId)meta.append(el('span','id '+item.requestId));if(item.protocol)meta.append(el('span',item.protocol.toUpperCase()));node.append(meta);requests.append(node)});if(requests.children.length===1){const node=el('div',null,'node request');node.append(el('strong','Observed hostname'),el('span','No request URL recorded','muted'));requests.append(node)}
-      items.forEach(item=>{const node=el('div',null,'node answer'+(item.type==='NXDOMAIN'?' error':''));const line=el('div');line.append(el('span',(item.type==='NXDOMAIN'?'✕ ':'● ')+(item.type||'DNS'),'badge'));node.append(line,item.ip?copyLine(item.ip):el('strong','Name not resolved'));const meta=el('div',null,'meta');if(item.port)meta.append(el('span','port '+item.port));if(item.source)meta.append(el('span','via '+item.source));if(item.ts){const date=new Date(item.ts);meta.append(el('span',Number.isNaN(date.valueOf())?item.ts:date.toLocaleString()))}node.append(meta);if(item.error)node.append(el('div',item.error,'resolver-note'));answers.append(node)});
+      items.forEach(item=>{const node=el('div',null,'node answer'+(item.type==='NXDOMAIN'?' error':''));const line=el('div');line.append(el('span',(item.type==='NXDOMAIN'?'✕ ':'● ')+(item.type||'DNS'),'badge'));
+        if(item.ip && dnssec?.hostname===hostname && dnssec.type===item.type){
+          const matches=Array.isArray(dnssec.addresses) && dnssec.addresses.includes(item.ip);
+          const verified=dnssec.status==='validated' && matches;
+          const status=verified?'verified':dnssec.status==='validated'?'IP differs':dnssec.status;
+          const badge=el('span','DNSSEC '+status,'badge');
+          if(verified)badge.style.color='var(--green)';
+          badge.title=[dnssec.validator,dnssec.server,dnssec.ts].join(' · ');
+          line.append(' ',badge);
+        }
+        node.append(line,item.ip?copyLine(item.ip):el('strong','Name not resolved'));const meta=el('div',null,'meta');if(item.port)meta.append(el('span','port '+item.port));if(item.source)meta.append(el('span','via '+item.source));if(item.ts){const date=new Date(item.ts);meta.append(el('span',Number.isNaN(date.valueOf())?item.ts:date.toLocaleString()))}node.append(meta);if(item.error)node.append(el('div',item.error,'resolver-note'));answers.append(node)});
       const nameservers=[...new Set(items.flatMap(item=>Array.isArray(item.nameservers)?item.nameservers:[]))];
       for(const ns of nameservers){
         if(typeof ns==='string')resolvers.append(resolverNode(ns,resolversByServer.get(ns)));

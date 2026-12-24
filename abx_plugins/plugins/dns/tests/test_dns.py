@@ -158,12 +158,60 @@ class TestDNSWithChrome:
                 if resolver["server"] == "127.0.0.11":
                     assert resolver["service"] == "Docker embedded DNS"
                     assert resolver["scope"] == "Loopback"
+                # A forwarder may block these diagnostics or use multiple
+                # services. Every reported match must retain its DNS evidence.
+                assert isinstance(resolver["diagnostics"], list)
+                for match in resolver["diagnostics"]:
+                    assert (
+                        match["query"]
+                        == {
+                            "Cloudflare 1.1.1.1": "is-cf.help.every1dns.net",
+                            "Google Public DNS": "test.dns.google.com",
+                            "Quad9": "proto.on.quad9.net",
+                            "OpenDNS": "debug.opendns.com",
+                            "Control D": "verify.controld.com",
+                        }[match["service"]]
+                    )
+                    assert match["answer"]
+                    if match["service"] == "OpenDNS":
+                        assert match["answer"].startswith("server ")
+                    if match["service"] == "Cloudflare 1.1.1.1":
+                        assert match["answer"] == "target.every1dns.net"
+                        for marker in match.get("protocols", []):
+                            assert marker["protocol"] in {"doh", "dot"}
+                            assert (
+                                marker["query"]
+                                == f"is-{marker['protocol']}.help.every1dns.net"
+                            )
+                            assert marker["answer"] == match["answer"]
+                    if match["service"] == "Quad9":
+                        assert match["protocols"][0]["protocol"] == match["answer"]
                 if egress := resolver.get("egress"):
                     address = ip_address(egress["ip"])
                     for route in egress.get("routes", []):
                         assert address in ip_network(route["prefix"])
                         assert route["asn"] > 0
                         assert route["source"] == "asn.cymru.com"
+
+            if expected_nameservers and any(
+                r.get("hostname") == "archivebox.io" and r.get("ip") for r in records
+            ):
+                check = metadata[0]["dnssec"]
+                assert check["hostname"] == "archivebox.io"
+                assert check["server"] == expected_nameservers[0]
+                assert check["type"] in {"A", "AAAA"}
+                assert check["ts"]
+                assert check["status"] in {
+                    "validated",
+                    "unsigned",
+                    "unverified",
+                    "unavailable",
+                    "incomplete",
+                }
+                if check["status"] == "validated":
+                    assert check["addresses"]
+                    assert "RRSIG" in check["answer"]
+                    assert "; fully validated" in check["answer"]
 
             archive_result = None
             for line in stdout.split("\n"):

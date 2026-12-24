@@ -2,6 +2,7 @@
 
 const { Resolver } = require("node:dns/promises");
 const fs = require("node:fs");
+const { execFile } = require("node:child_process");
 const { BlockList, isIP } = require("node:net");
 
 // These are address conventions. They identify the configured endpoint,
@@ -111,10 +112,46 @@ async function observeEgress(resolver, info) {
   describeAddress(address, resolver, info.egress);
 }
 
+// A network can host many DNS products. Only retain a service match when
+// its own diagnostic returns the expected record through this resolver.
+// Keep just the OpenDNS server marker: other TXT fields contain client data.
+const diagnostics = [
+  ["Cloudflare 1.1.1.1", "is-cf.help.every1dns.net", "CNAME", /^target\.every1dns\.net\.?$/i],
+  ["Google Public DNS", "test.dns.google.com", "TXT", /^Thanks for using Google Public DNS\.$/],
+  ["Quad9", "proto.on.quad9.net", "TXT", /^(do53-udp|do53-tcp|doh|dot|dnscrypt-udp|dnscrypt-tcp)$/],
+  ["OpenDNS", "debug.opendns.com", "TXT", /^server [a-z0-9.-]+$/i],
+  ["Control D", "verify.controld.com", "A", /^147\.185\.34\.1$/],
+];
+
+async function checkService(resolver, info, [service, query, type, expected]) {
+  const records = await resolver.resolve(query, type);
+  const answer = records.map(record => type === "TXT" ? record.join("") : record)
+    .find(value => expected.test(value));
+  if (!answer) return;
+  const match = { service, query, type, answer };
+  info.diagnostics.push(match);
+
+  // These answers describe the provider-facing hop. A forwarding resolver
+  // may use a different protocol than the browser or the local DNS client.
+  if (service === "Quad9") match.protocols = [{ protocol: answer, query, answer }];
+  if (service === "Cloudflare 1.1.1.1") {
+    for (const protocol of ["doh", "dot"]) {
+      const name = `is-${protocol}.help.every1dns.net`;
+      resolver.resolveCname(name).then(names => {
+        const target = names.find(value => expected.test(value));
+        if (target) {
+          match.protocols ??= [];
+          match.protocols.push({ protocol, query: name, answer: target });
+        }
+      }).catch(() => {});
+    }
+  }
+}
+
 function describeResolver(server) {
   // getServers() includes a port only for non-default endpoints.
   const ip = isIP(server) ? server : server.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-  const info = { server, scope: scope(ip), service: services.get(ip) };
+  const info = { server, scope: scope(ip), service: services.get(ip), diagnostics: [] };
   if (ip === "127.0.0.11") info.forwarders = dockerForwarders();
 
   // Pin all lookups to this server. Otherwise failover can attribute an
@@ -122,6 +159,9 @@ function describeResolver(server) {
   try {
     const resolver = new Resolver({ timeout: 400, tries: 1 });
     resolver.setServers([server]);
+    // Run independently so a missed or filtered query never holds up a
+    // positive result, Chrome navigation, or snapshot shutdown.
+    for (const check of diagnostics) checkService(resolver, info, check).catch(() => {});
     describeAddress(ip, resolver, info);
     observeEgress(resolver, info).catch(error => { info.error = error.code || error.name; });
   } catch (error) {
@@ -130,4 +170,37 @@ function describeResolver(server) {
   return info;
 }
 
-module.exports = { describeResolver };
+// delv validates locally from the root trust anchor. A resolver's AD flag
+// alone cannot authenticate an answer received over plain DNS.
+function validateDnssec(capture, hostname, type) {
+  const server = capture.nameservers[0];
+  if (!server || !hostname || isIP(hostname) || hostname.startsWith("[")) return;
+  const check = { ts: new Date().toISOString(), hostname, type, server, validator: "delv", status: "incomplete" };
+  capture.dnssec = check;
+  const endpoint = isIP(server) ? [`@${server}`] : [
+    `@${server.replace(/:\d+$/, "").replace(/^\[|\]$/g, "")}`, "-p", server.split(":").pop(),
+  ];
+  const args = [...endpoint, "-q", hostname.replace(/\.$/, "") + ".", "-t", type, "+nosplit"];
+  const start = performance.now();
+  return execFile("delv", args, { timeout: 1500, maxBuffer: 65536 }, (error, stdout, stderr) => {
+    check.elapsed_ms = Math.round(performance.now() - start);
+    if (error?.killed) return;
+    check.status = error?.code === "ENOENT" || /no crypto support|no trusted keys/i.test(stderr)
+      ? "unavailable" : "unverified";
+    if (stderr) check.error = stderr.trim().slice(0, 512);
+    if (error) return;
+    // Preserve the signed answer and compare the actual address, since two
+    // valid CDN lookups may still return different sets of IPs.
+    check.answer = stdout.trim();
+    check.addresses = [];
+    for (const line of stdout.split("\n")) {
+      const [, , cls, rrtype, address] = line.trim().split(/\s+/);
+      if (cls === "IN" && rrtype === type && isIP(address)) check.addresses.push(address);
+    }
+    if (!check.addresses.length) return;
+    if (/^; fully validated$/m.test(stdout) && /\sIN\s+RRSIG\s/.test(stdout)) check.status = "validated";
+    else if (/^; unsigned answer$/m.test(stdout)) check.status = "unsigned";
+  });
+}
+
+module.exports = { describeResolver, validateDnssec };
