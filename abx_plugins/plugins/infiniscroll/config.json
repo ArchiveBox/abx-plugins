@@ -34,7 +34,7 @@
       "type": "integer",
       "default": 2000,
       "minimum": 500,
-      "description": "Delay between scrolls in milliseconds"
+      "description": "Time in milliseconds to let new content load between scrolls"
     },
     "INFINISCROLL_SCROLL_DISTANCE": {
       "type": "integer",

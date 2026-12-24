@@ -16,7 +16,7 @@
  * Environment variables:
  *     INFINISCROLL_ENABLED: Enable/disable (default: true)
  *     INFINISCROLL_TIMEOUT: Max timeout in seconds (default: 120)
- *     INFINISCROLL_SCROLL_DELAY: Delay between scrolls in ms (default: 2000)
+ *     INFINISCROLL_SCROLL_DELAY: Loading delay between scrolls in ms (default: 2000)
  *     INFINISCROLL_SCROLL_DISTANCE: Pixels per scroll (default: 1600)
  *     INFINISCROLL_SCROLL_LIMIT: Max scroll iterations (default: 10)
  *     INFINISCROLL_MIN_HEIGHT: Min page height to reach in px (default: 16000)
@@ -390,15 +390,20 @@ async function scrollDown(page, options = {}) {
   // Page scripts can remove the body/root during updates. Measure whichever
   // elements exist; a missing body must not hide remaining root content.
   const measurePage = () =>
-    page.evaluate(() => {
+    page.evaluate((step) => {
       const height = Math.max(
         document.body?.scrollHeight || 0,
         document.body?.offsetHeight || 0,
         document.documentElement?.scrollHeight || 0,
         document.documentElement?.offsetHeight || 0,
       );
-      return { height, atBottom: scrollY + innerHeight >= height && document.readyState === "complete" };
-    });
+      const bottom = scrollY + innerHeight;
+      return {
+        height,
+        atBottom: bottom >= height && document.readyState === "complete",
+        canAdvance: bottom + step < height && document.readyState === "complete",
+      };
+    }, scrollDistance);
 
   const { height: startingHeight } = await measurePage();
   let lastHeight = startingHeight;
@@ -462,41 +467,52 @@ async function scrollDown(page, options = {}) {
 
       // Background Chrome can render at 1Hz even while focused. Let its
       // native scroll handlers run before moving again or checking the end.
-      const [rendered] = await Promise.all([
-        withTimeout(
-          () =>
-            page.evaluate(
-              (yOffset) =>
-                new Promise((resolve) => {
-                  window.scrollTo({
-                    top: yOffset,
-                    left: 0,
-                    behavior: "instant",
-                  });
-                  requestAnimationFrame(() => resolve(true));
-                }),
-              scrollPosition,
-            ),
-          timeout - elapsed,
-          "Timeout waiting for scroll rendering",
-        ).catch((error) => {
-          if (
-            error.message === "Timeout waiting for scroll rendering" &&
-            Date.now() - startTime >= timeout
-          )
-            return false;
-          throw error;
-        }),
-        sleep(scrollDelay),
-      ]);
+      const stepStarted = Date.now();
+      const rendered = await withTimeout(
+        () =>
+          page.evaluate(
+            (yOffset) =>
+              new Promise((resolve) => {
+                window.scrollTo({
+                  top: yOffset,
+                  left: 0,
+                  behavior: "instant",
+                });
+                // IntersectionObserver runs after animation callbacks. Give
+                // lazy images and scroll listeners a paint before measuring.
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+              }),
+            scrollPosition,
+          ),
+        timeout - elapsed,
+        "Timeout waiting for scroll rendering",
+      ).catch((error) => {
+        if (
+          error.message === "Timeout waiting for scroll rendering" &&
+          Date.now() - startTime >= timeout
+        )
+          return false;
+        throw error;
+      });
       scrollCount++;
       if (!rendered) {
         console.error(`Timeout reached after ${scrollCount} scrolls`);
         break;
       }
 
-      // Check if new content was added (infinite scroll detection)
-      const { height: newHeight, atBottom } = await measurePage();
+      // Allow the full loading interval at feed and article boundaries
+      // and while requests or layout changes are in progress. Between
+      // already rendered viewports there is no load to wait for.
+      let measured = await measurePage();
+      if (initialArticle || pending.size || measured.height !== lastHeight ||
+          !measured.canAdvance || scrollCount === scrollLimit) {
+        const remaining = scrollDelay - (Date.now() - stepStarted);
+        if (remaining > 0) {
+          await sleep(remaining);
+          measured = await measurePage();
+        }
+      }
+      const { height: newHeight, atBottom } = measured;
       const addedPx = newHeight - lastHeight;
 
       const settledBottom = atBottom && addedPx === 0 && !pending.size && !initialArticle;
