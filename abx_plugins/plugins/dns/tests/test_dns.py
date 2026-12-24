@@ -76,6 +76,7 @@ class TestDNSWithChrome:
         """DNS hook should capture DNS records from a real URL."""
         test_url = TEST_URL
         snapshot_id = "test-dns-snapshot"
+        assert DNS_HOOK is not None, "DNS hook not found in plugin directory"
         hook = DNS_HOOK
         if missing_helper:
             # Exercise a partial plugin installation without changing the source
@@ -85,7 +86,8 @@ class TestDNSWithChrome:
             hook.parent.mkdir(parents=True)
             for name in ("base", "chrome"):
                 (plugins / name).symlink_to(
-                    PLUGIN_DIR.parent / name, target_is_directory=True
+                    PLUGIN_DIR.parent / name,
+                    target_is_directory=True,
                 )
             for name in ("config.json", "records.js"):
                 shutil.copy2(PLUGIN_DIR / name, plugins / "dns" / name)
