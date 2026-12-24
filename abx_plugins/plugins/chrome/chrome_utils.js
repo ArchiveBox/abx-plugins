@@ -6472,9 +6472,12 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
     }
   };
   const visit = async (frame, waitForDocument, frameId) => {
+    // Page scripts can replace DOM methods on individual frames. Read the
+    // browser's layout in Puppeteer's isolated world, including child handles.
+    const realm = frame.isolatedRealm();
     // Log before the wait: the runner's hook deadline can expire before this
     // helper's timeout, otherwise leaving no evidence of the blocking frame.
-    const state = await frame.evaluate(() => {
+    const state = await realm.evaluate(() => {
       const visible = [...document.images].filter((img) => {
         const rect = img.getBoundingClientRect();
         return rect.bottom >= 0 && rect.right >= 0
@@ -6494,11 +6497,11 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
     // Poll the lifecycle evidence as well as the document: a pending request
     // may finish with no document after this visit begins. Never infer that
     // outcome from the parent's readyState or from missing resource timings.
-    while (waitForDocument && await frame.evaluate(() => location.href === "about:blank")) {
+    while (waitForDocument && await realm.evaluate(() => location.href === "about:blank")) {
       if (frameStoppedLoading(frameId)) break;
       await new Promise(resolve => setTimeout(resolve, Math.min(50, remaining())));
     }
-    const images = await frame.waitForFunction(async () => {
+    const images = await realm.waitForFunction(async () => {
       if (document.readyState === "loading") return false;
       const images = [...document.images].filter((img) => {
         const rect = img.getBoundingClientRect();
@@ -6539,7 +6542,8 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
 
     // Inspect each child only after its parent document exists. This includes
     // cross-origin frames via CDP without changing sandbox or loading policy.
-    const elements = await frame.$$("iframe, frame");
+    const doc = await realm.evaluateHandle(() => document);
+    const elements = await doc.$$("iframe, frame").finally(() => doc.dispose());
     await Promise.all(elements.map(async (element) => {
       try {
         const state = await element.evaluate((el) => {
