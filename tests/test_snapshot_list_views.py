@@ -72,7 +72,10 @@ def test_snapshot_list_view(name, title, kind):
         assert "articlegrid/articlegrid.css" in template
     else:
         media = "ytdlp,podcast_archiver" if kind == "podcast" else "ytdlp"
-        assert f'related="{media},screenshot,chrome_extension_screenshot,chrome_extension_viewport,favicon"' in template
+        assert (
+            f'related="{media},screenshot,chrome_extension_screenshot,chrome_extension_viewport,favicon"'
+            in template
+        )
         assert 'plugin_ui "musiclist" "musiclist/tracks"' in template
         assert ("playback_speed=True" in template) == (kind == "podcast")
         plugin = PLUGINS / "musiclist"
