@@ -33,10 +33,14 @@
     let target;
     for(const result of results){const match=(result.output_str||'').match(/(?:^|\s)target=([^\s]+)/);if(match)target=match[1]}
     target ||= (await get('target_id.txt'))?.trim();
-    const requested=nav?.url||(await get('url.txt'))?.trim()||'',finalURL=nav?.finalUrl||requested;let host='Chrome tab';try{host=new URL(finalURL).hostname||host}catch{}
+    // A peer can render this viewer before the capture's files reach shared
+    // storage. The snapshot already identifies the page in both card sizes.
+    const requested=nav?.url||'{{ snapshot.url|escapejs }}'||(await get('url.txt'))?.trim()||'';
+    const finalURL=nav?.finalUrl||requested;
+    let host='Chrome tab';try{host=new URL(finalURL).hostname||host}catch{}
     const status=nav?.status;
     const shell=el('section',null,'panel browser chrome-window'),top=el('div',null,'chrome-top'),tabs=el('div',null,'tabs'),lights=el('div',null,'lights');[['#ff5f57'],['#febc2e'],['#28c840']].forEach(([color])=>{const dot=el('span',null,'light');dot.style.background=color;lights.append(dot)});const tab=el('div',null,'tab');tab.append(el('span','🌐'),el('span',host,'tab-title'),el('span','×','muted'));tabs.append(lights,tab);top.append(tabs);
-    const toolbar=el('div',null,'toolbar');toolbar.append(el('span','‹','muted'),el('span','›','muted'),el('span','↻','muted'));const omni=el('div',null,'omnibox');omni.append(el('span',finalURL?.startsWith('https:')?'🔒 ':'◯ '),el('span',finalURL||requested||'about:blank'));toolbar.append(omni,el('span','⋮','muted'));top.append(toolbar);shell.append(top);
+    const toolbar=el('div',null,'toolbar');toolbar.append(el('span','‹','muted'),el('span','›','muted'),el('span','↻','muted'));const omni=el('div',null,'omnibox');omni.append(el('span',finalURL?.startsWith('https:')?'🔒 ':'◯ '),el('span',finalURL));toolbar.append(omni,el('span','⋮','muted'));top.append(toolbar);shell.append(top);
     const viewport=el('div',null,'viewport');shell.append(viewport);content.append(shell);
     const fields=(node,rows)=>{const dl=el('dl',null,'step-details');for(const [label,value] of rows){if(value!==null&&value!==undefined&&value!==''){const dd=el('dd',typeof value==='object'?JSON.stringify(value):value);dl.append(el('dt',label),dd)}}if(dl.childElementCount)node.append(dl)};
     if(results.length||binaries.length||nav){
