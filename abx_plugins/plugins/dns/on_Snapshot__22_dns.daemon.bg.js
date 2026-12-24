@@ -19,6 +19,7 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 const fs = require("fs");
 const path = require("path");
 const dns = require("dns");
+const { collectRecords } = require("./records.js");
 const { describeResolver, validateDnssec } = require("./resolvers.js");
 
 // Import generic helpers from base/utils.js
@@ -62,6 +63,7 @@ let firstResolvedIp = "";
 let keepAliveTimer = null;
 let configuredNameservers = [];
 let resolverCapture;
+let domainRecords;
 let validator;
 let lastProgressLine = "";
 
@@ -177,6 +179,7 @@ async function setupListener(targetUrl) {
   // Start the common IPv4 lookup early. Switch to AAAA only when the
   // first connection to the requested host actually uses IPv6.
   validator = validateDnssec(resolverCapture, primaryHostname, "A");
+  domainRecords = collectRecords(resolverCapture, targetUrl);
 
   // Track seen hostname -> IP mappings to avoid duplicates per request
   const seenResolutions = new Map();
@@ -193,7 +196,11 @@ async function setupListener(targetUrl) {
 
   // Listen for request events to track URLs
   client.on("Network.requestWillBeSent", (params) => {
-    requestUrls.set(params.requestId, params.request.url);
+    const url = params.request.url;
+    requestUrls.set(params.requestId, url);
+    // Slow subresources may finish only moments before shutdown. Start the
+    // DNS work on the request, while still counting answers only on response.
+    if (/^https?:\/\//i.test(url)) domainRecords.observe(url);
   });
 
   // Listen for response events which contain remoteIPAddress (the resolved IP)
@@ -330,6 +337,7 @@ async function handleShutdown(signal) {
     keepAliveTimer = null;
   }
   validator?.kill();
+  domainRecords.finish();
   // CDP reports remote endpoints, not which resolver supplied each IP.
   // Keep this out of the answer count and the ArchiveResult target IP.
   fs.appendFileSync(OUTPUT_FILE, JSON.stringify(resolverCapture) + "\n");

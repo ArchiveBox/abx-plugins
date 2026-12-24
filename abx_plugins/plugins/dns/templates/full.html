@@ -8,6 +8,13 @@
 .resolver .egress{display:flex;flex-wrap:wrap;gap:0 6px;font-size:11px}
 .column{min-width:0}h2,.meta{overflow-wrap:anywhere}
 @media(max-width:720px){.arrow{width:24px;justify-self:center}}
+.domain-records{border-top:1px solid var(--line);margin-top:14px;font-size:12px;overflow-wrap:anywhere}
+.domain-records summary{cursor:pointer;color:var(--accent);font-weight:600;padding-top:10px}
+.domain-records[open]>summary{padding-bottom:8px}
+.rr{display:grid;grid-template-columns:88px minmax(0,1fr) minmax(0,3fr);gap:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rr code{display:block}.rr .badge{font-size:11px;margin:4px 4px 0 0}
+.domain-records pre{max-height:320px;overflow:auto;white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:6px}
+@media(max-width:720px){.rr{grid-template-columns:auto minmax(0,1fr);gap:4px 10px}.rr>div{grid-column:1/-1}}
 </style></head><body>
 <header><h1>{{ plugin_icon }} DNS Records</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
 <main id="content"></main>
@@ -60,15 +67,75 @@
     if(egress.childElementCount)node.append(egress);
     return node;
   };
+  function domainDetails(domain,zone,check){
+    const groups=new Map();
+    for(const source of [domain,zone]){
+      if(!Array.isArray(source?.records))continue;
+      for(const row of source.records){
+        if(typeof row?.value!=='string'||typeof row.name!=='string')continue;
+        const type=row.type==='TXT'?(row.value.startsWith('dnslink=')?'DNSLink':row.value.startsWith('did=')?'AT Protocol':/^v=spf1/i.test(row.value)?'SPF':/^v=DMARC1/i.test(row.value)?'DMARC':'TXT'):row.type;
+        const key=type+' '+row.name;
+        if(!groups.has(key))groups.set(key,{type,name:row.name,values:new Map()});
+        groups.get(key).values.set(row.value,row);
+      }
+    }
+    const checks=[check,domain?.dnssec].filter(item=>item?.type && (item.trace||item.answer||item.error));
+    if(!groups.size && !checks.length && !domain?.server)return;
+    const details=el('details',null,'domain-records');
+    details.append(el('summary','DNS details'));
+    // Long keys, signatures and policy records need no DOM nodes until opened.
+    details.addEventListener('toggle',()=>{
+      if(!details.open||details.children.length>1)return;
+      if(domain?.server){
+        const source=el('div',null,'muted');
+        source.append(el('span',new Date(domain.ts).toLocaleString()+' · '),el('code',domain.server));
+        details.append(source);
+      }
+      const order=['CNAME','HTTPS','TLSA','CAA','NS','SOA','DNSLink','AT Protocol','MX','SPF','DMARC'];
+      const rows=[...groups.values()].sort((a,b)=>order.indexOf(a.type)-order.indexOf(b.type)||a.name.localeCompare(b.name));
+      for(const {type,name,values} of rows){
+        const line=el('div',null,'rr'),data=el('div');
+        line.append(el('strong',type),el('code',name,'muted'),data);
+        for(const row of values.values()){
+          const value=el('code',row.value);
+          if(row.ttl!=null)value.title='TTL '+row.ttl+' s';
+          data.append(value);
+          if(row.type==='TLSA'){
+            if(row.validated)data.append(el('span','DNSSEC verified','badge'));
+            if(typeof row.matches==='boolean'){
+              const badge=el('span',row.matches?'Certificate match':'No match in saved chain','badge');
+              if(row.fingerprint256)badge.title='SHA-256 '+row.fingerprint256;
+              data.append(badge);
+            }
+          }
+        }
+        details.append(line);
+      }
+      for(const item of checks){
+        const proof=el('details');
+        proof.append(el('summary','DNSSEC evidence · '+item.type+' · '+item.status));
+        proof.addEventListener('toggle',()=>{
+          if(proof.open && proof.children.length===1)proof.append(el('pre',[item.ts,item.server,item.answer,item.trace||item.error].filter(Boolean).join('\n')));
+        });
+        details.append(proof);
+      }
+    });
+    return details;
+  }
   fetch(output).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(text=>{
     const records=parseJsonl(text),groups=new Map(),resolversByServer=new Map();
-    let configuredAt,dnssec;
+    const domains=new Map();
+    let configuredAt,dnssec,zones;
     // Resolver data is shared by every host in this capture. Older files
     // contain only the nameserver addresses on individual answers.
     records.forEach(record=>{
       if(record?.type==='RESOLVERS'){
         configuredAt=record.ts;
         dnssec=record.dnssec;
+        zones=record.zones;
+        if(Array.isArray(record.domains))for(const domain of record.domains){
+          if(domain?.hostname)domains.set(domain.hostname,domain);
+        }
         if(Array.isArray(record.resolvers))for(const info of record.resolvers){
           if(typeof info?.server==='string')resolversByServer.set(info.server,info);
         }
@@ -98,7 +165,11 @@
       if(!nameservers.length)resolvers.append(el('div','Not recorded','node resolver muted'));
       const timestamp=configuredAt||items.find(item=>item.ts)?.ts;
       if(timestamp)resolvers.firstChild.title=new Date(timestamp).toLocaleString();
-      map.append(requests,el('div','→','arrow'),resolvers,el('div','⇢','arrow'),answers);panel.append(map);content.append(panel);
+      map.append(requests,el('div','→','arrow'),resolvers,el('div','⇢','arrow'),answers);panel.append(map);
+      const domain=domains.get(String(hostname).replace(/\.$/,'').toLowerCase());
+      const details=domainDetails(domain,zones?.[domain?.zone],dnssec?.hostname===hostname?dnssec:null);
+      if(details)panel.append(details);
+      content.append(panel);
     });
   }).catch(()=>content.append(el('div','Unable to read DNS data.','panel muted')));
 })();

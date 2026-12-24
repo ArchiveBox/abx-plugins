@@ -213,6 +213,22 @@ class TestDNSWithChrome:
                     assert "RRSIG" in check["answer"]
                     assert "; fully validated" in check["answer"]
 
+            domains = metadata[0]["domains"]
+            hosts = [domain["hostname"] for domain in domains]
+            assert len(hosts) == len(set(hosts))
+            assert "archivebox.io" in hosts
+            primary = next(d for d in domains if d["hostname"] == "archivebox.io")
+            assert primary["ts"]
+            assert primary["zone"] == "archivebox.io"
+            zone = metadata[0]["zones"]["archivebox.io"]
+            assert {"NS", "SOA"} <= {row["type"] for row in zone["records"]}
+            for domain in domains:
+                for row in domain["records"]:
+                    assert row["name"] and row["value"]
+            if metadata[0].get("dnssec", {}).get("status") == "validated":
+                trace = metadata[0]["dnssec"]["trace"]
+                assert "DNSKEY" in trace and "RRSIG" in trace and "DS" in trace
+
             archive_result = None
             for line in stdout.split("\n"):
                 line = line.strip()

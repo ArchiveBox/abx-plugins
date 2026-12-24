@@ -170,28 +170,37 @@ function describeResolver(server) {
   return info;
 }
 
+function serverArgs(server) {
+  return isIP(server) ? [`@${server}`] : [
+    `@${server.replace(/:\d+$/, "").replace(/^\[|\]$/g, "")}`, "-p", server.split(":").pop(),
+  ];
+}
+
 // delv validates locally from the root trust anchor. A resolver's AD flag
 // alone cannot authenticate an answer received over plain DNS.
-function validateDnssec(capture, hostname, type) {
-  const server = capture.nameservers[0];
+function validateDnssec(capture, hostname, type, server = capture.nameservers[0]) {
   if (!server || !hostname || isIP(hostname) || hostname.startsWith("[")) return;
   const check = { ts: new Date().toISOString(), hostname, type, server, validator: "delv", status: "incomplete" };
   capture.dnssec = check;
-  const endpoint = isIP(server) ? [`@${server}`] : [
-    `@${server.replace(/:\d+$/, "").replace(/^\[|\]$/g, "")}`, "-p", server.split(":").pop(),
-  ];
-  const args = [...endpoint, "-q", hostname.replace(/\.$/, "") + ".", "-t", type, "+nosplit"];
+  // Retain the packets and validation decisions (DNSKEY, DS, RRSIG and
+  // authenticated denial) already fetched by delv, without a second walk.
+  const args = [...serverArgs(server), "-q", hostname.replace(/\.$/, "") + ".", "-t", type, "+nosplit", "+mtrace", "+vtrace"];
   const start = performance.now();
-  return execFile("delv", args, { timeout: 1500, maxBuffer: 65536 }, (error, stdout, stderr) => {
+  const child = execFile("delv", args, { timeout: 1500, maxBuffer: 524288 }, (error, stdout, stderr) => {
     check.elapsed_ms = Math.round(performance.now() - start);
     if (error?.killed) return;
     check.status = error?.code === "ENOENT" || /no crypto support|no trusted keys/i.test(stderr)
       ? "unavailable" : "unverified";
-    if (stderr) check.error = stderr.trim().slice(0, 512);
+    if (stderr && error) check.error = stderr.trim().slice(-512);
     if (error) return;
     // Preserve the signed answer and compare the actual address, since two
     // valid CDN lookups may still return different sets of IPs.
     check.answer = stdout.trim();
+    if (type === "TLSA") {
+      if (/^; fully validated$/m.test(stdout) && /\sIN\s+RRSIG\s+TLSA\s/.test(stdout)) check.status = "validated";
+      else if (/^; unsigned answer$/m.test(stdout)) check.status = "unsigned";
+      return;
+    }
     check.addresses = [];
     for (const line of stdout.split("\n")) {
       const [, , cls, rrtype, address] = line.trim().split(/\s+/);
@@ -201,6 +210,12 @@ function validateDnssec(capture, hostname, type) {
     if (/^; fully validated$/m.test(stdout) && /\sIN\s+RRSIG\s/.test(stdout)) check.status = "validated";
     else if (/^; unsigned answer$/m.test(stdout)) check.status = "unsigned";
   });
+  // Shutdown may precede the callback. Preserve the validation steps that
+  // have already arrived, even when the final verdict is still incomplete.
+  child.stderr?.setEncoding("utf8").on("data", chunk => {
+    check.trace = (check.trace || "") + chunk;
+  });
+  return child;
 }
 
-module.exports = { describeResolver, validateDnssec };
+module.exports = { describeResolver, validateDnssec, serverArgs };
