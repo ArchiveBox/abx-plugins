@@ -1,3 +1,4 @@
 {
-  "url": "http://github.com/ArchiveBox/ArchiveBox"
+  "url": "http://python.org/",
+  "wait_for_text": "https://www.python.org/"
 }
