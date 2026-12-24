@@ -1,6 +1,6 @@
 {
   "source_run": "https://github.com/ArchiveBox/abx-plugins/actions/runs/37188904944",
-  "measurement": "Successful Linux run: each JUnit file wall time plus its full job setup/cleanup overhead. Batches count that overhead conservatively for every file; unmeasured files stay independent. Public provider jobs use successful wall times from runs 50115296841 and 50117966472.",
+  "measurement": "Successful Linux run: each JUnit file wall time plus its full job setup/cleanup overhead. Batches count that overhead conservatively for every file; unmeasured files stay independent. Public provider jobs use successful wall times from runs 50115296841, 50117966472 and 51537264621.",
   "seconds": {
     "abx_plugins/plugins/accessibility/tests/test_accessibility.py": 51,
     "abx_plugins/plugins/archivedotorg/tests/test_archivedotorg.py": 24,
@@ -83,6 +83,7 @@
     "abx_plugins/plugins/title/tests/test_title.py": 49,
     "abx_plugins/plugins/tldraw/tests/test_tldraw.py": 59,
     "abx_plugins/plugins/tlsnotary/tests/test_navigation_headers.py": 127,
+    "abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py": 155,
     "abx_plugins/plugins/trafilatura/tests/test_trafilatura.py": 130,
     "abx_plugins/plugins/twocaptcha/tests/test_twocaptcha.py": 147,
     "abx_plugins/plugins/twocaptcha/tests/test_twocaptcha_snapshot_isolation.py": 74,

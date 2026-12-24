@@ -267,8 +267,11 @@ jobs:
       # Fetch locked wheels directly from PyPI on hosted runners. Sending
       # 15 copies of Playwright and the dev tools through the browser proxy
       # can stall downloads and page loads for other jobs by several minutes.
+      # The verifier WebSocket carries a live two-way proof. The extra
+      # proxy hop took it past Lemon's 120s limit and cannot cache the proof.
       - name: Set up archivebox-proxy
         if: >-
+          matrix.test.path != 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' &&
           github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
