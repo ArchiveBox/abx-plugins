@@ -21,6 +21,7 @@ from abx_plugins.plugins.base.testing import (
     parse_jsonl_output,
     wait_for_file,
 )
+from abx_plugins.plugins.base.wacz import extract
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     chrome_runtime_dir,
     CHROME_UTILS,
@@ -2270,7 +2271,8 @@ const chrome = require(process.argv[1]);
     assert observed["workerStart"] > 0, observed
     stop = _run_stop_hook(snapshot, snapshot_env, url)
     assert stop.returncode == 0, (stop.stdout, stop.stderr)
-    with zipfile.ZipFile(snapshot / "archivewebpage/archivewebpage.wacz") as archive:
+    wacz = snapshot / "archivewebpage/archivewebpage.wacz"
+    with zipfile.ZipFile(wacz) as archive:
         rows = [
             json.loads(line.split(" ", 2)[2])
             for line in archive.read("indexes/index.cdx").decode().splitlines()
@@ -2295,6 +2297,7 @@ const chrome = require(process.argv[1]);
         "Rendered document was archived without its response body",
         records,
     )
+    assert extract(wacz, navigation_url) == document.encode()
 
 
 def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(

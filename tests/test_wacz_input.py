@@ -76,7 +76,8 @@ def fixture(path, rows):
         )
 
 
-def test_exact_main_and_redirect(tmp_path):
+@pytest.mark.parametrize("kind", ["response", "revisit"])
+def test_exact_main_and_redirect(tmp_path, kind):
     path = tmp_path / "capture.wacz"
     original = "https://example.test/start"
     final = "https://example.test/article"
@@ -92,7 +93,7 @@ def test_exact_main_and_redirect(tmp_path):
                 [],
                 "response",
             ),
-            (original, 302, "text/html", b"", [("Location", "/article")], "response"),
+            (original, 302, "text/html", b"", [("Location", "/article")], kind),
             (final, 200, "text/html", body, [], "response"),
         ],
     )
@@ -173,10 +174,11 @@ def test_latest_capture_and_integrity(tmp_path):
         extract(path, url)
 
 
-def test_redirect_cycle(tmp_path):
+@pytest.mark.parametrize("kind", ["response", "revisit"])
+def test_redirect_cycle(tmp_path, kind):
     path = tmp_path / "cycle.wacz"
     url = "https://example.test/"
-    fixture(path, [(url, 302, "text/html", b"", [("Location", url)], "response")])
+    fixture(path, [(url, 302, "text/html", b"", [("Location", url)], kind)])
     with pytest.raises(Unsupported, match="cycle"):
         extract(path, url)
 

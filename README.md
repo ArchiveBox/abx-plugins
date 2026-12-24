@@ -648,9 +648,12 @@ never substitutes an incidental page or iframe. Original captures are unchanged.
 
 The bounded reader currently supports `indexes/index.cdx` or concatenated-gzip `index.cdx.gz`, ZIP-stored gzip
 WARC members, and SHA-256 `recordDigest` entries. It checks selected-record digest,
-gzip CRC, WARC integrity, HTTP status and HTML MIME type. Revisit records, encoded HTTP bodies, missing matching responses and unsupported/corrupt captures yield no
-input, without fetching the live site. Limits: 256 MiB archive, 1024 ZIP members,
-8 MiB index, 16 MiB compressed record/individual ZIP metadata read, 32 MiB expanded
-record/decoded HTML, with a cooperative 10-second processing deadline. Extractors
+gzip CRC, WARC integrity, HTTP status and HTML MIME type. A redirect stored as a
+WARC revisit can supply its own `Location` header. The final HTML must come from
+a full response. Encoded HTTP bodies, missing matching responses and unsupported
+or corrupt captures yield no input, without fetching the live site. The reader
+limits archives to 256 MiB and 1024 ZIP members, indexes to 8 MiB, compressed
+records and individual ZIP metadata reads to 16 MiB, and expanded records and
+decoded HTML to 32 MiB. It uses a cooperative 10-second deadline. Extractors
 retain their existing overall timeouts. A consumer-local hidden input file avoids
 races between extractors and does not modify the archived WACZ.

@@ -138,19 +138,27 @@ def extract(path: Path, requested: str) -> bytes:
             if checker is None or checker.problems:
                 raise Unsupported("WARC digest mismatch")
             record = next(ArchiveIterator(io.BytesIO(expanded), check_digests=True))
-            if record.rec_type != "response" or record.http_headers is None:
-                raise Unsupported("revisit/nonresponse requires explicit resolver")
+            if (
+                record.rec_type not in {"response", "revisit"}
+                or record.http_headers is None
+            ):
+                raise Unsupported("expected HTTP response headers")
             if record.rec_headers.get_header("WARC-Target-URI") != url:
                 raise Unsupported("target mismatch")
             status = int(record.http_headers.get_statuscode())
             if status != int(row["status"]):
                 raise Unsupported("index status mismatch")
+            # ArchiveWeb.page can deduplicate a redirect's empty body against
+            # an unrelated request. The revisit has its own Location header,
+            # so only the final document needs a complete response body.
             if status in {301, 302, 303, 307, 308}:
                 location = record.http_headers.get_header("Location")
                 if not location:
                     raise Unsupported("redirect without location")
                 url = urljoin(url, location)
                 continue
+            if record.rec_type == "revisit":
+                raise Unsupported("revisit body requires explicit resolver")
             mime = (
                 (record.http_headers.get_header("Content-Type") or "")
                 .split(";")[0]
