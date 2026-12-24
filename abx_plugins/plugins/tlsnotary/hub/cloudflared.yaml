@@ -5,5 +5,8 @@ ingress:
   - hostname: tlsnotary.zervice.io
     service: http://gateway:7047
   - hostname: tlsnotary.archivebox.io
+    path: '^/vm/abxpkg-[a-f0-9]{64}\.erofs\.[0-9]+$'
+    service: http://192.168.0.108:3131
+  - hostname: tlsnotary.archivebox.io
     service: http://gateway:7047
   - service: http_status:404
