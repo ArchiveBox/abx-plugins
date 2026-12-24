@@ -31,18 +31,18 @@
   <div class="results">
 {% endif %}
 {% snapshot_related_files page "forumdl,github,bluesky,stackexchange,facebook,instagram,youtube,tiktok,wechat,linkedin,snapchat,weibo,qq,reddit,threads,twitter,xiaohongshu,bilibili,discord,line,sharechat,max,vk,kuaishou,whatsapp,telegram,pinterest,seo,gallerydl,ytdlp,media,staticfile,dom" as sources %}
-<div data-snapshot-rows class="sociallist">
+<div data-snapshot-rows class="abx-posts">
   {% for source in sources %}
     {% with snapshot=source.snapshot %}
       <abx-sociallist data-snapshot-id="{{ snapshot.pk }}" data-files="{{ source.related_files }}" data-root="{% snapshot_base_url snapshot %}">
         <input hidden type="checkbox" class="action-select" name="_selected_action" value="{{ snapshot.pk }}" id="select-{{ snapshot.pk }}">
         <article>
           <input type="checkbox" data-snapshot-select="select-{{ snapshot.pk }}" aria-label="{% translate 'Select snapshot' %}: {{ snapshot.title|default:snapshot.url }}">
-          <div class="social-content">
-            <div class="social-byline"><a href="{{ snapshot.url }}" target="_blank" rel="noopener noreferrer">{{ snapshot.domain }}</a><time>{{ snapshot.created_at|date:"Y-m-d" }}</time></div>
-            <a class="social-title" href="{% snapshot_detail_url snapshot %}?header=collapsed">{{ snapshot.title|default:snapshot.url }}</a>
+          <div class="abx-post-content">
+            <div class="abx-post-byline"><a href="{{ snapshot.url }}" target="_blank" rel="noopener noreferrer">{{ snapshot.domain }}</a><time>{{ snapshot.created_at|date:"Y-m-d" }}</time></div>
+            <a class="abx-post-title" href="{% snapshot_detail_url snapshot %}?header=collapsed">{{ snapshot.title|default:snapshot.url }}</a>
           </div>
-          <a class="social-open" href="{% snapshot_detail_url snapshot %}?header=collapsed" aria-label="{% translate 'Open snapshot' %}" title="{% translate 'Open snapshot' %}">
+          <a class="abx-post-open" href="{% snapshot_detail_url snapshot %}?header=collapsed" aria-label="{% translate 'Open snapshot' %}" title="{% translate 'Open snapshot' %}">
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg>
           </a>
         </article>

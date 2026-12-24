@@ -14,7 +14,7 @@ function siteIcon(host) {
         const brand = brands.get(domain);
         if (brand) return brand.cloneNode(true);
     }
-    const icon = el('span', 'social-avatar', host === 'news.ycombinator.com' ? 'Y' : host.charAt(0).toUpperCase());
+    const icon = el('span', 'abx-post-avatar', host === 'news.ycombinator.com' ? 'Y' : host.charAt(0).toUpperCase());
     icon.style.setProperty('--hue', [...host].reduce((x,c) => (x * 31 + c.charCodeAt(0)) % 360, 0));
     icon.setAttribute('aria-hidden', 'true');
     return icon;
@@ -42,7 +42,7 @@ function link(value, base, label) {
 // Never mount captured markup in the admin. An inert template also avoids
 // loading remote images while interpreting a forum's HTML and entities.
 function body(row, url, root) {
-    const text = el('div', 'social-body');
+    const text = el('div', 'abx-post-body');
     if (row.html) {
         const source = el('template');
         source.innerHTML = row.html;
@@ -81,7 +81,7 @@ function body(row, url, root) {
 
 const number = new Intl.NumberFormat(undefined, {notation: 'compact', maximumFractionDigits: 1});
 function stats(row) {
-    const bar = el('div', 'social-stats');
+    const bar = el('div', 'abx-post-stats');
     for (const [value, icon, label] of [[row.score,'▲','points'], [row.downvotes,'▼','downvotes'], [row.likes,'♥','likes'], [row.views,'','views']]) {
         if (value == null || !Number.isFinite(Number(value))) continue;
         const unit = Number(value) === 1 ? label.replace(/s$/, '') : label;
@@ -102,7 +102,7 @@ function dateLabel(value) {
 
 function replies(row, base, root, files) {
     if (!row.replies.length) return null;
-    const panel = el('details', 'social-replies');
+    const panel = el('details', 'abx-post-replies');
     // Render only the visible level. A single board can have thousands of
     // comments; closed descendants cost no DOM and initiate no requests.
     const pending = [...row.replies];
@@ -118,8 +118,8 @@ function replies(row, base, root, files) {
         if (!panel.open || panel.childElementCount > 1) return;
         const section = el('section');
         for (const reply of row.replies) {
-            const item = el('div', 'social-comment');
-            const header = el('div', 'social-byline');
+            const item = el('div', 'abx-post-comment');
+            const header = el('div', 'abx-post-byline');
             header.append(el('b', null, reply.author || '[deleted]'));
             if (reply.date) header.append(el('time', null, dateLabel(reply.date)));
             header.append(stats(reply));
@@ -141,7 +141,7 @@ function replies(row, base, root, files) {
 }
 
 function mediaBox(files, paths) {
-    const box = el('div', 'social-media');
+    const box = el('div', 'abx-post-media');
     const images = paths.filter(path => /\.(?:jpe?g|gif|png|webp|avif)$/i.test(path));
     const videos = paths.filter(path => /\.(?:mp4|webm|mov|m4v|mkv|ogv)$/i.test(path));
     const audios = paths.filter(path => /\.(?:mp3|m4a|aac|ogg|wav|opus|flac)$/i.test(path));
@@ -179,7 +179,7 @@ function mediaBox(files, paths) {
 
 function render(template, row, files, multiple, root) {
     const article = template.cloneNode(true);
-    const header = article.querySelector('.social-byline');
+    const header = article.querySelector('.abx-post-byline');
     const site = header.querySelector('a');
     const original = site.href;
     const host = site.hostname.replace(/^(www|old)\./, '');
@@ -193,21 +193,21 @@ function render(template, row, files, multiple, root) {
     if (row.date) time.textContent = dateLabel(row.date);
     else if (row.url && row.url !== original && row.replies.length) time.remove();
     else time.title = 'Date added';
-    const title = article.querySelector('.social-title');
+    const title = article.querySelector('.abx-post-title');
     if (row.path) {
         const fragment = row.path.split('/').map(encodeURIComponent).join('/');
         title.hash = fragment;
-        article.querySelector('.social-open').href = title.href;
+        article.querySelector('.abx-post-open').href = title.href;
     }
-    const content = article.querySelector('.social-content');
+    const content = article.querySelector('.abx-post-content');
     if (row.title) title.textContent = row.title;
     if (typeof row.text === 'string' && row.text && !row.title && (multiple || row.replies.length || title.textContent.trim() === row.author || title.textContent.includes(row.text.slice(0, 32)))) title.remove();
     const text = body(row, original, root);
-    if (text.querySelector('.social-media') || text.textContent.trim() && text.textContent.trim() !== title.textContent.trim()) {
+    if (text.querySelector('.abx-post-media') || text.textContent.trim() && text.textContent.trim() !== title.textContent.trim()) {
         content.append(text);
         requestAnimationFrame(() => {
             if (!text.isConnected || text.scrollHeight <= text.clientHeight + 2) return;
-            const more = el('button', 'social-more', 'Read more');
+            const more = el('button', 'abx-post-more', 'Read more');
             more.type = 'button';
             more.onclick = () => { more.textContent = text.classList.toggle('expanded') ? 'Show less' : 'Read more'; };
             text.after(more);
@@ -249,7 +249,7 @@ customElements.define('abx-sociallist', class extends HTMLElement {
         const owner = this.querySelector('.action-select');
         const template = this.querySelector('article');
         try {
-            const rows = await loadPosts(files, controller.signal, template.querySelector('.social-byline a').href);
+            const rows = await loadPosts(files, controller.signal, template.querySelector('.abx-post-byline a').href);
             if (controller.signal.aborted) return;
             const items = rows.map(row => render(template, row, files, rows.length > 1, this.dataset.root));
             // Only the hidden Django checkbox is submitted. The library syncs
