@@ -82,7 +82,7 @@
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/chrome",
           "install_args": [
             "@puppeteer/browsers@3.3.3",
-            "puppeteer@26.2.0",
+            "puppeteer@26.3.0",
             "dexie@4.4.7",
             "dexie-export-import@4.4.2"
           ],
@@ -101,7 +101,7 @@
       "overrides": {
         "puppeteer": {
           "install_args": [
-            "chrome@159.0.8154.107",
+            "chrome@159.0.8154.112",
             "--install-deps"
           ]
         },

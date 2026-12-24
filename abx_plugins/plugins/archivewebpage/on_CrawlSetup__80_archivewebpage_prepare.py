@@ -33,8 +33,8 @@ personas = Path(os.environ["PERSONAS_DIR"])
 crawl = Path(os.environ["CRAWL_DIR"])
 source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
-if version != "0.17.0":
-    raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.0")
+if version != "0.17.3":
+    raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.3")
 destination = personas / ".archivewebpage" / f"{version}-service-workers9"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
@@ -42,7 +42,7 @@ destination = personas / ".archivewebpage" / f"{version}-service-workers9"
 # other installations of this version supplied through the env provider.
 with (source / "bg.js").open("rb") as worker:
     pinned = hashlib.file_digest(worker, "sha256").hexdigest() == (
-        "1a94bfb7c5094ff644a8ce8df1d17583d81e355bd10ee0e6084628419a123aa4"
+        "25d3e25ad09c76dbb7c5f2946bed2e36e0bcdf83dfd3177087a294a5e5344557"
     )
 
 
@@ -147,7 +147,7 @@ def prepare_extension() -> str:
         let t=null;const{waitForTabUpdate:r}=i;""",
         ),
         (
-            'case"startUpdates":i=r.tabId,self.recorders[i]&&(self.recorders[i].port=e,self.recorders[i].doUpdateStatus()),e.postMessage(yield og(pg));break;',
+            'case"startUpdates":i=r.tabId,self.recorders[i]&&(self.recorders[i].port=e,self.recorders[i].doUpdateStatus()),e.postMessage(yield lg(gg));break;',
             """case"startUpdates": {
             const previous = self.recorders[i];
             previous?.popupPorts?.delete(e);
@@ -167,7 +167,7 @@ def prepare_extension() -> str:
                 });
                 break;
             }
-            e.postMessage(yield og(pg));
+            e.postMessage(yield lg(gg));
             break;
         }""",
         ),
@@ -199,12 +199,12 @@ def prepare_extension() -> str:
             'if(k.toLowerCase()==="cookie")delete n.headersDict[k]}))',
         ),
         (
-            "gg(i,{collId:t,port:e,autorun:n},r.url)",
-            "gg(i,{collId:t,port:e,autorun:n,archiveCookies:r.archiveCookies},r.url)",
+            "mg(i,{collId:t,port:e,autorun:n},r.url)",
+            "mg(i,{collId:t,port:e,autorun:n,archiveCookies:r.archiveCookies},r.url)",
         ),
         (
-            'this.archiveCookies="1"===(yield Ft("archiveCookies"))',
-            'this.archiveCookies=(yield Ft("archiveCookies"),this.abxArchiveCookies??!1)',
+            'this.archiveCookies="1"===(yield Ht("archiveCookies"))',
+            'this.archiveCookies=(yield Ht("archiveCookies"),this.abxArchiveCookies??!1)',
         ),
         (
             "let t=null;const{waitForTabUpdate:r}=i;",
@@ -214,8 +214,8 @@ def prepare_extension() -> str:
             "let t=null;const{waitForTabUpdate:r}=i;",
         ),
         (
-            "gg(t.id,{waitForTabUpdate:n,collId:s,openUrl:i,autorun:ug})",
-            "gg(t.id,{waitForTabUpdate:n,collId:s,openUrl:i,autorun:ug,"
+            "mg(t.id,{waitForTabUpdate:n,collId:s,openUrl:i,autorun:pg})",
+            "mg(t.id,{waitForTabUpdate:n,collId:s,openUrl:i,autorun:pg,"
             "archiveCookies:self.recorders[t.openerTabId]?.abxArchiveCookies??!1})",
         ),
     )
@@ -255,7 +255,7 @@ if pinned:
         prepare_extension()
     with (destination / "bg.js").open("rb") as worker:
         matches = hashlib.file_digest(worker, "sha256").hexdigest() == (
-            "8a756caf7bdf71477620d1a74d018a0e4c15a8fd8863d2f41d4c4250bbebc9f1"
+            "d6d58c65078dfa7fa425388cb8106d690410875210293bd56c7ef0c8a7ff929e"
         )
 else:
     expected = prepare_extension()

@@ -23,7 +23,7 @@
           "install_root": "{ABXPKG_LIB_DIR}/uv/packages/trafilatura-2.4.0",
           "install_args": [
             "trafilatura==2.4.0",
-            "lxml==6.1.3"
+            "lxml==6.2.1"
           ]
         }
       }

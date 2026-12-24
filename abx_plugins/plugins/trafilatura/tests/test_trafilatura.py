@@ -101,7 +101,7 @@ def test_verify_deps_with_install_hooks():
     uv_override = config["required_binaries"][0]["overrides"]["uv"]
     assert uv_override["install_args"] == [
         "trafilatura==2.4.0",
-        "lxml==6.1.3",
+        "lxml==6.2.1",
     ]
     assert uv_override["install_root"].endswith(
         "/uv/packages/trafilatura-2.4.0",

@@ -745,7 +745,7 @@ def test_chrome_accepts_system_chromium_and_pins_puppeteer_download() -> None:
     assert chrome["binproviders"] == "env,puppeteer"
     assert chrome["min_version"] and not chrome.get("max_version")
     assert chrome["overrides"]["puppeteer"]["install_args"] == [
-        "chrome@159.0.8154.107",
+        "chrome@159.0.8154.112",
         "--install-deps",
     ]
 

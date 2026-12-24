@@ -73,16 +73,16 @@ _PLUGIN_DIR = Path(__file__).resolve().parent
 
 @lru_cache(maxsize=1)
 def _replay_worker_body(body: bytes) -> bytes:
-    # The official 0.17.0 worker embeds Wombat's Storage proxy. Archived apps
+    # The official 0.17.3 worker embeds Wombat's Storage proxy. Archived apps
     # can remove Object.prototype.__proto__; use actual prototype lookup so
     # their hardening does not disable localStorage/sessionStorage in replay.
     # Fail visibly on a dependency change instead of editing an unknown bundle.
     if (
         hashlib.sha256(body).hexdigest()
-        != "eb449aec15884416b045f3e21d2f5c88db840968a38ccf1b6b12e1c7e587cec9"
+        != "68742eaa7d06925e8cad7619c1349f239bdf93371a14725d6b16f60f752b3c04"
     ):
         raise RuntimeError(
-            "ArchiveWeb.page replay storage fix requires the pinned 0.17.0 worker bundle",
+            "ArchiveWeb.page replay storage fix requires the pinned 0.17.3 worker bundle",
         )
     for before, after in (
         # Wabac redirects to the selected WACZ record after looking it up.

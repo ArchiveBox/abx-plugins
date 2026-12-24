@@ -249,7 +249,7 @@ def test_replay_storage_fix_preserves_installed_bundle_and_rejects_changes(tmp_p
     indexed_result = presentation.serve_replay_asset("replay/sw-index.js", config)
     assert indexed_result is not None
     assert indexed_result[0] == transformed
-    with pytest.raises(RuntimeError, match="requires the pinned 0.17.0 worker bundle"):
+    with pytest.raises(RuntimeError, match="requires the pinned 0.17.3 worker bundle"):
         presentation._replay_worker_body(original + b"\n")
 
 

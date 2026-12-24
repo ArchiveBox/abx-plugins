@@ -25,7 +25,7 @@ def test_managed_browser_is_stable_chrome(
         for binary in config["required_binaries"]
         if binary["name"] == "{CHROME_BINARY}"
     )
-    expected_version = "159.0.8154.107"
+    expected_version = "159.0.8154.112"
     assert (
         chrome["overrides"]["puppeteer"]["install_args"][0]
         == f"chrome@{expected_version}"

@@ -20,8 +20,8 @@
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "opendataloader-pdf==2.6.0",
-            "--exclude-newer-package=opendataloader-pdf=2026-12-11T00:00:00Z"
+            "opendataloader-pdf==2.7.0",
+            "--exclude-newer-package=opendataloader-pdf=2026-12-18T00:00:00Z"
           ],
           "min_release_age": 0
         }

@@ -50,7 +50,7 @@
     {
       "name": "node-html-parser",
       "binproviders": "env,pnpm",
-      "min_version": "9.0.15",
+      "min_version": "9.0.22",
       "postinstall_scripts": false,
       "overrides": {
         "env": {
@@ -61,10 +61,10 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser",
           "install_args": [
-            "node-html-parser@9.0.15"
+            "node-html-parser@9.0.22"
           ],
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser/node_modules/node-html-parser/dist/index.cjs",
-          "version": "9.0.15"
+          "version": "9.0.22"
         }
       }
     }

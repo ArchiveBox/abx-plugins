@@ -17,20 +17,20 @@
     {
       "name": "sentry_sdk",
       "binproviders": "env,uv",
-      "min_version": "2.75.0",
+      "min_version": "2.78.0",
       "overrides": {
         "env": {"library_names": ["sentry_sdk"]},
         "uv": {
           "postinstall_scripts": true,
-          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/sentry-2.75.0",
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/sentry-2.78.0",
           "install_args": [
-            "sentry-sdk[opentelemetry-otlp]==2.75.0",
-            "opentelemetry-sdk==1.45.2",
-            "opentelemetry-exporter-otlp-proto-http==1.45.2",
-            "opentelemetry-instrumentation-asgi==0.66b2",
-            "opentelemetry-instrumentation-sqlite3==0.66b2",
-            "opentelemetry-instrumentation-requests==0.66b2",
-            "opentelemetry-instrumentation-urllib3==0.66b2"
+            "sentry-sdk[opentelemetry-otlp]==2.78.0",
+            "opentelemetry-sdk==1.46.1",
+            "opentelemetry-exporter-otlp-proto-http==1.46.1",
+            "opentelemetry-instrumentation-asgi==0.67b1",
+            "opentelemetry-instrumentation-sqlite3==0.67b1",
+            "opentelemetry-instrumentation-requests==0.67b1",
+            "opentelemetry-instrumentation-urllib3==0.67b1"
           ]
         }
       }

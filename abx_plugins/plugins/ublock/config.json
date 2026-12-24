@@ -21,8 +21,8 @@
           "install_args": [
             "ddkjiahejlhfcafbddmgiahcphecmpfh",
             "--name=ublock",
-            "--url=https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1021.1354/uBOLite_2026.1021.1354.chromium.zip",
-            "--sha256=0ff92d3e33437e0fa389a16a3d4c3a486fbda08e33114e07859db1f58d789d0b"
+            "--url=https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1223.54/uBOLite_2026.1223.54.chromium.zip",
+            "--sha256=23786d6edc047dbb0705bfa23b1abaea564e0569baa8868599f858c35450ebb5"
           ]
         }
       }

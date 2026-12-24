@@ -14,7 +14,7 @@
         "pnpm": {
           "min_release_age": 6,
           "install_args": [
-            "playwright@1.66.0"
+            "playwright@1.66.1"
           ],
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/playwright"
         }
