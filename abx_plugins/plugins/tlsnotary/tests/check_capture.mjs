@@ -70,7 +70,7 @@ await test(
   }
 );
 
-await test("a retired key verifies archived receipts only", async () => {
+await test("an archived receipt verifies with its original signing key", async () => {
   const fixture = path.join(import.meta.dirname, "fixtures/hacker-news");
   const receipt = JSON.parse(fs.readFileSync(path.join(fixture, "receipt.json")));
   const response = fs.readFileSync(path.join(fixture, "response.http"));

@@ -1,25 +1,17 @@
-import {
-  TRUSTED_PUBLIC_KEY,
-  VERIFIER_KEYS,
-  verifyArchivedReceipt,
-} from "./verify.mjs";
+import { VERIFIER_KEYS, verifyArchivedReceipt } from "./verify.mjs";
 if (new URLSearchParams(location.search).has("compact"))
   document.body.classList.add("compact");
 const status = document.querySelector("#status"),
   details = document.querySelector("#details");
 
-// The gateway supplies its own signing key. Show it once, even when it
-// also appears in the shared history used for offline verification.
+// The shared log records signing dates. A self-hosted gateway can supply
+// its own key without publishing a start date in that log.
 const keyHistory = document.querySelector("#signing-keys dl");
-const keys = new Map([[TRUSTED_PUBLIC_KEY, "Current"]]);
-for (const { publicKey, retiredIn } of [...VERIFIER_KEYS].reverse()) {
-  if (!keys.has(publicKey)) keys.set(publicKey, retiredIn ? "Retired" : "Trusted");
-}
-for (const [publicKey, label] of keys) {
+for (const { publicKey, usedFrom, usedUntil } of [...VERIFIER_KEYS].reverse()) {
   const dt = document.createElement("dt");
   const dd = document.createElement("dd");
   const code = document.createElement("code");
-  dt.textContent = label;
+  dt.textContent = usedUntil ? `${usedFrom} – ${usedUntil}` : `${usedFrom} –`;
   code.textContent = publicKey;
   dd.append(code);
   keyHistory.append(dt, dd);

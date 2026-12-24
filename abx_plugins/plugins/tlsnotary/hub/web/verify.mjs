@@ -1,18 +1,21 @@
 export const TRUSTED_PUBLIC_KEY =
   "MCowBQYDK2VwAyEAHUKal/2rh03VnsN9CUPGLf7NlGfr62mldeJyIsDjo/c=";
-// Keep retired receipt keys in Git so every node can verify old captures
+// Keep historical receipt keys in Git so every node can verify old captures
 // offline. The gateway replaces TRUSTED_PUBLIC_KEY with its own local key
 // when serving this module, so the shared history must stand on its own.
 export const VERIFIER_KEYS = [
   {
     publicKey: "MCowBQYDK2VwAyEA0H35h4fS0zKwPykdHg5ST/w/Byeek4VGQBSsmKBsr+E=",
     hosts: ["tlsnotary.zervice.io", "tlsnotary.archivebox.io"],
+    usedFrom: "2026-09-17",
+    usedUntil: "2026-12-23",
     addedIn: "6bbd38a63da123c7d0a9a5d7b47989f8a3507a23",
-    retiredIn: "a82890115ad366e147e79b7599627340a97920aa",
+    rotatedIn: "a82890115ad366e147e79b7599627340a97920aa",
   },
   {
     publicKey: "MCowBQYDK2VwAyEAHUKal/2rh03VnsN9CUPGLf7NlGfr62mldeJyIsDjo/c=",
     hosts: ["tlsnotary.archivebox.io"],
+    usedFrom: "2026-12-23",
     addedIn: "a82890115ad366e147e79b7599627340a97920aa",
   },
 ];
