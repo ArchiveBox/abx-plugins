@@ -40,7 +40,9 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 from contextlib import suppress
+from itertools import pairwise
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -70,7 +72,6 @@ OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 os.chdir(OUTPUT_DIR)
 ACTIVE_PROCESS: subprocess.Popen[str] | None = None
-OUTPUT_LINES: list[str] = []
 EXECUTOR_ARTIFACT_SUFFIXES = (
     ".stdout.log",
     ".stderr.log",
@@ -278,7 +279,6 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
                 f"{kind}:%(title)s.%(ext)s",
             ],
         )
-    cmd.append(url)
 
     # The generic extractor otherwise requests the article a second time.
     # Pass only a completed main document for this URL, never a DOM rewrite.
@@ -296,50 +296,68 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
                 ],
             )
 
-    try:
-        print(f"[ytdlp] Starting download (timeout={timeout}s)", file=sys.stderr)
-
-        global ACTIVE_PROCESS, OUTPUT_LINES
-        OUTPUT_LINES = []
+    def run_ytdlp() -> tuple[int, str]:
+        global ACTIVE_PROCESS
+        # Forward progress directly. Only stderr can request impersonation,
+        # and each attempt needs its own diagnostics for error classification.
+        lines: list[str] = []
         process = subprocess.Popen(
-            cmd,
+            [*cmd, url],
             env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stdout=sys.stderr,
+            stderr=subprocess.PIPE,
             text=True,
             bufsize=1,
         )
         ACTIVE_PROCESS = process
 
-        def _read_output() -> None:
-            if not process.stdout:
-                return
-            for line in process.stdout:
-                OUTPUT_LINES.append(line)
-                sys.stderr.write(line)
+        def _read_stderr() -> None:
+            if process.stderr:
+                for line in process.stderr:
+                    lines.append(line)
+                    sys.stderr.write(line)
 
-        reader = threading.Thread(target=_read_output, daemon=True)
+        reader = threading.Thread(target=_read_stderr, daemon=True)
         reader.start()
-
         try:
-            process.wait(timeout=timeout)
+            returncode = process.wait(timeout=deadline - time.monotonic())
         except subprocess.TimeoutExpired:
             stop_active_process()
+            raise
+        finally:
             reader.join(timeout=1)
-            # Retain partial files and metadata without claiming a completed download.
-            return False, None, f"Timed out after {timeout} seconds"
+            ACTIVE_PROCESS = None
+        return returncode, "".join(lines)
 
-        reader.join(timeout=1)
-        ACTIVE_PROCESS = None
-        combined_output = "".join(OUTPUT_LINES)
+    try:
+        print(f"[ytdlp] Starting download (timeout={timeout}s)", file=sys.stderr)
+        deadline = time.monotonic() + timeout
+        returncode, stderr = run_ytdlp()
+        if returncode != 0 and "impersonate" in stderr.lower():
+            # yt-dlp replaces previous options for the same extractor. Extend
+            # the last generic argument and respect explicit impersonation settings.
+            generic_args = []
+            for previous, arg in pairwise(cmd):
+                if previous == "--extractor-args" or arg.startswith(
+                    "--extractor-args="
+                ):
+                    value = arg.removeprefix("--extractor-args=")
+                    if value.lower().startswith("generic:"):
+                        generic_args = value.partition(":")[2].split(";")
+            if not any(
+                arg.partition("=")[0].lower() == "impersonate" for arg in generic_args
+            ):
+                print("[ytdlp] Retrying with generic:impersonate", file=sys.stderr)
+                generic_args.append("impersonate")
+                cmd.extend(["--extractor-args", "generic:" + ";".join(generic_args)])
+                returncode, stderr = run_ytdlp()
 
         # Metadata and thumbnails can be written before a media download fails.
         # Preserve those files, but do not let them hide the downloader's error.
         output = selected_output(downloaded_files(output_dir))
-        if output and process.returncode == 0:
+        if output and returncode == 0:
             return True, output, ""
         else:
-            stderr = combined_output
             # Setup warnings may contain HTTP errors even when fallback extraction
             # succeeds. Keep terminal ERROR blocks, including continuation lines.
             error_output = "\n".join(
@@ -367,7 +385,7 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
                 stderr,
             ):
                 return True, "No media found", ""
-            if process.returncode == 0:
+            if returncode == 0:
                 return True, "No media found", ""
 
             # These ARE errors - something went wrong

@@ -864,6 +864,44 @@ def test_substack_newsletter_reports_noresults(
     assert not list((tmp_path / "ytdlp").iterdir())
 
 
+def test_generic_challenge_retries_with_impersonation(
+    tmp_path,
+    httpserver,
+    media_test_url,
+    ytdlp_runtime_env,
+):
+    # This response makes yt-dlp itself suggest generic:impersonate on stderr.
+    httpserver.expect_oneshot_request("/article").respond_with_data(
+        "Challenge",
+        status=403,
+        headers={"cf-mitigated": "challenge"},
+    )
+    httpserver.expect_oneshot_request("/article").respond_with_data(
+        f'<html><title>Clip</title><audio src="{media_test_url}"></audio></html>',
+        content_type="text/html",
+    )
+    result = subprocess.run(
+        [str(YTDLP_HOOK), "--url", httpserver.url_for("/article")],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            **ytdlp_runtime_env,
+            "SNAP_DIR": str(tmp_path),
+            "YTDLP_ARGS_EXTRA": '["--verbose", "--no-embed-metadata"]',
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "'--extractor-args', 'generic:impersonate'" in result.stderr
+    assert result.stdout.count('"ArchiveResult"') == 1
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded", result.stdout
+    assert (tmp_path / record["output_str"]).read_bytes() == _build_test_wav_bytes()
+    httpserver.check_assertions()
+
+
 @pytest.mark.parametrize("status", [403, 404])
 def test_http_failure_remains_failed(tmp_path, httpserver, ytdlp_runtime_env, status):
     """Actual HTTP failures must not become successful media-absence checks."""
@@ -884,6 +922,7 @@ def test_http_failure_remains_failed(tmp_path, httpserver, ytdlp_runtime_env, st
     record = parse_jsonl_output(result.stdout)
     assert record and record["status"] == "failed", result.stdout
     assert record["output_str"] == {403: "403 Forbidden", 404: "404 Not Found"}[status]
+    assert len(httpserver.log) == 1
     assert not list((tmp_path / "ytdlp").iterdir())
 
 
