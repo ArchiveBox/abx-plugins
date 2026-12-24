@@ -9,14 +9,39 @@ function duration(value) {
     return parts.map((part, i) => i ? String(part).padStart(2, '0') : part).join(':');
 }
 
-function trackInfo(row, images, info, snapshot) {
+function podcastInfo(title, page) {
+    // Overcast and PodPulse append the show after the episode. An episode
+    // can itself contain several dashes, so split from the show end.
+    const source = / — Overcast$/i.test(page) || title === page + ' (1)' ? page : title;
+    const suffix = source.match(/^(.+) [—–-] (.+?)(?: — Overcast| notes and takeaways)$/i)
+        || source.match(/^(.+) [—–-] (.+? podcasts?)$/i);
+    // An embedded player can belong to a different series from its
+    // containing page. Prefer its own show name over the page playlist.
+    const prefix = !suffix && (source.match(/^(.+? podcasts?) [—–:-] (.+)$/i)
+        || source.match(/^(.+?) [—–-] (.*\bpodcast part \d+.*|(?:episode|ep\.?)\s*#?\d+.*)$/i));
+    const episode = (suffix ? suffix[1] : prefix ? prefix[2] : source).trim();
+    const number = episode.match(/^#(\d+)\s+[—–-]\s+/);
+    return {
+        album: suffix ? suffix[2] : prefix ? prefix[1] : '',
+        title: number ? episode.slice(number[0].length) : episode,
+        number: Number(number?.[1] || episode.match(/\b(?:episode|part|ep\.?)\s*#?(\d+)\b/i)?.[1]) || 0,
+    };
+}
+
+function trackInfo(row, images, info, snapshot, multiple) {
     const path = row.dataset.path;
     const stem = path.replace(/\.[^/.]+$/, '');
-    const show = path.startsWith('podcast_archiver/episodes/') ? path.split('/').at(-2) : '';
-    const album = text(info.album, info.series, info.podcast, info.podcast_title, show, info.playlist_title, info.playlist);
+    const filename = stem.split('/').pop().replaceAll('_', ' ');
+    const page = snapshot.dataset.title;
+    const folderShow = path.match(/^podcast_archiver\/episodes\/([^/]+)\//)?.[1];
+    // The snapshot title belongs to the whole page. Keep it beside the
+    // cover and use individual filenames while sidecars load or are missing.
+    const title = text(info.track, info.title, info.original_title, (multiple || folderShow) && filename, page, filename);
+    const podcast = snapshot.hasAttribute('data-podcast') ? podcastInfo(title, page) : null;
+    const show = text(info.series, info.podcast, info.podcast_title, info.show, folderShow);
+    const album = text(info.album, show, podcast?.album, info.playlist_title, info.playlist, multiple && page);
     const artist = text(info.artist, info.author?.name, info.author, info.creator, info.album_artist, info.uploader, info.channel);
-    const number = Number(info.track_number || info.episode_number || info.playlist_index) || 0;
-    const title = text(info.track, info.title, info.original_title, row.querySelector('.music-title').textContent);
+    const number = Number(info.episode_number || info.track_number || podcast?.number || info.playlist_index) || 0;
     // Prefer the track's saved thumbnail. Reuse a cover from the same
     // folder for playlists and feeds with just one piece of artwork.
     const folder = path.slice(0, path.lastIndexOf('/') + 1);
@@ -24,11 +49,13 @@ function trackInfo(row, images, info, snapshot) {
     const cover = images.get(stem) || images.get(folder + thumbnail.replace(/\.[^/.]+$/, ''))
         || images.get(folder + 'cover') || images.get(folder + 'folder') || images.get(folder + 'thumbnail')
         || images.get(folder + 'artwork') || images.get(folder);
-    const owner = text(info.album_artist, show, info.album && artist, info.playlist_uploader, artist);
-    // Distinguish albums called "Live" by different artists. For a playlist
-    // without album tags use the parent playlist, even across guest artists.
-    const key = album ? JSON.stringify([album, info.album ? owner : show || info.playlist_id || snapshot]).toLowerCase() : snapshot;
-    return {row, key, album, artist, owner, title, number, cover, time: duration(info.duration || info.duration_string)};
+    const owner = text(info.album_artist, info.album && artist, info.playlist_uploader, artist);
+    // A show spans snapshots and guest artists. For music, distinguish
+    // albums called "Live" by different artists and keep playlists intact.
+    const id = snapshot.dataset.snapshotId;
+    const group = podcast && (show || podcast.album || info.album) ? 'podcast' : info.album ? owner : info.playlist_id || id;
+    const key = album ? JSON.stringify([album, group]).toLowerCase() : id;
+    return {row, key, album, artist, owner, title: podcast?.title || title, number, cover, time: duration(info.duration || info.duration_string)};
 }
 
 function albumGroup(tracks) {
@@ -39,7 +66,7 @@ function albumGroup(tracks) {
     heading.className = 'music-cover';
     const art = document.createElement('span');
     art.textContent = '♫';
-    const cover = tracks.find(track => track.cover)?.cover;
+    const cover = tracks[0].albumCover;
     heading.hidden = !album && !owner && !cover;
     if (cover) {
         const image = new Image();
@@ -50,7 +77,7 @@ function albumGroup(tracks) {
         art.append(image);
     }
     const label = document.createElement('strong');
-    label.textContent = album || owner || '—';
+    label.textContent = album || owner || tracks[0].title;
     label.title = label.textContent;
     const byline = document.createElement('small');
     byline.textContent = album && album !== owner ? owner : '';
@@ -302,7 +329,7 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                 // while keeping it in the original metadata filename.
                 const url = files[stem + '.info.json'] || files[path + '.info.json'] || files[stem + '..info.json']
                     || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
-                const track = trackInfo(row.cloneNode(true), images, {}, snapshot.dataset.snapshotId);
+                const track = trackInfo(row.cloneNode(true), images, {}, snapshot, rows.length > 1);
                 track.date = Number(row.querySelector('.music-date').dataset.time);
                 track.src = row.querySelector('button').dataset.src;
                 // A search refresh can restore the selection before albums render.
@@ -313,7 +340,7 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                 if (url) {
                     fetch(url, {mode: 'same-origin'}).then(response => response.ok && response.json()).then(info => {
                         if (info && typeof info === 'object' && snapshot.isConnected) {
-                            Object.assign(track, trackInfo(track.row, images, info, snapshot.dataset.snapshotId));
+                            Object.assign(track, trackInfo(track.row, images, info, snapshot, rows.length > 1));
                             schedule();
                         }
                     }).then(checkDuration, checkDuration);
@@ -336,10 +363,13 @@ customElements.define('abx-musiclist', class extends HTMLElement {
             // Number within the original album before sorting. A sorted album
             // may span several runs, especially after the next page arrives.
             for (const group of groups.values()) {
-                const numbered = group.every(track => track.number);
-                if (numbered) group.sort((a, b) => a.number - b.number);
+                const cover = group.find(track => track.cover)?.cover;
+                const unnumbered = group.every(track => !track.number);
+                if (group.every(track => track.number)) group.sort((a, b) => a.number - b.number);
                 group.forEach((track, index) => {
-                    track.displayNumber = numbered ? track.number : group.length > 1 ? index + 1 : '';
+                    // Sorting can split the album into runs with no artwork of their own.
+                    track.albumCover = cover;
+                    track.displayNumber = track.number || (unnumbered && group.length > 1 ? index + 1 : '');
                 });
             }
             const tracks = Array.from(groups.values()).flat();

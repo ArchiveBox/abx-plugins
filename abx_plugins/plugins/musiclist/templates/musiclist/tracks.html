@@ -6,9 +6,9 @@
     <abx-musiclist>
       <div class="music-table">
         <div class="music-head">
-          <button type="button" data-sort="album">{% translate "Album" %}</button><span></span>
+          <button type="button" data-sort="album">{% if playback_speed %}{% translate "Podcast" %}{% else %}{% translate "Album" %}{% endif %}</button><span></span>
           <button type="button" data-sort="number" aria-label="{% translate 'Track number' %}">#</button>
-          <button type="button" data-sort="title">{% translate "Title" %}</button>
+          <button type="button" data-sort="title">{% if playback_speed %}{% translate "Episode" %}{% else %}{% translate "Title" %}{% endif %}</button>
           <button type="button" data-sort="artist">{% translate "Artist" %}</button>
           <button type="button" data-sort="time">{% translate "Time" %}</button>
           <button type="button" data-sort="date">{% translate "Date added" %}</button>
@@ -75,7 +75,8 @@
 <div data-snapshot-rows hidden>
   {% regroup tracks by snapshot as groups %}
   {% for group in groups %}
-    <div data-snapshot-id="{{ group.grouper.pk }}" data-files="{{ group.list.0.related_files }}">
+    <div data-snapshot-id="{{ group.grouper.pk }}" data-files="{{ group.list.0.related_files }}"
+         data-title="{{ group.grouper.title|default:'' }}"{% if playback_speed %} data-podcast{% endif %}>
       {# Only this input contributes to the action counter and POST. Tracks can move between albums. #}
       <input type="checkbox" class="action-select" name="_selected_action" value="{{ group.grouper.pk }}" id="select-{{ group.grouper.pk }}">
       {% for track in group.list %}

@@ -302,7 +302,14 @@ abx-musiclist .music-head button:is(:nth-child(3), :nth-last-child(-n+2)) { text
     border-right: var(--rule);
 }
 .music-cover[hidden] { visibility: hidden; }
-.music-cover strong { align-self: end; }
+abx-musiclist .music-cover strong {
+    align-self: end;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
 .music-cover strong:has(+ small:empty) { grid-row: span 2; align-self: center; }
 .music-cover small:empty { display: none; }
 .music-cover small { font-size: 11px; color: var(--body-quiet-color); }
@@ -322,12 +329,7 @@ abx-musiclist .music-head button:is(:nth-child(3), :nth-last-child(-n+2)) { text
 @container (min-width: 651px) {
     .music-album:has(.music-row:nth-child(2)) .music-cover span { width: 56px; height: 56px; }
     .music-album:has(.music-row:nth-child(3)) .music-cover span { width: 84px; height: 84px; }
-    .music-album:has(.music-row:nth-child(3)) .music-cover strong {
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        -webkit-line-clamp: 2;
-        white-space: normal;
-    }
+    .music-album:has(.music-row:nth-child(2)) .music-cover strong { -webkit-line-clamp: 3; }
 }
 /* Four rows leave space for a larger cover without stretching the track list. */
 @container (min-width: 1200px) {
