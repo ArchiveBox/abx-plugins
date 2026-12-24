@@ -55,7 +55,7 @@
     const chain=el('div',null,transitions.length > 2 ? 'chain' : 'chain horizontal');
     let previousDate, previousTime;
     const edgeFor = (record, isInitial = false) => {
-      const info = isInitial ? ['↗', 'Initial navigation'] : typeLabel(record.type);
+      const info = isInitial ? ['↘', 'Initial navigation'] : typeLabel(record.type);
       const edge = el('div', null, 'edge');
       if (isInitial) edge.append(el('span', record.from_url || 'about:blank', 'origin'));
       const cause = el('span', info[0] + ' ' + info[1], 'cause ' + (record.type || ''));
