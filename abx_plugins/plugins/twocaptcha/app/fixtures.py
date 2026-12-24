@@ -29,7 +29,9 @@ def search(**patterns):
 
 QUERIES = {
     "captcha": search(
-        output_str=SEEN + "|" + MARKER, process__stdout=SEEN, process__stderr=MARKER
+        output_str=SEEN + "|" + MARKER,
+        process__stdout=SEEN,
+        process__stderr=MARKER,
     ),
     "captcha-solved": search(output_str=SOLVED, process__stdout=SOLVED),
     "captcha-failed": search(output_str=FAILURE, process__stderr=FAILURE),

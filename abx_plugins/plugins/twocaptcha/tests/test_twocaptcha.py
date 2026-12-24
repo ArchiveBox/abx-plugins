@@ -109,7 +109,9 @@ def test_config_uses_one_vendor_attempt_by_default():
     assert config["properties"]["TWOCAPTCHA_RETRY_COUNT"]["default"] == 0
 
 
-def test_snapshot_hook_reports_skipped_when_disabled():
+# The executable resolves Chrome dependencies in its shebang before the JS
+# can inspect TWOCAPTCHA_ENABLED. Keep installation outside the hook timeout.
+def test_snapshot_hook_reports_skipped_when_disabled(ensure_chrome_test_prereqs):
     env = os.environ.copy()
     env["TWOCAPTCHA_ENABLED"] = "false"
 
@@ -130,7 +132,7 @@ def test_snapshot_hook_reports_skipped_when_disabled():
     assert archive_result["output_str"] == "TWOCAPTCHA_ENABLED=False", archive_result
 
 
-def test_snapshot_hook_reports_skipped_when_api_key_missing():
+def test_snapshot_hook_reports_skipped_when_api_key_missing(ensure_chrome_test_prereqs):
     env = os.environ.copy()
     env["TWOCAPTCHA_ENABLED"] = "true"
     env.pop("TWOCAPTCHA_API_KEY", None)
