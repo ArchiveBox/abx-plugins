@@ -1,8 +1,30 @@
-import { verifyArchivedReceipt } from "./verify.mjs";
+import {
+  TRUSTED_PUBLIC_KEY,
+  VERIFIER_KEYS,
+  verifyArchivedReceipt,
+} from "./verify.mjs";
 if (new URLSearchParams(location.search).has("compact"))
   document.body.classList.add("compact");
 const status = document.querySelector("#status"),
   details = document.querySelector("#details");
+
+// The gateway supplies its own signing key. Show it once, even when it
+// also appears in the shared history used for offline verification.
+const keyHistory = document.querySelector("#signing-keys dl");
+const keys = new Map([[TRUSTED_PUBLIC_KEY, "Current"]]);
+for (const { publicKey, retiredIn } of [...VERIFIER_KEYS].reverse()) {
+  if (!keys.has(publicKey)) keys.set(publicKey, retiredIn ? "Retired" : "Trusted");
+}
+for (const [publicKey, label] of keys) {
+  const dt = document.createElement("dt");
+  const dd = document.createElement("dd");
+  const code = document.createElement("code");
+  dt.textContent = label;
+  code.textContent = publicKey;
+  dd.append(code);
+  keyHistory.append(dt, dd);
+}
+
 let generation = 0;
 function reset(message) {
   status.textContent = message;
