@@ -1,4 +1,4 @@
 {
   "url": "http://python.org/",
-  "wait_for_text": "https://www.python.org/"
+  "wait_for_text": "2 hops"
 }
