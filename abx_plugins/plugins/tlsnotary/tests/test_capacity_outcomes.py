@@ -212,7 +212,7 @@ def test_real_hook_reports_expected_verifier_absence(
         ),
         # The former client default stalled on RFC 9112. The gateway must
         # lower it before registration and the hook must report the actual cap.
-        ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 24576, "9112.html"),
+        ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 40960, "9112.html"),
     ],
 )
 def test_real_hook_reports_explicit_transcript_size_limit(
@@ -354,13 +354,13 @@ def test_real_hook_rejects_a_receipt_signed_by_an_untrusted_key(tmp_path, verifi
     ("url", "verifier"),
     [
         (PUBLIC_PROOF_URL, None),
-        ("https://www.rfc-editor.org/rfc/rfc7541.txt", None),
-        # Keep exercising the browser at 40 KiB with an explicitly configured
-        # local verifier. The public gateway negotiates a smaller budget.
         (
-            "https://www.rfc-editor.org/rfc/rfc9001.txt",
-            {"TLSNOTARY_MAX_RECV_BYTES": "40960"},
+            "https://www.rfc-editor.org/rfc/rfc7541.txt",
+            {"TLSNOTARY_MAX_RECV_BYTES": "24576"},
         ),
+        # At this size a burst of proof messages used to exhaust the
+        # verifier's mux streams before the gateway paced delivery.
+        ("https://www.rfc-editor.org/rfc/rfc9001.txt", None),
     ],
     indirect=["verifier"],
 )

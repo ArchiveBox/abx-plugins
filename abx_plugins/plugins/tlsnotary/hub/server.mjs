@@ -3,6 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import net from "node:net";
 import dns from "node:dns/promises";
+import { on } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import memory from "./memory.cjs";
@@ -28,9 +31,8 @@ const sessions = new Map(),
 const lifetime = 180000;
 // The browser's wasm32 prover can exhaust its 4 GiB address space during
 // reveal even with RAM free on both machines. Check before MPC and on upgrade.
-// A local verifier can complete 40 KiB. On the public route, streams
-// closed intermittently at 29,200 bytes even with ample verifier memory.
-const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 24576);
+// Proofs around 47 KB hit the WASM allocation limit intermittently.
+const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 40960);
 // The browser sometimes failed to open a mux stream before reveal.
 // Leave room below the failures seen with a 2,500-byte query plus headers.
 const maxSent = Number(process.env.TLSNOTARY_MAX_SENT_BYTES || 2560);
@@ -149,7 +151,9 @@ function wire(client, backend, session, channel) {
     [backend, client],
   ]) {
     const peer = from === client ? "client" : "backend";
-    from.on("message", (data, binary) => {
+    const sendProof = channel === "verifier" && from === client
+      ? promisify(to.send.bind(to)) : null;
+    const forward = (data, binary) => {
       bytes[peer] += data.length;
       if (bytes.client + bytes.backend > 512 * 1024 * 1024) {
         console.error("relay byte cap", session.logId, channel, bytes);
@@ -199,25 +203,57 @@ function wire(client, backend, session, channel) {
               throw Error();
           }
           if (hashes !== 1) throw Error();
+          session.revealing = true;
         } catch {
           return session.close("invalid reveal config");
         }
       }
       if (to.readyState !== WebSocket.OPEN)
         return session.close(`${channel} ${peer} destination not open`);
+      if (sendProof) return sendProof(data, { binary });
       to.send(data, { binary }, (error) => {
         if (error) return session.close(`${channel} ${peer} forwarding error`);
         if (to.bufferedAmount < 1024 * 1024) from.resume();
       });
       if (to.bufferedAmount >= 1024 * 1024) from.pause();
-    });
+    };
+    if (sendProof) {
+      // During reveal, thousands of short-lived mux streams can reach the
+      // verifier faster than it retires them. At 512 it sends GOAWAY(2).
+      // Pace only the prover, keeping verifier replies and setup unblocked.
+      const drain = async () => {
+        let batch = 0, start = 0;
+        // Bound queued messages while waiting for writes, including when
+        // many WebSocket messages arrive together in a single TCP read.
+        for await (const [data, binary] of on(from, "message", {
+          highWaterMark: 8, lowWaterMark: 1, close: ["close"],
+        })) {
+          if (session.revealing) {
+            // This burst size cleared the public route without exhausting
+            // the peer's streams. Count time spent writing toward the interval.
+            if (batch === 64) {
+              const remaining = 12 - (performance.now() - start);
+              if (remaining > 0) await delay(remaining);
+              batch = 0;
+            }
+            if (batch++ === 0) start = performance.now();
+          }
+          if (session.closed) return;
+          await forward(data, binary);
+        }
+        to.close();
+      };
+      drain().catch(() => session.close("verifier client forwarding error"));
+    } else {
+      from.on("message", forward);
+    }
     from.on("error", (error) => {
       console.error("relay error", session.logId, channel, peer, error.code);
       session.close(`${channel} ${peer} socket error`);
     });
     from.on("close", (code) => {
       console.error("relay closed", session.logId, channel, peer, code, bytes);
-      to.close();
+      if (!sendProof) to.close();
     });
   }
 }
