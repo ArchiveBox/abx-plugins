@@ -10,7 +10,7 @@
  *
  * Usage: on_Snapshot__22_dns.daemon.bg.js --url=<url>
  * Output: Writes dns.jsonl with one line per DNS resolution record, including
- * the configured nameservers available to Chrome's resolver on this system
+ * the configured nameservers, plus one capture-wide resolver observation.
  */
 
 
@@ -19,6 +19,7 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 const fs = require("fs");
 const path = require("path");
 const dns = require("dns");
+const { describeResolver } = require("./resolvers.js");
 
 // Import generic helpers from base/utils.js
 const {
@@ -60,6 +61,7 @@ let primaryIp = "";
 let firstResolvedIp = "";
 let keepAliveTimer = null;
 let configuredNameservers = [];
+let resolverCapture;
 let lastProgressLine = "";
 
 function emitProgress(line) {
@@ -158,6 +160,14 @@ async function setupListener(targetUrl) {
   const timeout = getEnvInt("DNS_TIMEOUT", 30) * 1000;
   primaryHostname = extractHostname(targetUrl) || "";
   configuredNameservers = getConfiguredNameservers();
+  // Start alongside CDP setup. Never hold up navigation or shutdown for a
+  // slow resolver. Only completed observations are available at teardown.
+  resolverCapture = {
+    ts: new Date().toISOString(),
+    type: "RESOLVERS",
+    nameservers: configuredNameservers,
+    resolvers: configuredNameservers.map(describeResolver),
+  };
 
   // Track seen hostname -> IP mappings to avoid duplicates per request
   const seenResolutions = new Map();
@@ -310,6 +320,9 @@ async function handleShutdown(signal) {
     clearInterval(keepAliveTimer);
     keepAliveTimer = null;
   }
+  // CDP reports remote endpoints, not which resolver supplied each IP.
+  // Keep this out of the answer count and the ArchiveResult target IP.
+  fs.appendFileSync(OUTPUT_FILE, JSON.stringify(resolverCapture) + "\n");
   emitResult("succeeded");
   if (browser) {
     try {

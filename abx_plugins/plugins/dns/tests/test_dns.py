@@ -9,6 +9,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 
 import pytest
@@ -139,6 +140,30 @@ class TestDNSWithChrome:
             assert all(
                 record["nameservers"] == expected_nameservers for record in records
             ), records
+
+            # Resolver observations describe this capture, never extra answers
+            # for the page or a replacement for the target IP in ArchiveResult.
+            metadata = [row for row in records if row["type"] == "RESOLVERS"]
+            assert len(metadata) == 1
+            assert not metadata[0].get("ip") and not metadata[0].get("hostname")
+            assert metadata[0]["ts"]
+            resolvers = metadata[0]["resolvers"]
+            assert [r["server"] for r in resolvers] == expected_nameservers
+            for resolver in resolvers:
+                assert resolver["scope"]
+                assert resolver.get("error") or resolver["query"] in {
+                    "whoami.akamai.net",
+                    "o-o.myaddr.l.google.com",
+                }
+                if resolver["server"] == "127.0.0.11":
+                    assert resolver["service"] == "Docker embedded DNS"
+                    assert resolver["scope"] == "Loopback"
+                if egress := resolver.get("egress"):
+                    address = ip_address(egress["ip"])
+                    for route in egress.get("routes", []):
+                        assert address in ip_network(route["prefix"])
+                        assert route["asn"] > 0
+                        assert route["source"] == "asn.cymru.com"
 
             archive_result = None
             for line in stdout.split("\n"):
