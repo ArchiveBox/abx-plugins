@@ -8,7 +8,9 @@ import subprocess
 
 import pytest
 
-from abx_plugins.plugins.chrome.tests.chrome_test_helpers import resolve_node_with_abxpkg
+from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    resolve_node_with_abxpkg,
+)
 from abx_plugins.plugins.tlsnotary.tests.test_capacity_outcomes import (
     PLUGIN_DIR,
     _check_proof_memory,
@@ -33,7 +35,13 @@ def test_public_verifier_authenticates_250_kib_compressed(tmp_path):
     ).strip()
     assert key
     verifier = {
-        "TLSNOTARY_VERIFIER_URL": config["properties"]["TLSNOTARY_VERIFIER_URL"]["default"],
+        "TLSNOTARY_VERIFIER_URL": config["properties"]["TLSNOTARY_VERIFIER_URL"][
+            "default"
+        ],
         "TLSNOTARY_TRUSTED_KEY": key,
     }
-    _check_proof_memory(tmp_path, verifier, "https://docs.python.org/3.14/genindex-all.html")
+    _check_proof_memory(
+        tmp_path,
+        verifier,
+        "https://docs.python.org/3.14/genindex-all.html",
+    )
