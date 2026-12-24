@@ -114,14 +114,14 @@
   };
   const parseJsonl=text=>text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).flatMap(line=>{try{return[JSON.parse(line)]}catch{return[]}});
   const typeLabel=type=>({http:['↳','HTTP'],javascript:['⚡','JavaScript / navigation'],meta_refresh:['⏱','Meta refresh']}[type]||['↪',String(type||'Redirect').replaceAll('_',' ')]);const content=document.getElementById('content');
-  const identifier = /([a-zA-Z0-9]{7,})/g;
   const palette = ['#8338ec', '#ca8a04', '#2563eb', '#c026d3', '#0891b2', '#854d0e', '#3730a3', '#ea820b', '#475569', '#a78bfa'];
   const lastSeen = new Map(), returning = new Map(), fragments = [];
-  // Mark both sides of each gap, reserving red and green for the surrounding diff.
+  // Match known alphanumeric IDs even inside longer runs like %2F followed by an ID.
   const highlightReturning = () => {
+    const pattern = new RegExp('(' + [...returning.keys()].sort((a, b) => b.length - a.length).join('|') + ')');
     for (const span of fragments) {
-      const parts = span.textContent.split(identifier);
-      if (!parts.some(part => returning.has(part))) continue;
+      const parts = span.textContent.split(pattern);
+      if (parts.length === 1) continue;
       span.replaceChildren();
       for (const part of parts) {
         if (!returning.has(part)) { span.append(part); continue; }
@@ -139,7 +139,7 @@
     for (const {key, span} of tokens) {
       if (!/^(path|query|hash):/.test(key)) continue;
       fragments.push(span);
-      for (const word of span.textContent.match(identifier) || []) {
+      for (const word of span.textContent.match(/[a-zA-Z0-9]{7,}/g) || []) {
         if (!returning.has(word) && lastSeen.has(word) && number > lastSeen.get(word) + 1) {
           returning.set(word, palette[returning.size % palette.length]);
         }
@@ -206,7 +206,7 @@
       try { destination = new URL(record.to_url, record.from_url || start).href; } catch {}
       chain.append(edgeFor(record), urlNode(destination, index + 2, record === final ? 'end' : ''));
     });
-    if (transitions.length > 2) highlightReturning();
+    if (transitions.length > 2 && returning.size) highlightReturning();
     panel.append(chain);content.append(panel);
   }).catch(()=>content.append(el('div','Unable to read redirect data.','panel muted')));
 })();
