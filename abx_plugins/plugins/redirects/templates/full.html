@@ -29,12 +29,13 @@
 .edge-line::after{content:'';position:absolute;right:-4px;bottom:0;border-top:8px solid #94a3b8;border-left:5px solid transparent;border-right:5px solid transparent}
 /* Three page cards and their arrows need enough room for the hop details. */
 @media(min-width:900px){
-  .chain.horizontal{flex-direction:row;align-items:center;padding:12px 0 20px}
-  .horizontal .node{flex:0 1 clamp(170px,24vw,240px);padding:10px}
-  .horizontal .edge{flex:0 1 clamp(156px,16vw,180px);min-width:156px;align-self:stretch;align-items:stretch;padding:0 8px}
+  /* Share spare width on short chains and keep every arrow inside the card height. */
+  .chain.horizontal{flex-direction:row;padding:8px 0}
+  .horizontal .node{flex:1 1 240px;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;padding:10px}
+  .horizontal .edge{flex:1 1 180px;min-width:156px;justify-content:flex-end;align-items:stretch;padding:4px 8px 12px}
   .horizontal .edge:first-child{min-width:128px}
-  .horizontal .edge-info{padding:0;justify-content:center;font-size:11px}
-  .horizontal .edge-description{justify-content:center}
+  .horizontal .edge-info{padding:0;font-size:11px}
+  .horizontal .edge-description{text-align:left}
   .horizontal .edge-line{height:2px;width:auto;margin:4px -8px}
   .horizontal .edge-line::after{right:0;bottom:-4px;border-left:8px solid #94a3b8;border-block:5px solid transparent;border-right:0}
 }
