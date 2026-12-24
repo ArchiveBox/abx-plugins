@@ -10,19 +10,18 @@
 .node a b{font-weight:600}
 .node a[href]:hover{color:var(--http)}
 .edge{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:8px 0;overflow-wrap:anywhere}
-.edge-info{display:flex;width:100%;align-items:baseline;flex-wrap:wrap;gap:5px 7px;padding:0 14px;font-size:12px}
-.cause,.origin{display:inline-flex;align-items:baseline;gap:5px}
+/* Wrap the exact time above the whole redirect description when they can't share a line. */
+.edge-info{display:flex;width:100%;align-items:baseline;flex-wrap:wrap-reverse;gap:5px 7px;padding:0 14px;font-size:12px}
+.edge-info time{margin-left:auto;text-align:right;overflow-wrap:normal}
+.edge-description{display:flex;align-items:baseline;flex-wrap:wrap;gap:inherit;min-width:0}
+.origin{display:inline-flex;align-items:baseline;gap:5px}
 .cause{font-weight:600}
 .cause.http{color:var(--http)}
 .cause.javascript{color:var(--js)}
 .cause.meta_refresh{color:var(--meta)}
 .edge:first-child .cause,.cause.http,.origin{white-space:nowrap}
-.edge-info .badge{font-size:11px;padding:1px 5px;font-variant-numeric:tabular-nums}
-.cause .badge,.elapsed{white-space:nowrap}
-.origin .badge{min-width:0;white-space:normal}
-/* Keep the times together when the row wraps, with the exact timestamp at the right edge. */
-.timing{display:flex;flex:1 0 auto;max-width:100%;align-items:baseline;gap:6px}
-.timing time{margin-left:auto;text-align:right;overflow-wrap:normal}
+.origin .badge{min-width:0;white-space:normal;font-size:11px;padding:1px 5px}
+.elapsed{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
 @media(max-width:600px){
   .edge-info{padding:0 4px;font-size:11px;column-gap:5px}
 }
@@ -32,9 +31,10 @@
 @media(min-width:900px){
   .chain.horizontal{flex-direction:row;align-items:center;padding:12px 0 20px}
   .horizontal .node{flex:0 1 clamp(170px,24vw,240px);padding:10px}
-  .horizontal .edge{flex:0 1 clamp(110px,16vw,180px);min-width:min-content;align-self:stretch;align-items:stretch;padding:0 8px}
+  .horizontal .edge{flex:0 1 clamp(156px,16vw,180px);min-width:156px;align-self:stretch;align-items:stretch;padding:0 8px}
   .horizontal .edge:first-child{min-width:128px}
   .horizontal .edge-info{padding:0;justify-content:center;font-size:11px}
+  .horizontal .edge-description{justify-content:center}
   .horizontal .edge-line{height:2px;width:auto;margin:4px -8px}
   .horizontal .edge-line::after{right:0;bottom:-4px;border-left:8px solid #94a3b8;border-block:5px solid transparent;border-right:0}
 }
@@ -77,20 +77,24 @@
       const info = isInitial ? ['↘', 'Initial navigation'] : typeLabel(record.type);
       const edge = el('div', null, 'edge');
       const cause = el('span', info[0] + ' ' + info[1], 'cause ' + (record.type || ''));
-      if (record.status) cause.append(el('span', record.status, 'badge'));
+      if (record.status) cause.append(' ' + record.status);
       const details = el('div', null, 'edge-info');
-      details.append(cause);
+      const description = el('div', null, 'edge-description');
+      description.append(cause);
+      details.append(description);
       // A script can navigate from a different document than the previous recorded destination.
-      let source = isInitial ? 'about:blank' : '';
+      let source;
       if (record.from_url) {
-        try { source = new URL(record.from_url).hostname || source; } catch {}
+        try { source = new URL(record.from_url).hostname; } catch {}
       }
       if (source) {
         const origin = el('span', 'from', 'origin');
         origin.append(el('span', source, 'badge'));
-        details.append(origin);
+        description.append(origin);
+      } else if (isInitial) {
+        description.append(el('span', 'from about:blank', 'origin'));
       }
-      if (record === final || !final) details.append(el('span', 'to final page', 'muted'));
+      if (record === final || !final) description.append(el('span', 'to final page', 'muted'));
       edge.append(details);
       if (record.content) edge.append(el('span', record.content, 'detail'));
       const timestamp = Date.parse(record.timestamp);
@@ -98,16 +102,14 @@
         // The hook writes UTC ISO timestamps, so a date change marks midnight in the capture.
         const [date, clock] = String(record.timestamp).split('T');
         const label = clock && date === previousDate ? clock : String(record.timestamp).replace('T', ' ');
-        const time = el('time', label, 'detail');
+        const time = el('time', isInitial ? label : label.replace(/Z$/, ''), 'detail');
         time.dateTime = time.title = record.timestamp;
-        const timing = el('div', null, 'timing');
         const elapsed = timestamp - previousTime;
         if (elapsed >= 0) {
           const duration = elapsed < 1000 ? elapsed + 'ms' : elapsed / 1000 + 's';
-          timing.append(el('span', 'after ' + duration, 'badge elapsed'));
+          description.append(el('span', 'after ' + duration, 'elapsed'));
         }
-        timing.append(time);
-        details.append(timing);
+        details.append(time);
         previousDate = date;
       }
       // A missing timestamp breaks the interval so the next hop never spans two steps.
