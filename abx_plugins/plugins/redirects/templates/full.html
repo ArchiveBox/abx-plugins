@@ -115,8 +115,9 @@
   const parseJsonl=text=>text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).flatMap(line=>{try{return[JSON.parse(line)]}catch{return[]}});
   const typeLabel=type=>({http:['↳','HTTP'],javascript:['⚡','JavaScript / navigation'],meta_refresh:['⏱','Meta refresh']}[type]||['↪',String(type||'Redirect').replaceAll('_',' ')]);const content=document.getElementById('content');
   const identifier = /([a-zA-Z0-9]{7,})/g;
-  const lastSeen = new Map(), returning = new Set(), fragments = [];
-  // Mark both sides of each gap with a stable hue, preserving the surrounding diff.
+  const palette = ['#8338ec', '#ca8a04', '#2563eb', '#c026d3', '#0891b2', '#854d0e', '#3730a3', '#ea820b', '#475569', '#a78bfa'];
+  const lastSeen = new Map(), returning = new Map(), fragments = [];
+  // Mark both sides of each gap, reserving red and green for the surrounding diff.
   const underlineReturning = () => {
     for (const span of fragments) {
       const parts = span.textContent.split(identifier);
@@ -124,10 +125,8 @@
       span.replaceChildren();
       for (const part of parts) {
         if (!returning.has(part)) { span.append(part); continue; }
-        let hash = 0;
-        for (const char of part) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
         const mark = el('span', part, 'returning');
-        mark.style.textDecorationColor = `hsl(${hash % 360} 78% 40%)`;
+        mark.style.textDecorationColor = returning.get(part);
         span.append(mark);
       }
     }
@@ -141,7 +140,9 @@
       if (!/^(path|query|hash):/.test(key)) continue;
       fragments.push(span);
       for (const word of span.textContent.match(identifier) || []) {
-        if (lastSeen.has(word) && number > lastSeen.get(word) + 1) returning.add(word);
+        if (!returning.has(word) && lastSeen.has(word) && number > lastSeen.get(word) + 1) {
+          returning.set(word, palette[returning.size % palette.length]);
+        }
         lastSeen.set(word, number);
       }
     }
