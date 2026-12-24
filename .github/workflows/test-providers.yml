@@ -327,6 +327,16 @@ jobs:
         run: |
           set -Eeuo pipefail
           test -f "$TEST_PATH"
+          # Check the live WARC and wget embed with the clients' own HTTPS
+          # connections. The shared cache replays a 522 for Ghostarchive and
+          # even a cold proxy returns 403 for the Reddit embed.
+          case "$TEST_PATH" in
+            abx_plugins/plugins/archiveimport/*) host=ghostarchive.org ;;
+            abx_plugins/plugins/reddit/*) host=embed.reddit.com ;;
+          esac
+          if [[ -n "${host:-}" ]]; then
+            export no_proxy="${no_proxy:+$no_proxy,}$host" NO_PROXY="${NO_PROXY:+$NO_PROXY,}$host"
+          fi
           pytest_status=0
           xvfb-run -a uv run --no-cache --no-sync --no-sources pytest -q "$TEST_PATH" \
             --basetemp="$RUNNER_TEMP/provider-pytest" \
