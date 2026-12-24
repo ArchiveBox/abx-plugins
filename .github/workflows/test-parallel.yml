@@ -710,6 +710,11 @@ jobs:
           REPLAY_TESTS: ${{ inputs.replay_tests }}
         run: |
           set -Eeuo pipefail
+          # Node 22 prints its experimental proxy notice on the first fetch.
+          # Preserve the proxy and exact hook stderr checks, including all other warnings.
+          if [[ "${NODE_USE_ENV_PROXY:-}" == 1 ]]; then
+            export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--disable-warning=UNDICI-EHPA"
+          fi
           # pytest gives each test a fresh HOME. Keep Docling's model files
           # with the runner's dependencies so OCR runs reuse the same weights.
           export HF_HUB_CACHE="$ABXPKG_LIB_DIR/cache/huggingface/hub"
