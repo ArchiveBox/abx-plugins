@@ -10,7 +10,7 @@
  *
  * Usage: on_Snapshot__22_dns.daemon.bg.js --url=<url>
  * Output: Writes dns.jsonl with one line per DNS resolution record, including
- * the configured nameservers, plus one capture-wide resolver observation.
+ * the configured nameservers, plus an optional capture-wide resolver observation.
  */
 
 
@@ -19,8 +19,6 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 const fs = require("fs");
 const path = require("path");
 const dns = require("dns");
-const { collectRecords } = require("./records.js");
-const { describeResolver, validateDnssec } = require("./resolvers.js");
 
 // Import generic helpers from base/utils.js
 const {
@@ -62,9 +60,8 @@ let primaryIp = "";
 let firstResolvedIp = "";
 let keepAliveTimer = null;
 let configuredNameservers = [];
-let resolverCapture;
-let domainRecords;
-let validator;
+let diagnostics;
+const observedOrigins = new Set();
 let lastProgressLine = "";
 
 function emitProgress(line) {
@@ -108,10 +105,7 @@ function writeDnsRecord({ hostname, ip, port = null, url = "", requestId = null,
   }
   if (!primaryIp && hostname === primaryHostname) {
     primaryIp = ip;
-    if (isIPv6) {
-      validator?.kill();
-      validator = validateDnssec(resolverCapture, hostname, "AAAA");
-    }
+    if (isIPv6) sendDiagnostic("AAAA");
   }
 
   const dnsRecord = {
@@ -167,19 +161,6 @@ async function setupListener(targetUrl) {
   const timeout = getEnvInt("DNS_TIMEOUT", 30) * 1000;
   primaryHostname = extractHostname(targetUrl) || "";
   configuredNameservers = getConfiguredNameservers();
-  // Start alongside CDP setup. Never hold up navigation or shutdown for a
-  // slow resolver. Only completed observations are available at teardown.
-  resolverCapture = {
-    ts: new Date().toISOString(),
-    type: "RESOLVERS",
-    nameservers: configuredNameservers,
-    resolvers: configuredNameservers.map(describeResolver),
-  };
-
-  // Start the common IPv4 lookup early. Switch to AAAA only when the
-  // first connection to the requested host actually uses IPv6.
-  validator = validateDnssec(resolverCapture, primaryHostname, "A");
-  domainRecords = collectRecords(resolverCapture, targetUrl);
 
   // Track seen hostname -> IP mappings to avoid duplicates per request
   const seenResolutions = new Map();
@@ -200,7 +181,7 @@ async function setupListener(targetUrl) {
     requestUrls.set(params.requestId, url);
     // Slow subresources may finish only moments before shutdown. Start the
     // DNS work on the request, while still counting answers only on response.
-    if (/^https?:\/\//i.test(url)) domainRecords.observe(url);
+    if (/^https?:\/\//i.test(url)) sendDiagnostic(url);
   });
 
   // Listen for response events which contain remoteIPAddress (the resolved IP)
@@ -300,12 +281,26 @@ async function setupListener(targetUrl) {
   await client.send("Network.enable", { maxTotalBufferSize: 0, maxResourceBufferSize: 0 });
   fs.writeFileSync(outputPath, "");
 
+  // A missing helper, a rejected lookup or a parser exception must never
+  // take down the Chrome listener. Publish readiness first so loading
+  // optional modules never competes with attaching to Chrome.
+  try {
+    const { Worker } = require("node:worker_threads");
+    diagnostics = new Worker(require.resolve("./records.js"), {
+      workerData: { url: targetUrl, hostname: primaryHostname, nameservers: configuredNameservers },
+      resourceLimits: { maxOldGenerationSizeMb: 32 },
+    });
+    diagnostics.on("error", error => console.warn("DNS diagnostics:", error?.message));
+    diagnostics.once("exit", () => { diagnostics = null; });
+    diagnostics.unref();
+  } catch (error) {
+    console.warn("DNS diagnostics:", error.message);
+  }
+
   return { browser, page, client, seenResolutions };
 }
 
 function emitResult(status = "succeeded") {
-  if (shuttingDown) return;
-  shuttingDown = true;
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   let resolvedIp = primaryIp || firstResolvedIp || "";
 
@@ -330,17 +325,51 @@ function emitResult(status = "succeeded") {
   emitArchiveResultRecord(status, resolvedIp);
 }
 
+function sendDiagnostic(message) {
+  if (!diagnostics || shuttingDown) return;
+  try {
+    // Avoid sending resource paths or duplicate origins across threads.
+    if (message !== "AAAA") {
+      const origin = URL.parse(message)?.origin;
+      if (!origin || observedOrigins.has(origin)) return;
+      observedOrigins.add(origin);
+      message = origin;
+    }
+    diagnostics.postMessage(message);
+  } catch (error) {
+    console.warn("DNS diagnostics:", error.message);
+  }
+}
+
+async function saveDiagnostics() {
+  if (!diagnostics) return;
+  // Ask only for results already available. Bound the handoff even if the
+  // worker stalls, and keep the optional append separate from answer writes.
+  let timer;
+  try {
+    const line = await new Promise(resolve => {
+      timer = setTimeout(resolve, 20);
+      diagnostics.once("message", resolve);
+      diagnostics.once("exit", () => resolve());
+      diagnostics.postMessage(null);
+    });
+    if (line) fs.appendFileSync(OUTPUT_FILE, line);
+  } catch (error) {
+    console.warn("DNS diagnostics:", error.message);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function handleShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.error(`\nReceived ${signal}, emitting final results...`);
   if (keepAliveTimer) {
     clearInterval(keepAliveTimer);
     keepAliveTimer = null;
   }
-  validator?.kill();
-  domainRecords.finish();
-  // CDP reports remote endpoints, not which resolver supplied each IP.
-  // Keep this out of the answer count and the ArchiveResult target IP.
-  fs.appendFileSync(OUTPUT_FILE, JSON.stringify(resolverCapture) + "\n");
+  await saveDiagnostics();
   emitResult("succeeded");
   if (browser) {
     try {

@@ -5,7 +5,8 @@ const { createHash, X509Certificate } = require("node:crypto");
 const { Resolver } = require("node:dns/promises");
 const fs = require("node:fs");
 const { isIP } = require("node:net");
-const { validateDnssec, serverArgs } = require("./resolvers.js");
+const { parentPort, workerData } = require("node:worker_threads");
+const { describeResolver, validateDnssec, serverArgs } = require("./resolvers.js");
 
 function add(group, name, type, value) {
   const row = { name, type, value };
@@ -218,6 +219,7 @@ function collectRecords(capture, url) {
   return {
     observe,
     finish() {
+      pending.length = 0;
       dig?.kill();
       validator?.kill();
       // Only attach authenticated status to the exact associations returned
@@ -242,4 +244,28 @@ function collectRecords(capture, url) {
   };
 }
 
-module.exports = { collectRecords };
+// Only the listener writes dns.jsonl. This worker can exit at any point
+// without losing an answer or changing the hook's result.
+const { url, hostname, nameservers } = workerData;
+const capture = {
+  ts: new Date().toISOString(),
+  type: "RESOLVERS",
+  nameservers,
+  resolvers: nameservers.map(describeResolver),
+};
+let validator = validateDnssec(capture, hostname, "A");
+const records = collectRecords(capture, url);
+parentPort.on("message", message => {
+  if (message === null) {
+    validator?.kill();
+    records.finish();
+    parentPort.postMessage(JSON.stringify(capture) + "\n");
+    parentPort.close();
+  } else if (message === "AAAA") {
+    // Validate the address family Chrome actually used for the first request.
+    validator?.kill();
+    validator = validateDnssec(capture, hostname, "AAAA");
+  } else {
+    records.observe(message);
+  }
+});

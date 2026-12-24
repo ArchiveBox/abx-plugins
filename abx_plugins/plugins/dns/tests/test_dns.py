@@ -71,10 +71,25 @@ class TestDNSWithChrome:
         """Clean up."""
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
-    def test_dns_records_captured(self, require_chrome_runtime):
+    @pytest.mark.parametrize("missing_helper", [False, True])
+    def test_dns_records_captured(self, require_chrome_runtime, missing_helper):
         """DNS hook should capture DNS records from a real URL."""
         test_url = TEST_URL
         snapshot_id = "test-dns-snapshot"
+        hook = DNS_HOOK
+        if missing_helper:
+            # Exercise a partial plugin installation without changing the source
+            # tree. Chrome and the listener must work even if diagnostics fail.
+            plugins = self.temp_dir / "plugins"
+            hook = plugins / "dns" / DNS_HOOK.relative_to(PLUGIN_DIR)
+            hook.parent.mkdir(parents=True)
+            for name in ("base", "chrome"):
+                (plugins / name).symlink_to(
+                    PLUGIN_DIR.parent / name, target_is_directory=True
+                )
+            for name in ("config.json", "records.js"):
+                shutil.copy2(PLUGIN_DIR / name, plugins / "dns" / name)
+            shutil.copy2(DNS_HOOK, hook)
 
         with chrome_session(
             self.temp_dir,
@@ -90,7 +105,7 @@ class TestDNSWithChrome:
             dns_output = dns_dir / "dns.jsonl"
             result = start_process_and_wait_for_file(
                 [
-                    str(DNS_HOOK),
+                    str(hook),
                     f"--url={test_url}",
                     f"--snapshot-id={snapshot_id}",
                 ],
@@ -116,6 +131,7 @@ class TestDNSWithChrome:
             result.terminate()
             stdout, stderr = result.communicate(timeout=30)
 
+            assert result.returncode == 0, stderr
             assert "Traceback" not in stderr
 
             assert dns_output.exists(), "dns.jsonl not created"
@@ -140,6 +156,34 @@ class TestDNSWithChrome:
             assert all(
                 record["nameservers"] == expected_nameservers for record in records
             ), records
+
+            archive_result = None
+            for line in stdout.split("\n"):
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                record = json.loads(line)
+                if record.get("type") == "ArchiveResult":
+                    archive_result = record
+                    break
+
+            assert archive_result is not None, "Missing ArchiveResult from DNS hook"
+            assert archive_result.get("status") == "succeeded"
+
+            expected_ip = None
+            for record in records:
+                if record.get("hostname") == "archivebox.io" and record.get("ip"):
+                    expected_ip = record["ip"]
+                    break
+            expected_ip = expected_ip or next(
+                (record.get("ip") for record in records if record.get("ip")),
+                None,
+            )
+            assert archive_result.get("output_str") == expected_ip
+
+            if missing_helper:
+                assert all(row["type"] != "RESOLVERS" for row in records)
+                return
 
             # Resolver observations describe this capture, never extra answers
             # for the page or a replacement for the target IP in ArchiveResult.
@@ -228,30 +272,6 @@ class TestDNSWithChrome:
             if metadata[0].get("dnssec", {}).get("status") == "validated":
                 trace = metadata[0]["dnssec"]["trace"]
                 assert "DNSKEY" in trace and "RRSIG" in trace and "DS" in trace
-
-            archive_result = None
-            for line in stdout.split("\n"):
-                line = line.strip()
-                if not line.startswith("{"):
-                    continue
-                record = json.loads(line)
-                if record.get("type") == "ArchiveResult":
-                    archive_result = record
-                    break
-
-            assert archive_result is not None, "Missing ArchiveResult from DNS hook"
-            assert archive_result.get("status") == "succeeded"
-
-            expected_ip = None
-            for record in records:
-                if record.get("hostname") == "archivebox.io" and record.get("ip"):
-                    expected_ip = record["ip"]
-                    break
-            expected_ip = expected_ip or next(
-                (record.get("ip") for record in records if record.get("ip")),
-                None,
-            )
-            assert archive_result.get("output_str") == expected_ip
 
 
 if __name__ == "__main__":
