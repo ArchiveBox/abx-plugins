@@ -16,15 +16,15 @@
     {
       "name": "archivewebpage",
       "binproviders": "env,chromewebstore",
-      "min_version": "0.17.3",
-      "max_version": "0.17.3",
+      "min_version": "0.17.4",
+      "max_version": "0.17.4",
       "overrides": {
         "chromewebstore": {
           "install_args": [
             "fpeoodllldobpkbkabpblcfaogecpndd",
             "--name=archivewebpage",
-            "--url=https://github.com/webrecorder/archiveweb.page/releases/download/v0.17.3/ArchiveWeb.page-0.17.3-extension.zip",
-            "--sha256=a2c186d4a38011100fde2a4b3918126d9cef5853c4fc5d75ba64e46418e9cb09"
+            "--url=https://github.com/webrecorder/archiveweb.page/releases/download/v0.17.4/ArchiveWeb.page-0.17.4-extension.zip",
+            "--sha256=8ceb4659ae44228b352a1a0254f66d1eedd6debd8ba4dca8838274d032da2b21"
           ]
         }
       }

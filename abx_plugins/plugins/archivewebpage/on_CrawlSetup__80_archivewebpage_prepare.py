@@ -33,21 +33,31 @@ personas = Path(os.environ["PERSONAS_DIR"])
 crawl = Path(os.environ["CRAWL_DIR"])
 source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
-if version != "0.17.3":
-    raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.3")
-destination = personas / ".archivewebpage" / f"{version}-service-workers9"
+if version != "0.17.4":
+    raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.4")
+destination = personas / ".archivewebpage" / f"{version}-service-workers10"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
 # rebuilding the multi-megabyte script. Keep the full patch checks for
 # other installations of this version supplied through the env provider.
 with (source / "bg.js").open("rb") as worker:
     pinned = hashlib.file_digest(worker, "sha256").hexdigest() == (
-        "25d3e25ad09c76dbb7c5f2946bed2e36e0bcdf83dfd3177087a294a5e5344557"
+        "8f3d467f52d77e1e2026549dab005ff3d04181c5af8a3e989689600d000e5c51"
     )
 
 
 def prepare_extension() -> str:
     script = (source / "bg.js").read_text()
+    # ArchiveWeb.page 0.17.4 normalizes sha-256: to sha256: before looking
+    # up deduplicated bodies in IndexedDB. Store them under that same key
+    # or WACZ export silently drops responses larger than 1024 bytes.
+    # The third argument sets the label while Web Crypto still uses SHA-256.
+    old_digest = '(0,vt.Yl)(e.payload,"sha-256")'
+    if script.count(old_digest) != 1:
+        raise RuntimeError(
+            "ArchiveWeb.page payload digest patch does not match pinned release",
+        )
+    script = script.replace(old_digest, '(0,vt.Yl)(e.payload,"sha-256","sha256")')
     # V8's crawl seed deliberately repeats Math.random() after a worker restart.
     # AWP uses that RNG for persistent collection IDs: a restarted worker can
     # overwrite an existing collection instead of creating a new one. Storage
@@ -80,14 +90,14 @@ def prepare_extension() -> str:
     # Worker-generated responses have no bytes transferred over the network, even
     # when their body is nonempty. AWP's wire-byte gate otherwise silently drops
     # these bodies from the WACZ after the live page has rendered successfully.
-    old_payload = 'e.encodedDataLength&&(r=yield this.fetchPayloads(e,t,i,"Network.getResponseBody"))'
+    old_payload = 't.encodedDataLength&&(n=yield this.fetchPayloads(t,e,r,"Network.getResponseBody"))'
     if script.count(old_payload) != 1:
         raise RuntimeError(
             "ArchiveWeb.page worker-response patch does not match pinned release",
         )
     script = script.replace(
         old_payload,
-        '(e.encodedDataLength||t.fromServiceWorker)&&(r=yield this.fetchPayloads(e,t,i,"Network.getResponseBody"))',
+        '(t.encodedDataLength||e.fromServiceWorker)&&(n=yield this.fetchPayloads(t,e,r,"Network.getResponseBody"))',
     )
     # A top-level worker response can commit its frame before loadingFinished,
     # without passing through Fetch interception. Removing that pending response
@@ -95,7 +105,7 @@ def prepare_extension() -> str:
     # running. Only commit an already acquired payload; leave the ordinary loading
     # completion path responsible for responses whose bodies are still pending.
     old_document = (
-        "const i=this.removeReqResp(this.loaderId);return i&&this.fullCommit(i,e),!0"
+        "const r=this.removeReqResp(this.loaderId);return r&&this.fullCommit(r,t),!0"
     )
     if script.count(old_document) != 1:
         raise RuntimeError(
@@ -103,21 +113,21 @@ def prepare_extension() -> str:
         )
     script = script.replace(
         old_document,
-        "const i=this.pendingReqResp(this.loaderId,!0);"
-        "return i&&i.payload&&(this.removeReqResp(this.loaderId),this.fullCommit(i,e)),!0",
+        "const r=this.pendingReqResp(this.loaderId,!0);"
+        "return r&&r.payload&&(this.removeReqResp(this.loaderId),this.fullCommit(r,t)),!0",
     )
     # CDP reuses the network request ID across redirects. The old response's empty
     # payload and Fetch flag must not masquerade as the next response's acquired
     # body. Keep the redirect record, then start a fresh request/response lifecycle.
     redirect_patches = (
         (
-            "const t=this.pendingReqResp(e.requestId);let i=null;",
-            "let t=this.pendingReqResp(e.requestId);let i=null;",
+            "const e=this.pendingReqResp(t.requestId);let r=null;",
+            "let e=this.pendingReqResp(t.requestId);let r=null;",
         ),
         (
-            "i=t.toDBRecord(null,this.pageInfo,this.archiveCookies)}t.fillRequest(e)",
-            "i=t.toDBRecord(null,this.pageInfo,this.archiveCookies);"
-            "this.removeReqResp(e.requestId);t=this.pendingReqResp(e.requestId)}t.fillRequest(e)",
+            "r=e.toDBRecord(null,this.pageInfo,this.archiveCookies)}e.fillRequest(t)",
+            "r=e.toDBRecord(null,this.pageInfo,this.archiveCookies);"
+            "this.removeReqResp(t.requestId);e=this.pendingReqResp(t.requestId)}e.fillRequest(t)",
         ),
     )
     for before, after in redirect_patches:
@@ -136,48 +146,48 @@ def prepare_extension() -> str:
         # Subscribe at the actual start operation and report the existing state;
         # callers can then stop/reassign an inherited collection without losing it.
         (
-            "let t=null;const{waitForTabUpdate:r}=i;",
-            """if (i.port) {
-            const recorder = self.recorders[e];
+            "let e=null;const{waitForTabUpdate:n}=r;",
+            """if (r.port) {
+            const recorder = self.recorders[t];
             recorder.popupPorts ??= new Set(recorder.port ? [recorder.port] : []);
-            recorder.popupPorts.add(i.port);
-            recorder.port = i.port;
+            recorder.popupPorts.add(r.port);
+            recorder.port = r.port;
             if (recorder.running) recorder.doUpdateStatus();
         }
-        let t=null;const{waitForTabUpdate:r}=i;""",
+        let e=null;const{waitForTabUpdate:n}=r;""",
         ),
         (
-            'case"startUpdates":i=r.tabId,self.recorders[i]&&(self.recorders[i].port=e,self.recorders[i].doUpdateStatus()),e.postMessage(yield lg(gg));break;',
+            'case"startUpdates":r=n.tabId,self.recorders[r]&&(self.recorders[r].port=t,self.recorders[r].doUpdateStatus()),t.postMessage(yield lg(gg));break;',
             """case"startUpdates": {
-            const previous = self.recorders[i];
-            previous?.popupPorts?.delete(e);
-            if (previous?.port === e) previous.port = null;
-            i = r.tabId;
-            const recorder = self.recorders[i];
+            const previous = self.recorders[r];
+            previous?.popupPorts?.delete(t);
+            if (previous?.port === t) previous.port = null;
+            r = n.tabId;
+            const recorder = self.recorders[r];
             if (recorder) {
                 recorder.popupPorts ??= new Set(recorder.port ? [recorder.port] : []);
-                recorder.popupPorts.add(e);
-                recorder.port = e;
+                recorder.popupPorts.add(t);
+                recorder.port = t;
                 recorder.doUpdateStatus();
-            } else if (r.requireRecorder === true) {
-                e.postMessage({
+            } else if (n.requireRecorder === true) {
+                t.postMessage({
                     type: "status",
                     recording: false,
-                    failureMsg: `ArchiveWeb.page recorder no longer exists for tab ${i}`,
+                    failureMsg: `ArchiveWeb.page recorder no longer exists for tab ${r}`,
                 });
                 break;
             }
-            e.postMessage(yield lg(gg));
+            t.postMessage(yield lg(gg));
             break;
         }""",
         ),
         (
-            "this.port){const t=this.getStatusMsg();this.port.postMessage(t)}",
-            "(this.popupPorts?.size||this.port)){const t=this.getStatusMsg();for(const p of this.popupPorts||[this.port])p.postMessage(t)}",
+            "this.port){const e=this.getStatusMsg();this.port.postMessage(e)}",
+            "(this.popupPorts?.size||this.port)){const e=this.getStatusMsg();for(const p of this.popupPorts||[this.port])p.postMessage(e)}",
         ),
         (
-            "self.recorders[i]&&(self.recorders[i].port=null)",
-            "self.recorders[i]?.popupPorts?.delete(e);if(self.recorders[i]?.port===e)self.recorders[i].port=null",
+            "self.recorders[r]&&(self.recorders[r].port=null)",
+            "self.recorders[r]?.popupPorts?.delete(t);if(self.recorders[r]?.port===t)self.recorders[r].port=null",
         ),
     )
     for before, after in popup_patches:
@@ -194,29 +204,29 @@ def prepare_extension() -> str:
     # recorders inherit the opener policy, and unconfigured recorders default safe.
     cookie_patches = (
         (
-            'n.headers.delete("cookie")',
-            '(n.headers.delete("cookie"),Object.keys(n.headersDict).forEach(k=>{'
-            'if(k.toLowerCase()==="cookie")delete n.headersDict[k]}))',
+            'i.headers.delete("cookie")',
+            '(i.headers.delete("cookie"),Object.keys(i.headersDict).forEach(k=>{'
+            'if(k.toLowerCase()==="cookie")delete i.headersDict[k]}))',
         ),
         (
-            "mg(i,{collId:t,port:e,autorun:n},r.url)",
-            "mg(i,{collId:t,port:e,autorun:n,archiveCookies:r.archiveCookies},r.url)",
+            "mg(r,{collId:e,port:t,autorun:i},n.url)",
+            "mg(r,{collId:e,port:t,autorun:i,archiveCookies:n.archiveCookies},n.url)",
         ),
         (
-            'this.archiveCookies="1"===(yield Ht("archiveCookies"))',
-            'this.archiveCookies=(yield Ht("archiveCookies"),this.abxArchiveCookies??!1)',
+            'this.archiveCookies="1"===(yield He("archiveCookies"))',
+            'this.archiveCookies=(yield He("archiveCookies"),this.abxArchiveCookies??!1)',
         ),
         (
-            "let t=null;const{waitForTabUpdate:r}=i;",
-            "self.recorders[e].abxArchiveCookies=i.archiveCookies??"
-            "self.recorders[e].abxArchiveCookies??!1;"
-            "self.recorders[e].archiveCookies=self.recorders[e].abxArchiveCookies;"
-            "let t=null;const{waitForTabUpdate:r}=i;",
+            "let e=null;const{waitForTabUpdate:n}=r;",
+            "self.recorders[t].abxArchiveCookies=r.archiveCookies??"
+            "self.recorders[t].abxArchiveCookies??!1;"
+            "self.recorders[t].archiveCookies=self.recorders[t].abxArchiveCookies;"
+            "let e=null;const{waitForTabUpdate:n}=r;",
         ),
         (
-            "mg(t.id,{waitForTabUpdate:n,collId:s,openUrl:i,autorun:pg})",
-            "mg(t.id,{waitForTabUpdate:n,collId:s,openUrl:i,autorun:pg,"
-            "archiveCookies:self.recorders[t.openerTabId]?.abxArchiveCookies??!1})",
+            "mg(e.id,{waitForTabUpdate:i,collId:s,openUrl:r,autorun:fg})",
+            "mg(e.id,{waitForTabUpdate:i,collId:s,openUrl:r,autorun:fg,"
+            "archiveCookies:self.recorders[e.openerTabId]?.abxArchiveCookies??!1})",
         ),
     )
     for before, after in cookie_patches:
@@ -255,7 +265,7 @@ if pinned:
         prepare_extension()
     with (destination / "bg.js").open("rb") as worker:
         matches = hashlib.file_digest(worker, "sha256").hexdigest() == (
-            "d6d58c65078dfa7fa425388cb8106d690410875210293bd56c7ef0c8a7ff929e"
+            "e6e6672d7ecf0d9d968f85d3db0cfc8009adabd86836f959ad3ff32fa0e318fc"
         )
 else:
     expected = prepare_extension()

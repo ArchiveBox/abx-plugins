@@ -1,5 +1,6 @@
 import json
 import gzip
+import hashlib
 import re
 import shutil
 import signal
@@ -277,7 +278,6 @@ def test_crawl_setup_clears_only_archivewebpage_recording_storage(
     httpserver_ipv4,
     tmp_path,
 ):
-    import hashlib
     import psutil
 
     env, chrome_dir, tab_processes = archivewebpage_crawl
@@ -2136,15 +2136,20 @@ def test_ublock_never_replaces_the_recorded_page_with_strictblock(
     "delivery",
     ["network", "worker", "redirect-network", "redirect-worker"],
 )
+@pytest.mark.parametrize("body_size", [1024, 1025])
 def test_top_level_document_body_survives_navigation_commit(
     archivewebpage_crawl,
     httpserver_ipv4,
     tmp_path,
     delivery,
+    body_size,
 ):
     """A rendered document must retain its real HTTP body in the exported WARC."""
     env, _chrome_dir, tabs = archivewebpage_crawl
     document = "<!doctype html><title>Recorded document</title><main>Complete response body</main>"
+    # ArchiveWeb.page stores bodies over 1024 bytes separately by digest.
+    # Exercise both storage paths and verify the exact bytes in the export.
+    document = document.ljust(body_size)
     httpserver_ipv4.expect_request("/document").respond_with_data(
         document,
         content_type="text/html",
@@ -2278,6 +2283,10 @@ const chrome = require(process.argv[1]);
         for row in rows:
             if row["url"] != url:
                 continue
+            assert (
+                row["digest"]
+                == "sha256:" + hashlib.sha256(document.encode()).hexdigest()
+            )
             compressed = archive.read("archive/" + row["filename"])
             offset, length = int(row["offset"]), int(row["length"])
             records.append(gzip.decompress(compressed[offset : offset + length]))

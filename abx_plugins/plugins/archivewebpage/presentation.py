@@ -73,24 +73,24 @@ _PLUGIN_DIR = Path(__file__).resolve().parent
 
 @lru_cache(maxsize=1)
 def _replay_worker_body(body: bytes) -> bytes:
-    # The official 0.17.3 worker embeds Wombat's Storage proxy. Archived apps
+    # The official 0.17.4 worker embeds Wombat's Storage proxy. Archived apps
     # can remove Object.prototype.__proto__; use actual prototype lookup so
     # their hardening does not disable localStorage/sessionStorage in replay.
     # Fail visibly on a dependency change instead of editing an unknown bundle.
     if (
         hashlib.sha256(body).hexdigest()
-        != "68742eaa7d06925e8cad7619c1349f239bdf93371a14725d6b16f60f752b3c04"
+        != "47c5b047ad03953673230f8449e293a12797df32846ca708f5b2865560337ca7"
     ):
         raise RuntimeError(
-            "ArchiveWeb.page replay storage fix requires the pinned 0.17.3 worker bundle",
+            "ArchiveWeb.page replay storage fix requires the pinned 0.17.4 worker bundle",
         )
     for before, after in (
         # Wabac redirects to the selected WACZ record after looking it up.
         # Keep its milliseconds (QH), because truncating to seconds (ap) can
         # select an earlier Chrome HTTPS upgrade instead of the final page.
         (
-            b"r=(0,M.ap)(l.date.toISOString()),c=t,o=l",
-            b"r=(0,M.QH)(l.date.toISOString()),c=t,o=l",
+            b"r=(0,M.ap)(l.date.toISOString()),c=t,s=l",
+            b"r=(0,M.QH)(l.date.toISOString()),c=t,s=l",
         ),
         (
             b"var proto = target.__proto__;",
