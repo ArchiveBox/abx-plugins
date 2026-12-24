@@ -23,16 +23,17 @@ def _read(host, window, personas=None):
         WINDOWS[window],
         persona_setting=setting,
     ):
-        for network in {ip, None}:
-            total, oldest, until = counts.get((domain, network), (0, first, 0))
-            counts[domain, network] = [
-                total + n,
-                min(first, oldest),
-                max(until, retry if network else 0),
-            ]
         if personas is not None:
-            persona, overrides = details
+            persona, overrides, *details = details
             personas[ip, domain, persona] = overrides or {}
+        for network in {ip, None}:
+            total, oldest, deadlines = counts.get((domain, network), (0, first, {}))
+            # Quotas cover the whole site, but Retry-After comes from one
+            # server. A sibling host need not share its maintenance window.
+            if retry and network:
+                authority = details[0] if details else domain
+                deadlines[authority] = max(deadlines.get(authority, 0), retry)
+            counts[domain, network] = [total + n, min(first, oldest), deadlines]
     return counts
 
 
@@ -61,14 +62,19 @@ def _rules(limits, domain, overrides=None):
     }
 
 
-def _usage(rules, ip, domain, windows, now):
+def _usage(rules, ip, domain, windows, now, authority=None):
     for scope, limit in rules.items():
         if scope not in SCOPES:
             continue
         window, group = scope.split(":")
         key = domain, None if group == "global" else ip
-        bucket = windows[window].setdefault(key, [0, now, 0])
-        count, first, retry = bucket
+        bucket = windows[window].setdefault(key, [0, now, {}])
+        count, first, deadlines = bucket
+        retry = (
+            deadlines.get(authority, 0)
+            if authority
+            else max(deadlines.values(), default=0)
+        )
         due = first + WINDOWS[window] if limit and count >= limit else 0
         yield scope, limit, bucket, max(retry, due)
 
@@ -90,7 +96,7 @@ def get_snapshot_admission(host, config, ip_public):
     batch = None
     windows = {}
 
-    def admit(domain, now):
+    def admit(domain, now, *, authority=None):
         nonlocal batch
         # Every candidate in a batch shares a timestamp. A background read
         # finishing mid-batch must not erase reservations for earlier URLs.
@@ -101,7 +107,9 @@ def get_snapshot_admission(host, config, ip_public):
                     _refresh(host, window, now) if window in enabled else {}
                 )
         usage = list(
-            _usage(_rules(limits, domain), ip_public or "", domain, windows, now),
+            _usage(
+                _rules(limits, domain), ip_public or "", domain, windows, now, authority
+            ),
         )
         due = max((row[3] for row in usage), default=0)
         if due > now:
