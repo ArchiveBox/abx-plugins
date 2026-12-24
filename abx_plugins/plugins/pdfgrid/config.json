@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "app_module": "abx_plugins.plugins.pdfgrid.app",
   "title": "PDFs",
   "description": "Browse saved PDFs by title, author and DOI with first-page previews.",
   "type": "object",

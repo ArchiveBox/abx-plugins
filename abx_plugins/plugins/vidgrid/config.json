@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "app_module": "abx_plugins.plugins.vidgrid.app",
   "title": "Video Grid",
   "description": "Watch saved videos side by side in a grid with shared playback controls.",
   "type": "object",

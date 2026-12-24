@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "app_module": "abx_plugins.plugins.sociallist.app",
   "title": "Social Media",
   "description": "Read saved posts, threaded replies and reactions from forums and social networks.",
   "type": "object",

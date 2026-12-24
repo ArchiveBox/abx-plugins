@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "app_module": "abx_plugins.plugins.articlegrid.app",
   "title": "Articles",
   "description": "Read saved articles with author bylines, cover images and publication dates.",
   "type": "object",

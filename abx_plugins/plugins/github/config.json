@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "app_module": "abx_plugins.plugins.github.app",
   "title": "GitHub",
   "description": "Save GitHub issues, pull requests, review threads, patches, discussions and releases.",
   "screenshot": "screenshot.json",

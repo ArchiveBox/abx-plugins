@@ -1,5 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "app_module": "abx_plugins.plugins.musiclist.app",
   "title": "Music",
   "description": "Play archived tracks and browse albums with shared artwork.",
   "type": "object",
