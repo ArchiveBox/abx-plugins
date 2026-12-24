@@ -176,10 +176,15 @@ function wire(client, backend, session, channel) {
               if (
                 r.handler.part !== "ALL" ||
                 r.handler.action.algorithm !== "SHA256" ||
-                r.start !== 0 ||
-                r.end > maxRecv
+                r.start !== 0
               )
                 throw Error();
+              // The SDK allows some record overhead beyond the configured
+              // limit. Enforce the exact HTTP size before accepting the hash.
+              if (r.end > session.maxRecvData) {
+                session.failure(413, "TLSNotary response limit exceeded.");
+                return session.close("response limit");
+              }
               hashes++;
             } else if (
               r.handler.action?.kind !== "REVEAL" ||
@@ -226,25 +231,23 @@ app.on("upgrade", async (req, socket, head) => {
           id: null,
           receiptId: null,
           closed: false,
+          failure(status, error) {
+            // A socket close can leave execCode pending, and verifier webhooks
+            // can arrive after that close. Keep the first terminal result at
+            // the receipt URL, with bounded storage and no timer per failure.
+            const id = this.receiptId;
+            if (!id || receipts.has(id)) return;
+            if (receipts.size >= 1000) receipts.delete(receipts.keys().next().value);
+            receipts.set(id, { error, status, expiresAt: Date.now() + 3600000 });
+          },
           close(reason = "unspecified") {
             if (this.closed) return;
             this.closed = true;
             console.error("session closed", this.logId, reason);
-            const error = reason === "insufficient available memory"
-              ? "TLSNotary verifier stopped this proof because its server is low on memory."
-              : reason === "control backend error"
-              ? "TLSNotary could not connect to the verifier."
-              : null;
-            if (error && this.receiptId && !receipts.has(this.receiptId)) {
-              // The SDK may leave execCode pending after a socket is closed.
-              // Retain a bounded terminal error at the existing receipt URL so
-              // clients can stop promptly, even after memory has recovered.
-              const id = this.receiptId;
-              if (receipts.size >= 1000) receipts.delete(receipts.keys().next().value);
-              // Failed connections can churn faster than completed proofs;
-              // expire on lookup instead of retaining a timer per failure.
-              receipts.set(id, { error, expiresAt: Date.now() + 3600000 });
-            }
+            if (reason === "insufficient available memory")
+              this.failure(503, "TLSNotary verifier stopped this proof because its server is low on memory.");
+            if (reason === "control backend error")
+              this.failure(503, "TLSNotary could not connect to the verifier.");
             for (const s of this.sockets) s.terminate?.();
             clearTimeout(this.timer);
             clearTimeout(this.registrationTimer);
@@ -292,6 +295,8 @@ app.on("upgrade", async (req, socket, head) => {
               return;
             }
             session.receiptId = d.receiptId;
+            session.maxRecvData = registration.maxRecvData;
+            session.maxSentData = registration.maxSentData;
             if (
               receipts.has(d.receiptId) ||
               [...sessions.values()].some(
@@ -328,18 +333,10 @@ app.on("upgrade", async (req, socket, head) => {
               if (m.type === "session_registered") {
                 session.id = m.sessionId;
                 byId.set(m.sessionId, session);
-              } else if (m.type === "error" && typeof m.message === "string" &&
-                session.receiptId && !receipts.has(session.receiptId)) {
-                // The SDK can remain pending after a typed upstream rejection.
-                // Preserve that failure, not ordinary successful socket closure.
-                if (receipts.size >= 1000) receipts.delete(receipts.keys().next().value);
-                receipts.set(session.receiptId, {
-                  error: "TLSNotary verifier rejected this proof.",
-                  // A proof rejection is terminal. Reverse proxies can replace
-                  // a 502 body with HTML, leaving the prover polling until timeout.
-                  status: 422,
-                  expiresAt: Date.now() + 3600000,
-                });
+              } else if (m.type === "error" && typeof m.message === "string") {
+                // Reverse proxies can replace a 502 body with HTML, leaving
+                // the prover polling for a terminal rejection until timeout.
+                session.failure(422, "TLSNotary verifier rejected this proof.");
               }
             } catch {
               session.close("invalid control response");
@@ -497,7 +494,9 @@ http
         r.start !== 0 ||
         r.end !== p.transcript.recv_length ||
         r.end < 1 ||
-        r.end > maxRecv ||
+        r.end > session.maxRecvData ||
+        !Number.isSafeInteger(p.transcript.sent_length) ||
+        p.transcript.sent_length !== p.transcript.sent.length ||
         r.handler.type !== "RECV" ||
         r.handler.part !== "ALL" ||
         r.handler.action.algorithm !== "SHA256" ||
@@ -528,6 +527,12 @@ http
         throw Error("Unexpected plaintext");
       if (typeof p.server_name !== "string" || !p.server_name.length)
         throw Error("webhook check 7");
+      // The request is redacted. Its authenticated length only arrives in
+      // the verifier webhook, so check it here before issuing any receipt.
+      if (p.transcript.sent_length > session.maxSentData) {
+        session.failure(413, "TLSNotary request limit exceeded.");
+        return json(res, 413, { error: "TLSNotary request limit exceeded." });
+      }
       const signed = {
         format: "abx-tlsnotary-receipt-v1",
         server_name: p.server_name,

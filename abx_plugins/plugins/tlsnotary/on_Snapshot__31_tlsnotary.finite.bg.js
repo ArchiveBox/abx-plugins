@@ -127,9 +127,11 @@ function expectedAbsenceMessage(error) {
     return "TLSNotary cannot authenticate this response within the verifier's simultaneous-task limit; no proof was created.";
   // WHY: these exact record-layer refusals identify configured transcript caps.
   // Other protocol errors, crashes and deadlines keep their failed outcome.
-  if (message.includes("record layer error: attempted to receive more data than was configured, increase `max_recv`"))
+  if (message === "TLSNotary response limit exceeded." ||
+      message.includes("record layer error: attempted to receive more data than was configured, increase `max_recv`"))
     return `TLSNotary response exceeds the configured size limit (TLSNOTARY_MAX_RECV_BYTES=${maxRecvData}); no proof was created.`;
-  if (message.includes("record layer error: attempted to send more data than was configured, increase `max_sent`"))
+  if (message === "TLSNotary request limit exceeded." ||
+      message.includes("record layer error: attempted to send more data than was configured, increase `max_sent`"))
     return `TLSNotary request exceeds the configured size limit (TLSNOTARY_MAX_SENT_BYTES=${maxSentData}); no proof was created.`;
   return null;
 }
@@ -388,6 +390,14 @@ async function capture() {
       const response = await fetch(verifierUrl + "/receipts/" + receiptId, {
         signal: AbortSignal.timeout(3000),
       });
+      if (response.status === 413) {
+        const failure = await response.json();
+        if (["TLSNotary request limit exceeded.", "TLSNotary response limit exceeded."].includes(failure.error)) {
+          resourceFailure = expectedAbsenceMessage(new Error(failure.error));
+          stopped = true;
+          await cleanup();
+        }
+      }
       if (response.status === 422 || response.status === 502) {
         const failure = await response.json();
         if (failure.error === "TLSNotary verifier rejected this proof.") {
@@ -534,6 +544,9 @@ async function capture() {
     throw new Error("Extension did not export one private response commitment");
   const response = Buffer.from(local.recv),
     opening = local.openings.recv[0];
+  // Older gateways may sign a few extra bytes allowed by the SDK's
+  // record budget. Never save an oversized response or a truncated proof.
+  if (response.length > maxRecvData) throw new Error("TLSNotary response limit exceeded.");
   const receiptDeadline = Date.now() + 10000;
   let receipt;
   while (Date.now() < receiptDeadline) {
@@ -543,6 +556,10 @@ async function capture() {
     if (r.ok) {
       receipt = await r.json();
       break;
+    }
+    if (r.status === 413) {
+      const failure = await r.json();
+      if (failure.error === "TLSNotary request limit exceeded.") throw new Error(failure.error);
     }
     if (r.status !== 404) throw new Error("Receipt service rejected capture");
     await new Promise((r) => setTimeout(r, 200));

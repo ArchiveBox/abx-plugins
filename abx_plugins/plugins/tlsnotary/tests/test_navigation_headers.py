@@ -303,8 +303,10 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
         connections.close()
 
 
-def test_real_gateway_retains_upstream_rejection(verifier):
+@pytest.mark.parametrize("oversized", [False, True])
+def test_real_gateway_retains_upstream_rejection(verifier, oversized):
     """The gateway retains a real verifier rejection after the control socket closes."""
+    from websockets.exceptions import ConnectionClosed
     from websockets.sync.client import connect
 
     url = verifier["TLSNOTARY_VERIFIER_URL"]
@@ -315,7 +317,7 @@ def test_real_gateway_retains_upstream_rejection(verifier):
             json.dumps(
                 {
                     "type": "register",
-                    "maxRecvData": 16384,
+                    "maxRecvData": 1024,
                     "maxSentData": 4096,
                     "sessionData": {"receiptId": receipt_id, "mode": "Mpc"},
                 },
@@ -323,44 +325,52 @@ def test_real_gateway_retains_upstream_rejection(verifier):
         )
         registered = json.loads(control.recv(timeout=5))
         assert registered["type"] == "session_registered"
-        # The verifier requires a text frame for the reveal configuration.
-        control.send(
-            json.dumps(
-                {
-                    "type": "reveal_config",
-                    "sent": [],
-                    "recv": [
-                        {
-                            "start": 0,
-                            "end": 9,
-                            "handler": {
-                                "type": "RECV",
-                                "part": "ALL",
-                                "action": {"kind": "HASH", "algorithm": "SHA256"},
-                            },
+        # A hash one byte over the negotiated limit must be rejected even
+        # when it would fit within the gateway's global limit.
+        reveal = json.dumps(
+            {
+                "type": "reveal_config",
+                "sent": [],
+                "recv": [
+                    {
+                        "start": 0,
+                        "end": 1025 if oversized else 9,
+                        "handler": {
+                            "type": "RECV",
+                            "part": "ALL",
+                            "action": {"kind": "HASH", "algorithm": "SHA256"},
                         },
-                        {
-                            "start": 0,
-                            "end": 9,
-                            "handler": {
-                                "type": "RECV",
-                                "part": "PROTOCOL",
-                                "action": {"kind": "REVEAL"},
-                            },
+                    },
+                    {
+                        "start": 0,
+                        "end": 9,
+                        "handler": {
+                            "type": "RECV",
+                            "part": "PROTOCOL",
+                            "action": {"kind": "REVEAL"},
                         },
-                    ],
-                },
-            ).encode(),
+                    },
+                ],
+            },
         )
-        assert json.loads(control.recv(timeout=5)) == {
-            "type": "error",
-            "message": "Expected text message",
-        }
+        if oversized:
+            control.send(reveal)
+            with pytest.raises(ConnectionClosed):
+                control.recv(timeout=5)
+        else:
+            # The verifier requires a text frame for the reveal configuration.
+            control.send(reveal.encode())
+            assert json.loads(control.recv(timeout=5)) == {
+                "type": "error",
+                "message": "Expected text message",
+            }
     with pytest.raises(urllib.error.HTTPError) as terminal:
         urllib.request.urlopen(f"{url}/receipts/{receipt_id}", timeout=2)
-    assert terminal.value.code == 422
+    assert terminal.value.code == (413 if oversized else 422)
     assert json.load(terminal.value) == {
-        "error": "TLSNotary verifier rejected this proof.",
+        "error": "TLSNotary response limit exceeded."
+        if oversized
+        else "TLSNotary verifier rejected this proof.",
     }
 
 
