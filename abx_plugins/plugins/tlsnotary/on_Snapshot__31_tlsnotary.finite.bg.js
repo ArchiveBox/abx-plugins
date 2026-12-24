@@ -30,6 +30,8 @@ const {
   PROOF_STOP_HEADROOM_BYTES: PROOF_STOP_HEADROOM,
 } = require("./hub/memory.cjs");
 const config = loadConfig();
+let maxRecvData = config.TLSNOTARY_MAX_RECV_BYTES;
+let maxSentData = config.TLSNOTARY_MAX_SENT_BYTES;
 const output = path.join(path.resolve(config.SNAP_DIR), "tlsnotary");
 let browser, caller, callerTargetId, server, extensionId, releaseLock;
 let managedWindowUrl, existingTargets, existingWindowIds, managedTarget;
@@ -87,6 +89,16 @@ async function checkVerifierAdmission(verifierUrl) {
     console.error(`[tlsnotary] verifier admission check unavailable: ${error.message}`);
     return;
   }
+  // The extension and verifier must start MPC with the same transcript
+  // bounds. Older gateways omit them. Never raise a user's smaller limits.
+  if (response.ok && response.headers.get("content-type")?.includes("application/json")) {
+    const limits = await response.json();
+    if (Number.isInteger(limits?.maxRecvData) && limits.maxRecvData > 0)
+      maxRecvData = Math.min(maxRecvData, limits.maxRecvData);
+    if (Number.isInteger(limits?.maxSentData) && limits.maxSentData > 0)
+      maxSentData = Math.min(maxSentData, limits.maxSentData);
+    return;
+  }
   // An explicit service refusal before MPC starts is an absent optional proof,
   // not a failed archived response. Older verifiers may not expose this route.
   if (![429, 502, 503, 504].includes(response.status)) return;
@@ -116,9 +128,9 @@ function expectedAbsenceMessage(error) {
   // WHY: these exact record-layer refusals identify configured transcript caps.
   // Other protocol errors, crashes and deadlines keep their failed outcome.
   if (message.includes("record layer error: attempted to receive more data than was configured, increase `max_recv`"))
-    return `TLSNotary response exceeds the configured size limit (TLSNOTARY_MAX_RECV_BYTES=${config.TLSNOTARY_MAX_RECV_BYTES}); no proof was created.`;
+    return `TLSNotary response exceeds the configured size limit (TLSNOTARY_MAX_RECV_BYTES=${maxRecvData}); no proof was created.`;
   if (message.includes("record layer error: attempted to send more data than was configured, increase `max_sent`"))
-    return `TLSNotary request exceeds the configured size limit (TLSNOTARY_MAX_SENT_BYTES=${config.TLSNOTARY_MAX_SENT_BYTES}); no proof was created.`;
+    return `TLSNotary request exceeds the configured size limit (TLSNOTARY_MAX_SENT_BYTES=${maxSentData}); no proof was created.`;
   return null;
 }
 async function windowIdFor(target) {
@@ -210,8 +222,8 @@ function pluginCode(url, verifierUrl, receiptId, managedWindowUrl) {
       target.hostname +
       "&capture=" +
       receiptId,
-    maxRecvData: config.TLSNOTARY_MAX_RECV_BYTES,
-    maxSentData: config.TLSNOTARY_MAX_SENT_BYTES,
+    maxRecvData,
+    maxSentData,
     handlers: [
       { type: "RECV", part: "PROTOCOL", action: "REVEAL" },
       {
@@ -376,7 +388,7 @@ async function capture() {
       const response = await fetch(verifierUrl + "/receipts/" + receiptId, {
         signal: AbortSignal.timeout(3000),
       });
-      if (response.status === 502) {
+      if (response.status === 422 || response.status === 502) {
         const failure = await response.json();
         if (failure.error === "TLSNotary verifier rejected this proof.") {
           verifierFailure = failure.error;

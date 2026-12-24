@@ -25,9 +25,15 @@ const upstream = process.env.VERIFIER_URL || "ws://verifier:7047";
 const sessions = new Map(),
   byId = new Map(),
   receipts = new Map();
-const lifetime = 180000,
-  maxRecv = 262144,
-  maxSent = 16384;
+const lifetime = 180000;
+// A single large response can stall the browser prover even when the verifier
+// has RAM left. Negotiate budgets before MPC and validate them again on upgrade.
+const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 16384);
+const maxSent = Number(process.env.TLSNOTARY_MAX_SENT_BYTES || 4096);
+if (!Number.isInteger(maxRecv) || maxRecv < 1024 || maxRecv > 262144)
+  throw new Error("TLSNOTARY_MAX_RECV_BYTES must be an integer from 1024 to 262144");
+if (!Number.isInteger(maxSent) || maxSent < 512 || maxSent > 16384)
+  throw new Error("TLSNOTARY_MAX_SENT_BYTES must be an integer from 512 to 16384");
 function proofMemoryAvailable(required) {
   try {
     // The MPC verifier is a sibling container. The gateway's own 256 MiB
@@ -82,7 +88,8 @@ const app = http.createServer((req, res) => {
     // Browser WebSocket APIs hide rejected-upgrade response bodies. This
     // read-only preflight reports a reason; the upgrade repeats admission.
     const error = admissionError();
-    return error ? json(res, 503, { error }) : json(res, 200, { ok: true });
+    return error ? json(res, 503, { error }) :
+      json(res, 200, { ok: true, maxRecvData: maxRecv, maxSentData: maxSent });
   }
   if (u.pathname === "/key")
     return json(res, 200, { algorithm: "Ed25519", publicKey });
@@ -269,14 +276,21 @@ app.on("upgrade", async (req, socket, head) => {
               registration.type !== "register" ||
               !Number.isInteger(registration.maxRecvData) ||
               registration.maxRecvData < 1 ||
-              registration.maxRecvData > maxRecv ||
               !Number.isInteger(registration.maxSentData) ||
               registration.maxSentData < 1 ||
-              registration.maxSentData > maxSent ||
               d?.mode !== "Mpc" ||
               !/^[a-f0-9]{64}$/.test(d.receiptId)
             )
               throw Error();
+            // Changing a registered limit behind the prover's back makes the
+            // two peers disagree during setup. Refuse old clients explicitly.
+            if (registration.maxRecvData > maxRecv || registration.maxSentData > maxSent) {
+              client.send(JSON.stringify({
+                type: "error",
+                message: `TLSNotary requires maxRecvData <= ${maxRecv} and maxSentData <= ${maxSent}.`,
+              }), () => session.close("transcript limit"));
+              return;
+            }
             session.receiptId = d.receiptId;
             if (
               receipts.has(d.receiptId) ||
@@ -321,7 +335,9 @@ app.on("upgrade", async (req, socket, head) => {
                 if (receipts.size >= 1000) receipts.delete(receipts.keys().next().value);
                 receipts.set(session.receiptId, {
                   error: "TLSNotary verifier rejected this proof.",
-                  status: 502,
+                  // A proof rejection is terminal. Reverse proxies can replace
+                  // a 502 body with HTML, leaving the prover polling until timeout.
+                  status: 422,
                   expiresAt: Date.now() + 3600000,
                 });
               }

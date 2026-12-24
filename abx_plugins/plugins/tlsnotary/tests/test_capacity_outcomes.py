@@ -197,10 +197,13 @@ def test_real_hook_reports_expected_verifier_absence(
 
 
 @pytest.mark.parametrize(
-    ("setting", "limit", "direction"),
+    ("setting", "limit", "direction", "effective", "rfc"),
     [
-        ("TLSNOTARY_MAX_RECV_BYTES", 1024, "response"),
-        ("TLSNOTARY_MAX_SENT_BYTES", 512, "request"),
+        ("TLSNOTARY_MAX_RECV_BYTES", 1024, "response", 1024, "8441.txt"),
+        ("TLSNOTARY_MAX_SENT_BYTES", 512, "request", 512, "8441.txt"),
+        # The former client default stalled on RFC 9112. The gateway must
+        # lower it before registration and the hook must report the actual cap.
+        ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 16384, "9112.html"),
     ],
 )
 def test_real_hook_reports_explicit_transcript_size_limit(
@@ -209,10 +212,12 @@ def test_real_hook_reports_explicit_transcript_size_limit(
     setting,
     limit,
     direction,
+    effective,
+    rfc,
 ):
     # WHY: exercise the real TLS record-layer refusal, including Chrome's
     # request headers, instead of treating any crash or deadline as oversized.
-    url = "https://www.rfc-editor.org/rfc/rfc8441.txt"
+    url = f"https://www.rfc-editor.org/rfc/rfc{rfc}"
     with chrome_session(
         tmp_path,
         test_url=url,
@@ -248,7 +253,9 @@ def test_real_hook_reports_explicit_transcript_size_limit(
         assert len(records) == 1, records
         assert records[0]["type"] == "ArchiveResult"
         assert records[0]["status"] == "noresults", records
-        expected = f"{direction} exceeds the configured size limit ({setting}={limit})"
+        expected = (
+            f"{direction} exceeds the configured size limit ({setting}={effective})"
+        )
         assert expected in records[0]["output_str"], records
         assert "WARNING" in result.stderr
         assert expected in result.stderr

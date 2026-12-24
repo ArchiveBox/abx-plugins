@@ -69,7 +69,7 @@
     },
     "TLSNOTARY_MAX_RECV_BYTES": {
       "type": "integer",
-      "default": 131072,
+      "default": 16384,
       "minimum": 1024,
       "maximum": 262144,
       "description": "Maximum complete HTTP response bytes. Oversized pages produce noresults with an explicit warning; assets and video streams are excluded."

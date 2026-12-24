@@ -93,6 +93,7 @@ await test("gateway reports a real verifier connection refusal and releases the 
       ...process.env, SIGNING_KEY: signingKey, PORT: String(port), WEBHOOK_PORT: String(webhookPort),
       VERIFIER_URL: `ws://127.0.0.1:${verifierPort}`,
       TLSNOTARY_MIN_AVAILABLE_MEMORY_MB: "512",
+      TLSNOTARY_MAX_RECV_BYTES: "262144", TLSNOTARY_MAX_SENT_BYTES: "16384",
     },
     stdio: ["ignore", "ignore", "pipe"],
   });
@@ -113,7 +114,7 @@ await test("gateway reports a real verifier connection refusal and releases the 
     }
     const preflight = await fetch(`${url}/session`);
     assert.equal(preflight.status, 200, "A verifier with headroom should pass preflight");
-    assert.deepEqual(await preflight.json(), { ok: true });
+    assert.deepEqual(await preflight.json(), { ok: true, maxRecvData: 262144, maxSentData: 16384 });
 
     client = new WebSocket(`ws://127.0.0.1:${port}/session`);
     await once(client, "open");

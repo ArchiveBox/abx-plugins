@@ -132,6 +132,8 @@ def verifier(tmp_path, request):
     }
     # Exercise the shipped default and explicit operator limits through Compose.
     env.pop("TLSNOTARY_MAX_SESSIONS", None)
+    env.pop("TLSNOTARY_MAX_RECV_BYTES", None)
+    env.pop("TLSNOTARY_MAX_SENT_BYTES", None)
     if getattr(request, "param", None) is not None:
         env["TLSNOTARY_MAX_SESSIONS"] = str(request.param)
     try:
@@ -246,6 +248,31 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
             return json.load(response)["active"]
 
     try:
+        with urllib.request.urlopen(f"{url}/session", timeout=2) as response:
+            assert json.load(response) == {
+                "ok": True,
+                "maxRecvData": 16384,
+                "maxSentData": 4096,
+            }
+        # A direct WebSocket client can skip the preflight. Neither limit
+        # may consume verifier capacity if exceeded by even one byte.
+        for recv, sent in [(16385, 4096), (16384, 4097)]:
+            with connect(websocket_url, open_timeout=5) as client:
+                client.send(
+                    json.dumps(
+                        {
+                            "type": "register",
+                            "maxRecvData": recv,
+                            "maxSentData": sent,
+                            "sessionData": {
+                                "mode": "Mpc",
+                                "receiptId": uuid.uuid4().hex * 2,
+                            },
+                        }
+                    )
+                )
+                assert json.loads(client.recv(timeout=5))["type"] == "error"
+            assert active() == 0
         for _ in range(limit):
             register()
         assert active() == limit
@@ -331,7 +358,7 @@ def test_real_gateway_retains_upstream_rejection(verifier):
         }
     with pytest.raises(urllib.error.HTTPError) as terminal:
         urllib.request.urlopen(f"{url}/receipts/{receipt_id}", timeout=2)
-    assert terminal.value.code == 502
+    assert terminal.value.code == 422
     assert json.load(terminal.value) == {
         "error": "TLSNotary verifier rejected this proof.",
     }
