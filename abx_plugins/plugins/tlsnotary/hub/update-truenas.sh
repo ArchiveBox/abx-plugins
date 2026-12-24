@@ -45,13 +45,31 @@ curl -fsS --max-time 5 "$url/health" | jq -e '.ok and .active == 0' >/dev/null |
 deploy() {
   midclt call -j app.update tlsnotary "{\"custom_compose_config\":$1}" >/dev/null
 }
-# TrueNAS can finish the update job before Node starts listening. Restore
-# the previous digest if startup fails or the signing identity changes.
-if deploy "$next" && curl -fsS --retry 5 --retry-connrefused --max-time 5 "$url/key" |
-  jq -e --arg key "$key" '.publicKey == $key' >/dev/null &&
-  curl -fsS --max-time 5 "$url/health" | jq -e '.ok' >/dev/null; then
+# TrueNAS reports completion when Docker starts the container. During Node
+# startup the published port may refuse, reset or close the first connection.
+# Only wait for those transport states. A wrong key or bad HTTP response
+# requires rollback immediately, even if the container appears healthy.
+gateway_ready() {
+  local identity status deadline=$((SECONDS + 20))
+  while (( SECONDS < deadline )); do
+    if identity=$(curl -fsS --max-time 5 "$url/key"); then
+      jq -e --arg key "$key" '.publicKey == $key' <<<"$identity" >/dev/null || return 1
+      curl -fsS --max-time 5 "$url/health" | jq -e '.ok' >/dev/null || return 1
+      return 0
+    else
+      status=$?
+      case $status in
+        7|52|56) sleep 1 ;;
+        *) return "$status" ;;
+      esac
+    fi
+  done
+  return 1
+}
+if deploy "$next" && gateway_ready; then
   exit 0
 fi
 echo "TLSNotary deployment failed, restoring $installed" >&2
 deploy "$current"
+gateway_ready
 exit 1
