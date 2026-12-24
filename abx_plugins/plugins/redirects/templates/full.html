@@ -13,6 +13,7 @@
 .node a .added{color:#12663f;background:#d9f6e6}
 /* A middle URL can gain a part and lose it again on the following hop. */
 .node a .added.removed{color:#a32938}
+.node a .returning{text-decoration:underline 2px;text-underline-offset:3px}
 .edge{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:8px 0;overflow-wrap:anywhere}
 /* Wrap the exact time above the whole redirect description when they can't share a line. */
 .edge-info{display:flex;width:100%;align-items:baseline;flex-wrap:wrap-reverse;gap:5px 7px;padding:0 14px;font-size:12px}
@@ -113,11 +114,37 @@
   };
   const parseJsonl=text=>text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).flatMap(line=>{try{return[JSON.parse(line)]}catch{return[]}});
   const typeLabel=type=>({http:['↳','HTTP'],javascript:['⚡','JavaScript / navigation'],meta_refresh:['⏱','Meta refresh']}[type]||['↪',String(type||'Redirect').replaceAll('_',' ')]);const content=document.getElementById('content');
+  const identifier = /([a-zA-Z0-9]{7,})/g;
+  const lastSeen = new Map(), returning = new Set(), fragments = [];
+  // Mark both sides of each gap with a stable hue, preserving the surrounding diff.
+  const underlineReturning = () => {
+    for (const span of fragments) {
+      const parts = span.textContent.split(identifier);
+      if (!parts.some(part => returning.has(part))) continue;
+      span.replaceChildren();
+      for (const part of parts) {
+        if (!returning.has(part)) { span.append(part); continue; }
+        let hash = 0;
+        for (const char of part) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+        const mark = el('span', part, 'returning');
+        mark.style.textDecorationColor = `hsl(${hash % 360} 78% 40%)`;
+        span.append(mark);
+      }
+    }
+  };
   let previousTokens = [];
   const urlNode = (url, number, cls) => {
     const node = el('div', null, 'node ' + cls);
     const tokens = [];
     node.append(el('span', number + '.', 'node-label'), url ? safeLink(url, tokens) : el('span', 'Unknown URL', 'url muted'));
+    for (const {key, span} of tokens) {
+      if (!/^(path|query|hash):/.test(key)) continue;
+      fragments.push(span);
+      for (const word of span.textContent.match(identifier) || []) {
+        if (lastSeen.has(word) && number > lastSeen.get(word) + 1) returning.add(word);
+        lastSeen.set(word, number);
+      }
+    }
     highlightChanges(previousTokens, tokens);
     previousTokens = tokens;
     return node;
@@ -178,6 +205,7 @@
       try { destination = new URL(record.to_url, record.from_url || start).href; } catch {}
       chain.append(edgeFor(record), urlNode(destination, index + 2, record === final ? 'end' : ''));
     });
+    if (transitions.length > 2) underlineReturning();
     panel.append(chain);content.append(panel);
   }).catch(()=>content.append(el('div','Unable to read redirect data.','panel muted')));
 })();
