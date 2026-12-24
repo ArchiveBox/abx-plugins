@@ -475,6 +475,7 @@ async function main() {
       {
         requireTargetId: true,
         processIsLocal,
+        probeTimeoutMs,
       }
     );
     const existingTargetId = existingSnapshotSession.state?.targetId;
@@ -496,7 +497,7 @@ async function main() {
           // published target. If it is already dead, this same hook
           // invocation is responsible for replacing it, so do not
           // tolerate any stale-target grace period here.
-          timeoutMs: Math.min(timeoutSeconds * 1000, 1000),
+          timeoutMs: probeTimeoutMs,
           missingTargetGraceMs: 0,
           requireTargetId: true,
           puppeteer,
