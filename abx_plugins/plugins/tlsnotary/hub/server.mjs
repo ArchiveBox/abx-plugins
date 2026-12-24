@@ -462,8 +462,14 @@ app.on("upgrade", async (req, socket, head) => {
         tcp.on("drain", () => client.resume());
         tcp.on("data", (bytes) => {
           received += bytes.length;
-          if (received > maxRecv + 65536)
+          if (received > maxRecv + 65536) {
+            // A fast origin can reach the encrypted transport cap before
+            // the SDK reports its transcript limit. Preserve the reason
+            // before terminating any sockets so the client can distinguish
+            // a size refusal from an unrelated disconnect.
+            session.failure(413, "TLSNotary response limit exceeded.");
             return session.close("proxy receive cap");
+          }
           client.send(bytes, (error) => {
             if (error) return session.close("proxy forwarding error");
             if (client.bufferedAmount < 1024 * 1024) tcp.resume();

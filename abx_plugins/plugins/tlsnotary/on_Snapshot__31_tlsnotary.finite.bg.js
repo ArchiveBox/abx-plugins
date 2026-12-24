@@ -380,10 +380,7 @@ async function capture() {
       cleanup().catch(() => {});
     }
   }, 250);
-  let checkingVerifier = false;
-  verifierMonitor = setInterval(async () => {
-    if (stopped || cleanupPromise || checkingVerifier) return;
-    checkingVerifier = true;
+  async function checkVerifier() {
     try {
       // A remote verifier may run out of memory while this client has plenty.
       // Socket termination alone can leave the SDK's execCode unresolved.
@@ -423,9 +420,14 @@ async function capture() {
       // This observer does not establish success; signed receipt verification
       // below remains mandatory even when a status request cannot be read.
       console.error(`[tlsnotary] verifier status unavailable: ${error.message}`);
-    } finally {
-      checkingVerifier = false;
     }
+  }
+  let checkingVerifier;
+  verifierMonitor = setInterval(() => {
+    if (stopped || cleanupPromise || checkingVerifier) return;
+    checkingVerifier = checkVerifier().finally(() => {
+      checkingVerifier = null;
+    });
   }, 1000);
   const targetPromise = browser.waitForTarget(
     (t) =>
@@ -532,13 +534,22 @@ async function capture() {
   } else throw new Error("Extension-managed window did not open");
   console.error("[tlsnotary] request headers captured; proof in progress");
   logPhase("approval+headers");
-  const raw = await resultPromise;
-  logPhase("mpc proof");
-  const result = typeof raw === "string" ? JSON.parse(raw) : raw;
-  if (!result.ok)
-    throw new Error(
-      "Extension proof failed: " + String(result.error).slice(0, 240)
-    );
+  let result;
+  try {
+    const raw = await resultPromise;
+    logPhase("mpc proof");
+    result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result.ok)
+      throw new Error(
+        "Extension proof failed: " + String(result.error).slice(0, 240)
+      );
+  } catch (error) {
+    // A proxy refusal can close the proof socket between status polls.
+    // Read the final gateway result before classifying a generic SDK error.
+    if (checkingVerifier) await checkingVerifier;
+    if (!stopped) await checkVerifier();
+    throw error;
+  }
   const local = result.result.localProof;
   if (!local || local.openings.recv.length !== 1 || local.openings.sent.length)
     throw new Error("Extension did not export one private response commitment");

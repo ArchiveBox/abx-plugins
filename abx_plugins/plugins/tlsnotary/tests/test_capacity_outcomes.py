@@ -376,11 +376,15 @@ def test_real_hook_rejects_a_receipt_signed_by_an_untrusted_key(tmp_path, verifi
         # At this size a burst of proof messages used to exhaust the
         # verifier's mux streams before the gateway paced delivery.
         ("https://www.rfc-editor.org/rfc/rfc9001.txt", None),
-        ("https://docs.python.org/3.14/genindex-all.html", None),
+        ("https://www.rfc-editor.org/rfc/rfc4120.html", None),
     ],
     indirect=["verifier"],
 )
 def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier, url):
+    _check_proof_memory(tmp_path, verifier, url)
+
+
+def _check_proof_memory(tmp_path, verifier, url):
     """A proof that is admitted must be able to finish above its stop reserve.
 
     Otherwise a host with just enough admission headroom spends minutes in MPC
@@ -480,6 +484,8 @@ def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier,
             check=False,
         )
         assert checked.returncode == 0, checked.stdout + checked.stderr
+        if url.endswith("rfc4120.html"):
+            assert 81920 < (output / "response.http").stat().st_size <= 294912
         if url.endswith("genindex-all.html"):
             # Count the compressed body after HTTP chunk decoding. Neither
             # headers nor a large inflated document can meet the target.
