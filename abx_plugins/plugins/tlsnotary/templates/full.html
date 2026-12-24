@@ -25,7 +25,7 @@
       <h2>Verify authenticity</h2>
       <p>The remote verifier signs an attestation that this HTTP response came from the named website over TLS, recording the time on its own clock. TLSNotary uses secure multiparty computation (MPC) to authenticate the response while keeping its contents private from the verifier; this browser checks the signature and matches the saved response to the signed fingerprint.</p>
       <p>When OpenTimestamps is also enabled, its Bitcoin timestamp covers this receipt and saved response, proving that the attestation and content fingerprints existed by the confirmed block’s timestamp.</p>
-      <details id="verifier-key" open><summary>Verifier signing key</summary><p>ArchiveBox includes the public signing key for tlsnotary.archivebox.io with its TLSNotary plugin. This browser used that key to check the verifier’s signature. For a self-hosted verifier, enter the public key supplied by its operator through a trusted channel.</p><label>Ed25519 public key (SPKI, base64)<input id="key" autocomplete="off" spellcheck="false"></label><button id="verify" type="button">Verify again</button></details>
+      <details id="verifier-key" open><summary>Verifier signing key</summary><p>ArchiveBox checks saved receipts against its signing key history and shows the matching public key here. For a self-hosted verifier, enter the public key supplied by its operator through a trusted channel.</p><label>Ed25519 public key (SPKI, base64)<input id="key" autocomplete="off" spellcheck="false"></label><button id="verify" type="button">Verify again</button></details>
       <details id="content" hidden><summary>Authenticated response content</summary><pre id="body"></pre></details>
       <p>To verify independently, download both files and open <a href="https://tlsnotary.archivebox.io/" target="_blank" rel="noopener noreferrer">tlsnotary.archivebox.io</a>. This preview verifies the saved files in your browser.</p>
     </div>
@@ -53,18 +53,17 @@
     // Trust comes from the operator's configuration, never the saved receipt.
     // Match the capture hook when this server uses its own verifier.
     {% firstof request.archivebox_config.TLSNOTARY_TRUSTED_KEY CONFIG.TLSNOTARY_TRUSTED_KEY "" as tlsnotary_trusted_key %}
-    byId('key').value = '{{ tlsnotary_trusted_key|escapejs }}' || TRUSTED_PUBLIC_KEY;
+    byId('key').value = '{{ tlsnotary_trusted_key|escapejs }}';
     const keyDetails = byId('verifier-key'), contentDetails = byId('content'), captureMetadata = byId('capture-metadata');
     const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = String(text); if (cls) node.className = cls; return node; };
     function savedLink(text, url) { const a = el('a', text), target = new URL(url); target.search = '?preview=1&raw=1'; a.href = target.href; return a; }
     function leaf(label, value, url) { const li = el('li'); li.append(el('code', label)); const content = el('code', null, 'value'); content.append(url ? savedLink(value, url) : document.createTextNode(String(value))); li.append(content); return li; }
     function branch(label, children, open = true) { const li = el('li'), details = el('details'); details.open = open; details.append(el('summary', label, 'operation')); const list = el('ul'); list.append(...children); details.append(list); li.append(details); return li; }
     function fact(label, value, url) { const card = el('dl', null, 'fact-row'); card.append(el('dt', label)); const dd = el('dd'); dd.append(url ? savedLink(value, url) : document.createTextNode(String(value))); card.append(dd); return card; }
-    function renderTopology(receipt, result, response, key, metadata, navigation) {
+    function renderTopology(receipt, result, response, verifierHost, metadata, navigation) {
       const panel = byId('proof-tree');
       const flow = el('div', null, 'participants');
       const formatTime = value => new Date(value).toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC');
-      const verifierHost = metadata.verifier_url ? new URL(metadata.verifier_url).host : 'Trusted verifier key';
       const hookStart = '{{ result.start_ts|date:"c"|escapejs }}';
       for (const [index, [title, text]] of [
         ['🌐 Source website', `${result.server_name} served the response over TLS.`],
@@ -124,12 +123,16 @@
         if (metadata.verifier_url && !['https:', 'http:'].includes(new URL(metadata.verifier_url).protocol)) throw new Error('Invalid verifier URL');
         if (!receiptResponse.ok || !responseResponse.ok) throw new Error(`Unable to read proof files (HTTP ${receiptResponse.status}/${responseResponse.status})`);
         const receipt = await receiptResponse.json(), response = new Uint8Array(await responseResponse.arrayBuffer());
-        const result = await verifyReceipt(receipt, response, key);
+        const result = key ? await verifyReceipt(receipt, response, key) : await verifyArchivedReceipt(receipt, response);
         if (current !== generation) return;
+        byId('key').value = result.publicKey;
+        const signer = VERIFIER_KEYS.find(entry => entry.publicKey === result.publicKey);
+        const host = metadata.verifier_url && new URL(metadata.verifier_url).host;
+        const verifierHost = signer?.hosts.includes(host) ? host : signer?.hosts[0] || 'trusted verifier key';
         const statusHash = el('code', result.hash, 'status-hash'); statusHash.title = result.hash;
-        byId('status').replaceChildren(el('span', 'Content signed + attested to by ' + (metadata.verifier_url ? new URL(metadata.verifier_url).host : 'trusted verifier key'))); byId('status').className = 'status verified';
+        byId('status').replaceChildren(el('span', 'Content signed + attested to by ' + verifierHost)); byId('status').className = 'status verified';
         byId('summary').replaceChildren(statusHash);
-        renderTopology(receipt, result, response, key, metadata, navigation);
+        renderTopology(receipt, result, response, verifierHost, metadata, navigation);
         byId('body').textContent = new TextDecoder().decode(result.body); byId('content').hidden = false;
       } catch (error) {
         if (current !== generation) return;

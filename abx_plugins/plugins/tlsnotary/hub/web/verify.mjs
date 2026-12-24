@@ -1,5 +1,21 @@
 export const TRUSTED_PUBLIC_KEY =
   "MCowBQYDK2VwAyEAHUKal/2rh03VnsN9CUPGLf7NlGfr62mldeJyIsDjo/c=";
+// Keep retired receipt keys in Git so every node can verify old captures
+// offline. The gateway replaces TRUSTED_PUBLIC_KEY with its own local key
+// when serving this module, so the shared history must stand on its own.
+export const VERIFIER_KEYS = [
+  {
+    publicKey: "MCowBQYDK2VwAyEA0H35h4fS0zKwPykdHg5ST/w/Byeek4VGQBSsmKBsr+E=",
+    hosts: ["tlsnotary.zervice.io", "tlsnotary.archivebox.io"],
+    addedIn: "6bbd38a63da123c7d0a9a5d7b47989f8a3507a23",
+    retiredIn: "a82890115ad366e147e79b7599627340a97920aa",
+  },
+  {
+    publicKey: "MCowBQYDK2VwAyEAHUKal/2rh03VnsN9CUPGLf7NlGfr62mldeJyIsDjo/c=",
+    hosts: ["tlsnotary.archivebox.io"],
+    addedIn: "a82890115ad366e147e79b7599627340a97920aa",
+  },
+];
 // Shared by the browser viewer, capture hook and offline CLI. No network access.
 const from64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const hex = (bytes) =>
@@ -12,23 +28,28 @@ export async function verifyReceipt(receipt, response, trustedKey) {
     typeof trustedKey === "string" && trustedKey.length > 0,
     "An independently trusted verifier key is required"
   );
+  return verifyWithKeys(receipt, response, [trustedKey]);
+}
+export async function verifyArchivedReceipt(receipt, response) {
+  // Only saved receipts can use historical keys. Captures and explicit key
+  // checks still require the one selected verifier.
+  const keys = new Set([TRUSTED_PUBLIC_KEY, ...VERIFIER_KEYS.map(k => k.publicKey)]);
+  return verifyWithKeys(receipt, response, keys);
+}
+async function verifyWithKeys(receipt, response, keys) {
   const payloadBytes = from64(receipt.payload);
-  const key = await crypto.subtle.importKey(
-    "spki",
-    from64(trustedKey),
-    "Ed25519",
-    false,
-    ["verify"]
-  );
-  requireValue(
-    await crypto.subtle.verify(
-      "Ed25519",
-      key,
-      from64(receipt.signature),
-      payloadBytes
-    ),
-    "Invalid verifier signature"
-  );
+  const signature = from64(receipt.signature);
+  let publicKey;
+  for (const candidate of keys) {
+    const key = await crypto.subtle.importKey(
+      "spki", from64(candidate), "Ed25519", false, ["verify"]
+    );
+    if (await crypto.subtle.verify("Ed25519", key, signature, payloadBytes)) {
+      publicKey = candidate;
+      break;
+    }
+  }
+  requireValue(publicKey, "Invalid verifier signature");
   const signed = JSON.parse(new TextDecoder().decode(payloadBytes));
   requireValue(
     signed.format === "abx-tlsnotary-receipt-v1" &&
@@ -86,7 +107,7 @@ export async function verifyReceipt(receipt, response, trustedKey) {
       at += chunk.length;
     }
   }
-  return { ...signed, status: parsed.status, body };
+  return { ...signed, publicKey, status: parsed.status, body };
 }
 export function parseResponse(bytes) {
   // HTTP is ASCII in the header section; body bytes remain unmodified.

@@ -618,6 +618,9 @@ async function capture() {
   try {
     await capture();
   } catch (error) {
+    // The deadline handler owns the result. Closing the caller during
+    // cleanup also rejects the pending CDP call with "Target closed".
+    if (deadlineExceeded) return;
     const expectedMessage = expectedAbsenceMessage(error);
     const expectedAbsence = expectedMessage !== null;
     const message = expectedMessage || verifierFailure || "TLSNotary extension capture failed; see hook log";
@@ -637,11 +640,10 @@ async function capture() {
     for (let cause = error.cause; cause; cause = cause.cause) {
       console.error(`[tlsnotary] caused by ${cause.name || "Error"}: ${cause.message || cause}`);
     }
-    if (!deadlineExceeded)
-      emitTerminalArchiveResult(
-        expectedAbsence ? "noresults" : "failed",
-        message
-      );
+    emitTerminalArchiveResult(
+      expectedAbsence ? "noresults" : "failed",
+      message
+    );
     process.exitCode = expectedAbsence ? 0 : 1;
   } finally {
     clearTimeout(timer);

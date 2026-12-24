@@ -60,6 +60,8 @@ def unavailable_gateway(tmp_path, request, pnpm_binary):
     server_dir.mkdir()
     for name in ("server.mjs", "memory.cjs", "package.json", "pnpm-lock.yaml"):
         shutil.copy2(PLUGIN_DIR / "hub" / name, server_dir / name)
+    (server_dir / "web").mkdir()
+    shutil.copy2(PLUGIN_DIR / "hub/web/verify.mjs", server_dir / "web")
     installed = subprocess.run(
         [str(pnpm_binary), "install", "--prod", "--frozen-lockfile"],
         cwd=server_dir,
@@ -221,8 +223,10 @@ def test_real_hook_reports_expected_verifier_absence(
             "9112.html",
             {"TLSNOTARY_MAX_RECV_BYTES": "40960"},
         ),
-        # RFC 8881 is just beyond the beta.1 gateway's default after gzip.
-        ("TLSNOTARY_MAX_RECV_BYTES", 393216, "response", 393216, "8881.txt", None),
+        # Both documents exceed the default even after gzip. RFC 5661
+        # previously reached the capture deadline during the proof.
+        ("TLSNOTARY_MAX_RECV_BYTES", 294912, "response", 294912, "5661.txt", None),
+        ("TLSNOTARY_MAX_RECV_BYTES", 294912, "response", 294912, "8881.txt", None),
     ],
     indirect=["verifier"],
 )
@@ -372,7 +376,7 @@ def test_real_hook_rejects_a_receipt_signed_by_an_untrusted_key(tmp_path, verifi
         # At this size a burst of proof messages used to exhaust the
         # verifier's mux streams before the gateway paced delivery.
         ("https://www.rfc-editor.org/rfc/rfc9001.txt", None),
-        ("https://www.rfc-editor.org/rfc/rfc5661.txt", None),
+        ("https://docs.python.org/3.14/genindex-all.html", None),
     ],
     indirect=["verifier"],
 )
@@ -476,14 +480,14 @@ def test_real_proof_fits_between_admission_and_stop_reserves(tmp_path, verifier,
             check=False,
         )
         assert checked.returncode == 0, checked.stdout + checked.stderr
-        if url.endswith("rfc5661.txt"):
+        if url.endswith("genindex-all.html"):
             # Count the compressed body after HTTP chunk decoding. Neither
             # headers nor a large inflated document can meet the target.
             proof = json.loads(checked.stdout.splitlines()[0])
             assert proof["encoding"] == "gzip"
             assert proof["encoded_body_bytes"] >= 250 * 1024
             assert proof["decoded_body_bytes"] > proof["encoded_body_bytes"]
-            assert proof["response_bytes"] <= 393216
+            assert proof["response_bytes"] <= 294912
             assert proof["tamper_checks"] == 5
         assert peak - baseline > 0
         assert peak - baseline + reserves["stop"] <= reserves["start"], (

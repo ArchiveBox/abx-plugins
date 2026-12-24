@@ -1,4 +1,4 @@
-import { verifyReceipt, TRUSTED_PUBLIC_KEY } from "./verify.mjs";
+import { verifyArchivedReceipt } from "./verify.mjs";
 if (new URLSearchParams(location.search).has("compact"))
   document.body.classList.add("compact");
 const status = document.querySelector("#status"),
@@ -15,7 +15,7 @@ async function verify(receipt, response, current) {
   if (current !== generation) return;
   reset("Checking signature and archived bytes…");
   try {
-    const result = await verifyReceipt(receipt, response, TRUSTED_PUBLIC_KEY);
+    const result = await verifyArchivedReceipt(receipt, response);
     if (current !== generation) return;
     status.textContent = document.body.classList.contains("compact")
       ? "Verified response"
@@ -27,6 +27,7 @@ async function verify(receipt, response, current) {
       "HTTP status": result.status,
       "Authenticated bytes": response.length.toLocaleString(),
       "Receipt bytes": JSON.stringify(receipt).length,
+      "Signing key": result.publicKey,
       Commitment: result.hash,
     })) {
       const dt = document.createElement("dt"),

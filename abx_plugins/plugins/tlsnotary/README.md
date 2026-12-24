@@ -34,7 +34,7 @@ capture command is `TLSNOTARY_ENABLED=true abx-dl dl --plugins=title,screenshot,
 by SHA-256. The setup hook checks the build manifest and bundle hashes before
 loading extension 0.1.1. This build exports commitment openings and the received
 transcript locally. Its matching verifier is pinned by digest in the server Compose file.
-The default response budget is 384 KiB including headers and the encoded body.
+The default response budget is 288 KiB including headers and the encoded body.
 
 The hook uses Chrome's persisted snapshot target and sends the extension's own
 `PLUGIN_CONFIRM_RESPONSE` RPC through its offscreen document over CDP. It uses no
@@ -146,12 +146,12 @@ node abx_plugins/plugins/tlsnotary/tests/check_capture.mjs \
   MCowBQYDK2VwAyEA0H35h4fS0zKwPykdHg5ST/w/Byeek4VGQBSsmKBsr+E=
 ```
 
-For your own capture, use its `tlsnotary` directory and the public key trusted
-at capture time. The fixture uses the original signing key.
-
-This checks the real signature and response and also asserts that five altered
-versions are rejected. The public key is pinned in `hub/web/verify.mjs`; do not trust
-code or keys supplied only by the archive you are investigating.
+Use the capture’s `tlsnotary` directory. Omit the key to check the receipt against
+the public signing keys in `hub/web/verify.mjs`. Each node publishes the same
+Git history at `/keys` and its own current key at `/key`. When rotating a key,
+retain its public entry and add the new public key and hosts to `VERIFIER_KEYS`.
+The checker prints the matching key and rejects five altered versions of the
+capture. Obtain the code and keys independently of the archive.
 
 ## Hashing and timestamping the evidence
 

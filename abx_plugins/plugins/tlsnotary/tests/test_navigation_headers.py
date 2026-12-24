@@ -232,7 +232,7 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
             json.dumps(
                 {
                     "type": "register",
-                    "maxRecvData": 393216,
+                    "maxRecvData": 294912,
                     "maxSentData": 2560,
                     "sessionData": {
                         "receiptId": uuid.uuid4().hex + uuid.uuid4().hex,
@@ -253,12 +253,12 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
         with urllib.request.urlopen(f"{url}/session", timeout=2) as response:
             assert json.load(response) == {
                 "ok": True,
-                "maxRecvData": 393216,
+                "maxRecvData": 294912,
                 "maxSentData": 2560,
             }
         # A direct WebSocket client can skip the preflight. Neither limit
         # may consume verifier capacity if exceeded by even one byte.
-        for recv, sent in [(393217, 2560), (393216, 2561)]:
+        for recv, sent in [(294913, 2560), (294912, 2561)]:
             with connect(websocket_url, open_timeout=5) as client:
                 client.send(
                     json.dumps(
@@ -390,6 +390,8 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(
     server_dir.mkdir()
     for name in ("server.mjs", "memory.cjs", "package.json", "pnpm-lock.yaml"):
         shutil.copy2(PLUGIN_DIR / "hub" / name, server_dir / name)
+    (server_dir / "web").mkdir()
+    shutil.copy2(PLUGIN_DIR / "hub/web/verify.mjs", server_dir / "web")
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     shutil.copy2(

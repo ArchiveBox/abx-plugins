@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import memory from "./memory.cjs";
+import { VERIFIER_KEYS } from "./web/verify.mjs";
 const MiB = 1024 * 1024;
 const sessionHeadroom = Number(process.env.TLSNOTARY_MIN_AVAILABLE_MEMORY_MB || 1024) * MiB;
 if (!Number.isSafeInteger(sessionHeadroom) || sessionHeadroom < 512 * MiB)
@@ -31,12 +32,12 @@ const sessions = new Map(),
 const lifetime = 180000;
 // The beta.1 verifier has a 120 s deadline. Leave margin below the
 // 436 KB proofs that took up to 81 s locally, including the response headers.
-const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 393216);
+const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 294912);
 // The browser sometimes failed to open a mux stream before reveal.
 // Leave room below the failures seen with a 2,500-byte query plus headers.
 const maxSent = Number(process.env.TLSNOTARY_MAX_SENT_BYTES || 2560);
-if (!Number.isInteger(maxRecv) || maxRecv < 1024 || maxRecv > 393216)
-  throw new Error("TLSNOTARY_MAX_RECV_BYTES must be an integer from 1024 to 393216");
+if (!Number.isInteger(maxRecv) || maxRecv < 1024 || maxRecv > 294912)
+  throw new Error("TLSNOTARY_MAX_RECV_BYTES must be an integer from 1024 to 294912");
 if (!Number.isInteger(maxSent) || maxSent < 512 || maxSent > 16384)
   throw new Error("TLSNOTARY_MAX_SENT_BYTES must be an integer from 512 to 16384");
 function proofMemoryAvailable(required) {
@@ -96,6 +97,8 @@ const app = http.createServer((req, res) => {
     return error ? json(res, 503, { error }) :
       json(res, 200, { ok: true, maxRecvData: maxRecv, maxSentData: maxSent });
   }
+  if (u.pathname === "/keys")
+    return json(res, 200, { algorithm: "Ed25519", keys: VERIFIER_KEYS });
   if (u.pathname === "/key")
     return json(res, 200, { algorithm: "Ed25519", publicKey });
   if (u.pathname.startsWith("/receipts/")) {
