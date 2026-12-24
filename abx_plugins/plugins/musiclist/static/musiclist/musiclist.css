@@ -64,7 +64,9 @@ abx-musiclist .music-player:not([hidden]) {
     border-radius: 5px;
     overflow: hidden;
 }
-.music-art img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.music-art img, .music-cover img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+/* Transparent favicons should never show the music note underneath. */
+.music-art:has(img:not([hidden])), .music-cover span:has(img:not([hidden])) { color: transparent; }
 .music-shuffle { grid-area: shuffle; }
 .music-prev { grid-area: prev; }
 .music-play { grid-area: play; }
@@ -301,7 +303,6 @@ abx-musiclist .music-head button:is(:nth-child(3), :nth-last-child(-n+2)) { text
     padding: 4px 8px;
     border-right: var(--rule);
 }
-.music-cover[hidden] { visibility: hidden; }
 abx-musiclist .music-cover strong {
     align-self: end;
     display: -webkit-box;
@@ -326,7 +327,6 @@ abx-musiclist .music-cover strong {
     border-radius: 4px;
     overflow: hidden;
 }
-.music-cover img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
 @container (min-width: 651px) {
     .music-album:has(.music-row:nth-child(2)) .music-cover strong { -webkit-line-clamp: 3; }
 }
@@ -364,7 +364,7 @@ abx-musiclist .music-row button {
 }
 @container (max-width: 650px) {
     .music-row { --columns: 28px minmax(0, 1fr) 56px; }
-    .music-head, .music-cover[hidden] { display: none; }
+    .music-head { display: none; }
     .music-album { display: block; }
     .music-cover { border: 0; background: var(--darkened-bg); }
     .music-cover strong { margin-bottom: 1px; }

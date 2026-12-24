@@ -1,3 +1,3 @@
 {% load core_tags %}
-{% snapshot_files page filetype="podcast" related="ytdlp,podcast_archiver" as tracks %}
+{% snapshot_files page filetype="podcast" related="ytdlp,podcast_archiver,screenshot,chrome_extension_screenshot,chrome_extension_viewport,favicon" as tracks %}
 {% with playback_speed=True %}{% plugin_ui "musiclist" "musiclist/tracks" %}{% endwith %}

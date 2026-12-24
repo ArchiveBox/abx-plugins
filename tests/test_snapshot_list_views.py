@@ -66,13 +66,13 @@ def test_snapshot_list_view(name, title, kind):
     assert query == f"filetype:{kind}"
     template = (mode / "index.html").read_text()
     assert f'snapshot_files page filetype="{kind}"' in template
-    if kind == "podcast":
-        assert 'related="ytdlp,podcast_archiver"' in template
     if kind == "paper":
         assert "paper.thumbnail" in template
         assert "paper.path|urlencode" in template
         assert "articlegrid/articlegrid.css" in template
     else:
+        media = "ytdlp,podcast_archiver" if kind == "podcast" else "ytdlp"
+        assert f'related="{media},screenshot,chrome_extension_screenshot,chrome_extension_viewport,favicon"' in template
         assert 'plugin_ui "musiclist" "musiclist/tracks"' in template
         assert ("playback_speed=True" in template) == (kind == "podcast")
         plugin = PLUGINS / "musiclist"

@@ -58,26 +58,40 @@ function trackInfo(row, images, info, snapshot, multiple) {
     return {row, key, album, artist, owner, title: podcast?.title || title, number, cover, time: duration(info.duration || info.duration_string)};
 }
 
+// A saved preview can be missing or unreadable. Only request the next
+// candidate when the browser fails to load the current one.
+function showCover(image, covers) {
+    let index = 0;
+    function next() {
+        const url = covers[index++];
+        image.hidden = !url;
+        if (!url) image.removeAttribute('src');
+        else if (image.getAttribute('src') !== url) image.src = url;
+    }
+    // The admin changelist sets opacity to zero on any failed image.
+    // A successful fallback reuses that same element.
+    image.onload = () => image.style.removeProperty('opacity');
+    image.onerror = next;
+    next();
+}
+
 function albumGroup(tracks) {
     const section = document.createElement('section');
     section.className = 'music-album';
-    const {album, owner} = tracks[0];
+    const {album, owner, covers} = tracks[0];
     const heading = document.createElement('div');
     heading.className = 'music-cover';
     const art = document.createElement('span');
     art.textContent = '♫';
-    const cover = tracks[0].albumCover;
-    heading.hidden = !album && !owner && !cover;
-    if (cover) {
+    if (covers.length) {
         const image = new Image();
         image.alt = '';
         image.loading = 'lazy';
-        image.onerror = () => image.remove();
-        image.src = cover;
+        showCover(image, covers);
         art.append(image);
     }
     const label = document.createElement('strong');
-    label.textContent = album || owner || tracks[0].title;
+    label.textContent = album || owner || (covers.length ? tracks[0].title : '');
     label.title = label.textContent;
     const byline = document.createElement('small');
     byline.textContent = album && album !== owner ? owner : '';
@@ -144,9 +158,8 @@ function setupPlayer(bar, albums) {
         label.textContent = track.title;
         credit.textContent = [track.artist, track.album].filter(Boolean).join(' · ');
         label.title = [track.title, credit.textContent].filter(Boolean).join(' · ');
-        const cover = track.cover || track.row.closest('.music-album')?.querySelector('.music-cover img')?.src;
-        art.hidden = !cover;
-        if (cover && art.getAttribute('src') !== cover) art.src = cover;
+        const {cover, covers} = track;
+        showCover(art, cover && cover !== covers[0] ? [cover, ...covers.filter(url => url !== cover)] : covers);
         const url = new URL(track.src, document.baseURI);
         if (url.searchParams.has('raw')) url.searchParams.set('download', '1');
         download.href = url.href;
@@ -175,7 +188,6 @@ function setupPlayer(bar, albums) {
             [order[i], order[j]] = [order[j], order[i]];
         }
     }
-    art.onerror = () => { art.hidden = true; };
     albums.onclick = event => {
         const button = event.target.closest('button');
         if (!button) return;
@@ -321,6 +333,12 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                     images.set(folder, images.has(folder) ? null : url);
                 }
             }
+            // Use the first page tile for extension captures, whose viewport
+            // screenshot can start partway down the page.
+            const screenshot = images.get('screenshot/screenshot') || images.get('screenshot/screenshot-1')
+                || images.get('chrome_extension_screenshot/screenshot-1') || images.get('chrome_extension_screenshot/screenshot')
+                || images.get('chrome_extension_viewport/screenshot-1') || images.get('chrome_extension_viewport/screenshot');
+            const favicon = images.get('favicon/favicon') || images.get('favicon/');
             const rows = snapshot.querySelectorAll('.music-row');
             return Array.from(rows, row => {
                 const path = row.dataset.path;
@@ -330,6 +348,8 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                 const url = files[stem + '.info.json'] || files[path + '.info.json'] || files[stem + '..info.json']
                     || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
                 const track = trackInfo(row.cloneNode(true), images, {}, snapshot, rows.length > 1);
+                track.screenshot = screenshot;
+                track.favicon = favicon;
                 track.date = Number(row.querySelector('.music-date').dataset.time);
                 track.src = row.querySelector('button').dataset.src;
                 // A search refresh can restore the selection before albums render.
@@ -363,12 +383,15 @@ customElements.define('abx-musiclist', class extends HTMLElement {
             // Number within the original album before sorting. A sorted album
             // may span several runs, especially after the next page arrives.
             for (const group of groups.values()) {
-                const cover = group.find(track => track.cover)?.cover;
+                // A later episode may have real show artwork even when the
+                // first snapshot only has a screenshot or favicon.
+                const candidates = ['cover', 'screenshot', 'favicon'].flatMap(key => group.map(track => track[key]));
+                const covers = [...new Set(candidates.filter(Boolean))];
                 const unnumbered = group.every(track => !track.number);
                 if (group.every(track => track.number)) group.sort((a, b) => a.number - b.number);
                 group.forEach((track, index) => {
                     // Sorting can split the album into runs with no artwork of their own.
-                    track.albumCover = cover;
+                    track.covers = covers;
                     track.displayNumber = track.number || (unnumbered && group.length > 1 ? index + 1 : '');
                 });
             }
