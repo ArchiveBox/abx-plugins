@@ -13,7 +13,7 @@
 .node a .added{color:#12663f;background:#d9f6e6}
 /* A middle URL can gain a part and lose it again on the following hop. */
 .node a .added.removed{color:#a32938}
-.node a .returning{text-decoration:underline 2px;text-underline-offset:3px}
+.node a .returning{display:inline-block;max-width:100%;border:1px solid var(--token-color);border-radius:4px;padding:0 2px;line-height:1.2}
 .edge{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:8px 0;overflow-wrap:anywhere}
 /* Wrap the exact time above the whole redirect description when they can't share a line. */
 .edge-info{display:flex;width:100%;align-items:baseline;flex-wrap:wrap-reverse;gap:5px 7px;padding:0 14px;font-size:12px}
@@ -118,7 +118,7 @@
   const palette = ['#8338ec', '#ca8a04', '#2563eb', '#c026d3', '#0891b2', '#854d0e', '#3730a3', '#ea820b', '#475569', '#a78bfa'];
   const lastSeen = new Map(), returning = new Map(), fragments = [];
   // Mark both sides of each gap, reserving red and green for the surrounding diff.
-  const underlineReturning = () => {
+  const highlightReturning = () => {
     for (const span of fragments) {
       const parts = span.textContent.split(identifier);
       if (!parts.some(part => returning.has(part))) continue;
@@ -126,7 +126,7 @@
       for (const part of parts) {
         if (!returning.has(part)) { span.append(part); continue; }
         const mark = el('span', part, 'returning');
-        mark.style.textDecorationColor = returning.get(part);
+        mark.style.setProperty('--token-color', returning.get(part));
         span.append(mark);
       }
     }
@@ -206,7 +206,7 @@
       try { destination = new URL(record.to_url, record.from_url || start).href; } catch {}
       chain.append(edgeFor(record), urlNode(destination, index + 2, record === final ? 'end' : ''));
     });
-    if (transitions.length > 2) underlineReturning();
+    if (transitions.length > 2) highlightReturning();
     panel.append(chain);content.append(panel);
   }).catch(()=>content.append(el('div','Unable to read redirect data.','panel muted')));
 })();
