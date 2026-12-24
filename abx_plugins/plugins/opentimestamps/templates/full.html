@@ -56,7 +56,8 @@ ots verify hashes.json.ots</pre>
         return `${Math.round(size * precision) / precision} ${units[unit]}`;
       };
     const output = new URL('{{ output_path|escapejs }}', location.href); output.search = ''; output.hash = '';
-      const manifest = new URL('hashes.json', output); manifest.searchParams.set('raw', '1');
+      // The sibling hashes output is the durable target of the proof folder's local symlink.
+      const manifest = new URL(output.pathname.endsWith('/opentimestamps/hashes.json.ots') ? '../hashes/hashes.json' : 'hashes.json', output); manifest.searchParams.set('raw', '1');
       document.getElementById('files').href = new URL('./?files=1', output).href;
       const proof = new URL('hashes.json.ots', output); proof.searchParams.set('raw', '1');
       document.getElementById('proof').href = proof.href;
@@ -103,14 +104,16 @@ ots verify hashes.json.ots</pre>
         const submittedHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', combined)), value => value.toString(16).padStart(2, '0')).join('');
         if (submittedHash !== submission.submitted_digest) throw new Error('Submission commitment mismatch');
         const submittedAt = new Date(submission.submitted_at);
-        if (Number.isNaN(submittedAt.getTime()) || !Array.isArray(submission.configured_calendars) || !submission.configured_calendars.length) throw new Error('Invalid submission metadata');
+        if (!submission.submitted_at || Number.isNaN(submittedAt.getTime()) || !Array.isArray(submission.configured_calendars) || !submission.configured_calendars.length) throw new Error('Invalid submission metadata');
         const endpoints = document.getElementById('calendar-endpoints');
         for (const calendar of submission.configured_calendars) {
           const endpoint = new URL('digest', calendar.replace(/\/?$/, '/'));
           if (!['https:', 'http:'].includes(endpoint.protocol)) throw new Error('Invalid calendar endpoint');
           const badge = link(endpoint.host + endpoint.pathname, endpoint.href); badge.className = 'endpoint-badge'; endpoints.append(badge);
         }
-        document.getElementById('calendar-submitted-at').textContent = 'Submitted · ' + submittedAt.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC');
+        const time = el('time', submittedAt.toISOString().slice(0, 19).replace('T', ' ') + ' UTC', 'card-time');
+        time.dateTime = submittedAt.toISOString();
+        document.getElementById('calendar-submitted-at').textContent = 'Submitted · ' + time.textContent;
         const topology = el('ul', null, 'proof-tree'), root = el('li');
         root.append(el('strong', 'SHA-256(hashes.json fingerprint ∥ 16 random bytes)'));
         const submittedValue = el('code', submittedHash, 'value'); submittedValue.id = 'submitted-sha256'; root.append(submittedValue);
@@ -124,7 +127,7 @@ ots verify hashes.json.ots</pre>
         tree.replaceChildren(el('h2', 'Hash submitted to OpenTimestamps'), topology);
         const statusHash = el('code', submittedHash, 'status-hash'); statusHash.title = submittedHash;
         document.getElementById('status').replaceChildren(el('span', 'Hashes submitted to opentimestamps.org'));
-        document.getElementById('summary').replaceChildren(statusHash);
+        document.getElementById('summary').replaceChildren(statusHash, time);
         document.getElementById('status').classList.add('submitted');
         const records = document.getElementById('submission-tree');
         records.replaceChildren(

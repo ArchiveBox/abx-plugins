@@ -2,14 +2,18 @@
 reads only local proof files; web.* keeps the collection UI, and admin.* keeps
 the host-only session/CSRF cookies. --><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box}body{margin:0;padding:8px 10px;background:#f8fafc;color:#243443;font:11px/1.5 var(--font-family-primary, system-ui, sans-serif)}.status{margin:0;padding:5px 8px;border-radius:7px;background:#edf1f5}.success{background:#e4f5e9;color:#176335}.legacy{background:#fff1cf;color:#604511}.failed{background:#ffe8e8;color:#8b2424}.hash{display:block;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:10px/1.6 ui-monospace,monospace}
+time{display:block;margin-top:4px;color:#475569;font:11px/1.5 ui-monospace,monospace}
 </style></head><body data-output="{{ output_path }}"><p id="status" class="status" role="status">Loading timestamp manifest…</p><code id="hash" class="hash"></code><script type="module">
 
 const output=new URL(document.body.dataset.output,document.baseURI);output.search='';output.hash='';
 const status=document.getElementById('status'),hash=document.getElementById('hash');
 const hex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 try {
-  const [manifestResponse,submissionResponse]=await Promise.all(['hashes.json','submission.json'].map(path=>fetch(new URL(path+'?raw=1',output))));
-  if (!manifestResponse.ok) throw Error('Unable to read timestamp manifest');
+  // The proof folder's manifest is a local symlink. Use the saved
+  // manifest itself so another node can serve the same bytes.
+  const manifestPath=output.pathname.endsWith('/opentimestamps/hashes.json.ots') ? '../hashes/hashes.json' : 'hashes.json';
+  const [manifestResponse,submissionResponse]=await Promise.all([manifestPath,'submission.json'].map(path=>fetch(new URL(path+'?raw=1',output))));
+  if (!manifestResponse.ok) throw Error(`HTTP ${manifestResponse.status}`);
   const bytes=await manifestResponse.arrayBuffer(),manifest=JSON.parse(new TextDecoder().decode(bytes));
   if (!/^[0-9a-f]{64}$/.test(manifest.root_hash)) throw Error('Invalid Merkle root');
   const digest=await crypto.subtle.digest('SHA-256',bytes);
@@ -27,8 +31,13 @@ try {
     const combined=new Uint8Array(48);combined.set(new Uint8Array(digest));combined.set(Uint8Array.from(submission.nonce_hex.match(/../g),v=>parseInt(v,16)),32);
     const commitment=hex(await crypto.subtle.digest('SHA-256',combined));
     if (commitment!==submission.submitted_digest) throw Error('Submission commitment mismatch');
-    if (!Array.isArray(submission.configured_calendars)||!submission.configured_calendars.length||Number.isNaN(new Date(submission.submitted_at).getTime())) throw Error('Invalid submission metadata');
+    const submittedAt=new Date(submission.submitted_at);
+    if (!submission.submitted_at||!Array.isArray(submission.configured_calendars)||!submission.configured_calendars.length||Number.isNaN(submittedAt.getTime())) throw Error('Invalid submission metadata');
     status.textContent='Hashes submitted to opentimestamps.org';status.classList.add('success');hash.textContent=commitment;hash.title=commitment;
+    const time=document.createElement('time');
+    time.dateTime=submittedAt.toISOString();
+    time.textContent=time.dateTime.slice(0,19).replace('T',' ')+' UTC';
+    hash.after(time);
   }
 } catch(error) {status.textContent='Unable to read timestamp manifest: '+error.message;status.classList.add('failed');}
 

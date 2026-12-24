@@ -30,3 +30,31 @@ def test_graph_ignores_shared_assets_and_widget_links():
         "https://www.w3.org.example.com/2000/svg",
     ):
         assert not is_boilerplate_url(url), url
+
+
+def test_thumbnail_includes_saved_links_without_crawl_children():
+    from abx_plugins.plugins.networkgraph.app import graph_thumbnail
+
+    neighbors = {
+        "root": {"url": "https://archivebox.io/"},
+        "parent": None,
+        "children": [],
+    }
+    svg = str(
+        graph_thumbnail(
+            neighbors,
+            [
+                "https://archivebox.io/#docs",
+                "https://schema.org/Article",
+                "https://docs.archivebox.io/",
+                "https://archive.org/about?x=<script>",
+                "https://archive.org/about?x=<script>#more",
+            ],
+        )
+    )
+    assert svg.count("<path ") == 2
+    assert "docs.archivebox.io" in svg and "archive.org" in svg
+    assert "schema.org" not in svg and "<script>" not in svg
+    assert "&lt;script&gt;" in svg
+    empty = str(graph_thumbnail(neighbors, []))
+    assert "archivebox.io" in empty and "<path " not in empty

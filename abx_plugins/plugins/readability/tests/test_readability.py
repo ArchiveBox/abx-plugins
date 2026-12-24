@@ -379,7 +379,7 @@ def test_falls_back_to_wget_images():
         tmpdir = Path(tmpdir)
         snap_dir = tmpdir / "snap"
         snap_dir.mkdir(parents=True)
-        create_example_html(snap_dir)
+        page = create_example_html(snap_dir)
         archived_image = snap_dir / "wget" / "example.com" / "assets" / "example.svg"
         archived_image.parent.mkdir(parents=True)
         saved = snap_dir / "responses" / "all" / "image.svg"
@@ -393,6 +393,14 @@ def test_falls_back_to_wget_images():
         poisoned = snap_dir / "responses/image/example.com/assets/example.svg"
         poisoned.parent.mkdir(parents=True)
         poisoned.symlink_to(private)
+        # An ordinary response URL can also be a link to the retained body.
+        # Only the latter is available when a peer replays shared storage.
+        page.write_text(
+            page.read_text().replace(
+                "</picture>", '</picture><img src="/assets/inline.svg">'
+            )
+        )
+        poisoned.with_name("inline.svg").symlink_to(saved)
         env = os.environ.copy()
         env["SNAP_DIR"] = str(snap_dir)
         env["READABILITY_BINARY"] = binary_path
@@ -422,6 +430,7 @@ def test_falls_back_to_wget_images():
         assert readability_image.is_symlink()
         assert readability_image.resolve() == archived_image.resolve()
         assert "../wget" not in html_content
+        assert 'src="../responses/all/image.svg"' in html_content
 
 
 def test_omits_unarchived_images():

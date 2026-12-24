@@ -47,7 +47,7 @@ from abx_plugins.plugins.base.utils import (
     read_article_html,
 )
 
-from urllib.parse import unquote, urljoin, urlparse
+from urllib.parse import quote, unquote, urljoin, urlparse
 
 import rich_click as click
 
@@ -158,6 +158,16 @@ def link_archived_images(content: str, url: str, output_dir: Path) -> str:
                 ):
                     continue
                 if resolved.is_file():
+                    # URL-shaped response aliases are local symlinks. Use the
+                    # retained body on disk and on peers that only have uploads.
+                    if (
+                        candidate != resolved
+                        and candidate.is_relative_to(SNAP_DIR / "responses")
+                        and resolved.parent == SNAP_DIR / "responses/all"
+                    ):
+                        archived = "../responses/all/" + quote(resolved.name)
+                        linked_images[source_url] = archived
+                        break
                     link = images_dir / relative
                     try:
                         link.parent.mkdir(parents=True, exist_ok=True)

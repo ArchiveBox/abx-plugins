@@ -61,6 +61,9 @@ def test_host_card_contains_standalone_preview():
     rendered = templates.get_template("card.html").render(output_path=output_path)
     assert f'data-output="{output_path}"' in rendered
     assert "Submission commitment mismatch" in rendered
+    assert "../hashes/hashes.json" in rendered
+    assert "submittedAt.toISOString()" in rendered
+    assert "hash.after(time)" in rendered
     assert "card=1" not in rendered
     assert "<!doctype html>" in rendered
 
