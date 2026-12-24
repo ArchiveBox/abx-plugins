@@ -245,6 +245,9 @@ const utils = require(process.argv[1]);
 (async () => {
   const {browser, page} = await utils.connectToPage({chromeSessionDir: process.argv[2]});
   try {
+    // Capture the foreground surface. Chrome can suspend painting a hidden
+    // tab even after the missing-page text has appeared in its DOM.
+    await page.bringToFront();
     // Notion presents a login wall or a missing-page notice when a
     // previously shared document is withdrawn. Verify the actual surface
     // independently of the hook, including its specific failure reason.
