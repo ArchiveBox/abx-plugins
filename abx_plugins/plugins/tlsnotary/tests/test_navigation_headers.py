@@ -231,7 +231,7 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
                 {
                     "type": "register",
                     "maxRecvData": 40960,
-                    "maxSentData": 4096,
+                    "maxSentData": 2560,
                     "sessionData": {
                         "receiptId": uuid.uuid4().hex + uuid.uuid4().hex,
                         "mode": "Mpc",
@@ -252,11 +252,11 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
             assert json.load(response) == {
                 "ok": True,
                 "maxRecvData": 40960,
-                "maxSentData": 4096,
+                "maxSentData": 2560,
             }
         # A direct WebSocket client can skip the preflight. Neither limit
         # may consume verifier capacity if exceeded by even one byte.
-        for recv, sent in [(40961, 4096), (40960, 4097)]:
+        for recv, sent in [(40961, 2560), (40960, 2561)]:
             with connect(websocket_url, open_timeout=5) as client:
                 client.send(
                     json.dumps(
@@ -318,7 +318,7 @@ def test_real_gateway_retains_upstream_rejection(verifier, oversized):
                 {
                     "type": "register",
                     "maxRecvData": 1024,
-                    "maxSentData": 4096,
+                    "maxSentData": 2560,
                     "sessionData": {"receiptId": receipt_id, "mode": "Mpc"},
                 },
             ),

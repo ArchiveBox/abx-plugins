@@ -66,7 +66,7 @@ services:
       TLSNOTARY_MIN_AVAILABLE_MEMORY_MB: "${TLSNOTARY_MIN_AVAILABLE_MEMORY_MB:-1024}"
       TLSNOTARY_MAX_SESSIONS: "${TLSNOTARY_MAX_SESSIONS:-1}"
       TLSNOTARY_MAX_RECV_BYTES: "${TLSNOTARY_MAX_RECV_BYTES:-40960}"
-      TLSNOTARY_MAX_SENT_BYTES: "${TLSNOTARY_MAX_SENT_BYTES:-4096}"
+      TLSNOTARY_MAX_SENT_BYTES: "${TLSNOTARY_MAX_SENT_BYTES:-2560}"
     labels:
       org.opencontainers.image.title: TLSNotary
       org.opencontainers.image.source: https://github.com/ArchiveBox/abx-plugins/tree/main/abx_plugins/plugins/tlsnotary/hub

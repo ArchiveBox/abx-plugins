@@ -76,7 +76,7 @@
     },
     "TLSNOTARY_MAX_SENT_BYTES": {
       "type": "integer",
-      "default": 4096,
+      "default": 2560,
       "minimum": 512,
       "maximum": 16384,
       "description": "Maximum authenticated request bytes including Chrome cookies/headers."

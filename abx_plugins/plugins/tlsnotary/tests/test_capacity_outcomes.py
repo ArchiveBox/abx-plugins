@@ -201,6 +201,15 @@ def test_real_hook_reports_expected_verifier_absence(
     [
         ("TLSNOTARY_MAX_RECV_BYTES", 1024, "response", 1024, "8441.txt"),
         ("TLSNOTARY_MAX_SENT_BYTES", 512, "request", 512, "8441.txt"),
+        # A long request used to reach MPC and fail opening a mux stream.
+        pytest.param(
+            "TLSNOTARY_MAX_SENT_BYTES",
+            4096,
+            "request",
+            2560,
+            "9052.txt?" + "a" * 2500,
+            id="long-query",
+        ),
         # The former client default stalled on RFC 9112. The gateway must
         # lower it before registration and the hook must report the actual cap.
         ("TLSNOTARY_MAX_RECV_BYTES", 131072, "response", 40960, "9112.html"),

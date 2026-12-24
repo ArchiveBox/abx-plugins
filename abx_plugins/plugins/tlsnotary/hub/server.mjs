@@ -29,7 +29,9 @@ const lifetime = 180000;
 // The browser's wasm32 prover can exhaust its 4 GiB address space during
 // reveal even with RAM free on both machines. Check before MPC and on upgrade.
 const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 40960);
-const maxSent = Number(process.env.TLSNOTARY_MAX_SENT_BYTES || 4096);
+// The browser sometimes failed to open a mux stream before reveal.
+// Leave room below the failures seen with a 2,500-byte query plus headers.
+const maxSent = Number(process.env.TLSNOTARY_MAX_SENT_BYTES || 2560);
 if (!Number.isInteger(maxRecv) || maxRecv < 1024 || maxRecv > 262144)
   throw new Error("TLSNOTARY_MAX_RECV_BYTES must be an integer from 1024 to 262144");
 if (!Number.isInteger(maxSent) || maxSent < 512 || maxSent > 16384)
