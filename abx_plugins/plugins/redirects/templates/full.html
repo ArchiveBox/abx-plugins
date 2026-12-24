@@ -9,6 +9,10 @@
 .node a{display:block;color:var(--ink);font:13px/1.45 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere;text-decoration:none}
 .node a b{font-weight:600}
 .node a[href]:hover{color:var(--http)}
+.node a .removed{color:#a32938;background:#ffe5e8}
+.node a .added{color:#12663f;background:#d9f6e6}
+/* A middle URL can gain a part and lose it again on the following hop. */
+.node a .added.removed{color:#a32938}
 .edge{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:8px 0;overflow-wrap:anywhere}
 /* Wrap the exact time above the whole redirect description when they can't share a line. */
 .edge-info{display:flex;width:100%;align-items:baseline;flex-wrap:wrap-reverse;gap:5px 7px;padding:0 14px;font-size:12px}
@@ -48,7 +52,30 @@
   const output=new URL('{{ output_path|escapejs }}',location.href);output.searchParams.delete('preview');output.searchParams.delete('titlebar');output.hash='';const folder=new URL('./',output);
   document.getElementById('files').href=folder.href+'?files=1';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+(output.search?'&':'?')+'preview=1&raw=1';
   const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=String(text);if(cls)node.className=cls;return node};
-  const safeLink = value => {
+  // Match URL parts in order so an inserted path segment or query parameter
+  // doesn't mark all the unchanged parts after it as changed.
+  const highlightChanges = (before, after) => {
+    if (!before.length || !after.length) return;
+    const lengths = Array.from({length:before.length + 1}, () => new Uint16Array(after.length + 1));
+    for (let i = before.length - 1; i >= 0; i--) {
+      for (let j = after.length - 1; j >= 0; j--) {
+        lengths[i][j] = before[i].key === after[j].key
+          ? 1 + lengths[i+1][j+1] : Math.max(lengths[i+1][j], lengths[i][j+1]);
+      }
+    }
+    let i = 0, j = 0;
+    while (i < before.length || j < after.length) {
+      if (before[i]?.key === after[j]?.key) {
+        i++;
+        j++;
+      } else if (j === after.length || (i < before.length && lengths[i+1][j] >= lengths[i][j+1])) {
+        before[i++].span.classList.add('removed');
+      } else {
+        after[j++].span.classList.add('added');
+      }
+    }
+  };
+  const safeLink = (value, tokens) => {
     const a = el('a', value);
     let url;
     try { url = new URL(value); } catch { return a; }
@@ -57,15 +84,42 @@
     a.target = '_blank';
     a.rel = 'noopener noreferrer';
     // Split the original text so URL normalization doesn't change the displayed spelling.
-    const parts = a.textContent.match(/^(https?:\/\/(?:[^/?#]*@)?(?:www\.)?)(\[[^\]]+\]|[^:/?#]+)(.*)$/i);
-    if (parts) a.replaceChildren(parts[1], el('b', parts[2]), parts[3]);
+    const parts = a.textContent.match(/^(https?:\/\/)([^/?#]*@)?(www\.)?(\[[^\]]+\]|[^:/?#]+)(:\d+)?([^?#]*)(\?[^#]*)?(#.*)?$/i);
+    if (!parts) return a;
+    a.replaceChildren();
+    const [, scheme, user, www, host, port, path, query, hash] = parts;
+    // Bound the comparison table even for URLs with thousands of parameters.
+    const append = (kind, text, separator, parent = a) => {
+      if (!text) return;
+      const pieces = text.split(separator, 129);
+      for (const piece of pieces.length > 128 ? [text] : pieces) {
+        if (!piece) continue;
+        const span = el('span', piece);
+        tokens.push({key:kind + ':' + piece, span});
+        parent.append(span);
+      }
+    };
+    append('scheme', scheme);
+    append('user', user);
+    append('www', www);
+    const domain = el('b');
+    a.append(domain);
+    append('host', host, /(?<=\.)/, domain);
+    append('port', port);
+    append('path', path, /(\/)/);
+    append('query', query, /([?&=])/);
+    append('hash', hash);
     return a;
   };
   const parseJsonl=text=>text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).flatMap(line=>{try{return[JSON.parse(line)]}catch{return[]}});
   const typeLabel=type=>({http:['↳','HTTP'],javascript:['⚡','JavaScript / navigation'],meta_refresh:['⏱','Meta refresh']}[type]||['↪',String(type||'Redirect').replaceAll('_',' ')]);const content=document.getElementById('content');
+  let previousTokens = [];
   const urlNode = (url, number, cls) => {
     const node = el('div', null, 'node ' + cls);
-    node.append(el('span', number + '.', 'node-label'), url ? safeLink(url) : el('span', 'Unknown URL', 'url muted'));
+    const tokens = [];
+    node.append(el('span', number + '.', 'node-label'), url ? safeLink(url, tokens) : el('span', 'Unknown URL', 'url muted'));
+    highlightChanges(previousTokens, tokens);
+    previousTokens = tokens;
     return node;
   };
   fetch(output).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(text=>{
