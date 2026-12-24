@@ -67,7 +67,7 @@
     if(egress.childElementCount)node.append(egress);
     return node;
   };
-  function domainDetails(domain,zone,check){
+  function domainDetails(domain,zone,check,expanded){
     const groups=new Map();
     for(const source of [domain,zone]){
       if(!Array.isArray(source?.records))continue;
@@ -83,7 +83,14 @@
     if(!groups.size && !checks.length && !domain?.server)return;
     const details=el('details',null,'domain-records');
     details.append(el('summary','DNS details'));
-    details.open=true;
+    details.open=expanded;
+    // Avoid building hidden record tables for every third-party host on load.
+    const render=()=>renderRecords(details,domain,groups,checks);
+    if(expanded)render();
+    else details.addEventListener('toggle',render,{once:true});
+    return details;
+  }
+  function renderRecords(details,domain,groups,checks){
     if(domain?.server){
       const source=el('div',null,'muted');
       source.append(el('span',new Date(domain.ts).toLocaleString()+' · '),el('code',domain.server));
@@ -117,8 +124,6 @@
       });
       details.append(proof);
     }
-
-    return details;
   }
   fetch(output).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(text=>{
     const records=parseJsonl(text),groups=new Map(),resolversByServer=new Map();
@@ -141,6 +146,9 @@
       }
       if(!record)return;
       const key=record.hostname||'Unknown host';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(record)});
+    // The address check targets the requested host even when its verdict is
+    // unavailable. A redirect can leave only the destination in Chrome's answers.
+    const primary=groups.has(dnssec?.hostname)?dnssec.hostname:groups.keys().next().value;
     groups.forEach((items,hostname)=>{
       const panel=el('section',null,'panel'),head=el('div',null,'host-head');head.append(el('span','◉'),el('h2',hostname),el('span',items.length+' record'+(items.length===1?'':'s'),'badge'));panel.append(head);
       const map=el('div',null,'map'),requests=el('div',null,'column'),answers=el('div',null,'column'),resolvers=el('div',null,'column');requests.append(el('h3','REQUESTS'));answers.append(el('h3','ANSWERS'));resolvers.append(el('h3','CONFIGURED RESOLVERS'));
@@ -165,7 +173,7 @@
       if(timestamp)resolvers.firstChild.title=new Date(timestamp).toLocaleString();
       map.append(requests,el('div','→','arrow'),resolvers,el('div','⇢','arrow'),answers);panel.append(map);
       const domain=domains.get(String(hostname).replace(/\.$/,'').toLowerCase());
-      const details=domainDetails(domain,zones?.[domain?.zone],dnssec?.hostname===hostname?dnssec:null);
+      const details=domainDetails(domain,zones?.[domain?.zone],dnssec?.hostname===hostname?dnssec:null,hostname===primary);
       if(details)panel.append(details);
       content.append(panel);
     });
