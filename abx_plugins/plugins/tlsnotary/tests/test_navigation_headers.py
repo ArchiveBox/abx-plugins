@@ -268,8 +268,8 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
                                 "mode": "Mpc",
                                 "receiptId": uuid.uuid4().hex * 2,
                             },
-                        }
-                    )
+                        },
+                    ),
                 )
                 assert json.loads(client.recv(timeout=5))["type"] == "error"
             assert active() == 0
