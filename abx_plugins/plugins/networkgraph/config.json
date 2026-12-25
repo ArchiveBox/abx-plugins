@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Network Graph",
-  "description": "Network Graph",
+  "title": "Graph",
+  "description": "Explore clusters of domains and follow incoming and outgoing links between archived pages.",
   "type": "object",
   "additionalProperties": false,
   "app_module": "abx_plugins.plugins.networkgraph.app",

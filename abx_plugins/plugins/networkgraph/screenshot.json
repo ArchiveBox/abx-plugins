@@ -1,8 +1,19 @@
 {
-  "view": "Graph Explorer",
+  "view": "Graph",
   "app_page": {
-    "path": "/admin/graph/",
-    "source": "templates/networkgraph/index.html",
-    "wait_for_selector": "iframe.networkgraph-viewer"
+    "path": "/admin/core/snapshot/?view=graph",
+    "source": "templates/snapshot_list/graph/index.html",
+    "wait_for_selector": "iframe.networkgraph-viewer",
+    "plugins": ["title", "favicon", "parse_dom_outlinks"],
+    "urls": [
+      "https://archivebox.io/",
+      "https://github.com/ArchiveBox/ArchiveBox",
+      "https://docs.archivebox.io/",
+      "https://pypi.org/project/archivebox/",
+      "https://www.python.org/",
+      "https://www.djangoproject.com/",
+      "https://news.ycombinator.com/",
+      "https://www.sqlite.org/"
+    ]
   }
 }
