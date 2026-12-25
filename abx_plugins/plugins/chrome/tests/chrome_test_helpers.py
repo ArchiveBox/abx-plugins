@@ -412,7 +412,7 @@ IP.1=127.0.0.1
     )
     ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ssl_context.load_cert_chain(certfile=cert_path, keyfile=key_path)
-    return HTTPServer(host="127.0.0.1", port=0, ssl_context=ssl_context)
+    return HTTPServer(host="127.0.0.1", port=0, ssl_context=ssl_context, threaded=True)
 
 
 def _build_test_urls(
@@ -576,7 +576,7 @@ ensure_chromium_and_puppeteer_installed = pytest.fixture(scope="session")(
 
 
 @pytest.fixture
-def chrome_test_urls(request, httpserver_ipv4, tmp_path_factory):
+def chrome_test_urls(request, tmp_path_factory):
     """Provide deterministic test URLs from pytest-httpserver."""
     for fixture_name in _ROOT_URL_FIXTURE_NAMES:
         try:
@@ -587,7 +587,12 @@ def chrome_test_urls(request, httpserver_ipv4, tmp_path_factory):
         if urls:
             return urls
 
-    urls = _configure_chrome_httpserver(httpserver_ipv4)
+    # Chrome may preconnect on one socket and send the navigation on another.
+    # A serial server blocks that request until Chrome closes the idle socket.
+    http_server = HTTPServer(host="127.0.0.1", threaded=True)
+    http_server.start()
+    request.addfinalizer(http_server.stop)
+    urls = _configure_chrome_httpserver(http_server)
     https_server = _create_https_test_server(tmp_path_factory)
     https_server.start()
     request.addfinalizer(https_server.stop)
