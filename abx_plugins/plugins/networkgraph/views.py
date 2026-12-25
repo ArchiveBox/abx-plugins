@@ -1,0 +1,250 @@
+"""Collection graph routes; capture and permission operations belong to the host."""
+
+import errno
+from collections import Counter, defaultdict
+from itertools import batched, groupby
+import json
+import os
+from pathlib import Path
+import re
+import stat
+from urllib.parse import urldefrag, urlsplit
+
+METADATA_DOMAINS = frozenset(
+    {
+        "cloudflareinsights.com",
+        "google-analytics.com",
+        "googletagmanager.com",
+        "ogp.me",
+        "schema.org",
+        "w.org",
+        "w3.org",
+    },
+)
+ASSET_HOSTS = frozenset(
+    {
+        "ajax.googleapis.com",
+        "cdn.jsdelivr.net",
+        "cdnjs.cloudflare.com",
+        "code.jquery.com",
+        "fonts.googleapis.com",
+        "fonts.gstatic.com",
+        "maxcdn.bootstrapcdn.com",
+        "oss.maxcdn.com",
+        "stackpath.bootstrapcdn.com",
+        "unpkg.com",
+    },
+)
+ASSET_SUFFIXES = (".css", ".js", ".mjs", ".woff", ".woff2", ".ttf", ".eot")
+BOILERPLATE_PATHS = {
+    "gmpg.org": {"/xfn/1", "/xfn/11"},
+    "getbootstrap.com": {""},
+    "reddit.com": {"/submit"},
+    "facebook.com": {"/sharer", "/sharer/sharer.php"},
+    "linkedin.com": {"/sharing/share-offsite", "/shareArticle"},
+    "x.com": {"/intent/tweet", "/intent/post", "/share"},
+    "twitter.com": {"/intent/tweet", "/intent/post", "/share"},
+    "disqus.com": {
+        "",
+        "/privacy-policy",
+        "/data-sharing-settings",
+        "/home",
+        "/home/notifications",
+    },
+    "docs.disqus.com": {"/help/83", "/kb/terms-and-policies"},
+    "help.disqus.com": {"/customer/portal/articles/466260-terms-of-service"},
+}
+CC_REFERENCE = re.compile(
+    r"^/(?:licenses/[^/]+|publicdomain/(?:zero|mark))/\d+(?:\.\d+)+(?:/|$)",
+)
+
+
+def is_boilerplate_url(url):
+    if not url:
+        return False
+    try:
+        parts = urlsplit(url)
+        hostname = (parts.hostname or "").rstrip(".").removeprefix("www.")
+    except ValueError:
+        return False
+    path = parts.path.rstrip("/")
+    # Snapshot links carry full URLs and bypass the collection's domain filter.
+    if any(
+        hostname == domain or hostname.endswith("." + domain)
+        for domain in METADATA_DOMAINS
+    ):
+        return True
+    if hostname in ASSET_HOSTS or path.lower().endswith(ASSET_SUFFIXES):
+        return True
+    if path in BOILERPLATE_PATHS.get(hostname, ()):
+        return True
+    if hostname == "creativecommons.org":
+        return path == "/ns" or bool(CC_REFERENCE.match(path))
+    if hostname == "i.creativecommons.org":
+        return path.startswith("/l/")
+    if hostname == "disqus.com" or hostname.endswith(".disqus.com"):
+        return path == "/embed" or path.startswith("/embed/")
+    return hostname == "disquscdn.com" or hostname.endswith(".disquscdn.com")
+
+
+def overview(host, request):
+    domains, pairs = host.domain_records(request)
+    nodes = {}
+    total = 0
+    for name, pattern, n in domains:
+        total += n
+        if name in METADATA_DOMAINS:
+            continue
+        node = nodes.setdefault(
+            name, {"id": name, "scope": pattern, "count": 0, "hosts": 0}
+        )
+        node["count"] += n
+        node["hosts"] += 1
+    counts = Counter()
+    weights = defaultdict(float)
+    # Each source URL casts one vote across its distinct target domains.
+    # Recaptures and boilerplate must not amplify or dilute those votes.
+    for _, group in groupby(pairs, key=lambda row: row[0]):
+        targets = {(a, b) for _, a, b in group if a != b and a in nodes and b in nodes}
+        for edge in targets:
+            counts[edge] += 1
+            weights[edge] += 1 / len(targets)
+    return {
+        "sampled": total,
+        "nodes": list(nodes.values()),
+        "links": [
+            {"source": a, "target": b, "value": n, "strength": weights[a, b]}
+            for (a, b), n in counts.items()
+        ],
+    }
+
+
+def redirect_target(original, results):
+    # Historical redirect hooks wrote navigation JSON to stdout. Only
+    # a confirmed redirect from this exact URL joins two URL families.
+    for output, log in results:
+        values = [output]
+        for line in (log or "").splitlines():
+            if line.startswith("{"):
+                try:
+                    values.append(json.loads(line))
+                except ValueError:
+                    continue
+        for value in values:
+            if (
+                isinstance(value, dict)
+                and value.get("is_redirect")
+                and value.get("original_url") == original
+            ):
+                if target := graph_url(value.get("final_url")):
+                    return target
+    return None
+
+
+def catalog(host, request, *, indexed=False, **filters):
+    page = host.collection_records(
+        request,
+        indexed=indexed,
+        url_plugins=("parse_dom_outlinks",),
+        outputs=("redirects",),
+        **filters,
+    )
+    for row in page["records"]:
+        outputs = row.pop("outputs")
+        row["final"] = redirect_target(row["url"], outputs.get("redirects", ()))
+        row["indexed"] = row.pop("has_urls") or indexed
+    return page
+
+
+def page_references(host, request, ids, resolve):
+    """Keep source IDs and extraction methods for arrows, URL matching and clustering."""
+    page = host.outlink_records(request, ids=ids)
+    sources = {}
+    targets = set()
+    for record in page:
+        pairs = set(record.get("remote", ()))
+        for path in record["paths"]:
+            method = Path(path).parent.name
+            for url in iter_saved_targets(record["output_dir"], path):
+                pairs.add((url, method))
+        links = {}
+        original = graph_url(record["url"])
+        for url, method in sorted(pairs):
+            target = graph_url(url)
+            if not target or target == original or is_boilerplate_url(target):
+                continue
+            if method == "parse_dom_outlinks" or target not in links:
+                links[target] = method
+        targets.update(links)
+        sources[record["id"]] = links
+    domains = {}
+    for chunk in batched(sorted(targets), 256):
+        domains.update(host.group_snapshot_urls(request, list(chunk)))
+    # A direct snapshot can open before the collection's first batch. Resolve
+    # destinations in SQL now so these links already have their archive status.
+    matches = []
+    if resolve and len(ids) == 1:
+        for chunk in batched(sorted(targets), 512):
+            matches.extend(catalog(host, request, urls=chunk)["records"])
+    return {
+        "unavailable": [
+            record["id"]
+            for record in page
+            if not record["paths"] and not record.get("remote")
+        ],
+        "records": matches,
+        "sources": {
+            pk: [[url, domains.get(url), method] for url, method in links.items()]
+            for pk, links in sources.items()
+        },
+    }
+
+
+def iter_saved_targets(directory, relative):
+    """Stream a regular URL output without following symlinks or reading huge lines."""
+    max_line = 65536
+    root = Path(directory)
+    try:
+        with open(
+            root / relative,
+            "rb",
+            opener=lambda path, flags: os.open(
+                path,
+                flags | os.O_NOFOLLOW | os.O_NONBLOCK,
+            ),
+        ) as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return
+            while line := stream.readline(max_line):
+                if len(line) == max_line and not line.endswith(b"\n"):
+                    while line and not line.endswith(b"\n"):
+                        line = stream.readline(max_line)
+                    continue
+                try:
+                    item = json.loads(line)
+                except (ValueError, UnicodeError):
+                    continue
+                url = item.get("url") if isinstance(item, dict) else None
+                if (
+                    isinstance(url, str)
+                    and len(url) <= 8192
+                    and not is_boilerplate_url(url)
+                ):
+                    yield url
+    except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+        return
+    except OSError as error:
+        if error.errno != errno.ELOOP:
+            raise
+
+
+def graph_url(url):
+    if not isinstance(url, str) or len(url) > 8192:
+        return None
+    try:
+        parts = urlsplit(url)
+        if parts.scheme in {"http", "https"} and parts.hostname:
+            return urldefrag(url).url
+    except ValueError:
+        pass
+    return None

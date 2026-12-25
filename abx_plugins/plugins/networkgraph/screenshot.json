@@ -2,7 +2,7 @@
   "view": "Graph Explorer",
   "app_page": {
     "path": "/admin/graph/",
-    "source": "templates/index.html",
-    "wait_for_selector": "#networkgraph-ui canvas"
+    "source": "templates/networkgraph/index.html",
+    "wait_for_selector": "iframe.networkgraph-viewer"
   }
 }

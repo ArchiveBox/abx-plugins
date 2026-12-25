@@ -116,46 +116,24 @@ authorized records, request handling, and collection CLI command arguments.
 `host.capture_context(request, *, snapshot_id=None, crawl_id=None)` requires
 exactly one ID and checks access before returning `output_dirs` and `tmp_dir`.
 Snapshot context also includes `id`, `url`, `title`, `crawl_id`, and `tags`.
-Collection UIs can stream `host.collection_records(request, after=None, limit=512)`
-(primary-key pages of domain, parent domain, size and archived favicon metadata) and
-`host.outlink_records(request, after=None, limit=32)` (capture directories and saved
-`<plugin>/urls.jsonl` paths), or read `host.domain_records(request, cursor=None, limit=16)`,
-`host.snapshot_records(request, domain=..., after=None, limit=16)`,
-`host.resolve_snapshot_urls(request, urls)`, and
+Collection UIs can read the active snapshot list with `host.collection_records(request,
+after=None, limit=1024)`. Filters select a domain, a capture and its immediate
+relatives, exact URLs, or captures with matching plugin results. The host also
+provides `host.outlink_records(request, ids=...)` for up to 32 captures,
+`host.domain_records(request)` for grouped counts and crawl relationships,
 `host.process_records(request, after=None, ids=(), limit=128)`, and
 `host.group_domains(request, hosts)` (up to 512 names, offline public suffix list). These require a collection
-administrator. Domain pages return registered names, scopes, counts, and an opaque
-cursor; snapshot pages return capture IDs, URLs, domains, output directories,
-parent/child domains, and a primary-key cursor. URL resolution accepts at most 256
-targets. Process pages contain current-machine lifecycle rows, crawl/snapshot/plugin
+administrator. Collection pages use primary-key cursors. Process pages contain current-machine lifecycle rows, crawl/snapshot/plugin
 relationships, recorded interface/local/public IPs, a cursor, and at most 16
 capture directories. Up to 128 tracked IDs refresh completed process metadata.
 The host owns database queries and domain grouping;
 plugins own routes, bounded artifact reads, OS sampling, and rendering.
 
-`networkgraph` registers `/admin/graph/` and uses the vendored Three.js-based
-3d-force-graph 1.80.2 bundle. Metadata streams in 512-row primary-key pages. The
-overview reads saved outlinks from the newest 50,000 captures, in 32-capture
-pages with a 64 KiB read budget per capture. Other captures are available from
-domain selection and expansion. Targets
-are grouped with captured sites by domain. Missing or malformed artifacts leave
-discovery relationships available. Weighted PageRank, Louvain link communities,
-and d3 layout run in a browser worker using vendored libraries. Unlinked sites
-are omitted from the canvas when there are more than 200, but remain searchable.
-W3C, Schema.org, Open Graph and WordPress metadata domains are excluded from nodes and edges.
-XFN profile URLs and Creative Commons license deeds, legal code and badges are
-also excluded from graph relationships. Other pages on those sites remain eligible.
-The graph skips script, stylesheet, and font assets, along with shared CDN
-endpoints, Bootstrap homepage references, and Disqus widget links.
-Nodes use recorded favicons, logarithmic snapshot counts and PageRank. The
-canvas draws up to 850 domains and 1,700 links, prioritizing the selected
-neighborhood. The 3D view lays out
-communities and their members in depth. Dragging a node pulls on springs along
-its links. Nearby nodes sway and settle into new positions for the session.
-Incoming and outgoing links use distinct colors and the same springs. Wheel
-zoom follows the cursor. Hide removes a node and its links until reload.
-Domain selection lazily loads capture details. Neither loading nor layout requires new backend workers,
-models, indexes or hooks.
+`networkgraph` registers `/admin/graph/` and the Graph snapshot list viewer.
+The overview groups domains with Leiden and shows overlapping clusters.
+Domain selection loads capture details. The snapshot view groups incoming
+and outgoing links by domain and distinguishes crawl history, archived
+page links and other indexed references. Layout runs in a browser worker.
 `bandwidth` registers `/admin/bandwidth/` and samples network I/O while the
 dashboard polls. It associates runner hook processes and their descendants with
 socket counters from macOS `nettop` or Linux TCP socket diagnostics. Plugins can

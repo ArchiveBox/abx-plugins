@@ -1,0 +1,9 @@
+{% if user.is_superuser and request.archivebox_config.NETWORKGRAPH_ENABLED %}
+  <style>
+    .networkgraph-viewer { grid-area: results; display: block; width: 100%; min-width: 0; height: 100%; min-height: 420px; border: 0 }
+    #changelist-form:has(.networkgraph-viewer) .changelist-footer { display: none }
+  </style>
+  {% include 'networkgraph/index.html#graph' with search_url=request.get_full_path %}
+{% else %}
+  {% include "snapshot_list/list/index.html" %}
+{% endif %}

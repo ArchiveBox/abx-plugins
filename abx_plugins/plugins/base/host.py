@@ -1,6 +1,6 @@
 """Interfaces supplied by a host to optional plugin web integrations."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from typing import Any, Protocol
 
@@ -10,9 +10,7 @@ class Host(Protocol):
         self,
         request: Any,
         domains: list[str],
-        *,
-        preferred: dict[str, str] | None = None,
-    ) -> dict[str, str]: ...
+    ) -> dict[str, list[str]]: ...
 
     def download_reporters(
         self,
@@ -52,43 +50,27 @@ class Host(Protocol):
     def group_domains(self, request: Any, hosts: list[str]) -> dict[str, str]: ...
 
     def outlink_records(
-        self,
-        request: Any,
-        *,
-        after: str | None = None,
-        limit: int = 32,
-    ) -> dict[str, Any]: ...
+        self, request: Any, *, ids: list[str]
+    ) -> list[dict[str, Any]]: ...
 
     def collection_records(
         self,
         request: Any,
         *,
         after: str | None = None,
-        limit: int = 512,
+        limit: int = 1024,
+        root: str | None = None,
+        urls: tuple[str, ...] = (),
+        domain: str | None = None,
+        indexed: bool = False,
+        url_plugins: tuple[str, ...] = (),
+        outputs: tuple[str, ...] = (),
+        connected: bool = False,
     ) -> dict[str, Any]: ...
 
     def domain_records(
-        self,
-        request: Any,
-        *,
-        cursor: Any = None,
-        limit: int = 16,
-    ) -> dict[str, Any]: ...
-
-    def snapshot_records(
-        self,
-        request: Any,
-        *,
-        domain: str,
-        after: str | None = None,
-        limit: int = 16,
-    ) -> dict[str, Any]: ...
-
-    def resolve_snapshot_urls(
-        self,
-        request: Any,
-        urls: list[str],
-    ) -> dict[str, str]: ...
+        self, request: Any
+    ) -> tuple[Iterator[tuple[str, str, int]], Iterator[tuple[str, str, str]]]: ...
 
     def group_snapshot_urls(
         self,

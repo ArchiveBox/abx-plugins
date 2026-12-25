@@ -1,4 +1,4 @@
-from abx_plugins.plugins.networkgraph.app import is_boilerplate_url
+from abx_plugins.plugins.networkgraph.views import is_boilerplate_url
 
 
 def test_graph_ignores_shared_assets_and_widget_links():
