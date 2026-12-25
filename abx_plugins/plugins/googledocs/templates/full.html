@@ -344,7 +344,12 @@
           result.searchParams.set("raw", "1");
           return result.href;
         };
+        {% if STATIC_EXPORT_ROOT %}
+        {% load core_tags %}{% snapshot_url snapshot "googledocs/" as folder %}
+        byId("files").href = "{{ folder|escapejs }}index.html";
+        {% else %}
         byId("files").href = new URL("./?files=1", output).href;
+        {% endif %}
         byId("raw").href = raw(output);
         const labels = {
           docx: "Word document",

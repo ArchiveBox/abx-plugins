@@ -28,7 +28,10 @@
                 {% else %}
                     {% snapshot_url snapshot image_path as image_url %}
                 {% endif %}
-                <img src="{{ image_url }}?raw=1" alt="{{ path }}" loading="lazy" decoding="async" fetchpriority="low" data-name="{{ path }}" data-size="{{ info.size|default:0 }}">
+                {# A partial export can retain metadata for images that are no longer present. #}
+                {% if STATIC_EXPORT_FILES == None or info.root_relative and path in STATIC_EXPORT_FILES or not info.root_relative and image_path in STATIC_EXPORT_FILES %}
+                    <img src="{{ image_url }}?raw=1" alt="{{ path }}" loading="lazy" decoding="async" fetchpriority="low" data-name="{{ path }}" data-size="{{ info.size|default:0 }}">
+                {% endif %}
             {% endwith %}
         {% endif %}
     {% endif %}

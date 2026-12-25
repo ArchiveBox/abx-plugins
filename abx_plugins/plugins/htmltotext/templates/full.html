@@ -24,7 +24,7 @@
   }
   const output=new URL('{{ output_path|escapejs }}',location.href);output.search='';output.hash='';const folder=new URL('./',output);
   const rawBytes=url=>{const value=new URL(url);value.searchParams.set('raw','1');return value};
-  document.getElementById('files').href=folder.href+'?files=1';document.getElementById('download').href=rawBytes(output).href;document.getElementById('raw').href=output.href+'?preview=1&raw=1';
+  document.getElementById('files').href=folder.href+'{{ directory_query|default:"?files=1" }}';document.getElementById('download').href=rawBytes(output).href;document.getElementById('raw').href=output.href+'?preview=1&raw=1';
   const article=document.getElementById('article');
   fetch(rawBytes(output)).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(text=>{article.textContent=text.trim()}).catch(()=>{article.textContent='Unable to read extracted text.';article.className='muted'});
 })();

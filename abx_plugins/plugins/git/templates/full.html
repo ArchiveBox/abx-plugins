@@ -28,7 +28,7 @@
  // Both current ZIPs and older unpacked repositories use the native
  // browser. Keep repository metadata and README rendering outside it.
  let listing;
- {% if STATIC_EXPORT %}{% snapshot_url snapshot 'git/' as git_folder %}
+ {% if STATIC_EXPORT_ROOT %}{% snapshot_url snapshot 'git/' as git_folder %}
  listing=browseZip?.href||new URL('{{ git_folder|escapejs }}index.html',location.href).href;
  {% else %}
  listing=browseZip?.href||folder.href+'?files=1';
@@ -83,7 +83,11 @@
    frame.setAttribute('sandbox','allow-same-origin');
    fitFrame(frame);
    {% if STATIC_EXPORT %}
-   const rendered=new Map([{% for path, document in STATIC_README_PREVIEWS.items %}['{{ path|escapejs }}','{{ document|escapejs }}'],{% endfor %}]);
+   const rendered=new Map([
+     {% for path, document in STATIC_FILE_PREVIEWS.items %}
+       {% if path|lower|slice:":10" == "git/readme" %}['{{ path|escapejs }}','{{ document|escapejs }}'],{% endif %}
+     {% endfor %}
+   ]);
    const preview=rendered.get('git/'+readme.path);
    if(preview)frame.srcdoc=preview;
    else frame.src=url.href;

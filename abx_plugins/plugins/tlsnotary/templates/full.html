@@ -48,7 +48,7 @@
     const receiptURL = new URL('receipt.json', output), responseURL = new URL('response.http', output);
     receiptURL.searchParams.set('raw', '1'); responseURL.searchParams.set('raw', '1');
     const byId = id => document.getElementById(id);
-    byId('files').href = new URL('./?files=1', output).href;
+    byId('files').href = new URL('./{{ directory_query|default:"?files=1" }}', output).href;
     byId('receipt').href = receiptURL.href; byId('response').href = responseURL.href;
     // Trust comes from the operator's configuration, never the saved receipt.
     // Match the capture hook when this server uses its own verifier.

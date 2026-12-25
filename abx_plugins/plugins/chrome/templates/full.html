@@ -13,7 +13,7 @@
 <script>
 (() => {
   const output=new URL('{{ output_path|escapejs }}',location.href);output.searchParams.delete('preview');output.searchParams.delete('titlebar');output.hash='';const folder=new URL('./',output);
-  document.getElementById('files').href=folder.href+'?files=1';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+(output.search?'&':'?')+'preview=1&raw=1';
+  document.getElementById('files').href=folder.href+'{{ directory_query|default:"?files=1" }}';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+(output.search?'&':'?')+'preview=1&raw=1';
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n};const content=document.getElementById('content');
   const safeLink=(value,label)=>{const a=el('a',label||value);try{const u=new URL(value);if(['https:','http:'].includes(u.protocol)){a.href=u.href;a.target='_blank';a.rel='noopener noreferrer'}}catch{}return a};
   // Older extension caches omit the name segment required by Chrome Web Store.
@@ -23,10 +23,19 @@
   };
   const get=async(name,json=false)=>{try{const url=new URL(name,folder);url.search=output.search;url.searchParams.set('raw','1');const r=await fetch(url);if(!r.ok)return null;return json?await r.json():await r.text()}catch{return null}};
   const short=value=>{const s=String(value||'').trim();return s.length>24?`${s.slice(0,12)}…${s.slice(-8)}`:s};
-  Promise.all([get('navigation.json',true),get('browser.json',true),get('cdp_url.txt'),get('../index.jsonl')]).then(async ([nav,browser,endpoint,index])=>{
+  Promise.all([get('navigation.json',true),get('browser.json',true),get('cdp_url.txt'),{% if not STATIC_EXPORT %}get('../index.jsonl'){% endif %}]).then(async ([nav,browser,endpoint,index])=>{
     endpoint=endpoint?.trim();const records=(index||'').split('\n').flatMap(line=>{try{return [JSON.parse(line)]}catch{return []}});
     const binaries=records.filter(record=>record.type==='Binary'&&/chrom(e|ium)/i.test(record.name||''));
     const results=records.filter(record=>record.type==='ArchiveResult'&&record.plugin==='chrome');
+    {% if STATIC_EXPORT %}
+    // The collection manifest contains machine paths, commands and logs.
+    // Only export the lifecycle fields used by the same timeline below.
+    results.push(
+      {% for row in archive_results %}{% if row.plugin == "chrome" %}
+      {hook_name:"{{ row.hook_name|default_if_none:''|escapejs }}",status:"{{ row.status|escapejs }}",start_ts:"{{ row.start_ts|date:'c'|escapejs }}",end_ts:"{{ row.end_ts|date:'c'|escapejs }}"},
+      {% endif %}{% endfor %}
+    );
+    {% endif %}
     const processes=records.filter(record=>record.type==='Process'&&(record.plugin==='chrome'||(record.cmd||[]).some(part=>/[/]chrome[/]on_/.test(part))));
     // Tab cleanup removes these two markers. Only older or incomplete
     // captures without the saved records need to look for them on disk.

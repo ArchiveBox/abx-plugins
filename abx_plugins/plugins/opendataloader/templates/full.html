@@ -13,7 +13,7 @@ html,body{height:100%}body{display:flex;flex-direction:column}header{flex:none}m
   const rawPath='{{ output_path_raw|escapejs }}',plugin='{{ plugin|default:"opendataloader"|escapejs }}';
   const rawParts=rawPath.split('/').filter(Boolean),pluginIndex=rawParts.lastIndexOf(plugin),trailing=pluginIndex>=0?rawParts.length-pluginIndex-1:1;let pluginRoot=new URL('./',output);for(let i=1;i<trailing;i++)pluginRoot=new URL('../',pluginRoot);
   const rawBytes=url=>{const value=new URL(url);value.searchParams.set('raw','1');return value};
-  document.getElementById('files').href=pluginRoot.href+'?files=1';document.getElementById('download').href=rawBytes(output).href;document.getElementById('raw').href=output.href+'?preview=1&raw=1';
+  document.getElementById('files').href=pluginRoot.href+'{{ directory_query|default:"?files=1" }}';document.getElementById('download').href=rawBytes(output).href;document.getElementById('raw').href=output.href+'?preview=1&raw=1';
   const knownFiles=[{% for file_path, file_info in result.output_files.items %}'{{ file_path|escapejs }}',{% endfor %}];
   const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=String(text);if(cls)node.className=cls;return node};
   const safeFile=value=>{if(typeof value!=='string'||!value||value.includes('..')||/^[a-z]+:/i.test(value))return null;let parts=value.split('/').filter(Boolean);if(parts[0]===plugin)parts=parts.slice(1);if(!parts.length)return null;return new URL(parts.map(encodeURIComponent).join('/'),pluginRoot)};

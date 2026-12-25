@@ -52,7 +52,7 @@ li:not(:last-child):after{content:"";position:absolute;left:0;top:0;height:100%;
 <script>
 const folder = new URL('./', new URL('{{ output_path|escapejs }}', location.href));
 const output = new URL('works.json', folder);
-document.getElementById('files').href = folder.href + '?files=1';
+document.getElementById('files').href = folder.href + '{{ directory_query|default:"?files=1" }}';
 document.getElementById('download').href = output.href;
 document.getElementById('raw').href = output.href + '?preview=1&raw=1';
 

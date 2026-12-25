@@ -59,7 +59,7 @@ const formatSize = (value) => {
     const gridVideo = new URLSearchParams(location.search).get('preview') === 'ytdlp';
     // A grid video from another extractor lives outside the yt-dlp playlist directory.
     const standalone = gridVideo && boundary < 0;
-    $('files').href = standalone ? new URL('./?files=1', output).href : new URL('ytdlp/?files=1', root).href;
+    $('files').href = standalone ? new URL('./{{ directory_query|default:"?files=1" }}', output).href : new URL('ytdlp/{{ directory_query|default:"?files=1" }}', root).href;
     $('header-download').href = raw(output);$('raw').href = raw(output);
     const captures = [{% for capture in captures %}{% if capture.plugin == 'ytdlp' %}{% for path, info in capture.output_files.items %}{path:'{{ path|escapejs }}',root:{{ info.root_relative|yesno:'true,false' }},mime:'{{ info.mimetype|escapejs }}',size:Number('{{ info.size|escapejs }}')},{% endfor %}{% endif %}{% endfor %}];
     const seen = new Set(), files = [];

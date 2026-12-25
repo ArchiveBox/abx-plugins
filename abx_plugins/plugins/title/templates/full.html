@@ -12,7 +12,7 @@ header h1{display:none}main{min-height:calc(100vh - 62px);display:grid;place-ite
   const output = new URL('{{ output_path|escapejs }}', location.href);
   output.searchParams.delete('preview'); output.searchParams.delete('titlebar'); output.hash = '';
   const folder = new URL('./', output);
-  document.getElementById('files').href = folder.href + '?files=1';
+  document.getElementById('files').href = folder.href + '{{ directory_query|default:"?files=1" }}';
   document.getElementById('download').href = output.href + (output.search ? '&' : '?') + 'raw=1';
   document.getElementById('raw').href = output.href + (output.search ? '&' : '?') + 'preview=1&raw=1';
   const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = String(text); if (cls) node.className = cls; return node; };

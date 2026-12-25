@@ -96,13 +96,15 @@ async function render(draw) {
   document.getElementById("json").href = output;
   const records = JSON.parse(document.getElementById("thread-records")?.textContent || "null");
   const read = async (url, path) => {
-    if (records) {
-      if (!(path in records)) throw new Error("Missing metadata");
-      return records[path];
+    {% if not STATIC_EXPORT %}
+    if (!records) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(response.status);
+      return response.json();
     }
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(response.status);
-    return response.json();
+    {% endif %}
+    if (!records || !(path in records)) throw new Error("Missing metadata");
+    return records[path];
   };
   try {
     const result = await read(output, "{{ output_path_raw|escapejs }}");

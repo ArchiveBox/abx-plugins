@@ -12,7 +12,7 @@
 <script>
 (async () => {
   const output=new URL('{{ output_path|escapejs }}',location.href);output.search='';output.hash='';const folder=new URL('./',output);
-  document.getElementById('files').href=folder.href+'?files=1';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+'?preview=1&raw=1';
+  document.getElementById('files').href=folder.href+'{{ directory_query|default:"?files=1" }}';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+'?preview=1&raw=1';
   const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=String(text);if(cls)node.className=cls;return node};
   const safeURL=(value,base)=>{try{const url=new URL(value,base);return ['http:','https:'].includes(url.protocol)?url:null}catch{return null}};
   const link=(value,label,base)=>{const anchor=el('a',label);const url=safeURL(value,base);if(url){anchor.href=url.href;anchor.target='_blank';anchor.rel='noopener noreferrer'}return anchor};
@@ -25,10 +25,14 @@
     // Read the local JSONL projection in portable exports. Live cards
     // still load the original capture on their isolated snapshot origin.
     const [records, {forum}, {replies}] = await Promise.all([
-      saved ? JSON.parse(saved.textContent)['forumdl/forum.jsonl'] : fetch(output).then(r => {
+      {% if STATIC_EXPORT %}
+      JSON.parse(saved.textContent)['forumdl/forum.jsonl'],
+      {% else %}
+      fetch(output).then(r => {
         if (!r.ok) throw new Error(r.status);
         return r.text();
       }).then(parseLines),
+      {% endif %}
       import(modules.posts || "{% static 'sociallist/posts.js' %}"),
       import(modules.sociallist || "{% static 'sociallist/sociallist.js' %}"),
     ]);

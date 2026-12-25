@@ -17,6 +17,14 @@ from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from typing import Any
 
 
+def static_preview_files(*, files, **kwargs):
+    """Only the response index and LiteParse documents affect tile ordering."""
+    yield "responses/index.jsonl"
+    for name in files:
+        if name.startswith("liteparse/") and name.lower().endswith((".json", ".txt", ".md")):
+            yield name
+
+
 def extra_snapshot_output_cards(outputs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Build the Responses HTML card alongside the plugin's media gallery."""
     for output in outputs:
