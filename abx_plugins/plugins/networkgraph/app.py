@@ -203,7 +203,8 @@ def graph_response(request, *, host, config, data, asset):
         if scan == "overview":
             result = overview(host, request)
             result["batch"] = min(
-                32, max(1, int(config.get("NETWORKGRAPH_BATCH_SIZE", 8)))
+                32,
+                max(1, int(config.get("NETWORKGRAPH_BATCH_SIZE", 8))),
             )
         elif scan == "catalog":
             result = catalog(
@@ -220,11 +221,16 @@ def graph_response(request, *, host, config, data, asset):
             if not 1 <= len(ids) <= 32:
                 raise ValueError
             result = page_references(
-                host, request, ids, request.GET.get("resolve") == "1"
+                host,
+                request,
+                ids,
+                request.GET.get("resolve") == "1",
             )
         elif scan == "icons":
             result = host.domain_favicons(
-                request, request.GET.getlist("domain"), fallbacks=True
+                request,
+                request.GET.getlist("domain"),
+                fallbacks=True,
             )
         else:
             raise ValueError

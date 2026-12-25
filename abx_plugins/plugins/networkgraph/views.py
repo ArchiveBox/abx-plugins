@@ -98,7 +98,8 @@ def overview(host, request):
         if name in METADATA_DOMAINS:
             continue
         node = nodes.setdefault(
-            name, {"id": name, "scope": pattern, "count": 0, "hosts": 0}
+            name,
+            {"id": name, "scope": pattern, "count": 0, "hosts": 0},
         )
         node["count"] += n
         node["hosts"] += 1

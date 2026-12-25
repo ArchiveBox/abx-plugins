@@ -53,7 +53,10 @@ class Host(Protocol):
     def group_domains(self, request: Any, hosts: list[str]) -> dict[str, str]: ...
 
     def outlink_records(
-        self, request: Any, *, ids: list[str]
+        self,
+        request: Any,
+        *,
+        ids: list[str],
     ) -> list[dict[str, Any]]: ...
 
     def collection_records(
@@ -72,7 +75,8 @@ class Host(Protocol):
     ) -> dict[str, Any]: ...
 
     def domain_records(
-        self, request: Any
+        self,
+        request: Any,
     ) -> tuple[Iterator[tuple[str, str, int]], Iterator[tuple[str, str, str]]]: ...
 
     def group_snapshot_urls(
