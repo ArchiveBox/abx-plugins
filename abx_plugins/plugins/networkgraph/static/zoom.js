@@ -576,6 +576,11 @@ function paintGraph(v, edgesOnly = false) {
   }
   const boxes = [...visible].map((p) => [p.sx - p.r - 2, p.sy - p.r - 2, p.sx + p.r + 2, p.sy + p.r + 2]);
   boxes.push([w - 115, h - 44, w, h]);
+  // Reserve the label the mouse actually entered before placing any
+  // neighbors. Moving that hit target would trigger leave, put it back
+  // under the pointer, then trigger enter again without any mouse motion.
+  const held = hot && v.held && hot.label === v.held && v.held.x === hot.sx && v.held.y === hot.sy ? v.held : null;
+  if (held) boxes.push(held.box);
   // Each segment uses its actual fraction of total modeled link weight.
   // The unassigned remainder stays gray even for a single selected group.
   for (const p of visible) {
@@ -729,20 +734,27 @@ function paintGraph(v, edgesOnly = false) {
         b.classList.toggle("outside", !scope.byHost.has(host));
       }
       b.style.setProperty("--color", color);
-      const enter = () => {
+      const enter = (e) => {
         if (!anim && !dragging && v.hot !== p && v === (domainView || layout?.graph)) {
+          const rect = b.lastChild.getBoundingClientRect();
+          const onLabel =
+            e.clientX >= rect.left && e.clientX < rect.right && e.clientY >= rect.top && e.clientY < rect.bottom;
+          v.held = onLabel ? p.label : null;
           v.hot = p;
-          paintGraph(v, true);
+          paint();
         }
       };
-      const exit = () => {
+      const exit = (e) => {
         if (v.hot === p && v === (domainView || layout?.graph)) {
-          v.hot = null;
-          paintGraph(v, true);
+          // Moving directly onto another label should keep its position
+          // until its own enter handler has recorded the hit.
+          if (e.type === "pointerleave" && e.relatedTarget?.closest?.(".site, .pageNode")) return;
+          v.hot = v.held = null;
+          paint();
         }
       };
       b.onpointerenter = (e) => {
-        if (e.pointerType === "mouse") enter();
+        if (e.pointerType === "mouse") enter(e);
       };
       b.onpointerleave = exit;
       b.onfocus = enter;
@@ -760,7 +772,6 @@ function paintGraph(v, edgesOnly = false) {
     b.style.width = b.style.height = 2 * (r - inset) + "px";
     b.style.opacity = opacity;
     const label = b.lastChild;
-    label.hidden = true;
     const topic =
       p.sameSite && (rows[p.lead][5] || rows[p.lead][7]?.split("/").filter(Boolean).at(-1)?.replaceAll("-", " "));
     const text = site
@@ -817,8 +828,9 @@ function paintGraph(v, edgesOnly = false) {
     const sizes = [[Math.min(limit, nameWidth), false]];
     if (countWidth && nameWidth + countWidth <= limit) sizes.unshift([nameWidth + countWidth, true]);
     if (nameWidth > 88) sizes.push([88, false]);
-    let best = null;
-    for (const [width, showCount] of sizes) {
+    const pinned = held && p === hot;
+    let best = pinned ? held : null;
+    for (const [width, showCount] of pinned ? [] : sizes) {
       const choices = [
         [-width / 2, r + 3],
         [r + 4, -10],
@@ -843,14 +855,18 @@ function paintGraph(v, edgesOnly = false) {
         let score = j * 0.15 + (countWidth && !showCount ? 1.6 : 0) + Math.max(0, nameWidth - width) * 0.15;
         if (best && score >= best.score) continue;
         for (const line of strokes)
-          if (overlap(line, l, u, l + width, u + 21)) score += line.b === p ? 6 : line.a === p ? 3 : 1;
+          if (overlap(line, l, u, l + width, u + 21))
+            score += line.a === hot || line.b === hot ? 10 : line.b === p ? 6 : line.a === p ? 3 : 1;
         if (!best || score < best.score) best = { l, u, width, score, showCount };
       }
       if (best && best.score < 1.5) break;
     }
-    if (!best) continue;
+    label.hidden = !best;
+    if (!best) {
+      p.label = null;
+      continue;
+    }
     const { l, u, width: labelWidth, showCount } = best;
-    label.hidden = false;
     label.style.cssText = "left:" + (l - x + r - 2) + "px;top:" + (u - y + r - 2) + "px;width:" + labelWidth + "px";
     if (inset) label.style.translate = "-" + inset + "px -" + inset + "px";
     const count = showCount ? n : 0;
@@ -860,7 +876,11 @@ function paintGraph(v, edgesOnly = false) {
       label.dataset.text = text;
       if (count > 1) el(label, "small", "", num(count));
     }
-    boxes.push([l - 1, u - 2, l + labelWidth + 1, u + 23]);
+    if (!pinned) {
+      const box = [l - 1, u - 2, l + labelWidth + 1, u + 23];
+      boxes.push(box);
+      p.label = { ...best, x, y, box };
+    }
     // Keep the two strongest shares together with the domain label. If
     // space is tight the ring still carries every supported membership.
     if (!badges || v.bands || !(bands?.length > 1)) continue;
