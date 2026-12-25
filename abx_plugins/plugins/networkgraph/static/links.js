@@ -13,7 +13,8 @@ const stored = (i) => i >= 0 && rows[i][4] === "sealed" && rows[i][3] > 0;
 const typeName = { archived: "Archived", record: "Record only", indexed: "Index only" };
 const typeColor = { archived: "#007769", record: "#bd6717", indexed: "#536da0" };
 const statusOf = (i) => (i < 0 ? "indexed" : stored(i) ? "archived" : "record");
-const domLink = (u) => u[5] === "parse_dom_outlinks";
+const pageLink = (method) => method === "parse_dom_outlinks" || method.endsWith(".html");
+const domLink = (u) => pageLink(u[5]);
 const scanned = new Set(),
   linkCounts = [];
 function resetLinks() {
@@ -92,6 +93,7 @@ function connectionText(e, title) {
     const redirect = e.u?.[7] != null ? proofs[e.u[7]].find((p) => p[3] === e.u[6] || p[4] === e.u[6]) : null;
     line = redirect ? redirect[1] + " → " + redirect[2] : url(e.s) + " → " + original;
     line += " · " + typeName[e.status];
+    if (e.u?.[5].endsWith(".html")) line += " · " + e.u[5];
     if (e.other >= 0) line += " · " + rows[e.other][6] + (rows[e.other][3] ? " · " + formatSize(rows[e.other][3]) : "");
   }
   const text = el($("caption"), "span", "edgeText", line);

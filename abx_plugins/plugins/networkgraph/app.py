@@ -225,6 +225,7 @@ def graph_response(request, *, host, config, data, asset):
                 request,
                 ids,
                 request.GET.get("resolve") == "1",
+                html=request.GET.get("html") == "1",
             )
         elif scan == "icons":
             result = host.domain_favicons(

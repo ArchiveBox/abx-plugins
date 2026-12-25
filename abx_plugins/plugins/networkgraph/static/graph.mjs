@@ -140,20 +140,20 @@ let finished = false,
 const requests = new Map(),
   opened = new Set(),
   resolved = new Set();
-async function readSources(batch, resolve = false) {
+const checkedHTML = new Set();
+async function readSources(batch, resolve = false, html = false) {
   const { sources, records, unavailable } = await readGraph("references", {
     id: batch.map((i) => rows[i][0]),
     resolve: resolve ? "1" : "",
+    html: html ? "1" : "",
   });
-  if (records.length) {
-    addRecords(records);
-    indexCatalog();
-    scope = scopeOf();
-  }
+  let reindex = !!records.length;
+  if (reindex) addRecords(records);
   for (const [id, targets] of Object.entries(sources)) {
     const i = byID.get(id);
-    if (scanned.has(i) && !resolve) continue;
-    const replacing = scanned.has(i);
+    if (scanned.has(i) && !resolve && (!html || checkedHTML.has(i))) continue;
+    if (html) checkedHTML.add(i);
+    if (scanned.has(i)) reindex = true;
     // On a large overview one vote per external domain is sufficient.
     // Keep exact targets in the collection for backlink and redirect matching.
     // Opening a source reads its complete set of unarchived URLs on demand.
@@ -165,7 +165,7 @@ async function readSources(batch, resolve = false) {
       if (!u || u.href === urlGroup[i]) continue;
       const d = hostId(domain || u.hostname);
       if (compact && !counts.has(d) && !aliases[u.href]) {
-        if (external.has(d) || method !== "parse_dom_outlinks") continue;
+        if (external.has(d) || !pageLink(method)) continue;
         external.add(d);
       }
       items.push([d, u.host, u.pathname, -1, false, method, u.href]);
@@ -175,17 +175,20 @@ async function readSources(batch, resolve = false) {
     if (resolve) resolved.add(i);
     scanned.add(i);
     pendingSources.delete(i);
-    if (replacing) indexCatalog();
-    else indexLinks(i);
+    if (!reindex) indexLinks(i);
   }
-  if (scope) scope.dirty = true;
+  // Replacing several partial URL lists only needs one reverse-index pass.
+  if (reindex) {
+    indexCatalog();
+    scope = scopeOf();
+  } else if (scope) scope.dirty = true;
 }
 async function loadLinks(i) {
-  if (scanned.has(i) && (catalogDone || resolved.has(i))) return;
+  if (scanned.has(i) && (catalogDone || resolved.has(i)) && (checkedHTML.has(i) || rowsFor(i).some(domLink))) return;
   if (!requests.has(i))
     requests.set(
       i,
-      readSources([i], !catalogDone).finally(() => requests.delete(i))
+      readSources([i], !catalogDone, true).finally(() => requests.delete(i))
     );
   await requests.get(i);
 }
@@ -347,7 +350,7 @@ async function expandDomain(d, ticket, selected) {
   const active = () => ticket === requestNumber && domainView?.d === d;
   const ids = scope.byHost.get(d) || [];
   if (!summaryData || !ids.length || !active()) return;
-  const batch = summaryData.batch;
+  const batch = Math.min(8, summaryData.batch);
   const roots = new Map();
   if (selected != null) roots.set(selected, selected);
   for (const i of ids) {
@@ -368,15 +371,20 @@ async function expandDomain(d, ticket, selected) {
   // very large sites; the ongoing scan supplies the remaining references.
   const sources = new Set();
   for (const p of domainView.pages.values()) {
-    const i = p.list.find((i) => pendingSources.has(i) && !requests.has(i));
+    if (p.list.some((i) => rowsFor(i).some(domLink))) continue;
+    const i =
+      p.list.find((i) => pendingSources.has(i) && !requests.has(i)) ??
+      p.list.find((i) => stored(i) && !requests.has(i) && !checkedHTML.has(i));
     if (i != null) sources.add(i);
     if (sources.size >= batch * 3) break;
   }
   const queue = [...sources];
   for (let n = 0; active() && n < queue.length; n += batch) {
-    const chunk = queue.slice(n, n + batch).filter((i) => !scanned.has(i) && !requests.has(i));
+    const chunk = queue
+      .slice(n, n + batch)
+      .filter((i) => !checkedHTML.has(i) && !requests.has(i) && !rowsFor(i).some(domLink));
     if (!chunk.length) continue;
-    await readSources(chunk);
+    await readSources(chunk, false, true);
     if (active()) await refreshDomain(domainView);
   }
 }

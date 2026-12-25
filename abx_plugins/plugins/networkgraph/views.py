@@ -2,13 +2,14 @@
 
 import errno
 from collections import Counter, defaultdict
+from html.parser import HTMLParser
 from itertools import batched, groupby
 import json
 import os
 from pathlib import Path
 import re
 import stat
-from urllib.parse import urldefrag, urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 METADATA_DOMAINS = frozenset(
     {
@@ -161,7 +162,46 @@ def catalog(host, request, *, indexed=False, **filters):
     return page
 
 
-def page_references(host, request, ids, resolve):
+class SavedAnchors(HTMLParser):
+    """Read hyperlinks without running captured scripts or loading external resources."""
+
+    def __init__(self):
+        super().__init__()
+        self.base = None
+        self.hrefs = {}
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in {"a", "area", "base"}:
+            return
+        href = (dict(attrs).get("href") or "").strip()
+        if not href or href.startswith("#") or len(href) > 8192:
+            return
+        if tag == "base":
+            if self.base is None:
+                self.base = href
+        elif len(self.hrefs) < 2048:
+            self.hrefs[href] = None
+
+    def links(self, html, url):
+        # A bounded read may end mid-tag. Only accept complete start tags.
+        try:
+            self.feed(html.decode("utf-8", errors="replace"))
+        except (ValueError, AssertionError):
+            pass
+        try:
+            base = graph_url(urljoin(url, self.base or "")) or url
+        except ValueError:
+            base = url
+        for href in self.hrefs:
+            try:
+                target = graph_url(urljoin(base, href))
+            except ValueError:
+                continue
+            if target and target != graph_url(url) and not is_boilerplate_url(target):
+                yield target
+
+
+def page_references(host, request, ids, resolve, html=False):
     """Keep source IDs and extraction methods for arrows, URL matching and clustering."""
     page = host.outlink_records(request, ids=ids)
     sources = {}
@@ -182,6 +222,26 @@ def page_references(host, request, ids, resolve):
                 links[target] = method
         targets.update(links)
         sources[record["id"]] = links
+    # Never scan a library's HTML in the background. On drill-down, older
+    # snapshots may only have source-text matches, or no URL manifest at all.
+    # Keep the saved path so exports distinguish these anchors from hook output.
+    files = {}
+    if html and hasattr(host, "snapshot_output_files"):
+        missing = [pk for pk, links in sources.items() if "parse_dom_outlinks" not in links.values()]
+        if missing:
+            files = host.snapshot_output_files(
+                request,
+                ids=missing,
+                paths=("dom/output.html", "output.html", "singlefile/singlefile.html", "singlefile.html"),
+            )
+        for record in page:
+            pk = record["id"]
+            if pk not in files:
+                continue
+            path, data = files[pk]
+            for target in SavedAnchors().links(data, record["url"]):
+                sources[pk][target] = path
+                targets.add(target)
     domains = {}
     for chunk in batched(sorted(targets), 256):
         domains.update(host.group_snapshot_urls(request, list(chunk)))
@@ -195,7 +255,7 @@ def page_references(host, request, ids, resolve):
         "unavailable": [
             record["id"]
             for record in page
-            if not record["paths"] and not record.get("remote")
+            if not record["paths"] and not record.get("remote") and record["id"] not in files
         ],
         "records": matches,
         "sources": {
