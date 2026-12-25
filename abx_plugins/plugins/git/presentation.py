@@ -6,6 +6,8 @@ def static_preview_files(*, files, **kwargs):
     # The legacy directory viewer derives its description from one saved page.
     for plugin in ("dom", "wget", "singlefile"):
         for name in files:
-            if name.startswith(plugin + "/") and name.lower().endswith((".html", ".htm")):
+            if name.startswith(plugin + "/") and name.lower().endswith(
+                (".html", ".htm"),
+            ):
                 yield name
                 return
