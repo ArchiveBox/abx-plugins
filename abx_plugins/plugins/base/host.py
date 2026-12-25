@@ -61,6 +61,14 @@ class Host(Protocol):
         ids: list[str],
     ) -> list[dict[str, Any]]: ...
 
+    def snapshot_output_files(
+        self,
+        request: Any,
+        *,
+        ids: list[str],
+        paths: tuple[str, ...],
+    ) -> dict[str, tuple[str, bytes]]: ...
+
     def collection_records(
         self,
         request: Any,
@@ -79,6 +87,8 @@ class Host(Protocol):
     def domain_records(
         self,
         request: Any,
+        *,
+        exclude_url: Callable[[str], bool] | None = None,
     ) -> tuple[Iterator[tuple[str, str, int]], Iterator[tuple[str, str, str]]]: ...
 
     def group_snapshot_urls(

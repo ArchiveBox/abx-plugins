@@ -349,7 +349,7 @@ function detailGraph() {
     text: name(focus),
     color: tone.main,
     cls: "source root",
-    d: rows[focus][1],
+    d: iconDomain(focus),
     open: () => (branch ? focusLinks(null) : zoomFromSnapshot()),
   });
   const max = Math.max(1, Math.floor((h - 106) / (small ? 36 : 31)));

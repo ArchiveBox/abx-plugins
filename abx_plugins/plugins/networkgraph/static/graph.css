@@ -1600,10 +1600,60 @@ dialog input {
   min-height: 0;
 }
 #networkgraph-ui #scope {
-  cursor: default;
-  border: 0;
-  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: none;
+  padding: 0;
+  font-size: 13px;
+}
+#networkgraph-ui #scope > :is(button, span) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 22vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#networkgraph-ui #scope button {
+  display: block;
+  padding: 0 3px;
+  border: 0;
+  color: #26649a;
+  font-weight: 550;
+}
+#networkgraph-ui #scope .separator {
+  flex: none;
+  color: #7993ac;
+  font: 19px/1 system-ui;
+}
+#networkgraph-ui #scope [aria-current] {
+  color: #153955;
+  font-weight: 680;
+  max-width: 35vw;
+  flex-shrink: 0.5;
+}
+#scope #story:not([aria-current])::after {
+  content: none;
+}
+@media (max-width: 850px) {
+  #networkgraph-ui #scope {
+    gap: 2px;
+    font-size: 11px;
+  }
+  #networkgraph-ui #scope > :nth-last-child(n + 4) {
+    display: none;
+  }
+}
+@media (max-width: 510px) {
+  #networkgraph-ui #scope > :nth-last-child(n + 2) {
+    display: none;
+  }
+  #networkgraph-ui #scope [aria-current] {
+    max-width: 100%;
+  }
 }
 #networkgraph-ui #scope:empty {
   display: none;

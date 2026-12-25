@@ -105,7 +105,7 @@ def graph_thumbnail(neighbors, saved):
         ),
     )
     incoming = ""
-    if parent:
+    if parent and not is_boilerplate_url(root):
         incoming = format_html(
             '<g><title>{}</title><path d="M60 26V72" stroke="#a6b7cd" stroke-width="1.6"/>'
             '<circle cx="60" cy="26" r="4" fill="#5375ad"/><text x="60" y="16" text-anchor="middle">{}</text></g>',
@@ -231,7 +231,9 @@ def graph_response(request, *, host, config, data, asset):
             result = host.domain_favicons(
                 request,
                 request.GET.getlist("domain"),
-                fallbacks=True,
+                # Normal badges share the cached domain icon with list views.
+                # Keep explicit replay candidates available to existing clients.
+                fallbacks=request.GET.get("fallbacks") != "0",
             )
         else:
             raise ValueError

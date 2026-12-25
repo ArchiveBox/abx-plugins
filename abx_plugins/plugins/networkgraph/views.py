@@ -3,6 +3,7 @@
 import errno
 from collections import Counter, defaultdict
 from html.parser import HTMLParser
+from inspect import signature
 from itertools import batched, groupby
 import json
 import os
@@ -89,7 +90,14 @@ def is_boilerplate_url(url):
 
 
 def overview(host, request):
-    domains, pairs = host.domain_records(request)
+    # An older host can only supply domain pairs. On current hosts, filter
+    # the destination before paths are collapsed and source votes divided.
+    filters = (
+        {"exclude_url": is_boilerplate_url}
+        if "exclude_url" in signature(host.domain_records).parameters
+        else {}
+    )
+    domains, pairs = host.domain_records(request, **filters)
     nodes = {}
     total = 0
     for name, pattern, n in domains:
@@ -156,6 +164,10 @@ def catalog(host, request, *, indexed=False, **filters):
         **filters,
     )
     for row in page["records"]:
+        # Lazy catalog pages must not put a suppressed crawl edge back
+        # when a domain opens. The capture itself remains addressable.
+        if row["parent"] and is_boilerplate_url(row["url"]):
+            row["parent"] = None
         outputs = row.pop("outputs")
         row["final"] = redirect_target(row["url"], outputs.get("redirects", ()))
         row["indexed"] = row.pop("has_urls") or indexed
@@ -227,12 +239,21 @@ def page_references(host, request, ids, resolve, html=False):
     # Keep the saved path so exports distinguish these anchors from hook output.
     files = {}
     if html and hasattr(host, "snapshot_output_files"):
-        missing = [pk for pk, links in sources.items() if "parse_dom_outlinks" not in links.values()]
+        missing = [
+            pk
+            for pk, links in sources.items()
+            if "parse_dom_outlinks" not in links.values()
+        ]
         if missing:
             files = host.snapshot_output_files(
                 request,
                 ids=missing,
-                paths=("dom/output.html", "output.html", "singlefile/singlefile.html", "singlefile.html"),
+                paths=(
+                    "dom/output.html",
+                    "output.html",
+                    "singlefile/singlefile.html",
+                    "singlefile.html",
+                ),
             )
         for record in page:
             pk = record["id"]
@@ -255,7 +276,9 @@ def page_references(host, request, ids, resolve, html=False):
         "unavailable": [
             record["id"]
             for record in page
-            if not record["paths"] and not record.get("remote") and record["id"] not in files
+            if not record["paths"]
+            and not record.get("remote")
+            and record["id"] not in files
         ],
         "records": matches,
         "sources": {

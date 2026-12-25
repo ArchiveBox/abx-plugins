@@ -94,7 +94,7 @@ function sprite(key, create) {
   b.used = true;
   return b;
 }
-async function snapshotView(d, x, y, base, previous) {
+async function snapshotView(d, x, y, base, previous, levels = previous?.levels || []) {
   const cluster = layout.graph?.urls ? layout.graph.nodes.get(d) : null;
   const back = { z: zo, x: dx, y: dy },
     ids = cluster ? cluster.vertices.flatMap((n) => layout.graph.members[n]) : scope.byHost.get(d),
@@ -175,13 +175,13 @@ async function snapshotView(d, x, y, base, previous) {
   const signature = [...edges.keys()];
   if (
     previous &&
-    pages.size === previous.total &&
+    pages.size === previous.pages.size &&
     previous.signature.length === signature.length &&
     signature.every((key, i) => key === previous.signature[i])
   )
     return previous;
-  const nodes = [...pages.values(), ...outside.values()];
-  const links = [...edges.values()];
+  let nodes = [...pages.values(), ...outside.values()];
+  let links = [...edges.values()];
   const outgoing = new Map();
   for (const e of links) inc(outgoing, e.a);
   for (const e of links) e.weight = 1 / outgoing.get(e.a);
@@ -196,9 +196,66 @@ async function snapshotView(d, x, y, base, previous) {
     );
     if (p.list.length) p.i = p.list[0];
   }
-  const tree = await layoutGraph(nodes, links);
+  distinguishPages([...pages.values()]);
+  // Run Leiden on the local URL graph, including observed external sites.
+  // A community can split differently once the surrounding hubs are gone.
+  // Use a real member as its URL anchor, never a transient partition number.
+  const path = [],
+    sizes = [];
+  let groups;
+  while (nodes.length >= 6 && links.length >= 3) {
+    const index = new Map(nodes.map((p, i) => [p, i]));
+    const labels = await solve({
+      count: nodes.length,
+      edges: links.map((e) => [index.get(e.a), index.get(e.b), e.weight]),
+    });
+    const parts = new Map();
+    nodes.forEach((p, i) => {
+      if (labels[i] >= 0) push(parts, labels[i], p);
+    });
+    if (parts.size < 2) break;
+    groups = new Map();
+    for (const [k, members] of parts) {
+      const local = members.filter((p) => p.list.length).sort((a, b) => b.priority - a.priority);
+      if (local.length) groups.set(k, { lead: rows[local[0].i][0], count: local.length });
+    }
+    if (groups.size < 2) {
+      groups = null;
+      break;
+    }
+    nodes.forEach((p, i) => {
+      p.community = labels[i];
+      p.rank = p.priority;
+    });
+    const id = levels[path.length];
+    const anchor = id && pages.get(family(byID.get(id)));
+    const members = anchor && parts.get(anchor.community);
+    if (!members?.includes(anchor) || groups.get(anchor.community)?.count < 2) break;
+    path.push(id);
+    sizes.push(groups.get(anchor.community).count);
+    const keep = new Set(members);
+    nodes = members;
+    links = links.filter((e) => keep.has(e.a) && keep.has(e.b));
+    groups = null;
+    for (const p of nodes) {
+      p.arcs = p.arcs.filter((e) => keep.has(e.a) && keep.has(e.b));
+      p.degree = p.arcs.length;
+      p.community = null;
+      // Recalculate a source's vote inside this group. Cross-group
+      // navigation links no longer compete with its internal destinations.
+      const out = p.arcs.filter((e) => e.a === p);
+      for (const e of out) e.weight = 1 / out.length;
+    }
+    for (const p of nodes) p.priority = p.arcs.reduce((n, e) => n + e.weight, 0);
+  }
+  const tree = await layoutGraph(nodes, links, groups ? [layout.w, layout.h] : null);
   return {
     d,
+    groups,
+    grouped: !!groups,
+    levels: path,
+    sizes,
+    requested: levels,
     x,
     y,
     base,
@@ -207,7 +264,7 @@ async function snapshotView(d, x, y, base, previous) {
     signature,
     cluster,
     connected: !!links.length,
-    total: pages.size,
+    total: nodes.filter((p) => p.list.length).length,
     px: 0,
     py: 0,
     back,
@@ -375,7 +432,8 @@ function paintGraph(v, edgesOnly = false) {
     ctx.fill();
     ctx.restore();
   }
-  const marks = [];
+  const marks = [],
+    regions = [];
   if (v.bands && !v.single) {
     const { hub, bands } = v;
     const bins = bands.map(() => []);
@@ -412,9 +470,14 @@ function paintGraph(v, edgesOnly = false) {
   }
   if (v.grouped) {
     const areas = new Map();
-    for (const p of visible) if (!p.satellite && p !== v.hub) push(areas, group(p), p);
+    for (const p of visible) if (!p.satellite && p !== v.hub && group(p) >= 0) push(areas, group(p), p);
     for (const [k, members] of areas) {
-      if (areas.size === 1 || (!v.bands && members.length < 2) || ratio > (v.hierarchy || v.bands ? 5 : 1.8)) continue;
+      if (
+        (!v.groups && areas.size === 1) ||
+        (!v.bands && members.length < 2) ||
+        ratio > (v.hierarchy || v.bands || v.groups ? 5 : 1.8)
+      )
+        continue;
       // The hull includes node radii. Offset the convex boundary once so
       // narrow groups and large ones have the same tint and edge weight.
       const hull = d3.polygonHull(
@@ -431,11 +494,13 @@ function paintGraph(v, edgesOnly = false) {
       ctx.fillStyle = ctx.strokeStyle = clusterColors[k % clusterColors.length];
       const opacity =
         (hot && hot !== v.hub && k !== group(hot) ? 0.32 : 1) *
-        (v.hierarchy || v.bands ? clamp((5 - ratio) / 1.4, 0, 1) : clamp((1.8 - ratio) / 0.55, 0, 1));
+        (v.hierarchy || v.bands || v.groups ? clamp((5 - ratio) / 1.4, 0, 1) : clamp((1.8 - ratio) / 0.55, 0, 1));
       const area = new Path2D();
       for (const [x, y] of hull) area.lineTo(x, y);
       area.closePath();
-      ctx.globalAlpha = 0.064 * opacity;
+      const section = v.groups?.get(k);
+      if (section?.count > 1) regions.push({ k, section, hull });
+      ctx.globalAlpha = (v.groups ? 0.105 : 0.064) * opacity;
       ctx.fill(area);
       ctx.globalAlpha = 0.19 * opacity;
       ctx.lineWidth = 1;
@@ -533,7 +598,7 @@ function paintGraph(v, edgesOnly = false) {
       ? "#146aa6"
       : repeated
       ? "#4d6da1"
-      : overview
+      : overview || v.groups
       ? clusterColors[group(a) % clusterColors.length] || tone.blue
       : crawl
       ? "#55799e"
@@ -657,6 +722,42 @@ function paintGraph(v, edgesOnly = false) {
     boxes.push([x - rw - 2, y - rh - 2, x + rw + 2, y + rh + 2]);
   }
 
+  // Place group counts against the hull, reserving space before labels.
+  // A one-page group already has its own direct snapshot target.
+  for (const { k, section, hull } of regions) {
+    const text = num(section.count) + " pages ›";
+    const rw = 13 + text.length * 3.3;
+    const pos = hull
+      .slice()
+      .sort((a, b) => a[1] - b[1])
+      .find(
+        ([x, y]) =>
+          x > rw &&
+          x < w - rw &&
+          y > 12 &&
+          y < h - 12 &&
+          !boxes.some((b) => x - rw < b[2] && x + rw > b[0] && y - 12 < b[3] && y + 12 > b[1])
+      );
+    if (!pos) continue;
+    const [x, y] = pos;
+    const badge = sprite("group" + k, () =>
+      btn(layer, text, () => focusGroup(v, [...v.levels, section.lead]), "share")
+    );
+    const lead = byID.get(section.lead);
+    badge.title = (v.pages.get(family(lead))?.caption || name(lead)) + " · " + num(section.count) + " pages";
+    badge.style.cssText =
+      "--color:" +
+      clusterColors[k % clusterColors.length] +
+      ";left:" +
+      x +
+      "px;top:" +
+      y +
+      "px;width:" +
+      rw * 2 +
+      "px;opacity:" +
+      (hot && group(hot) !== k ? 0.4 : 1);
+    boxes.push([x - rw, y - 12, x + rw, y + 12]);
+  }
   // Prefer the free side of each node, particularly where an incoming
   // arrow would otherwise disappear under the label. Measure in screen
   // coordinates so text stays legible through zoom and window resizes.
@@ -727,10 +828,10 @@ function paintGraph(v, edgesOnly = false) {
         b.ondblclick = () => page(i);
         // At page scale keep the status color on the rim. The icon
         // identifies the actual capture, including in mixed URL clusters.
-        icon(b, rows[i][1]);
+        icon(b, iconDomain(i));
       }
       if (site) {
-        icon(b, host);
+        icon(b, v.urls ? iconDomain(p.lead) : host);
         b.classList.toggle("outside", !scope.byHost.has(host));
       }
       b.style.setProperty("--color", color);
@@ -751,6 +852,7 @@ function paintGraph(v, edgesOnly = false) {
           if (e.type === "pointerleave" && e.relatedTarget?.closest?.(".site, .pageNode")) return;
           v.hot = v.held = null;
           paint();
+          if (v === domainView && v.pending) refreshDomain(v);
         }
       };
       b.onpointerenter = (e) => {
@@ -773,10 +875,11 @@ function paintGraph(v, edgesOnly = false) {
     b.style.opacity = opacity;
     const label = b.lastChild;
     const topic =
-      p.sameSite && (rows[p.lead][5] || rows[p.lead][7]?.split("/").filter(Boolean).at(-1)?.replaceAll("-", " "));
+      p.sameSite &&
+      (p.caption || rows[p.lead][5] || rows[p.lead][7]?.split("/").filter(Boolean).at(-1)?.replaceAll("-", " "));
     const text = site
       ? topic || hosts[host]
-      : p.path || rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
+      : p.path || p.caption || rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
     const n = v.urls ? p.vertices.length : site ? domainSize(host) : list.length;
     const title = v.urls
       ? (topic ? hosts[host] + " · " : "") + text + " · " + num(n) + " pages in cluster"
@@ -1063,6 +1166,7 @@ function savePosition(push = false) {
   for (const key of ["zoom", "domain", "selected", "map", "x", "y", "urlcluster", "center"]) opts.delete(key);
   if (v?.cluster) opts.set("urlcluster", rows[v.cluster.lead][0]);
   else if (v) opts.set("zoom", hosts[v.d]);
+  if (v) for (const id of v.levels) opts.append("urlcluster", id);
   if (v?.selected) opts.set("selected", rows[v.selected.i][0]);
   if (zo !== (v?.base ?? 1)) opts.set("map", +zo.toFixed(4));
   // Anchor a close-up to a real domain when possible. A new partition
@@ -1084,6 +1188,7 @@ function savePosition(push = false) {
   if (Math.abs(x) > 0.00001) opts.set("x", +x.toFixed(5));
   if (Math.abs(y) > 0.00001) opts.set("y", +y.toFixed(5));
   writeRoute(hash.split("?")[0] + (opts.size ? "?" + opts : ""), push);
+  breadcrumbs();
   $("back").disabled = graphRoute() === route() && !parent.history.state?.networkgraph;
 }
 function restorePosition(scene) {
@@ -1176,28 +1281,56 @@ function reportReadError(error) {
 function selectPage(v, i) {
   if (i != null) v.selected = v.pages.get(family(i));
 }
+async function focusGroup(v, levels) {
+  if (domainView !== v) return;
+  const ticket = ++requestNumber;
+  stopMotion();
+  try {
+    const next = await snapshotView(v.d, v.x, v.y, v.base, null, levels);
+    if (domainView !== v || ticket !== requestNumber) return;
+    domainView = next;
+    zo = v.base;
+    dx = layout.w / 2 - v.x * zo;
+    dy = layout.h / 2 - v.y * zo;
+    $("detail").replaceChildren();
+    sprites.clear();
+    paint();
+    savePosition(true);
+    if (!v.cluster) expandDomain(v.d, ticket).catch(reportReadError);
+  } catch (error) {
+    reportReadError(error);
+  }
+}
 async function refreshDomain(v) {
   if (v !== domainView || dragging || v.cluster) return;
-  if (v.updating) {
+  // A late reference batch must not replace the hovered button. Apply
+  // pending changes when the pointer leaves the current set of labels.
+  if (v.updating || v.hot) {
     v.pending = true;
     return;
   }
+  v.pending = false;
   v.updating = true;
   try {
     if (scope.dirty) scope = scopeOf();
-    const next = await snapshotView(v.d, v.x, v.y, v.base, v);
+    const next = await snapshotView(v.d, v.x, v.y, v.base, v, v.requested);
     if (next === v || domainView !== v || dragging) return;
+    if (v.hot) {
+      v.pending = true;
+      return;
+    }
     selectPage(next, v.selected?.i);
     domainView = { ...next, back: v.back, px: v.px, py: v.py };
     // Button handlers close over the old graph and its hit-test tree.
     $("detail").replaceChildren();
     sprites.clear();
     paint();
+    breadcrumbs();
   } catch (error) {
     reportReadError(error);
   } finally {
     v.updating = false;
-    if (v.pending && domainView?.d === v.d) {
+    if (v.pending && !v.hot && domainView?.d === v.d) {
       v.pending = false;
       refreshDomain(domainView);
     }
@@ -1221,7 +1354,16 @@ async function zoomDomain(d, restore = null) {
     if (selected && /^[0-9a-f]{32}$/i.test(selected)) await loadRoot(selected);
     if (!current()) return;
     const base = 10;
-    const next = await snapshotView(d, p.x, p.y, base);
+    const levels = restore?.getAll("urlcluster").slice(view === "urls" ? 1 : 0) || [];
+    // A bookmarked community can be represented by a page past the
+    // first keyset window. Seek to its capture rather than paging the site.
+    for (const id of new Set(levels)) {
+      if (!domainCursors.get(d) || catalogDone) break;
+      if (!current()) return;
+      if (!byID.has(id) && /^[a-f0-9]{32}$/i.test(id)) await loadRoot(id);
+    }
+    if (!current()) return;
+    const next = await snapshotView(d, p.x, p.y, base, null, levels);
     if (!current()) return;
     if (!next.total) {
       $("caption").lastElementChild.textContent = "No snapshots in this selection";
@@ -1239,6 +1381,7 @@ async function zoomDomain(d, restore = null) {
       next.px = scene.w * (Number(restore.get("x")) || 0);
       next.py = scene.h * (Number(restore.get("y")) || 0);
       paint();
+      breadcrumbs();
     } else {
       if (domainView) {
         sprites.clear();
@@ -1269,7 +1412,8 @@ function zoomAt(mult, x = layout?.w / 2, y = layout?.h / 2) {
     }
     if (domainView) {
       if (z < domainView.base * 0.62) {
-        leaveDomain();
+        if (domainView.levels.length) focusGroup(domainView, domainView.levels.slice(0, -1));
+        else leaveDomain();
         return;
       }
       if (z >= domainView.base * 1.58 && mult > 1) {
@@ -1278,7 +1422,9 @@ function zoomAt(mult, x = layout?.w / 2, y = layout?.h / 2) {
           .sort((a, b) => Math.hypot(x - a.sx, y - a.sy) - Math.hypot(x - b.sx, y - b.sy))[0];
         if (near && Math.hypot(x - near.sx, y - near.sy) < near.r + 8) {
           stopMotion();
-          page(near.i);
+          const section = domainView.groups?.get(near.community);
+          if (section?.count > 1) focusGroup(domainView, [...domainView.levels, rows[near.i][0]]);
+          else page(near.i);
           return;
         }
       }
@@ -1321,7 +1467,10 @@ function bindZoom() {
     more.disabled = true;
     try {
       await domainPage(v.d, true);
-      if (domainView === v) await zoomDomain(v.d);
+      if (domainView === v) {
+        await refreshDomain(v);
+        if (domainView?.d === v.d) await expandDomain(v.d, requestNumber);
+      }
     } finally {
       more.disabled = false;
     }

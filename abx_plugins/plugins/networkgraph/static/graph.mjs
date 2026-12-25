@@ -40,6 +40,11 @@ function address(raw) {
   u.password = "";
   return u;
 }
+// A grouped domain can contain several sites. Ask the shared favicon
+// provider for the capture's own host without splitting graph membership.
+function iconDomain(i) {
+  return actualHosts[i] ? hostId(actualHosts[i]) : rows[i][1];
+}
 function addRecords(records) {
   for (const record of records) {
     if (byID.has(record.id)) continue;
@@ -48,10 +53,10 @@ function addRecords(records) {
     const d = hostId(record.domain || u?.hostname || "(no domain)");
     const i = rows.length;
     byID.set(record.id, i);
-    if (record.favicon) addIcon(d, record.favicon);
     all.push(i);
     rows.push([record.id, d, -1, record.size, record.status, record.title, record.date, u?.pathname || ""]);
     actualHosts[i] = u?.host;
+    if (record.favicon) addIcon(iconDomain(i), record.favicon);
     urlGroup[i] = key;
     parents[i] = record.parent;
     if (record.indexed) pendingSources.add(i);
@@ -395,6 +400,9 @@ async function expandDomain(d, ticket, selected) {
 const triedIcons = new Set();
 let iconTimer;
 function addIcon(d, src) {
+  // On older replay subdomains this path serves ArchiveBox's own icon,
+  // which would otherwise pass image decoding and mask the site icon.
+  if (new URL(src, document.baseURI).pathname === "/favicon.ico") return;
   const urls = (icons[d] ??= []);
   if (iconVisibility.get(src) === false || urls.includes(src)) return;
   if (urls.length === 4) {
@@ -434,8 +442,9 @@ function queueIcons() {
       const batches = [domains.slice(0, 30), domains.slice(30)].filter((batch) => batch.length);
       await Promise.allSettled(
         batches.map(async (domain) => {
-          const result = await readGraph("icons", { domain });
-          for (const [name, urls] of Object.entries(result)) for (const src of urls) addIcon(hostIndex.get(name), src);
+          const result = await readGraph("icons", { domain, fallbacks: "0" });
+          for (const [name, urls] of Object.entries(result))
+            for (const src of [].concat(urls)) addIcon(hostIndex.get(name), src);
           for (const badge of document.querySelectorAll(".favicon[data-domain]")) loadIcon(badge);
         })
       );

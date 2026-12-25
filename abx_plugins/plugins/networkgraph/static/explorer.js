@@ -45,6 +45,36 @@ const url = (i) => (actualHosts[i] || hosts[rows[i][1]]) + rows[i][7],
   domain = (i) => hosts[rows[i][1]],
   formatSize = (n) =>
     n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.round(n / 1e3) + " KB";
+// Count distinct pages before zooming in, so recaptures stay together
+// and a page keeps its label as the surrounding community narrows.
+function distinguishPages(nodes) {
+  const titles = new Map();
+  for (const p of nodes) push(titles, name(p.lead ?? p.i), p);
+  for (const matches of titles.values()) {
+    if (matches.length < 2) continue;
+    const dates = new Map(),
+      paths = new Map();
+    for (const p of matches) {
+      const i = p.lead ?? p.i;
+      const path = rows[i][7];
+      if (!paths.has(path)) paths.set(path, actualHosts[i]);
+      if (paths.get(path) !== actualHosts[i]) paths.set(path, null);
+      if (urlGroup[i].includes("?")) inc(dates, url(i) + " " + rows[i][6]);
+    }
+    for (const p of matches) {
+      const i = p.lead ?? p.i;
+      const [id, , , , , title, date, path] = rows[i];
+      // Keep the plain path for the canonical URL. Dates and short IDs
+      // distinguish query variants without exposing private parameters.
+      const query = urlGroup[i].includes("?");
+      const label = paths.get(path) && path ? path : url(i);
+      const suffix = query && dates.get(url(i) + " " + date) > 1 ? id.slice(-6) : "";
+      p.caption = [urlGroup[i].startsWith("http:") ? "http://" + url(i) : label, query && date, suffix, title]
+        .filter(Boolean)
+        .join(" · ");
+    }
+  }
+}
 function snapshotInfo(i) {
   const row = rows[i];
   return [url(i), typeName[statusOf(i)], row[6], row[3] ? formatSize(row[3]) : "", row[5]].filter(Boolean).join(" · ");
@@ -264,6 +294,73 @@ function domainSize(d) {
 function scopeName() {
   return filteredList ? "Matching snapshots" : "Entire collection";
 }
+// The path follows committed navigation, never transient hover. Reuse the
+// same graph routes as node clicks so breadcrumbs retain the folder/query.
+const story = $("story");
+story.remove();
+function breadcrumbs() {
+  const bar = $("scope"),
+    opts = options(),
+    v = domainView;
+  bar.replaceChildren();
+  bar.setAttribute("role", "navigation");
+  bar.setAttribute("aria-label", "Breadcrumb");
+  const add = (text, action, title = text, node = null) => {
+    if (bar.childElementCount) el(bar, "span", "separator", "›").setAttribute("aria-hidden", "true");
+    const item = node || (action ? btn(bar, text, action) : el(bar, "span", "", text));
+    if (node) {
+      node.hidden = false;
+      node.textContent = text;
+      node.onclick = action;
+      bar.append(node);
+    }
+    item.title = title;
+    return item;
+  };
+  const root = graphRoute() === route() && focus < 0 && !v;
+  add(scopeName(), root ? null : () => navigate(route()));
+  if (focus >= 0) {
+    add(domain(focus), () => navigate(route() + "?zoom=" + encodeURIComponent(domain(focus))));
+    add(name(focus), branch ? () => focusLinks(null) : stories, url(focus) + " · " + rows[focus][6], story);
+    if (branch) {
+      const direction = branch.redirect
+        ? "Redirects"
+        : branch.dir === "in"
+        ? "Incoming"
+        : branch.dir === "out"
+        ? "Outgoing"
+        : "";
+      add([direction, hosts[branch.d]].filter(Boolean).join(" · "));
+    }
+  } else {
+    const cluster = opts.get("cluster");
+    if (cluster)
+      add(
+        cluster + " cluster",
+        v ? () => navigate(graphRoute().split("?")[0] + "?cluster=" + encodeURIComponent(cluster)) : null
+      );
+    if (v) {
+      add(
+        v.cluster ? v.cluster.caption || name(v.cluster.lead) : hosts[v.d],
+        v.levels.length || v.selected ? () => focusGroup(v, []) : null
+      );
+      for (let j = 0; j < v.levels.length; j++) {
+        const i = byID.get(v.levels[j]);
+        add(
+          short(v.pages.get(family(i))?.caption || name(i), 28) + " · " + num(v.sizes[j]) + " pages",
+          j + 1 < v.levels.length || v.selected ? () => focusGroup(v, v.levels.slice(0, j + 1)) : null
+        );
+      }
+      if (v.selected) add(v.selected.caption || name(v.selected.i), () => page(v.selected.i), url(v.selected.i));
+    } else if (view === "overlaps" && opts.has("site")) {
+      add(opts.get("site"), opts.has("group") ? () => navigate(overlapURL(hostIndex.get(opts.get("site")))) : null);
+      if (opts.has("group")) add(opts.get("group") + " cluster");
+    } else if (opts.has("center")) add(opts.get("center"));
+  }
+  story.removeAttribute("aria-current");
+  bar.lastElementChild.setAttribute("aria-current", "page");
+  $("metrics").hidden = focus >= 0 || !!v;
+}
 function route(s = -1, v = "") {
   return "#collection" + (s >= 0 ? "/snapshot/" + rows[s][0] : v ? "/" + v : "");
 }
@@ -341,7 +438,7 @@ async function render() {
     layout = null;
     cachedLinks = null;
     $("find").disabled = $("layer").disabled = true;
-    $("story").hidden = true;
+    $("scope").replaceChildren();
     $("metrics").hidden = true;
     resetZoom();
     $("detail").hidden = true;
@@ -368,14 +465,7 @@ async function render() {
   paused = false;
   resumeScan?.();
   showAux = opts.has("all");
-  $("scope").textContent = searchUrl || focus >= 0 ? "" : scopeName();
-  $("scope").title = scopeName();
   $("actions").hidden = $("navigate").hidden = focus < 0;
-  $("story").hidden = focus < 0;
-  if (focus >= 0) {
-    $("story").textContent = name(focus);
-    $("story").title = name(focus);
-  }
   $("back").disabled = focus < 0 && hash === route() && !parent.history.state?.networkgraph;
   $("views").replaceChildren();
   $("filter").hidden = focus < 0;
@@ -465,6 +555,7 @@ function rebuild(sync = true) {
   $("filter").title = "Include assets, account links, trackers and URLs found only in source text";
   resetZoom();
   summary();
+  breadcrumbs();
   requestAnimationFrame(draw);
 }
 function step(n) {
@@ -523,7 +614,7 @@ function storyRow(p, i) {
       dialog.close();
       page(i);
     },
-    rows[i][1]
+    iconDomain(i)
   );
   return b;
 }
@@ -918,7 +1009,6 @@ async function overview(refresh = false) {
 }
 function bind() {
   $("back").onclick = goBack;
-  $("story").onclick = stories;
   $("shuffle").onclick = () => step(0);
   $("prev").onclick = () => step(-1);
   $("next").onclick = () => step(1);

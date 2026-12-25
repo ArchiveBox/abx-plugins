@@ -496,10 +496,11 @@ async function urlCommunities() {
     c.size = 1 + c.priority * 0.38;
   }
   // Distinguish groups within the same site by the most connected
-  // page. Only fetch its title when the cluster enters the viewport.
+  // page. A site can reuse a single title across many different URLs.
   const counts = new Map();
   for (const c of nodes) inc(counts, c.host);
   for (const c of nodes) c.sameSite = counts.get(c.host) > 1;
+  distinguishPages(nodes.filter((c) => c.sameSite));
   const pairs = new Map();
   for (const [i, j, w] of edges) {
     const a = communities.get(membership[i]),
@@ -545,6 +546,7 @@ async function urlCommunities() {
       size: 1,
       priority: list.length,
     }));
+    distinguishPages(pages);
     const tree = await layoutGraph(pages, []);
     if (scene !== layout) return;
     scene.graph = { tree, total: pages.length, overview: true, unlinked: true };
