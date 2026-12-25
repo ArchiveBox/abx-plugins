@@ -1,7 +1,8 @@
 <!-- DOM thumbnail - scaled down iframe preview of captured DOM HTML -->
 <div class="extractor-thumbnail dom-thumbnail" style="width: 100%; height: 100%; overflow: hidden; background: #fff;">
     <iframe src="{{ output_path }}"
-            style="width: 400%; height: 400%; transform: scale(0.25); transform-origin: top left; pointer-events: none; border: none;"
+            title="{{ snapshot.title|default:snapshot.url }}"
+            style="{% if not full_size %}width: 400%; height: 400%; transform: scale(0.25); transform-origin: top left; pointer-events: none; {% endif %}border: none;"
             loading="lazy"
             fetchpriority="low"
             sandbox="allow-same-origin">

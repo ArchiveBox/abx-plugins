@@ -1,0 +1,8 @@
+{% load core_tags %}
+<!doctype html>
+<html><head><meta charset="utf-8"><title>{{ snapshot.title|default:snapshot.url }}</title>
+<style>html,body{height:100%;margin:0}iframe{display:block;width:100%;height:100%}</style></head>
+<body>
+{# Site scripts can redirect an offline frame away from the saved DOM. #}
+{% with full_size=True %}{% plugin_ui "dom" "card" %}{% endwith %}
+</body></html>
