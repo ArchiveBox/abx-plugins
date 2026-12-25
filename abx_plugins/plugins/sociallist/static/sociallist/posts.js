@@ -30,7 +30,7 @@ function thread(rows) {
     return roots;
 }
 
-function forum(records) {
+export function forum(records) {
     const groups = new Map();
     for (const {type, item, extractor} of objects(records)) {
         if (!item || !['thread', 'post'].includes(type)) continue;
@@ -50,22 +50,24 @@ function forum(records) {
             const path = entry.subpath || [];
             const id = path.at(-1) ?? data.id;
             return {
+                path: 'forumdl/forum.jsonl',
                 ids: [id, data.id, data.post_id, data.post_number, entry.url],
                 parent: data.reply_to_post_number ?? data.parent ?? data.parent_id ?? path.at(-2),
-                author: nameOf(entry.author || data.by || data.username),
+                author: nameOf(entry.author || data.by || data.username || data.display_username || data.details?.created_by?.username),
                 date: entry.creation_time || data.created_at || data.time,
-                html: entry.content || data.cooked || data.text || data.body,
+                html: entry.content || data.cooked || data.text || data.raw || data.body,
                 url: extractor === 'hackernews' && id ? 'https://news.ycombinator.com/item?id=' + id : entry.url,
                 score: data.score ?? data.upvoteCount ?? entry.score ?? data.votes, likes: data.like_count ?? data.likes_count ?? entry.like_count ?? data.actions_summary?.find?.(a => a?.id === 2)?.count, replies: [],
             };
         };
         const top = item(opening);
-        top.title = topic.title || topic.data?.title || opening.data?.title;
+        top.title = topic.title || topic.data?.title || topic.data?.topic_title || topic.data?.subject || opening.data?.title;
         top.url = topic.url || top.url;
         top.link = topic.data?.url;
         top.score ??= topic.data?.score;
         top.replies = thread(rows.filter(row => row !== opening).map(item));
-        top.path = 'forumdl/forum.jsonl';
+        top.extractor = extractor;
+        top.id = topic.data?.id ?? topic.path?.at(-1);
         return top;
     });
 }
@@ -138,6 +140,7 @@ function structured(graph) {
 
 async function read(url, signal) {
     if (!url) return null;
+    if (typeof url === 'object') return url; // Already parsed by the portable export.
     try {
         const response = await fetch(url, {mode: 'same-origin', signal});
         return response.ok ? await response.json() : null;

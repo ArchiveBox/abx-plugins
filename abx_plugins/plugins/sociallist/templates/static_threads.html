@@ -1,0 +1,9 @@
+{% load core_tags %}
+{% if STATIC_EXPORT_ROOT %}
+<link rel="stylesheet" href="{% static_export_root_url %}_archivebox/ui/sociallist.css">
+<script src="{% static_export_root_url %}_archivebox/ui/sociallist.js"></script>
+{% else %}
+<style>{{ thread_css|safe }}</style>
+<script>{{ thread_script|safe }}</script>
+{% endif %}
+{{ thread_records|json_script:"thread-records" }}

@@ -1,23 +1,27 @@
 const footer = document.getElementById('snapshot-discussion');
 const outputs = new Set(JSON.parse(footer.dataset.outputs));
 const source = footer.dataset.url;
-const files = {};
-for (const path of JSON.parse(footer.dataset.files)) {
-    const url = new URL(location.href);
-    url.searchParams.set('preview_metadata', path);
-    files[path] = url.href;
-}
+const modules = window.archiveboxThreadModules || {};
+const records = document.getElementById('thread-records');
 
 // Reuse one thread across readers and preserve the user's expanded replies
 // as the snapshot switches between cards. Never repeat the original post.
 const observer = new IntersectionObserver(async entries => {
     if (!entries.some(entry => entry.isIntersecting)) return;
     observer.disconnect();
-    const {loadPosts} = await import('./posts.js');
+    const files = records ? JSON.parse(records.textContent) : {};
+    if (!records) {
+        for (const path of JSON.parse(footer.dataset.files)) {
+            const url = new URL(location.href);
+            url.searchParams.set('preview_metadata', path);
+            files[path] = url.href;
+        }
+    }
+    const {loadPosts} = await import(modules.posts || './posts.js');
     const rows = await loadPosts(files, new AbortController().signal, source).catch(() => []);
     const row = rows.length === 1 ? rows[0] : rows.find(row => row.url === source);
     if (!row?.replies.length) return footer.remove();
-    const {replies} = await import('./sociallist.js');
+    const {replies} = await import(modules.sociallist || './sociallist.js');
     const panel = replies(row, source, null, files);
     panel.open = true;
     footer.append(panel);

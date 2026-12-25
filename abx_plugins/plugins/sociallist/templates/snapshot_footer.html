@@ -1,6 +1,11 @@
-{% load static %}
+{% load static core_tags %}
 {% if discussion_sources %}
-<link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
 <div id="snapshot-discussion" class="abx-posts" data-outputs="{{ discussion_outputs }}" data-files="{{ discussion_sources }}" data-url="{{ url }}" aria-label="Discussion" role="region" hidden></div>
-<script type="module" src="{% static 'sociallist/discussion.js' %}"></script>
+{% if STATIC_EXPORT %}
+  {% plugin_ui "sociallist" "static_threads" %}
+  <script type="module">{{ discussion_script|safe }}</script>
+{% else %}
+  <link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
+  <script type="module" src="{% static 'sociallist/discussion.js' %}"></script>
+{% endif %}
 {% endif %}

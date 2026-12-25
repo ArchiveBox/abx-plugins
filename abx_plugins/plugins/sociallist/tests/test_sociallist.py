@@ -12,7 +12,10 @@ from abx_plugins.plugins.base.testing import (
     parse_jsonl_output,
     run_hook,
 )
-from abx_plugins.plugins.sociallist.presentation import snapshot_preview_metadata
+from abx_plugins.plugins.sociallist.presentation import (
+    snapshot_preview_metadata,
+    static_records,
+)
 
 PLUGIN = Path(__file__).resolve().parents[1]
 
@@ -43,6 +46,9 @@ def test_nested_forum_posts(tmp_path):
     assert result and result["status"] == "succeeded", stdout
     path = result["output_str"]
     records = snapshot_preview_metadata[path]((tmp_path / path).read_bytes(), url)
+    # The portable reader must project exactly the same JSONL, including
+    # nested replies, from the files available in the export.
+    assert static_records(tmp_path, [path], url) == {path: records}
     posts = {r["item"]["data"]["id"]: r["item"] for r in records if r["type"] == "post"}
     assert posts[1]["data"]["title"] == "Y Combinator"
     assert posts[15]["data"]["parent"] == 1

@@ -1,5 +1,3 @@
-import {loadPosts} from './posts.js';
-
 // Keep one copy of each installed icon in the view. Matching the original
 // host also covers older captures without a dedicated network result.
 const brands = new Map();
@@ -146,6 +144,7 @@ export function replies(row, base, root, files, preview = false) {
         const section = el('section');
         for (const reply of row.replies) {
             const item = el('div', 'abx-post-comment');
+            if (reply.path === 'forumdl/forum.jsonl') item.classList.add('comment');
             const header = el('div', 'abx-post-byline');
             header.append(el('b', null, reply.author || '[deleted]'));
             if (reply.date) header.append(el('time', null, dateLabel(reply.date)));
@@ -285,6 +284,7 @@ customElements.define('abx-sociallist', class extends HTMLElement {
         const owner = this.querySelector('.action-select');
         const template = this.querySelector('article');
         try {
+            const {loadPosts} = await import('./posts.js');
             const rows = await loadPosts(files, controller.signal, template.querySelector('.abx-post-byline a').href);
             if (controller.signal.aborted) return;
             const items = rows.map(row => render(template, row, files, rows.length > 1, this.dataset.root));

@@ -1,5 +1,9 @@
 {% load core_tags static %}
+{% if STATIC_EXPORT %}
+{% plugin_ui "sociallist" "static_threads" %}
+{% else %}
 <link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
+{% endif %}
 {% snapshot_results snapshot 'seo' as captures %}
 <style>
 *{box-sizing:border-box}body{margin:0;color:#1c2837;background:var(--bg,#f3f5f8);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
@@ -65,9 +69,10 @@ async function comments(value, parent, commentCount) {
   // the shared renderer loads. The JSON is already local to this viewer.
   const container = el("div", null, "abx-posts");
   parent.append(container);
+  const modules = window.archiveboxThreadModules || {};
   const [{post}, {replies}] = await Promise.all([
-    import("{% static 'sociallist/posts.js' %}"),
-    import("{% static 'sociallist/sociallist.js' %}"),
+    import(modules.posts || "{% static 'sociallist/posts.js' %}"),
+    import(modules.sociallist || "{% static 'sociallist/sociallist.js' %}"),
   ]);
   const panel = replies(post({comment:value, commentCount}), "{{ snapshot.url|escapejs }}", null, {});
   if (panel) {
@@ -87,17 +92,22 @@ async function render(draw) {
   const output = new URL("{{ output_path|escapejs }}",location.href);
   output.searchParams.delete("preview");
   output.searchParams.delete("titlebar");
-  output.searchParams.set("raw","1");
+  {% if not STATIC_EXPORT %}output.searchParams.set("raw","1");{% endif %}
   document.getElementById("json").href = output;
-  const read = async url => {
+  const records = JSON.parse(document.getElementById("thread-records")?.textContent || "null");
+  const read = async (url, path) => {
+    if (records) {
+      if (!(path in records)) throw new Error("Missing metadata");
+      return records[path];
+    }
     const response = await fetch(url);
     if (!response.ok) throw new Error(response.status);
     return response.json();
   };
   try {
-    const result = await read(output);
+    const result = await read(output, "{{ output_path_raw|escapejs }}");
     const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
-    const data = files.includes("seo.json") ? await read(new URL("../seo/seo.json?raw=1",output)).catch(()=>({})) : {};
+    const data = files.includes("seo.json") ? await read(new URL("../seo/seo.json?raw=1",output),"seo/seo.json").catch(()=>({})) : {};
     for (const [key,value] of Object.entries(data)) {
       if (Array.isArray(value)) data[key] = value[0];
     }
@@ -106,7 +116,7 @@ async function render(draw) {
     let source;
     const ref = result.isBasedOn;
     if (typeof ref === "string" && /^\.\.\/seo\/jsonld\.json#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
-      const graph = await read(new URL("../seo/jsonld.json?raw=1",output));
+      const graph = await read(new URL("../seo/jsonld.json?raw=1",output),"seo/jsonld.json");
       source = ref.split("#/")[1].split("/").reduce((item,key)=>item?.[key],graph);
       if (!source) throw new Error("Missing JSON-LD");
     }
