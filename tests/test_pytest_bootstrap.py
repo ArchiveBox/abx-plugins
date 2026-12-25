@@ -98,7 +98,7 @@ def test_nested_docs_runs_preserve_separate_reports_and_real_failures(tmp_path):
     )
 
 
-def test_authenticated_provider_without_profile_warns_before_browser_setup(tmp_path):
+def test_authenticated_provider_without_profile_fails_before_browser_setup(tmp_path):
     root = Path(__file__).resolve().parents[1]
     summary = tmp_path / "summary.md"
     report = tmp_path / "results.xml"
@@ -131,11 +131,15 @@ def test_authenticated_provider_without_profile_warns_before_browser_setup(tmp_p
         text=True,
         timeout=30,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.returncode == 1, result.stdout + result.stderr
     cases = ElementTree.parse(report).findall(".//testcase")
     assert len(cases) == 2
-    assert all(case.find("skipped") is not None for case in cases)
-    for site in ("figma", "substack"):
+    for site, level, outcome in (
+        ("figma", "error", "error"),
+        ("substack", "warning", "skipped"),
+    ):
+        case = next(case for case in cases if site in case.attrib["classname"])
+        assert case.find(outcome) is not None
         message = f"{site} provider test unverified: profile missing or expired"
-        assert f"\n::warning::{message}\n" in result.stdout
+        assert f"\n::{level}::{message}\n" in result.stdout
         assert f"- {message}\n" in summary.read_text()

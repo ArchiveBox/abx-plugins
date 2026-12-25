@@ -55,15 +55,20 @@ def has_profile(site):
 def unavailable(item, reason):
     site = provider(item)
     message = f"{site} provider test unverified: {reason}"
+    # A browser persona must actually export the fixture for a green check.
+    # Substack uses the independent cookies.txt monitor.
+    level = "warning" if site == "substack" else "error"
     # Pytest captures test output, so write annotations outside capture.
     with item.config.pluginmanager.getplugin(
         "capturemanager",
     ).global_and_fixture_disabled():
-        print(f"\n::warning::{message}", flush=True)
+        print(f"\n::{level}::{message}", flush=True)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as stream:
             stream.write(f"- {message}\n")
-    pytest.skip(message)
+    if level == "warning":
+        pytest.skip(message)
+    pytest.fail(message, pytrace=False)
 
 
 @pytest.hookimpl(tryfirst=True)
