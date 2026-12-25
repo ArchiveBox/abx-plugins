@@ -296,7 +296,7 @@ function paintGraph(v, hoverOnly = false) {
         continue;
       }
     }
-    if (v.grouped && !v.single && !p.core && p.key !== v.center && ratio < (p.satellite ? 3.8 : 1.32)) continue;
+    if (v.grouped && !v.single && !p.core && p.key !== v.center && ratio < (p.satellite ? 2 : 1.15)) continue;
     if (
       !overview &&
       !p.degree &&
@@ -316,16 +316,16 @@ function paintGraph(v, hoverOnly = false) {
         ? clamp(9 + p.size * 3, 11, 23)
         : p.host != null
         ? 13
-        : clamp(p.size * 8, 5, 15);
+        : clamp(p.size * 8, p.path ? 5 : 10, 15);
     if (p !== v.hub && memberships(p)?.length) p.r += 4;
     // Keep label density close to the fit view as more communities
     // appear. Weak neighbors get the remaining space at deep zoom.
     const separation =
       v.hierarchy && !p.core
-        ? clamp(Math.sqrt((w * h) / 140), 62, 105)
+        ? clamp(Math.sqrt((w * h) / 270), 44, 79)
         : v.grouped && p.core
         ? p.r + 19
-        : Math.max(p.r + (overview ? 18 : 11), (overview ? 60 : 43) / Math.sqrt(ratio));
+        : Math.max(p.r + (overview ? 18 : 11), (overview ? 49 : 36) / Math.sqrt(ratio));
     if (!v.bands && !(p.original && (!v.grouped || p.core)) && used.find(p.sx, p.sy, separation)) continue;
     if (overview || (p.host == null && !p.path)) v.visible.push(p);
     visible.add(p);
@@ -476,7 +476,7 @@ function paintGraph(v, hoverOnly = false) {
   // Small focused graphs can show both directions without pruning
   // reciprocal evidence to a single arrow.
   const compact = (v.single || (v.hierarchy && clusterIndex != null)) && visible.size <= 12;
-  if (!v.single && edges.length > visible.size * 1.12 && !(compact && edges.length <= Math.max(12, visible.size * 3))) {
+  if (!v.single && edges.length > visible.size * 1.65 && !(compact && edges.length <= Math.max(12, visible.size * 3))) {
     const parent = new Map();
     function root(a) {
       while (parent.has(a)) a = parent.get(a);
@@ -497,7 +497,7 @@ function paintGraph(v, hoverOnly = false) {
         drawn.add(e);
       }
     }
-    for (const [e] of ranked) if (drawn.size < visible.size * 1.08) drawn.add(e);
+    for (const [e] of ranked) if (drawn.size < visible.size * 1.6) drawn.add(e);
   }
   edges.sort((e, f) => Number(!!f.repeated) - Number(!!e.repeated) || f.b.degree - e.b.degree);
   const strokes = [];
@@ -701,7 +701,12 @@ function paintGraph(v, hoverOnly = false) {
         site ? "site" : "pageNode"
       );
       if (p.path) b.classList.add("indexed");
-      else if (!site) b.ondblclick = () => page(i);
+      else if (!site) {
+        b.ondblclick = () => page(i);
+        // At page scale keep the status color on the rim. The icon
+        // identifies the actual capture, including in mixed URL clusters.
+        icon(b, rows[i][1]);
+      }
       if (site) {
         icon(b, host);
         b.classList.toggle("outside", !scope.byHost.has(host));
@@ -941,7 +946,32 @@ function paintGraph(v, hoverOnly = false) {
     }
     ctx.restore();
   }
-  $("caption").lastElementChild.textContent = text;
+  const caption = $("caption").lastElementChild;
+  const item = hot || (!overview && v.selected);
+  // The selected page stays inspectable when panned out of view. Hover
+  // temporarily takes precedence without changing the saved selection.
+  let details = text;
+  if (item && !item.path && item.host == null) {
+    const incoming = item.arcs.filter((e) => e.b === item).length;
+    details = snapshotInfo(item.i);
+    if (item.list.length > 1) details += " · " + num(item.list.length) + " captures";
+    if (item.arcs.length) details += " · " + num(incoming) + " in · " + num(item.arcs.length - incoming) + " out";
+  } else if (item?.host != null && !v.urls && !v.bands) {
+    const links =
+      item.incoming != null
+        ? " · " + num(item.incoming) + " referring domains · " + num(item.outgoing) + " linked domains"
+        : "";
+    details = hosts[item.host] + " · " + num(domainSize(item.host)) + " snapshots" + links;
+    if (item.group?.mix?.length)
+      details +=
+        " · " +
+        item.group.mix
+          .slice(0, 3)
+          .map((m) => shareLabel(m.share) + " " + hosts[communities[view][m.k][0]])
+          .join(" · ");
+  }
+  $("caption").classList.toggle("inspecting", !!item);
+  caption.title = caption.textContent = details;
 }
 function paint() {
   if (!layout) return;

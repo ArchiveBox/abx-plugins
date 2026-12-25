@@ -205,25 +205,12 @@ async function openSnapshot(i) {
   await loadRoot(rows[i][0]);
   await loadLinks(i);
 }
-function refreshGraph() {
-  if (!scope || reading || dragging || dialog.open || paused) return;
-  if (focus >= 0) {
-    if (discovery) discovery.done = finished;
-    if (scope.dirty) scope = scopeOf();
-    if (!cachedLinks) {
-      draw();
-      return;
-    }
-    cachedLinks = directLinks(focus);
-    if (!options().has("relation") && !branch && !discovery?.hadLinks && cachedLinks.some((e) => e.kind === "links")) {
-      relation = "links";
-      showAux = false;
-      discovery.hadLinks = true;
-    }
-    draw();
-  } else if (domainView && !domainView.cluster && !anim) {
-    refreshDomain(domainView);
-  } else if (
+function canRefreshMap() {
+  return (
+    !reading &&
+    !dragging &&
+    !dialog.open &&
+    !paused &&
     !domainView &&
     !openingDomain &&
     !anim &&
@@ -233,8 +220,67 @@ function refreshGraph() {
     !pins().size &&
     clusterIndex == null &&
     !layout?.graph?.hot
-  ) {
-    render();
+  );
+}
+function refreshGraph() {
+  if (!scope || reading || dragging || dialog.open || paused) return;
+  if (focus >= 0) {
+    if (discovery) discovery.done = finished;
+    if (scope.dirty) scope = scopeOf();
+    if (!cachedLinks) {
+      draw();
+      return;
+    }
+    const next = directLinks(focus);
+    // An unrelated scan batch must not detach the currently inspected
+    // arrow. Repaint when its links or their archive status actually change.
+    if (
+      !finished &&
+      cachedLinks.length === next.length &&
+      next.every((e, i) => {
+        const old = cachedLinks[i];
+        return e.s === old.s && e.t === old.t && e.u === old.u && e.status === old.status && e.u?.[7] === old.u?.[7];
+      })
+    )
+      return;
+    cachedLinks = next;
+    if (!options().has("relation") && !branch && !discovery?.hadLinks && cachedLinks.some((e) => e.kind === "links")) {
+      relation = "links";
+      showAux = false;
+      discovery.hadLinks = true;
+    }
+    draw();
+  } else if (domainView && !domainView.cluster && !anim) {
+    refreshDomain(domainView);
+  } else if (canRefreshMap()) {
+    const scene = layout;
+    if (scene?.graph && (view === "combined" || view === "links")) {
+      if (scene.refreshing) {
+        scene.pending = true;
+        return;
+      }
+      if (scope.dirty) scope = scopeOf();
+      const pairs = (view === "combined" ? scope.combined : scope.links).size;
+      // Avoid shuffling the whole library every few seconds for minor
+      // additions. A final pass incorporates all remaining evidence.
+      if (!finished && Math.abs(pairs - scene.graph.pairs) < Math.max(1, scene.graph.pairs * 0.2)) return;
+      scene.refreshing = true;
+      overview(true)
+        .catch(reportReadError)
+        .finally(() => {
+          scene.refreshing = false;
+          if (scene === layout && scene.pending) {
+            scene.pending = false;
+            refreshGraph();
+          }
+        });
+    } else if (
+      !scene?.graph ||
+      view === "urls" ||
+      (view === "domains" && !graphRoute().includes("/domains") && scope.dirty)
+    ) {
+      render();
+    }
   }
 }
 async function continueScan() {
@@ -345,6 +391,8 @@ function addIcon(d, src) {
     urls.splice(failed, 1);
   }
   urls.push(src);
+  // A later catalog page may be the first usable capture of a domain.
+  if (triedIcons.has(d)) queueIcons();
 }
 // Defer until the current paint has attached its badges. Reading the current
 // DOM also skips nodes discarded during a pan and covers snapshot links,
@@ -355,21 +403,30 @@ function queueIcons() {
     const domains = [];
     for (const badge of document.querySelectorAll(".favicon[data-domain]")) {
       const d = Number(badge.dataset.domain);
-      if (badge.firstElementChild || triedIcons.has(d) || !hosts[d] || hosts[d] === "(no domain)") continue;
+      if (badge.firstElementChild || !hosts[d] || hosts[d] === "(no domain)") continue;
+      if (triedIcons.has(d)) {
+        loadIcon(badge);
+        continue;
+      }
       triedIcons.add(d);
       domains.push(hosts[d]);
-      if (domains.length === 30) break;
+      if (domains.length === 60) break;
     }
     if (!domains.length) {
       iconTimer = null;
       return;
     }
     try {
-      const result = await readGraph("icons", { domain: domains });
-      for (const [name, urls] of Object.entries(result)) for (const src of urls) addIcon(hostIndex.get(name), src);
-      for (const badge of document.querySelectorAll(".favicon[data-domain]")) loadIcon(badge);
-    } catch {
-      // The initial remains visible if archived icons are unavailable.
+      // A slow lookup on a large site should not hold up every other
+      // visible badge. Keep each request within the host's 30-domain limit.
+      const batches = [domains.slice(0, 30), domains.slice(30)].filter((batch) => batch.length);
+      await Promise.allSettled(
+        batches.map(async (domain) => {
+          const result = await readGraph("icons", { domain });
+          for (const [name, urls] of Object.entries(result)) for (const src of urls) addIcon(hostIndex.get(name), src);
+          for (const badge of document.querySelectorAll(".favicon[data-domain]")) loadIcon(badge);
+        })
+      );
     } finally {
       iconTimer = null;
       queueIcons();

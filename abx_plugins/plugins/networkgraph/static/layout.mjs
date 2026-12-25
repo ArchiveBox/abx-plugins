@@ -31,7 +31,10 @@ function compute({ nodes, edges }) {
   const classes = new Map(),
     mapping = [];
   for (const [i, neighbors] of adjacent.entries()) {
-    const k = neighbors.size === 1 ? "leaf" + neighbors.values().next().value : i;
+    // Let small fans spread around their parent. Packing a pair of
+    // siblings on a line can put one directly on the other's arrow.
+    const parent = neighbors.size === 1 ? neighbors.values().next().value : null;
+    const k = parent != null && adjacent[parent].size > 3 ? "leaf" + parent : i;
     if (!classes.has(k)) classes.set(k, { index: classes.size, children: [] });
     const c = classes.get(k);
     c.children.push({ i, r: nodes[i][0] });
@@ -509,7 +512,9 @@ function hierarchy(data) {
 // At fit scale, expand a connected set inside each community. A ranked
 // list of individual nodes loses the very edges one is trying to see.
 function overview({ nodes, edges, viewport: [width, height] }) {
-  const cap = Math.min(120, Math.max(11, Math.floor((width * height) / (width < 600 ? 14800 : 15500))));
+  // Reserve enough room for the icon and a short label. The viewport
+  // collision pass can omit labels without discarding their endpoints.
+  const cap = Math.min(260, Math.max(11, Math.floor((width * height) / (width < 600 ? 12500 : 9500))));
   const byGroup = new Map();
   const points = nodes.map(([size, k, score, sub, rank, side], i) => {
     if (!byGroup.has(k)) byGroup.set(k, { k, items: [], picked: [], front: new Set(), weight: 0 });

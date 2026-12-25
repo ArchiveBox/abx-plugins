@@ -83,20 +83,25 @@ function followLink(e, key) {
   highlight(key);
   connectionText(e);
 }
-function connectionText(e) {
+function connectionText(e, title) {
   $("edgeText")?.remove();
-  if (!e) return;
-  const original = e.u ? e.u[1] + e.u[2] : url(e.t);
-  const redirect = e.u?.[7] != null ? proofs[e.u[7]].find((p) => p[3] === e.u[6] || p[4] === e.u[6]) : null;
-  const line = redirect ? redirect[1] + " → " + redirect[2] : url(e.s) + " → " + original;
+  if (!e && !title) return;
+  let line = title;
+  if (e) {
+    const original = e.u ? e.u[1] + e.u[2] : url(e.t);
+    const redirect = e.u?.[7] != null ? proofs[e.u[7]].find((p) => p[3] === e.u[6] || p[4] === e.u[6]) : null;
+    line = redirect ? redirect[1] + " → " + redirect[2] : url(e.s) + " → " + original;
+    line += " · " + typeName[e.status];
+    if (e.other >= 0) line += " · " + rows[e.other][6] + (rows[e.other][3] ? " · " + formatSize(rows[e.other][3]) : "");
+  }
   const text = el($("caption"), "span", "edgeText", line);
   text.id = "edgeText";
   text.title = line;
 }
-function trackLink(node, e, key) {
+function trackLink(node, e, key, title) {
   const enter = () => {
     highlight(key);
-    connectionText(e);
+    connectionText(e, title);
   };
   const leave = () => {
     highlight(null);
@@ -549,14 +554,14 @@ function detailGraph() {
     } else {
       pt.b.title = p.title;
       label(pt, p.sign * (p.size / 2 + 3), 0, Math.max(12, width - p.size - 3), p.sign > 0 ? "right" : "left", p.count);
-      if (p.e) trackLink(pt.b, p.e, key);
     }
+    trackLink(pt.b, p.e, key, root ? snapshotInfo(focus) : p.title);
   }
   for (const arc of graph.edges()) {
     const { key, level } = graph.edge(arc),
       p = graph.node(key);
     connect(arc.v, arc.w, p.color, p.open, level);
-    if (p.e) trackLink(layout.edges.at(-1).e, p.e, key);
+    trackLink(layout.edges.at(-1).e, p.e, key, p.title);
   }
   if (!items.length) {
     blank(
@@ -582,6 +587,10 @@ function detailGraph() {
     "All connections",
     () => (branch ? focusLinks(null) : zoomFromSnapshot()),
   ]);
+  // Keep the focused capture in the same place as hover details, without
+  // competing with the direction filters and pagination on small screens.
+  const meta = el($("caption").querySelector(".spacer"), "span", "snapshotInfo", snapshotInfo(focus));
+  meta.title = meta.textContent;
   if (!branch && direct.length > visible.length)
     btn($("caption"), "Show all URLs", () => {
       showAux = true;

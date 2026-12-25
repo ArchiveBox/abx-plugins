@@ -45,7 +45,12 @@ const url = (i) => (actualHosts[i] || hosts[rows[i][1]]) + rows[i][7],
   domain = (i) => hosts[rows[i][1]],
   formatSize = (n) =>
     n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.round(n / 1e3) + " KB";
-const iconVisibility = new Map();
+function snapshotInfo(i) {
+  const row = rows[i];
+  return [url(i), typeName[statusOf(i)], row[6], row[3] ? formatSize(row[3]) : "", row[5]].filter(Boolean).join(" · ");
+}
+const iconVisibility = new Map(),
+  loadedIcons = new Map();
 function visibleIcon(img) {
   const src = img.src;
   // Transparent favicons and white marks on white backgrounds decode
@@ -91,6 +96,13 @@ function loadIcon(badge) {
     queueIcons();
     return;
   }
+  // Archived replay responses can be private and uncached. Move an
+  // already decoded icon across redraws instead of downloading it again.
+  const existing = loadedIcons.get(src)?.deref();
+  if (existing && !existing.isConnected) {
+    badge.append(existing);
+    return;
+  }
   const img = el(badge, "img");
   img.alt = "";
   img.hidden = true;
@@ -100,8 +112,12 @@ function loadIcon(badge) {
     if (badge.isConnected) loadIcon(badge);
   };
   img.onload = () => {
-    if (img.naturalWidth > 1 && img.naturalHeight > 1 && visibleIcon(img)) img.hidden = false;
-    else img.onerror();
+    if (img.naturalWidth <= 1 || img.naturalHeight <= 1 || !visibleIcon(img)) return img.onerror();
+    img.hidden = false;
+    // Do not retain a discarded button and its layout through the handler.
+    img.onload = img.onerror = null;
+    if (loadedIcons.size >= 256) loadedIcons.delete(loadedIcons.keys().next().value);
+    loadedIcons.set(src, new WeakRef(img));
   };
   img.src = src;
 }
@@ -563,6 +579,7 @@ function metrics(entries) {
 function caption(legend, summary, more) {
   const e = $("caption");
   e.replaceChildren();
+  e.classList.remove("inspecting");
   $("commands").replaceChildren();
   for (const [type, label] of legend) {
     const s = el(e, "span");
@@ -755,7 +772,7 @@ function blank(text) {
   $("empty").textContent = text;
 }
 const measure = document.createElement("canvas").getContext("2d");
-async function overview() {
+async function overview(refresh = false) {
   const scene = layout;
   if (view === "urls" && scope.total) {
     if (!catalogDone) await (connectedPages ??= loadConnected());
@@ -770,7 +787,9 @@ async function overview() {
     }
     return urlCommunities();
   }
-  const { groups } = layout;
+  // Keep the last complete graph interactive while the worker partitions
+  // newly indexed links. Never mix two sets of community indices.
+  const groups = refresh ? new Map() : scene.groups;
   const records =
     view === "combined" || view === "overlaps"
       ? scope.combined
@@ -877,7 +896,7 @@ async function overview() {
         $("back").disabled = false;
       }
     }
-    communities[view] = partition;
+    if (!refresh) communities[view] = partition;
   }
   if (view === "overlaps") {
     if (!graphEdges.length) {
@@ -886,7 +905,7 @@ async function overview() {
     }
     return overlapMap(groups, graphEdges, partition);
   }
-  return mapDomains(groups, graphEdges, partition);
+  return mapDomains(groups, graphEdges, partition, refresh);
 }
 function bind() {
   $("back").onclick = goBack;
