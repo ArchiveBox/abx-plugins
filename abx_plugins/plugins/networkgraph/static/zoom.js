@@ -213,7 +213,7 @@ async function snapshotView(d, x, y, base, previous) {
     back,
   };
 }
-function paintGraph(v) {
+function paintGraph(v, hoverOnly = false) {
   const { w, h, small } = layout,
     { d, overview } = v,
     layer = $("detail");
@@ -271,11 +271,13 @@ function paintGraph(v) {
       .x((p) => p.sx)
       .y((p) => p.sy);
   const active = v.hot || v.selected;
-  const extra = active?.repeated;
+  // Hover may light additional edges, but only deliberate selection can
+  // promote a hidden neighbor into the collision pass and displace a label.
+  const extra = v.selected?.repeated;
   candidates.sort(
     (a, b) =>
       Number(b === v.focused) - Number(a === v.focused) ||
-      Number(b === active) - Number(a === active) ||
+      Number(b === v.selected) - Number(a === v.selected) ||
       Number(!!b.original) - Number(!!a.original) ||
       Number(!!extra?.has(b)) - Number(!!extra?.has(a)) ||
       Number(b.key === v.center) - Number(a.key === v.center) ||
@@ -331,9 +333,13 @@ function paintGraph(v) {
   }
   const canvas = sprite("lines", () => el(layer, "canvas")),
     res = Math.min(2, devicePixelRatio);
-  if (canvas.width !== w * res || canvas.height !== h * res) {
-    canvas.width = w * res;
-    canvas.height = h * res;
+  // Fractional device pixel ratios otherwise reset the backing buffer
+  // on every highlight, even when the plot size is unchanged.
+  const pixels = Math.round(w * res),
+    lines = Math.round(h * res);
+  if (canvas.width !== pixels || canvas.height !== lines) {
+    canvas.width = pixels;
+    canvas.height = lines;
   }
   const ctx = canvas.getContext("2d");
   ctx.setTransform(res, 0, 0, res, 0, 0);
@@ -655,6 +661,15 @@ function paintGraph(v) {
         : site
         ? clusterColors[group(p) % clusterColors.length] || "#385e98"
         : typeColor[statusOf(i)];
+    const opacity = (site ? 1 : open) * (hot && !near.has(p) ? 0.28 : 1);
+    if (hoverOnly) {
+      // Expanded incident edges change the cost of label positions. Leave
+      // the actual buttons and their hit areas where the pointer found them.
+      sprites.get(key).style.opacity = opacity;
+      const shares = sprites.get("shares" + host);
+      if (shares) shares.style.opacity = opacity;
+      continue;
+    }
     const b = sprite(key, () => {
       const b = btn(
         layer,
@@ -693,15 +708,15 @@ function paintGraph(v) {
       }
       b.style.setProperty("--color", color);
       const enter = () => {
-        if (!anim && !dragging) {
+        if (!anim && !dragging && v.hot !== p && v === (domainView || layout?.graph)) {
           v.hot = p;
-          paint();
+          paintGraph(v, true);
         }
       };
       const exit = () => {
-        if (v.hot === p) {
+        if (v.hot === p && v === (domainView || layout?.graph)) {
           v.hot = null;
-          paint();
+          paintGraph(v, true);
         }
       };
       b.onpointerenter = (e) => {
@@ -721,7 +736,7 @@ function paintGraph(v) {
     b.style.transform = "translate(" + (x - r + inset) + "px," + (y - r + inset) + "px)";
     b.classList.toggle("shared", !!inset);
     b.style.width = b.style.height = 2 * (r - inset) + "px";
-    b.style.opacity = (site ? 1 : open) * (hot && !near.has(p) ? 0.28 : 1);
+    b.style.opacity = opacity;
     const label = b.lastChild;
     label.hidden = true;
     const topic =
@@ -860,6 +875,7 @@ function paintGraph(v) {
     boxes.push([left - 1, top - 1, left + 103, top + 23]);
     badges--;
   }
+  if (!hoverOnly) v.labelBoxes = boxes.slice();
   const text =
     !hot && v.bands
       ? v.single
@@ -887,6 +903,7 @@ function paintGraph(v) {
   // label, another arrow or a node. Counts never include inferred ties.
   if (v.single || (compact && strokes.length <= 14 && (!small || strokes.length <= 6))) {
     ctx.save();
+    if (hoverOnly) boxes.push(...v.labelBoxes);
     ctx.font = "600 12px system-ui";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

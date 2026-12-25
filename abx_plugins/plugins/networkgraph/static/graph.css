@@ -119,11 +119,17 @@
   color: #ab590c;
   order: -1;
 }
-#plot.closeup ~ #legend #caption:last-child {
+/* A longer hover title must never resize the plot. Its ResizeObserver
+   would replace the hovered node and immediately retrigger pointerenter. */
+#explorer #caption {
+  position: relative;
   min-width: 0;
-  flex-wrap: nowrap;
 }
-#plot.closeup ~ #legend #caption > span:last-child,
+#direct[hidden] + #caption {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+#direct[hidden] + #caption > span:last-child,
 #caption .edgeText {
   display: block;
   overflow: hidden;
@@ -131,13 +137,18 @@
   white-space: nowrap;
   min-width: 0;
 }
+/* Preserve the space taken by the snapshot controls, including when
+   pagination wraps onto a second line. */
 #caption .edgeText {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
   max-width: 100%;
   text-align: center;
   color: #244d73;
 }
 #caption:has(.edgeText) > :not(.edgeText) {
-  display: none;
+  visibility: hidden;
 }
 .redirectCount {
   min-height: 21px;
@@ -534,7 +545,6 @@ nav {
 #net path.hot {
   stroke: var(--teal);
   opacity: 0.96;
-  stroke-width: 2.2;
 }
 #net path.fade {
   opacity: 0.08;
@@ -613,7 +623,6 @@ nav {
 .pt:hover span,
 .pt.sel span,
 .pt:focus-visible span {
-  font-weight: 650;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -919,6 +928,7 @@ dialog input {
 .pt.bubble:not(:has(span)):hover:after,
 .pt.bubble:not(:has(span)).sel:after {
   content: attr(aria-label);
+  pointer-events: none;
   position: absolute;
   top: 105%;
   border-radius: 4px;
@@ -1070,8 +1080,11 @@ dialog input {
   stroke-width: 1.65;
   opacity: 0.66;
 }
+/* Emphasize the stroke without expanding its hit area across a
+   neighboring edge. */
 #net .arrow:hover {
-  stroke-width: 3;
+  opacity: 1;
+  filter: drop-shadow(0 0 1px var(--teal));
 }
 
 .actions {
@@ -1115,7 +1128,7 @@ dialog input {
 #net .internal:hover {
   opacity: 1;
   stroke: #8a264b !important;
-  stroke-width: 4px !important;
+  filter: drop-shadow(0 0 1px #8a264b);
 }
 
 .pt.hub i.icon {
