@@ -225,7 +225,7 @@ function canRefreshMap() {
     !layout?.graph?.hot
   );
 }
-function refreshGraph() {
+function refreshGraph(refit = false) {
   if (!scope || reading || dragging || dialog.open || paused) return;
   if (focus >= 0) {
     if (discovery) discovery.done = finished;
@@ -257,30 +257,34 @@ function refreshGraph() {
     refreshDomain(domainView);
   } else if (canRefreshMap()) {
     const scene = layout;
+    if (scene?.refreshing || scene?.arranging) return;
+    if (scope.dirty) scope = scopeOf();
+    // Page links can first become available after the initial crawl map.
+    $("layer").querySelector('[value="links"]').disabled = !scope.links.size;
     if (scene?.graph && (view === "combined" || view === "links")) {
-      if (scene.refreshing) {
-        scene.pending = true;
+      // Repartitioning even occasionally can move a pointer target across
+      // the screen. Keep the fitted nodes and their hit boxes until Fit or
+      // navigation. New evidence still updates arrows and incident counts.
+      const records = view === "combined" ? scope.combined : scope.links;
+      const graph = scene.graph;
+      if (refit && (graph.changed || records !== graph.records)) {
+        // Fit explicitly opts into the latest partition. Keep the current
+        // scene interactive until the worker has a complete replacement.
+        scene.refreshing = true;
+        overview(true)
+          .catch(reportReadError)
+          .finally(() => (scene.refreshing = false));
         return;
       }
-      if (scope.dirty) scope = scopeOf();
-      const pairs = (view === "combined" ? scope.combined : scope.links).size;
-      // Avoid shuffling the whole library every few seconds for minor
-      // additions. A final pass incorporates all remaining evidence.
-      if (!finished && Math.abs(pairs - scene.graph.pairs) < Math.max(1, scene.graph.pairs * 0.2)) return;
-      scene.refreshing = true;
-      overview(true)
-        .catch(reportReadError)
-        .finally(() => {
-          scene.refreshing = false;
-          if (scene === layout && scene.pending) {
-            scene.pending = false;
-            refreshGraph();
-          }
-        });
+      if (records === graph.records) return;
+      graph.records = records;
+      graph.changed = true;
+      connectDomains(graph.nodes, domainEdges(records));
+      graph.pairs = records.size;
+      paintGraph(graph, true);
     } else if (
       !scene?.graph ||
-      view === "urls" ||
-      (view === "domains" && !graphRoute().includes("/domains") && scope.dirty)
+      (view === "domains" && !graphRoute().includes("/domains") && (scope.links.size || scope.combined.size))
     ) {
       render();
     }
@@ -485,7 +489,7 @@ async function load() {
     }
   } while (after);
   finished = true;
-  if (focus >= 0 || scope.dirty) refreshGraph();
+  refreshGraph();
 }
 load().catch((error) => {
   if (main.hidden) $("loading").textContent = error.message;

@@ -669,6 +669,7 @@ function draw() {
     const timer = setTimeout(() => {
       if (layout === scene) blank("Arranging graph…");
     }, 160);
+    scene.arranging = true;
     scene.ready = overview()
       .then(() => {
         if (layout === scene) {
@@ -680,7 +681,10 @@ function draw() {
         if (layout === scene) blank(e.message);
         throw e;
       })
-      .finally(() => clearTimeout(timer));
+      .finally(() => {
+        scene.arranging = false;
+        clearTimeout(timer);
+      });
   }
 }
 function point(key, x, y, size, color, cls, text, action, d) {
@@ -772,6 +776,18 @@ function blank(text) {
   $("empty").textContent = text;
 }
 const measure = document.createElement("canvas").getContext("2d");
+function* domainEdges(records) {
+  for (const [key, entries] of records) {
+    const [a, b] = key.split(":").map(Number);
+    yield {
+      a,
+      b,
+      n: entries.length,
+      strength: entries.strength ?? entries.length,
+      sources: entries.sources?.size ?? entries.length,
+    };
+  }
+}
 async function overview(refresh = false) {
   const scene = layout;
   if (view === "urls" && scope.total) {
@@ -809,15 +825,8 @@ async function overview(refresh = false) {
     return;
   }
   if (view === "domains") for (const d of scope.domains) ensure(d);
-  for (const [key, entries] of records) {
-    const [a, b] = key.split(":").map(Number),
-      l = {
-        a,
-        b,
-        n: entries.length,
-        strength: entries.strength ?? entries.length,
-        sources: entries.sources?.size ?? entries.length,
-      };
+  for (const l of domainEdges(records)) {
+    const { a, b } = l;
     graphEdges.push(l);
     const source = ensure(a),
       target = ensure(b);
@@ -905,7 +914,7 @@ async function overview(refresh = false) {
     }
     return overlapMap(groups, graphEdges, partition);
   }
-  return mapDomains(groups, graphEdges, partition, refresh);
+  return mapDomains(groups, graphEdges, partition, refresh, records);
 }
 function bind() {
   $("back").onclick = goBack;

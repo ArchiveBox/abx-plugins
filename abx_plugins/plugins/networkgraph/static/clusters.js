@@ -296,7 +296,36 @@ async function overlapMap(groups, edges, partition) {
   prepareZoom();
 }
 
-async function mapDomains(groups, edges, partition, refresh) {
+function connectDomains(nodes, edges) {
+  for (const p of nodes.values()) p.arcs.length = 0;
+  const links = [];
+  for (const e of edges) {
+    const a = nodes.get(e.a),
+      b = nodes.get(e.b);
+    if (!a || !b) continue;
+    const link = { a, b, weight: e.strength, crawl: view === "crawl", sources: e.sources };
+    a.arcs.push(link);
+    b.arcs.push(link);
+    links.push(link);
+  }
+  // Count unique referring domains independently of capture volume.
+  // Restrict counts to the links actually in the selected view.
+  for (const p of nodes.values())
+    if (p.sub != null) {
+      p.degree = p.arcs.length;
+      const incoming = new Set(),
+        outgoing = new Set();
+      for (const { a, b } of p.arcs)
+        if (a === p) outgoing.add(b);
+        else incoming.add(a);
+      p.incoming = incoming.size;
+      p.outgoing = outgoing.size;
+      p.reciprocal = [...outgoing].filter((q) => incoming.has(q)).length;
+    }
+  return links;
+}
+
+async function mapDomains(groups, edges, partition, refresh, records) {
   const scene = layout;
   const part = new Map();
   partition?.forEach((members, i) => members.forEach((d) => part.set(d, i)));
@@ -331,16 +360,7 @@ async function mapDomains(groups, edges, partition, refresh) {
       ];
     })
   );
-  const links = [];
-  for (const e of edges) {
-    const a = nodes.get(e.a),
-      b = nodes.get(e.b);
-    if (!a || !b) continue;
-    const link = { a, b, weight: e.strength, crawl: view === "crawl", sources: e.sources };
-    a.arcs.push(link);
-    b.arcs.push(link);
-    links.push(link);
-  }
+  const links = connectDomains(nodes, edges);
   if (!nodes.size) {
     if (!refresh) blank("No domains in this view");
     return;
@@ -348,19 +368,6 @@ async function mapDomains(groups, edges, partition, refresh) {
   // A cluster selected for close inspection can have only a few sites.
   // Make each easier to read and leave the overview's density unchanged.
   if (clusterIndex != null && nodes.size < 20) for (const p of nodes.values()) p.size += 2;
-  // Count unique referring domains independently of capture volume.
-  // Restrict counts to the links actually in the selected view.
-  for (const p of nodes.values())
-    if (p.sub != null) {
-      const incoming = new Set(),
-        outgoing = new Set();
-      for (const { a, b } of p.arcs)
-        if (a === p) outgoing.add(b);
-        else incoming.add(a);
-      p.incoming = incoming.size;
-      p.outgoing = outgoing.size;
-      p.reciprocal = [...outgoing].filter((q) => incoming.has(q)).length;
-    }
   const grouped = !!links.length || all.some((g) => g.sub != null);
   const tree = await layoutGraph([...nodes.values()], links, grouped ? [scene.w, scene.h] : null);
   if (scene !== layout) return;
@@ -426,6 +433,7 @@ async function mapDomains(groups, edges, partition, refresh) {
     overview: true,
     grouped,
     pairs: links.length,
+    records,
     hierarchy: all.some((g) => g.sub != null),
   };
   prepareZoom();

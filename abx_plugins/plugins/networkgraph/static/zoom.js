@@ -213,7 +213,22 @@ async function snapshotView(d, x, y, base, previous) {
     back,
   };
 }
-function paintGraph(v, hoverOnly = false) {
+function updateCounts(button, p) {
+  const text =
+    button.info +
+    " · " +
+    num(p.incoming) +
+    " referring domains · " +
+    num(p.outgoing) +
+    " linked domains · " +
+    num(p.reciprocal) +
+    " reciprocal";
+  if (button.title !== text) {
+    button.title = text;
+    button.setAttribute("aria-label", text);
+  }
+}
+function paintGraph(v, edgesOnly = false) {
   const { w, h, small } = layout,
     { d, overview } = v,
     layer = $("detail");
@@ -662,10 +677,12 @@ function paintGraph(v, hoverOnly = false) {
         ? clusterColors[group(p) % clusterColors.length] || "#385e98"
         : typeColor[statusOf(i)];
     const opacity = (site ? 1 : open) * (hot && !near.has(p) ? 0.28 : 1);
-    if (hoverOnly) {
+    if (edgesOnly) {
       // Expanded incident edges change the cost of label positions. Leave
       // the actual buttons and their hit areas where the pointer found them.
-      sprites.get(key).style.opacity = opacity;
+      const button = sprites.get(key);
+      button.style.opacity = opacity;
+      if (v.hierarchy && !hot) updateCounts(button, p);
       const shares = sprites.get("shares" + host);
       if (shares) shares.style.opacity = opacity;
       continue;
@@ -783,17 +800,11 @@ function paintGraph(v, hoverOnly = false) {
       (directions.length ? " · " + directions.join(" · ") : "") +
       (bands?.length
         ? " · " + bands.map((m) => shareLabel(m.share) + " " + hosts[communities[view][m.k][0]]).join(" · ")
-        : "") +
-      (v.hierarchy
-        ? " · " +
-          num(p.incoming) +
-          " referring domains · " +
-          num(p.outgoing) +
-          " linked domains · " +
-          num(p.reciprocal) +
-          " reciprocal"
         : "");
-    if (b.title !== info) {
+    if (v.hierarchy) {
+      b.info = info;
+      updateCounts(b, p);
+    } else if (b.title !== info) {
       b.title = info;
       b.setAttribute("aria-label", info);
     }
@@ -880,7 +891,7 @@ function paintGraph(v, hoverOnly = false) {
     boxes.push([left - 1, top - 1, left + 103, top + 23]);
     badges--;
   }
-  if (!hoverOnly) v.labelBoxes = boxes.slice();
+  if (!edgesOnly) v.labelBoxes = boxes.slice();
   const text =
     !hot && v.bands
       ? v.single
@@ -908,7 +919,7 @@ function paintGraph(v, hoverOnly = false) {
   // label, another arrow or a node. Counts never include inferred ties.
   if (v.single || (compact && strokes.length <= 14 && (!small || strokes.length <= 6))) {
     ctx.save();
-    if (hoverOnly) boxes.push(...v.labelBoxes);
+    if (edgesOnly) boxes.push(...v.labelBoxes);
     ctx.font = "600 12px system-ui";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -1133,6 +1144,7 @@ function fly(z, x, y, landing = null, anchor = null) {
     paint();
     if (t === 1) {
       savePosition(!!landing);
+      if (!landing && !anchor && z === 1 && (view === "combined" || view === "links")) refreshGraph(true);
       if (landing && !landing.cluster) expandDomain(landing.d, requestNumber).catch(reportReadError);
     }
   }
