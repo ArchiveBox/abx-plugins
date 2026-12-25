@@ -239,6 +239,7 @@ jobs:
           PY
           )
           test -f "$AUTH_STORAGE_FILE"
+          (( ${#documentation_paths[@]} > 0 ))
           # These READMEs run the live exports too. Keep their failures separate
           # so an unavailable provider cannot mask a failure in another README.
           required=()
@@ -259,8 +260,11 @@ jobs:
               echo "::warning::Live provider documentation failed for ${live[*]}"
             }
           fi
-          (( ${#required[@]} > 0 ))
-          "${run_docs[@]}" "${required[@]}"
+          # The provider runner may have only live READMEs. An empty
+          # argument list would make pytest discover the entire suite.
+          if (( ${#required[@]} )); then
+            "${run_docs[@]}" "${required[@]}"
+          fi
 
       - name: Save documentation test results
         if: always()
