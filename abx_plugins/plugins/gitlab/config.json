@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GitLab",
+  "description": "Save GitLab issues, merge requests and their discussions.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_gitlab": {
+      "scheme": "https",
+      "domain": [
+        "gitlab.com",
+        "gitlab.gnome.org",
+        "gitlab.freedesktop.org",
+        "gitlab.archlinux.org",
+        "gitlab.debian.org",
+        "salsa.debian.org",
+        "invent.kde.org",
+        "gitlab.alpinelinux.org",
+        "gitlab.wikimedia.org",
+        "gitlab.torproject.org",
+        "gitlab.xfce.org",
+        "gitlab.haskell.org"
+      ],
+      "noresults": "No matching gitlab URL",
+      "navigation_file": "chrome/navigation.json"
+    }
+  },
+  "required_plugins": [],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "GITLAB_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save GitLab issues, merge requests and their discussions."
+    },
+    "GITLAB_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "x-fallback": "TIMEOUT",
+      "description": "Time limit in seconds for the entire capture"
+    }
+  },
+  "category": "text",
+  "display_order": 265,
+  "required_binaries": [],
+  "snapshot_display_name": "GitLab",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "gitlab.json"
+}

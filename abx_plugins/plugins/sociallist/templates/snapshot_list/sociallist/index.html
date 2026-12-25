@@ -2,7 +2,11 @@
 {% if not streaming %}
   <link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
   <script type="module" src="{% static 'sociallist/sociallist.js' %}"></script>
+  <template data-social-comments>{% plugin_icon "comments" %}</template>
   <template data-social-domains="github.com">{% plugin_icon "github" %}</template>
+  <template data-social-domains="gitlab.com gitlab.gnome.org gitlab.freedesktop.org gitlab.archlinux.org gitlab.debian.org salsa.debian.org invent.kde.org gitlab.alpinelinux.org gitlab.wikimedia.org gitlab.torproject.org gitlab.xfce.org gitlab.haskell.org">{% plugin_icon "gitlab" %}</template>
+  <template data-social-domains="gitea.com codeberg.org git.disroot.org git.mills.io git.fsfe.org git.gitea.com git.door43.org git.privacyguides.org git.woodpecker-ci.org git.forgejo.org">{% plugin_icon "gitea" %}</template>
+  <template data-social-domains="mastodon.social mastodon.online fosstodon.org infosec.exchange hachyderm.io mastodon.world mstdn.social mastodon.cloud mas.to mastodon.art techhub.social social.lol mastodon.uno mstdn.jp mastodon.xyz hcommons.social sfba.social chaos.social social.coop toot.community toot.cafe ruby.social social.tchncs.de mastodon.de mastodon.scot front-end.social masto.ai universeodon.com mamot.fr kolektiva.social journa.host">{% plugin_icon "mastodon" %}</template>
   <template data-social-domains="bsky.app">{% plugin_icon "bluesky" %}</template>
   <template data-social-domains="stackoverflow.com stackexchange.com superuser.com serverfault.com askubuntu.com mathoverflow.net stackapps.com">{% plugin_icon "stackexchange" %}</template>
   <template data-social-domains="facebook.com fb.com">{% plugin_icon "facebook" %}</template>
@@ -30,7 +34,7 @@
   <template data-social-domains="pinterest.com pinterest.ca pinterest.fr pinterest.de pinterest.es pinterest.it pinterest.ch pinterest.jp pinterest.pt pinterest.se pinterest.at pinterest.co.uk pinterest.com.au pinterest.com.mx pinterest.com.br pin.it">{% plugin_icon "pinterest" %}</template>
   <div class="results">
 {% endif %}
-{% snapshot_related_files page "forumdl,github,bluesky,stackexchange,facebook,instagram,youtube,tiktok,wechat,linkedin,snapchat,weibo,qq,reddit,threads,twitter,xiaohongshu,bilibili,discord,line,sharechat,max,vk,kuaishou,whatsapp,telegram,pinterest,seo,gallerydl,ytdlp,media,staticfile,dom" as sources %}
+{% snapshot_related_files page "forumdl,github,comments,gitlab,gitea,mastodon,bluesky,stackexchange,facebook,instagram,youtube,tiktok,wechat,linkedin,snapchat,weibo,qq,reddit,threads,twitter,xiaohongshu,bilibili,discord,line,sharechat,max,vk,kuaishou,whatsapp,telegram,pinterest,seo,gallerydl,ytdlp,media,staticfile,dom" as sources %}
 <div data-snapshot-rows class="abx-posts">
   {% for source in sources %}
     {% with snapshot=source.snapshot %}
@@ -38,7 +42,7 @@
         <input hidden type="checkbox" class="action-select" name="_selected_action" value="{{ snapshot.pk }}" id="select-{{ snapshot.pk }}">
         <article>
           <input type="checkbox" data-snapshot-select="select-{{ snapshot.pk }}" aria-label="{% translate 'Select snapshot' %}: {{ snapshot.title|default:snapshot.url }}">
-          <div class="abx-post-content">
+          <div class="abx-post-content"{% if source.output %} data-article="{% snapshot_detail_url snapshot source.output %}"{% endif %}>
             <div class="abx-post-byline" data-favicon="{% snapshot_role_output_url snapshot 'list_icon' %}"><a href="{{ snapshot.url }}" target="_blank" rel="noopener noreferrer">{{ snapshot.domain }}</a><time>{{ snapshot.created_at|date:"Y-m-d" }}</time></div>
             <a class="abx-post-title" href="{% snapshot_detail_url snapshot %}?header=collapsed">{{ snapshot.title|default:snapshot.url }}</a>
           </div>

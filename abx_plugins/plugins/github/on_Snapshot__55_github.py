@@ -12,6 +12,10 @@ from abx_plugins.plugins.base.public_api import capture
 from abx_plugins.plugins.base.social import _counter, _post
 
 
+def reaction(emoji, count):
+    return {**_counter("ReactAction", count), "name": emoji}
+
+
 class Discussion(HTMLParser):
     """Public Discussions render a comment table with a second level of replies."""
 
@@ -24,6 +28,7 @@ class Discussion(HTMLParser):
         self.body = False
         self.title = False
         self.headline = ""
+        self.reaction = None
 
     def handle_starttag(self, tag, attrs):
         fields = dict(attrs)
@@ -57,6 +62,7 @@ class Discussion(HTMLParser):
             self.current["author"] = {
                 "@type": "Person",
                 "name": href.strip("/"),
+                "url": "https://github.com" + href,
             }
         if tag == "relative-time" and fields.get("datetime"):
             self.current.setdefault("datePublished", fields["datetime"])
@@ -64,10 +70,22 @@ class Discussion(HTMLParser):
             self.body = True
         if self.body and tag in ("p", "li", "br", "pre"):
             self.handle_data("\n")
+        # Only summary buttons contain counts. The picker repeats every
+        # emoji at the end of the page, outside the conversation.
+        if "js-reaction-group-button" in classes:
+            self.reaction = ""
         if match := re.fullmatch(r"Upvote: (\d+)", fields.get("aria-label") or ""):
-            self.current["interactionStatistic"] = [_counter("VoteAction", match[1])]
+            self.current.setdefault("interactionStatistic", []).append(
+                _counter("VoteAction", match[1])
+            )
 
     def handle_endtag(self, tag):
+        if tag == "button" and self.reaction is not None:
+            if match := re.fullmatch(r"(\S+?)\s*([0-9,]+)", self.reaction.strip()):
+                self.current.setdefault("interactionStatistic", []).append(
+                    reaction(match[1], match[2])
+                )
+            self.reaction = None
         if tag == "span":
             self.title = False
         if tag == "td" and self.body:
@@ -75,6 +93,8 @@ class Discussion(HTMLParser):
             self.body = False
 
     def handle_data(self, data):
+        if self.reaction is not None:
+            self.reaction += data
         if self.title:
             self.headline += data
         if self.body:
@@ -86,17 +106,33 @@ def message(raw, parent=None):
     # The original Markdown stays in the API response. The social preview
     # displays plain text, so do not print HTML image tags as prose.
     body = re.sub(r"<img\b[^>]*>", "", body, flags=re.I).strip()
+    user = raw.get("user") or raw.get("author") or {}
     item = _post(
         body,
-        (raw.get("user") or raw.get("author") or {}).get("login"),
+        user.get("login"),
         date=raw.get("created_at") or raw.get("submitted_at"),
         url=raw["html_url"],
         reply=parent,
     )
-    if reactions := raw.get("reactions"):
+    if "author" in item and user.get("html_url"):
+        item["author"]["url"] = user["html_url"]
+    reactions = raw.get("reactions") or {}
+    if reactions.get("total_count"):
+        emojis = {
+            "+1": "👍",
+            "-1": "👎",
+            "laugh": "😄",
+            "hooray": "🎉",
+            "confused": "😕",
+            "heart": "❤️",
+            "rocket": "🚀",
+            "eyes": "👀",
+        }
         item["interactionStatistic"] = [
-            _counter("ReactAction", reactions["total_count"]),
-        ]
+            reaction(emoji, reactions[key])
+            for key, emoji in emojis.items()
+            if reactions.get(key)
+        ] or [_counter("ReactAction", reactions["total_count"])]
     if raw.get("path"):
         item["about"] = raw["path"]
         item["text"] = raw["path"] + "\n" + body
@@ -122,7 +158,12 @@ def extract(url, api):
         parser.feed(api.fetch(link, accept="text/html").decode(errors="replace"))
         if not parser.root.get("articleBody"):
             return None
-        return {**parser.root, "headline": parser.headline.strip(), "isPartOf": repo}
+        return {
+            **parser.root,
+            "@type": "DiscussionForumPosting",
+            "headline": parser.headline.strip(),
+            "isPartOf": repo,
+        }
     if not kind:
         endpoint = (
             "tags/" + quote(unquote(tag.rstrip("/")), safe="") if tag else "latest"
@@ -182,16 +223,21 @@ def extract(url, api):
         if issue["pull_request"].get("merged_at"):
             result["creativeWorkStatus"] = "merged"
         reviews = page(f"pulls/{num}/reviews", "reviews.json")
-        result["comment"].extend(
-            message(r, issue["html_url"]) for r in reviews if r.get("body")
-        )
+        # A review can be a summary with several independent inline threads,
+        # or just an empty wrapper around a single code comment.
+        summaries = {
+            r["id"]: message(r, issue["html_url"]) for r in reviews if r.get("body")
+        }
+        result["comment"].extend(summaries.values())
         comments = page(f"pulls/{num}/comments", "review-comments.json")
         # GitHub review replies use the first comment ID, not their
         # position in the timeline or the associated review ID.
         rows = {c["id"]: message(c, issue["html_url"]) for c in comments}
         for c in comments:
             entry = rows[c["id"]]
-            parent = rows.get(c.get("in_reply_to_id"), result)
+            parent = rows.get(c.get("in_reply_to_id")) or summaries.get(
+                c.get("pull_request_review_id"), result
+            )
             entry["parentItem"] = {"@id": parent["url"]}
             parent.setdefault("comment", []).append(entry)
         if diff := api.fetch(

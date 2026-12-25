@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Mastodon",
+  "description": "Save Mastodon posts, earlier messages, replies, favourites and boosts.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_mastodon": {
+      "scheme": "https",
+      "domain": [
+        "mastodon.social",
+        "mastodon.online",
+        "fosstodon.org",
+        "infosec.exchange",
+        "hachyderm.io",
+        "mastodon.world",
+        "mstdn.social",
+        "mastodon.cloud",
+        "mas.to",
+        "mastodon.art",
+        "techhub.social",
+        "social.lol",
+        "mastodon.uno",
+        "mstdn.jp",
+        "mastodon.xyz",
+        "hcommons.social",
+        "sfba.social",
+        "chaos.social",
+        "social.coop",
+        "toot.community",
+        "toot.cafe",
+        "ruby.social",
+        "social.tchncs.de",
+        "mastodon.de",
+        "mastodon.scot",
+        "front-end.social",
+        "masto.ai",
+        "universeodon.com",
+        "mamot.fr",
+        "kolektiva.social",
+        "journa.host"
+      ],
+      "noresults": "No matching mastodon URL",
+      "navigation_file": "chrome/navigation.json"
+    }
+  },
+  "required_plugins": [],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "MASTODON_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save Mastodon posts, earlier messages, replies, favourites and boosts."
+    },
+    "MASTODON_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "x-fallback": "TIMEOUT",
+      "description": "Time limit in seconds for the entire capture"
+    }
+  },
+  "category": "text",
+  "display_order": 267,
+  "required_binaries": [],
+  "snapshot_display_name": "Mastodon",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "mastodon.json"
+}

@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Gitea",
+  "description": "Save issues and pull request conversations from Gitea and Forgejo.",
+  "screenshot": "screenshot.json",
+  "type": "object",
+  "additionalProperties": false,
+  "input_url_patterns": {
+    "on_Snapshot__55_gitea": {
+      "scheme": "https",
+      "domain": [
+        "gitea.com",
+        "codeberg.org",
+        "git.disroot.org",
+        "git.mills.io",
+        "git.fsfe.org",
+        "git.gitea.com",
+        "git.door43.org",
+        "git.privacyguides.org",
+        "git.woodpecker-ci.org",
+        "git.forgejo.org"
+      ],
+      "noresults": "No matching gitea URL",
+      "navigation_file": "chrome/navigation.json"
+    }
+  },
+  "required_plugins": [],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "GITEA_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save issues and pull request conversations from Gitea and Forgejo."
+    },
+    "GITEA_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "x-fallback": "TIMEOUT",
+      "description": "Time limit in seconds for the entire capture"
+    }
+  },
+  "category": "text",
+  "display_order": 266,
+  "required_binaries": [],
+  "snapshot_display_name": "Gitea",
+  "snapshot_output_group": "article_text",
+  "default_output_path": "gitea.json"
+}

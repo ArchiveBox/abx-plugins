@@ -43,7 +43,9 @@ function engagement(item) {
     if (!metric) continue;
     const type = String(metric.interactionType?.["@type"] || metric.interactionType).split("/").pop();
     const value = metric.userInteractionCount ?? metric.description;
-    if (value != null && labels[type]) {
+    if (type === "ReactAction" && metric.name && value != null) {
+      stats.push(metric.name + " " + value.toLocaleString());
+    } else if (value != null && labels[type]) {
       const label = Number(value) === 1 ? labels[type].replace(/s$/, "") : labels[type];
       const icon = /^[♥▲] /.test(label) ? label.slice(0,2) : "";
       stats.push(icon + value.toLocaleString() + " " + label.slice(icon.length));

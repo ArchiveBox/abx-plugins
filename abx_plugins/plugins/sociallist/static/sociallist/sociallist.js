@@ -80,9 +80,19 @@ function body(row, url, root) {
 }
 
 const number = new Intl.NumberFormat(undefined, {notation: 'compact', maximumFractionDigits: 1});
-function stats(row) {
+function votes(score) {
+    if (score == null || !Number.isFinite(Number(score))) return null;
+    const stat = el('span', 'abx-post-votes', number.format(score));
+    stat.title = Number(score).toLocaleString() + (Number(score) === 1 ? ' vote' : ' votes');
+    stat.setAttribute('aria-label', stat.title);
+    return stat;
+}
+
+function stats(row, showVotes = true) {
     const bar = el('div', 'abx-post-stats');
-    for (const [value, icon, label] of [[row.score,'▲','points'], [row.downvotes,'▼','downvotes'], [row.likes,'♥','likes'], [row.views,'','views']]) {
+    const score = showVotes && votes(row.score);
+    if (score) bar.append(score);
+    for (const [value, icon, label] of [[row.downvotes,'▼','downvotes'], [row.likes,'♥','likes'], [row.views,'','views']]) {
         if (value == null || !Number.isFinite(Number(value))) continue;
         const unit = Number(value) === 1 ? label.replace(/s$/, '') : label;
         const stat = el('span', null, (icon ? icon + ' ' : '') + number.format(value) + ' ' + unit);
@@ -100,7 +110,7 @@ function dateLabel(value) {
     return Number.isNaN(time.getTime()) ? String(value) : time.toISOString().slice(0, 10);
 }
 
-function replies(row, base, root, files) {
+function replies(row, base, root, files, preview = false) {
     if (!row.replies.length) return null;
     const panel = el('details', 'abx-post-replies');
     // Render only the visible level. A single board can have thousands of
@@ -113,7 +123,22 @@ function replies(row, base, root, files) {
         for (const child of current.replies) pending.push(child);
     }
     const label = count.toLocaleString() + (count === 1 ? ' reply' : ' replies');
-    panel.append(el('summary', null, row.count > count ? label + ' saved · ' + Number(row.count).toLocaleString() + ' total' : label));
+    const summary = el('summary');
+    const score = preview && votes(row.score);
+    if (score) summary.append(score);
+    summary.append(el('span', 'abx-post-toggle', row.count > count ? label + ' saved · ' + Number(row.count).toLocaleString() + ' total' : label));
+    if (preview) {
+        // Preserve lazy expansion. Read one comment as plain text without
+        // instantiating media or links for any of the collapsed replies.
+        const first = row.replies[0];
+        const snippet = el('span', 'abx-post-preview');
+        snippet.setAttribute('aria-hidden', 'true');
+        if (first.author) snippet.append(el('b', null, first.author + '  '));
+        const excerpt = first.html ? body(first, base).textContent : first.text;
+        if (typeof excerpt === 'string') snippet.append(excerpt.trim().slice(0, 240));
+        if (snippet.textContent) summary.append(snippet);
+    }
+    panel.append(summary);
     panel.addEventListener('toggle', () => {
         if (!panel.open || panel.childElementCount > 1) return;
         const section = el('section');
@@ -188,7 +213,8 @@ function render(template, row, files, multiple, root) {
     if (row.url) site.href = link(row.url, original)?.href || original;
     site.title = site.href;
     // Keep the logo or initial until an archived image actually loads.
-    const fallback = siteIcon(host);
+    const threadIcon = row.path === 'comments/comments.json' && document.querySelector('template[data-social-comments]');
+    const fallback = threadIcon?.content?.firstElementChild?.cloneNode(true) || siteIcon(host);
     header.prepend(fallback);
     if (header.dataset.favicon) {
         const icon = new Image(22, 22);
@@ -197,7 +223,7 @@ function render(template, row, files, multiple, root) {
         icon.src = header.dataset.favicon;
     }
     const time = header.querySelector('time');
-    if (row.author) header.insertBefore(el('b', null, row.author), time);
+    if (row.author && row.author !== site.textContent) header.insertBefore(el('b', null, row.author), time);
     if (row.date) time.textContent = dateLabel(row.date);
     else if (row.url && row.url !== original && row.replies.length) time.remove();
     else time.title = 'Date added';
@@ -210,28 +236,28 @@ function render(template, row, files, multiple, root) {
     const content = article.querySelector('.abx-post-content');
     if (row.title) title.textContent = row.title;
     if (typeof row.text === 'string' && row.text && !row.title && (multiple || row.replies.length || title.textContent.trim() === row.author || title.textContent.includes(row.text.slice(0, 32)))) title.remove();
-    const text = body(row, original, root);
-    if (text.querySelector('.abx-post-media') || text.textContent.trim() && text.textContent.trim() !== title.textContent.trim()) {
-        content.append(text);
-        requestAnimationFrame(() => {
-            if (!text.isConnected || text.scrollHeight <= text.clientHeight + 2) return;
-            const more = el('button', 'abx-post-more', 'Read more');
-            more.type = 'button';
-            more.onclick = () => { more.textContent = text.classList.toggle('expanded') ? 'Show less' : 'Read more'; };
-            text.after(more);
-        });
+    // A summary is a single link, even when the original includes HTML
+    // anchors or media. Prefer the reader, then the saved thread itself.
+    const excerpt = row.html ? body(row, original).textContent : row.text;
+    if (typeof excerpt === 'string' && excerpt.trim() && (!title.parentNode || excerpt.trim() !== title.textContent.trim())) {
+        const summary = el('a', 'abx-post-summary', excerpt.trim());
+        summary.href = content.dataset.article || title.href;
+        summary.dir = 'auto';
+        content.append(summary);
     }
     const media = mediaBox(files, row.media || []);
     if (media.childElementCount) article.append(media);
-    const bar = stats(row);
+    const bar = stats(row, !row.replies.length);
+    const comments = replies(row, original, root, files, true);
     if (row.link && row.link !== original) {
         const target = link(row.link, original);
-        if (target) bar.append(target);
+        if (target) header.append(target);
     }
-    if (!row.replies.length && row.count) bar.append(el('span', null, row.count + ' comments'));
-    if (bar.childElementCount) content.append(bar);
-    const comments = replies(row, original, root, files);
-    if (comments) article.append(comments);
+    if (!comments && row.count) bar.append(el('span', null, row.count + ' comments'));
+    if (comments) {
+        if (bar.childElementCount) comments.firstChild.prepend(bar);
+        article.append(comments);
+    } else if (bar.childElementCount) header.append(bar);
     return article;
 }
 

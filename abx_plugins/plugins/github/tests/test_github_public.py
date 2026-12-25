@@ -22,6 +22,22 @@ def test_discussion(tmp_path):
     assert reply["author"]["name"] == "pirate"
     assert reply["interactionStatistic"][0]["userInteractionCount"] >= 1
     assert "Much appreciated" in reply["comment"][0]["articleBody"]
+    assert reply["comment"][0]["parentItem"]["@id"] == reply["url"]
+    assert any(stat.get("name") == "👍" for stat in reply["interactionStatistic"])
+
+
+def test_issue_reactions(tmp_path):
+    result = capture_public(
+        Path(__file__).resolve().parents[1],
+        tmp_path,
+        "https://github.com/ArchiveBox/ArchiveBox/issues/1",
+    )
+    assert result["author"]["url"].endswith("/" + result["author"]["name"])
+    assert result["comment"][0]["parentItem"] == {"@id": result["url"]}
+    assert any(
+        stat["name"] == "👍" and stat["userInteractionCount"] >= 1
+        for stat in result["interactionStatistic"]
+    )
 
 
 def test_release(tmp_path):
@@ -33,3 +49,20 @@ def test_release(tmp_path):
     assert result["version"] == "v2.60.0"
     assert any(asset["name"].endswith(".deb") for asset in result["hasPart"])
     assert not list((tmp_path / "github").glob("*.deb"))
+
+
+def test_inline_review_reply(tmp_path):
+    result = capture_public(
+        Path(__file__).resolve().parents[1],
+        tmp_path,
+        "https://github.com/django/django/pull/22518",
+    )
+    thread = next(
+        c for c in result["comment"] if c["url"].endswith("#discussion_r5040817893")
+    )
+    reply = next(
+        c for c in thread["comment"] if c["url"].endswith("#discussion_r5051224459")
+    )
+    assert reply["parentItem"]["@id"] == thread["url"]
+    assert reply["author"]["name"] == "Builder106"
+    assert reply["about"] == thread["about"]

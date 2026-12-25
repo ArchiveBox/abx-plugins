@@ -72,11 +72,17 @@ function forum(records) {
 
 function post(node) {
     const author = node.author || node.owner || node.user || node.uploader || node.channel;
+    let score = node.score ?? node.upvoteCount ?? node.ups;
     const counters = objects(node.interactionStatistic).map(counter => {
         const action = String(counter.interactionType?.['@type'] ?? counter.interactionType ?? '').split('/').pop();
         const label = {ViewAction:'views', WatchAction:'views', LikeAction:'likes', VoteAction:'votes', DislikeAction:'dislikes', ShareAction:'shares', CommentAction:'comments', ReactAction:'reactions'}[action];
         const value = counter.userInteractionCount ?? counter.description;
         if (!value && value !== 0) return '';
+        if (action === 'VoteAction' && Number.isFinite(Number(value))) {
+            score ??= value;
+            return '';
+        }
+        if (action === 'ReactAction' && counter.name) return counter.name + ' ' + value.toLocaleString();
         if (action === 'ReactAction' && counter.description) return counter.description;
         const formatted = typeof value === 'number' ? value.toLocaleString() : value;
         const unit = counter.description === 'Saves' ? 'saves' : label;
@@ -104,7 +110,7 @@ function post(node) {
         author: nameOf(author) || node.author_name,
         date: node.datePublished || node.dateCreated || node.uploadDate || node.timestamp || node.date || node.created_utc || node.createTime,
         text: node.articleBody || node.text || node.selftext || node.body || node.full_text || node.content || node.caption?.text || node.caption || node.description || node.desc,
-        score: node.score ?? node.upvoteCount ?? node.ups, downvotes: node.downvoteCount ?? node.downs,
+        score, downvotes: node.downvoteCount ?? node.downs,
         likes: node.like_count ?? node.comment_like_count ?? node.likeCount ?? node.likes_count ?? node.favorite_count ?? node.stats?.diggCount ?? node.digg_count ?? (typeof node.likes === 'number' ? node.likes : null),
         views: node.view_count ?? node.stats?.playCount,
         count: node.commentCount ?? node.comment_count ?? node.num_comments ?? node.reply_count ?? node.stats?.commentCount,
@@ -170,9 +176,12 @@ export async function loadPosts(files, signal, source) {
     const [records, entry] = await Promise.all(['forumdl/forum.jsonl', channel].map(path => read(files[path], signal)));
     const pointers = typeof entry?.isBasedOn === 'string' || channel?.startsWith('whatsapp/');
     const [graph, meta] = !records?.length && (!entry || pointers)
-        ? await Promise.all(['seo/jsonld.json', 'seo/seo.json'].map(path => read(files[path], signal))) : [];
+        ? await Promise.all(['seo/jsonld.json', 'seo/seo.json'].map(path => read(files[path], signal)))
+        : channel === 'comments/comments.json' && !entry?.articleBody ? [null, await read(files['seo/seo.json'], signal)] : [];
     const seo = key => first(meta?.[key]);
-    let rows = forum(records);
+    // Generic forum exports flatten inline reviews and lose emoji counts.
+    const conversation = /^(github|gitlab|gitea|mastodon|bluesky|comments)\//.test(channel);
+    let rows = conversation && entry?.comment?.length ? [] : forum(records);
     if (!rows.length && entry) {
         // Resolve only local graph pointers emitted by the capture hooks.
         const ref = entry.isBasedOn;
@@ -180,7 +189,7 @@ export async function loadPosts(files, signal, source) {
             ? ref.split('#/')[1].split('/').reduce((obj, key) => obj?.[key], graph) : null;
         rows = objects(entry.itemListElement || [{...source, ...entry}]).map(item => {
             const row = post(item.item || item);
-            row.author ||= seo('og:title');
+            if (pointers) row.author ||= seo('og:title');
             if (ref === '../seo/seo.json') row.text ||= seo('og:description');
             row.path = channel;
             return row;

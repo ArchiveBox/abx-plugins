@@ -26,7 +26,9 @@ class PublicAPI:
         self.deadline = time.monotonic() + timeout
         self.remaining = 32 * 1024 * 1024
 
-    def fetch(self, url, *, optional=False, accept="application/json"):
+    def fetch(
+        self, url, *, optional=False, accept="application/json", response_headers=None
+    ):
         # All pages and attachments share the hook's time and byte budgets.
         # Public APIs need an identifiable user agent, never browser cookies.
         try:
@@ -41,6 +43,10 @@ class PublicAPI:
                 },
             )
             with urlopen(request, timeout=timeout) as response:
+                if response_headers is not None:
+                    response_headers.update(
+                        (k.lower(), v) for k, v in response.headers.items()
+                    )
                 limit = min(self.remaining, 8 * 1024 * 1024)
                 # Stack Exchange can gzip a response even without negotiation.
                 stream = (
