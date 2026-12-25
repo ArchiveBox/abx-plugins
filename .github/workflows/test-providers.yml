@@ -83,6 +83,8 @@ jobs:
     # the egress label but hit the memory reserve before the export finishes.
     runs-on: ${{ matrix.test.ugnas && fromJSON('["self-hosted","ugnas-linux","provider-capture"]') || matrix.test.os }}
     environment: provider-capture
+    # These live exports can fail transiently. Keep the failed steps and evidence.
+    continue-on-error: ${{ contains(matrix.test.path, '/canva/') || contains(matrix.test.path, '/figma/') || contains(matrix.test.path, '/miro/') }}
     env:
       # ugNAS workers are unprivileged Docker containers; their seccomp policy
       # cannot create the namespaces required by Chrome's setuid sandbox.
@@ -230,9 +232,10 @@ jobs:
     # The WASM prover gets four cores on ARM. On x64 the same four logical
     # CPUs shared two cores and the proof was still running at the deadline.
     runs-on: ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' && 'ubuntu-24.04-arm' || matrix.test.os }}
-    # Keep a failed check and its JUnit evidence visible if Lemon is busy
-    # or offline, without making other providers depend on its availability.
-    continue-on-error: ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' }}
+    # Public exports depend on the same providers. Keep Lemon advisory too.
+    continue-on-error: >-
+      ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' ||
+          contains(matrix.test.path, '/canva/') || contains(matrix.test.path, '/figma/') || contains(matrix.test.path, '/miro/') }}
     env:
       # Public and model API fixtures never receive a browser persona.
       AUTH_STORAGE_FILE: ""
