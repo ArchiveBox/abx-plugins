@@ -1304,6 +1304,25 @@ async function killZombieChrome(snapDir = null, options = {}) {
 // Chrome launching
 // ============================================================================
 
+function headlessGpuArgs(args) {
+  // Chrome handles desktop graphics itself. Without X11, headless Linux
+  // defaults to software even with a working Vulkan driver and render node.
+  if (process.platform !== "linux" || process.env.DISPLAY ||
+      args.some(arg => /^--(?:disable-gpu|use-gl|use-angle)(?:=|$)/.test(arg))) return [];
+
+  // Containers can see host PCI devices in sysfs without permission to use
+  // them. Check the actual render devices as the user launching Chrome.
+  for (const device of fs.globSync(["/dev/dri/renderD[0-9]*", "/dev/nvidia[0-9]*"])) {
+    try {
+      fs.accessSync(device, fs.constants.R_OK | fs.constants.W_OK);
+      return ["--use-angle=vulkan"];
+    } catch (error) {
+      if (!["ENOENT", "EACCES", "EPERM"].includes(error.code)) throw error;
+    }
+  }
+  return [];
+}
+
 /**
  * Launch Chromium and return the live browser process + browser-level CDP endpoint.
  *
@@ -1439,6 +1458,7 @@ async function launchChromium(options = {}) {
 
     // Headless mode
     ...(CHROME_HEADLESS ? ["--headless=new"] : []),
+    ...(CHROME_HEADLESS ? headlessGpuArgs([...baseArgs, ...extraArgs]) : []),
 
     // SSL certificate checking
     ...(CHROME_CHECK_SSL_VALIDITY ? [] : ["--ignore-certificate-errors"]),
@@ -6223,6 +6243,14 @@ async function ensureChromeSession(options = {}) {
         (lateBrowser) => lateBrowser.disconnect(),
       );
 
+      // Chrome can silently fall back to software. Report the actual renderer
+      // once per launch, without making diagnostics block the first page.
+      if (launchedNewBrowser) {
+        sendBrowserCommand(browser, "SystemInfo.getInfo").then(({ gpu }) => {
+          const { gpu_compositing, rasterization, webgl } = gpu.featureStatus;
+          console.error(`[*] Chrome GPU: ${gpu.auxAttributes.glRenderer || "unavailable"}; compositing=${gpu_compositing} raster=${rasterization} webgl=${webgl}`);
+        }).catch(error => console.error(`[*] Chrome GPU status unavailable: ${error.message}`));
+      }
       if (!reusingSession) await waitForBrowserPageReady({
         browser,
         timeoutMs: getEnvInt("CHROME_PAGE_READY_TIMEOUT_MS", 10000),
