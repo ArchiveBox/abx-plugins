@@ -79,6 +79,13 @@ ots verify hashes.json.ots</pre>
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.arrayBuffer();
       }).then(async bytes => {
+        // Chrome opens a sibling file:// JSON document in the viewer even
+        // with download set. Save the exact bytes we already read instead.
+        if (manifest.protocol === 'file:') {
+          const download = document.getElementById('manifest');
+          download.download = 'hashes.json';
+          download.href = URL.createObjectURL(new Blob([bytes], {type: 'application/json'}));
+        }
         const data = JSON.parse(new TextDecoder().decode(bytes));
         if (!/^[0-9a-f]{64}$/.test(data.root_hash)) throw new Error('Invalid Merkle root');
         const digest = await crypto.subtle.digest('SHA-256', bytes);
