@@ -10,7 +10,10 @@ class Host(Protocol):
         self,
         request: Any,
         domains: list[str],
-    ) -> dict[str, list[str]]: ...
+        *,
+        preferred: dict[str, str] | None = None,
+        fallbacks: bool = False,
+    ) -> dict[str, str] | dict[str, list[str]]: ...
 
     def download_reporters(
         self,

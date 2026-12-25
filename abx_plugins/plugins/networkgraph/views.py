@@ -93,6 +93,8 @@ def overview(host, request):
     total = 0
     for name, pattern, n in domains:
         total += n
+        if not name:
+            name = pattern = "(no domain)"
         if name in METADATA_DOMAINS:
             continue
         node = nodes.setdefault(
@@ -142,6 +144,8 @@ def redirect_target(original, results):
 
 
 def catalog(host, request, *, indexed=False, **filters):
+    if filters.get("domain") == "(no domain)":
+        filters["domain"] = ""
     page = host.collection_records(
         request,
         indexed=indexed,

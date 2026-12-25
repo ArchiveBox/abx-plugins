@@ -223,7 +223,9 @@ def graph_response(request, *, host, config, data, asset):
                 host, request, ids, request.GET.get("resolve") == "1"
             )
         elif scan == "icons":
-            result = host.domain_favicons(request, request.GET.getlist("domain"))
+            result = host.domain_favicons(
+                request, request.GET.getlist("domain"), fallbacks=True
+            )
         else:
             raise ValueError
     except ValueError:
