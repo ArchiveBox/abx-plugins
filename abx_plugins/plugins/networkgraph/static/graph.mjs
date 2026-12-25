@@ -189,14 +189,20 @@ async function loadLinks(i) {
     );
   await requests.get(i);
 }
+async function loadRoot(id) {
+  if (opened.has(id) || catalogDone) return;
+  const data = await readGraph("catalog", { root: id });
+  const size = rows.length;
+  addRecords(data.records);
+  opened.add(id);
+  // Nearby pages often have all of their parents and children in memory.
+  // Rebuilding the whole link index in that case would delay each click.
+  if (rows.length === size) return;
+  indexCatalog();
+  scope = scopeOf();
+}
 async function openSnapshot(i) {
-  if (!catalogDone && !opened.has(i)) {
-    const data = await readGraph("catalog", { root: rows[i][0] });
-    addRecords(data.records);
-    opened.add(i);
-    indexCatalog();
-    scope = scopeOf();
-  }
+  await loadRoot(rows[i][0]);
   await loadLinks(i);
 }
 function refreshGraph() {
@@ -209,13 +215,25 @@ function refreshGraph() {
       return;
     }
     cachedLinks = directLinks(focus);
-    if (!branch && !discovery?.hadLinks && cachedLinks.some((e) => e.kind === "links")) {
+    if (!options().has("relation") && !branch && !discovery?.hadLinks && cachedLinks.some((e) => e.kind === "links")) {
       relation = "links";
       showAux = false;
       discovery.hadLinks = true;
     }
     draw();
-  } else if (!domainView && zo === 1 && !pins().size && clusterIndex == null && !layout?.graph?.hot) {
+  } else if (domainView && !domainView.cluster && !anim) {
+    refreshDomain(domainView);
+  } else if (
+    !domainView &&
+    !openingDomain &&
+    !anim &&
+    zo === 1 &&
+    !dx &&
+    !dy &&
+    !pins().size &&
+    clusterIndex == null &&
+    !layout?.graph?.hot
+  ) {
     render();
   }
 }
@@ -263,7 +281,7 @@ async function loadConnected() {
   scope = scopeOf();
 }
 function domainPage(d, more = false) {
-  if (!more && domainCursors.has(d)) return;
+  if (!counts.has(d) || (!more && domainCursors.has(d))) return;
   if (loadingDomains.has(d)) return loadingDomains.get(d);
   const request = readGraph("catalog", { domain: counts.get(d)?.scope, after: domainCursors.get(d) })
     .then((page) => {
@@ -275,6 +293,46 @@ function domainPage(d, more = false) {
     .finally(() => loadingDomains.delete(d));
   loadingDomains.set(d, request);
   return request;
+}
+// Domain rows contain scoped parent IDs, but the corresponding pages may
+// be years apart in the catalog. Seek directly to those crawl neighborhoods
+// and read local link manifests before the collection-wide scan catches up.
+async function expandDomain(d, ticket, selected) {
+  const active = () => ticket === requestNumber && domainView?.d === d;
+  const ids = scope.byHost.get(d) || [];
+  if (!summaryData || !ids.length || !active()) return;
+  const batch = summaryData.batch;
+  const roots = new Map();
+  if (selected != null) roots.set(selected, selected);
+  for (const i of ids) {
+    if (parents[i] && !byID.has(parents[i])) roots.set(parents[i], i);
+  }
+  // An outgoing crawl can have no DOM extraction. Use the recorded
+  // domain pair to decide when to look for children, never as a page edge.
+  if (!catalogDone && summaryData.links.some((e) => e.source === hosts[d])) {
+    for (const i of ids) if (!children.has(i) && roots.size < batch) roots.set(i, i);
+  }
+  const targets = [...new Set(roots.values())].slice(0, batch);
+  for (let n = 0; !catalogDone && active() && n < targets.length; n += 2) {
+    await Promise.all(targets.slice(n, n + 2).map((i) => loadRoot(rows[i][0])));
+    if (active()) await refreshDomain(domainView);
+  }
+  if (view === "crawl" || !active()) return;
+  // One representative per URL first. Bound interactive reads even for
+  // very large sites; the ongoing scan supplies the remaining references.
+  const sources = new Set();
+  for (const p of domainView.pages.values()) {
+    const i = p.list.find((i) => pendingSources.has(i) && !requests.has(i));
+    if (i != null) sources.add(i);
+    if (sources.size >= batch * 3) break;
+  }
+  const queue = [...sources];
+  for (let n = 0; active() && n < queue.length; n += batch) {
+    const chunk = queue.slice(n, n + batch).filter((i) => !scanned.has(i) && !requests.has(i));
+    if (!chunk.length) continue;
+    await readSources(chunk);
+    if (active()) await refreshDomain(domainView);
+  }
 }
 const triedIcons = new Set();
 let iconTimer;
@@ -327,15 +385,7 @@ async function load() {
     await render();
     started = true;
   };
-  if (snapshot) {
-    const data = await readGraph("catalog", { root: snapshot });
-    addRecords(data.records);
-    if (!byID.has(snapshot)) throw Error("Snapshot unavailable");
-    indexCatalog();
-    opened.add(byID.get(snapshot));
-    location.hash = route(byID.get(snapshot));
-    await show();
-  }
+  if (graphRoute().startsWith("#collection/snapshot/")) await show();
   summaryData = await readGraph("overview");
   for (const node of summaryData.nodes) counts.set(hostId(node.id), node);
   if (summaryData.sampled <= 1024) await morePages();

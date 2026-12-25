@@ -36,8 +36,7 @@ let scope,
   zo = 1,
   dx = 0,
   dy = 0,
-  layout,
-  trail = [];
+  layout;
 const byID = new Map(),
   children = new Map(),
   referenced = new Map();
@@ -252,31 +251,37 @@ function scopeName() {
 function route(s = -1, v = "") {
   return "#collection" + (s >= 0 ? "/snapshot/" + rows[s][0] : v ? "/" + v : "");
 }
+// The viewer runs in a same-origin srcdoc. Its own hash is invisible in
+// the address bar. Keep the list query (including smart folders) intact.
+function graphRoute() {
+  const hash = parent.location.hash;
+  return /^#collection(?:[/?]|$)/.test(hash) ? hash : snapshot ? "#collection/snapshot/" + snapshot : route();
+}
+function options(hash = graphRoute()) {
+  return new URLSearchParams(hash.split("?")[1]);
+}
+function writeRoute(hash, push = false) {
+  if (!frameElement?.isConnected || hash === graphRoute()) return;
+  const { history, location } = parent;
+  const state = { ...history.state };
+  if (push) state.networkgraph = graphRoute();
+  history[push ? "pushState" : "replaceState"](state, "", location.pathname + location.search + hash);
+}
 function navigate(h) {
-  if (location.hash === h) return;
-  trail.push(location.hash || "#collection");
-  location.hash = h;
+  if (graphRoute() === h) return;
+  writeRoute(h, true);
+  render();
 }
 function page(i) {
-  rememberZoom();
-  navigate(route(i));
+  if (rows[i]) navigate(route(i));
 }
 function goBack() {
-  if (view === "overlaps" && !domainView && zo === 1 && layout?.graph?.single && !trail.length) {
-    location.hash = overlapURL(layout.graph.center);
-    return;
-  }
-  if (focus >= 0 && branch) {
-    focusLinks(null);
-    return;
-  }
-  if (stepOut()) return;
-  if (clusterIndex != null) {
-    openCluster(null);
-    return;
-  }
-  if (trail.length) location.hash = trail.pop();
-  else location.hash = route();
+  if (focus >= 0 && branch) return focusLinks(null);
+  if (parent.history.state?.networkgraph) return parent.history.back();
+  if (domainView || (focus < 0 && zo > 1)) return fitMap();
+  if (layout?.graph?.single) return navigate(overlapURL(layout.graph.center));
+  writeRoute(route());
+  render();
 }
 let renderID = 0,
   reading = false;
@@ -286,15 +291,24 @@ async function render() {
   if ($("pause")) clearTimeout(expandTimer);
   $("pause").hidden = true;
   reading = false;
-  const hash = location.hash;
+  const hash = graphRoute();
+  resetZoom();
   $("menu").hidePopover();
-  const [path, query = ""] = location.hash.slice(1).split("?"),
+  const [path, query = ""] = hash.slice(1).split("?"),
     opts = new URLSearchParams(query),
     parts = path.split("/");
+  const root = parts[1] === "snapshot" ? parts[2] : null;
+  // A pasted snapshot link can refer to a row far beyond the first catalog page.
+  if (root && !byID.has(root) && /^[a-f0-9]{32}$/i.test(root)) {
+    reading = true;
+    await loadRoot(root);
+    if (id !== renderID) return;
+    reading = false;
+  }
   if (!scope || scope.dirty) {
     scope = scopeOf();
   }
-  focus = parts.includes("snapshot") ? byID.get(parts.at(-1)) ?? -1 : -1;
+  focus = byID.get(root) ?? -1;
   if (!scope.keep.has(focus)) focus = -1;
   view = ["links", "crawl", "domains", "urls", "overlaps"].includes(parts.at(-1))
     ? parts.at(-1)
@@ -303,10 +317,6 @@ async function render() {
     : scope.links.size
     ? "links"
     : "domains";
-  if (focus < 0 && previousMap?.hash === (location.hash || "#collection")) {
-    restore = previousMap;
-    previousMap = null;
-  } else if (focus < 0 && view !== "overlaps") previousMap = null;
   if (focus >= 0) {
     const i = focus;
     // ResizeObserver and late worker responses can otherwise render the
@@ -329,7 +339,7 @@ async function render() {
     } catch {
       linkCounts[i] = null;
     }
-    if (id !== renderID || hash !== location.hash) return;
+    if (id !== renderID || hash !== graphRoute()) return;
     reading = false;
   }
   $("find").disabled = $("layer").disabled = false;
@@ -350,7 +360,7 @@ async function render() {
     $("story").textContent = name(focus);
     $("story").title = name(focus);
   }
-  $("back").disabled = focus < 0 && !trail.length && (!location.hash || location.hash === "#collection");
+  $("back").disabled = focus < 0 && hash === route() && !parent.history.state?.networkgraph;
   $("views").replaceChildren();
   $("filter").hidden = focus < 0;
   $("direct").hidden = focus < 0;
@@ -393,7 +403,6 @@ async function render() {
     }
   $("layer").onchange = () => {
     const d = domainView?.d;
-    if (d != null && $("layer").value === "overlaps") rememberZoom();
     navigate(
       $("layer").value === "overlaps" && layout.groups.get(d)?.mix?.length > 1
         ? overlapURL(d)
@@ -405,44 +414,33 @@ async function render() {
   $("next").title = focus >= 0 ? "Next snapshot" : "Next folder";
   $("shuffle").title = focus >= 0 ? "Random snapshot" : "Random folder";
   document.title = (focus >= 0 ? short(name(focus), 56) : scopeName()) + " · ArchiveBox Graph";
-  rebuild();
-  if (focus < 0 && view !== "urls" && opts.has("zoom"))
-    requestAnimationFrame(async () => {
-      // The initial resize can replace the scene while the worker is
-      // running. Resolve deep links against the current geometry.
-      let scene;
-      do {
-        scene = layout;
-        await scene.ready;
-      } while (scene !== layout && location.hash === hash);
-      if (location.hash !== hash) return;
-      if (zo !== 1) return;
-      const d = hosts.indexOf(opts.get("zoom"));
-      if (!scope.byHost.has(d)) return;
-      if (opts.has("map") && layout.groups.has(d)) {
-        const p = mapPoint(d),
-          z = clamp(Number(opts.get("map")) || 3, 1.3, 6);
-        if (p) {
-          layout.graph.center = d;
-          fly(z, layout.w / 2 - p.x * z, layout.h / 2 - p.y * z);
-        }
-      } else zoomDomain(d);
-    });
-  if (opts.has("domain"))
-    requestAnimationFrame(async () => {
-      // The initial resize can replace the scene while the worker is
-      // running. Resolve deep links against the current geometry.
-      let scene;
-      do {
-        scene = layout;
-        await scene.ready;
-      } while (scene !== layout && location.hash === hash);
-      if (location.hash !== hash) return;
-      const d = hosts.indexOf(opts.get("domain"));
-      if (layout.groups.has(d)) select(d);
-    });
+  if (focus >= 0) {
+    if (["links", "crawl", "other"].includes(opts.get("relation"))) relation = opts.get("relation");
+    if (Object.hasOwn(typeName, opts.get("status"))) linkFilter = opts.get("status");
+    const dir = ["in", "out"].includes(opts.get("dir")) ? opts.get("dir") : undefined;
+    const d = opts.has("host") ? hostId(opts.get("host")) : undefined;
+    if (dir || d != null)
+      branch = {
+        dir,
+        d,
+        redirect: opts.has("redirect") || undefined,
+        offset: Math.max(0, Number(opts.get("offset")) || 0),
+      };
+  }
+  rebuild(false);
 }
-function rebuild() {
+function rebuild(sync = true) {
+  if (sync && focus >= 0) {
+    const opts = new URLSearchParams({ relation });
+    if (showAux) opts.set("all", "1");
+    if (targetDepth !== 3) opts.set("hops", targetDepth);
+    if (linkFilter !== "all") opts.set("status", linkFilter);
+    if (branch?.dir) opts.set("dir", branch.dir);
+    if (branch?.d != null) opts.set("host", hosts[branch.d]);
+    if (branch?.redirect) opts.set("redirect", "1");
+    if (branch?.offset) opts.set("offset", branch.offset);
+    writeRoute(route(focus) + "?" + opts);
+  }
   if (reading) return;
   if (view === "snapshot")
     Array.from($("views").children).forEach((b, i) => b.classList.toggle("active", i === targetDepth - 1));
@@ -631,7 +629,13 @@ function draw() {
     w = map.clientWidth,
     h = map.clientHeight;
   if (w < 10 || h < 10) return;
-  layout = { hash: location.hash, w, h, small: w < 740, nodes: new Map(), edges: [], groups: new Map(), taken: [] };
+  if (domainView && layout && (layout.w !== w || layout.h !== h)) {
+    // The iframe changes size when the library sidebars open or close.
+    // Preserve the camera center in the new plot.
+    dx += (w - layout.w) / 2;
+    dy += (h - layout.h) / 2;
+  }
+  layout = { hash: graphRoute(), w, h, small: w < 740, nodes: new Map(), edges: [], groups: new Map(), taken: [] };
   $("points").replaceChildren();
   $("net").replaceChildren();
   $("empty").hidden = true;
@@ -639,6 +643,7 @@ function draw() {
     detailGraph();
     highlight(null);
     prepareZoom();
+    restorePosition(layout);
   } else {
     $("detail").hidden = true;
     sprites.clear();
@@ -649,7 +654,10 @@ function draw() {
     }, 160);
     scene.ready = overview()
       .then(() => {
-        if (layout === scene && scene.graph) $("empty").hidden = true;
+        if (layout === scene) {
+          if (scene.graph) $("empty").hidden = true;
+          if (!domainView) restorePosition(scene);
+        }
       })
       .catch((e) => {
         if (layout === scene) blank(e.message);
@@ -936,7 +944,18 @@ function bind() {
     ];
     browse("Data & coverage", "", lines, (p, s) => el(p, "p", "", s));
   };
-  window.addEventListener("hashchange", render);
+  // The admin replaces this iframe when the search changes. Release its
+  // parent listener so discarded workers and handlers aren't retained.
+  const list = parent.location.pathname + parent.location.search;
+  const change = () => {
+    if (!frameElement?.isConnected) return;
+    // The admin streams a new search into the same document. History
+    // across searches must restore its queryset before resolving a node.
+    if (list !== parent.location.pathname + parent.location.search) parent.location.reload();
+    else render();
+  };
+  parent.addEventListener("popstate", change);
+  window.addEventListener("pagehide", () => parent.removeEventListener("popstate", change));
   window.addEventListener("keydown", (e) => {
     if (
       dialog.open ||

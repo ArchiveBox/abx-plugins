@@ -109,10 +109,7 @@ function trackLink(node, e, key) {
 }
 let branch = null;
 function zoomFromSnapshot() {
-  if (previousMap) {
-    returnToMap();
-    return;
-  }
+  if (parent.history.state?.networkgraph) return goBack();
   navigate(route(-1, "domains") + "?zoom=" + encodeURIComponent(domain(focus)));
 }
 function focusLinks(next) {
@@ -187,7 +184,7 @@ function detailGraph() {
     top = $("direct");
   if (!cachedLinks) {
     cachedLinks = directLinks(focus);
-    if (!cachedLinks.some((e) => e.kind === "links")) {
+    if (!options().has("relation") && !cachedLinks.some((e) => e.kind === "links")) {
       relation = cachedLinks.some((e) => e.kind === "crawl")
         ? "crawl"
         : cachedLinks.some((e) => e.kind === "other")

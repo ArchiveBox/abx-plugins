@@ -1,14 +1,16 @@
 "use strict";
 let domainView,
-  previousMap,
+  openingDomain = false,
   anim,
   aim,
-  restore,
+  panTimer,
   requestNumber = 0;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sprites = new Map();
 function resetZoom() {
   requestNumber++;
+  openingDomain = false;
+  clearTimeout(panTimer);
   stopMotion();
   domainView = null;
   zo = 1;
@@ -24,7 +26,7 @@ function resetZoom() {
 // and level in the key so a domain and one of its pages cannot collide.
 const moved = new Map();
 function pins(v = domainView) {
-  const id = [view, view === "overlaps" ? location.hash : clusterIndex, focus, relationKey(), v?.d].join("/");
+  const id = [view, view === "overlaps" ? layout.graph?.center : clusterIndex, focus, relationKey(), v?.d].join("/");
   if (!moved.has(id)) moved.set(id, new Map());
   return moved.get(id);
 }
@@ -80,14 +82,6 @@ function prepareZoom() {
       : "Drag a node · Scroll to zoom";
     $("caption").prepend(hint);
   }
-  if (restore && restore.hash === (location.hash || "#collection")) {
-    const r = restore;
-    restore = null;
-    zo = r.z;
-    dx = r.x;
-    dy = r.y;
-    domainView = r.domainView;
-  }
   paint();
 }
 function mapPoint(d) {
@@ -100,8 +94,8 @@ function sprite(key, create) {
   b.used = true;
   return b;
 }
-async function snapshotView(d, x, y, base) {
-  const cluster = layout.graph.urls ? layout.graph.nodes.get(d) : null;
+async function snapshotView(d, x, y, base, previous) {
+  const cluster = layout.graph?.urls ? layout.graph.nodes.get(d) : null;
   const back = { z: zo, x: dx, y: dy },
     ids = cluster ? cluster.vertices.flatMap((n) => layout.graph.members[n]) : scope.byHost.get(d),
     pages = new Map(),
@@ -118,6 +112,12 @@ async function snapshotView(d, x, y, base) {
   function endpoint(i, u) {
     const k = i >= 0 ? family(i) : null;
     if (pages.has(k)) return pages.get(k);
+    // Keep a same-site path concrete. Folding it into the already open
+    // domain would turn the link into a button that zooms back into itself.
+    if (i < 0 && u[0] === d) {
+      if (!outside.has(u[6])) outside.set(u[6], { ...node(u[6], -1), path: u[2] || "/", target: u[1] + u[2] });
+      return outside.get(u[6]);
+    }
     const host = i >= 0 ? rows[i][1] : u[0];
     if (!outside.has(host)) outside.set(host, node("h" + host, null, host));
     return outside.get(host);
@@ -126,13 +126,22 @@ async function snapshotView(d, x, y, base) {
   // profile repeated in footers is different from 66 distinct articles.
   function connect(s, t, crawl, u) {
     if (cluster && (t < 0 || !pages.has(family(s)) || !pages.has(family(t)))) return;
-    if (!scope.keep.has(s) || (!scope.keep.has(t) && (crawl || !u || u[0] === d))) return;
+    if (!scope.keep.has(s) || (crawl && !scope.keep.has(t))) return;
+    // Favor distinct, non-navigation links. Cap uncaptured paths per
+    // source and per map so one menu cannot displace the actual pages.
+    if (!crawl && t < 0 && u[0] === d) {
+      const page = pages.get(family(s));
+      if (!page || scope.repeated(s, u) || (!outside.has(u[6]) && (outside.size >= 96 || page.paths?.size >= 4)))
+        return;
+      (page.paths ??= new Set()).add(u[6]);
+    }
     const a = endpoint(s),
       b = endpoint(t, u);
-    if (b.host != null) b.source ??= s;
+    if (b.host != null || b.path) b.source ??= s;
     if (a === b) return;
     const common = !crawl && (cluster || rows[s][1] === d) && scope.repeated(s, u);
-    if (!crawl && rows[s][1] !== d && scope.repeated(s, u)) return;
+    // Inbound links already collapse to one arrow per referring domain
+    // and target page. Even a site-wide footer can be its only backlink.
     if (common) {
       a.repeated ??= new Set();
       a.repeated.add(b);
@@ -153,8 +162,7 @@ async function snapshotView(d, x, y, base) {
       for (const j of children.get(i) || []) if (rows[j][1] !== d) connect(i, j, true);
     }
     if (view !== "crawl") {
-      for (const u of rowsFor(i))
-        if (domLink(u) && !background(u) && (view !== "combined" || scope.byHost.has(u[0]))) connect(i, u[3], false, u);
+      for (const u of rowsFor(i)) if (domLink(u) && !background(u)) connect(i, u[3], false, u);
     }
   }
   if (view !== "crawl")
@@ -162,6 +170,16 @@ async function snapshotView(d, x, y, base) {
       for (const { i, u } of reverseLinks.get(key) || [])
         if (rows[i][1] !== d && domLink(u) && !background(u)) connect(i, p.i, false, u);
     }
+  // A refresh can cover thousands of unrelated captures. Reuse the
+  // existing layout until this domain actually gains a page or an edge.
+  const signature = [...edges.keys()];
+  if (
+    previous &&
+    pages.size === previous.total &&
+    previous.signature.length === signature.length &&
+    signature.every((key, i) => key === previous.signature[i])
+  )
+    return previous;
   const nodes = [...pages.values(), ...outside.values()];
   const links = [...edges.values()];
   const outgoing = new Map();
@@ -179,7 +197,21 @@ async function snapshotView(d, x, y, base) {
     if (p.list.length) p.i = p.list[0];
   }
   const tree = await layoutGraph(nodes, links);
-  return { d, x, y, base, tree, cluster, connected: !!links.length, total: pages.size, px: 0, py: 0, back };
+  return {
+    d,
+    x,
+    y,
+    base,
+    tree,
+    pages,
+    signature,
+    cluster,
+    connected: !!links.length,
+    total: pages.size,
+    px: 0,
+    py: 0,
+    back,
+  };
 }
 function paintGraph(v) {
   const { w, h, small } = layout,
@@ -187,9 +219,12 @@ function paintGraph(v) {
     layer = $("detail");
   const ratio = overview ? zo : zo / v.base,
     open = overview ? 1 : clamp((ratio - 0.54) / 0.46, 0, 1);
+  // Independent axis fitting would stretch four URLs to the edges of
+  // a desktop monitor. Fit small neighborhoods around their common center.
+  const breadth = overview ? Infinity : Math.max(2, Math.sqrt(v.total + v.signature.length)) * 132;
   const scale = ratio * (0.18 + 0.82 * open),
-    width = (w - 82) * scale,
-    height = (h - 86) * scale;
+    width = Math.min(w - 82, breadth * 1.4) * scale,
+    height = Math.min(h - 86, breadth) * scale;
   if (!overview) {
     v.px = clamp(v.px, -width / 2, width / 2);
     v.py = clamp(v.py, -height / 2, height / 2);
@@ -235,11 +270,12 @@ function paintGraph(v) {
       .quadtree()
       .x((p) => p.sx)
       .y((p) => p.sy);
-  const extra = v.hot?.repeated;
+  const active = v.hot || v.selected;
+  const extra = active?.repeated;
   candidates.sort(
     (a, b) =>
       Number(b === v.focused) - Number(a === v.focused) ||
-      Number(b === v.hot) - Number(a === v.hot) ||
+      Number(b === active) - Number(a === active) ||
       Number(!!b.original) - Number(!!a.original) ||
       Number(!!extra?.has(b)) - Number(!!extra?.has(a)) ||
       Number(b.key === v.center) - Number(a.key === v.center) ||
@@ -259,7 +295,14 @@ function paintGraph(v) {
       }
     }
     if (v.grouped && !v.single && !p.core && p.key !== v.center && ratio < (p.satellite ? 3.8 : 1.32)) continue;
-    if (!overview && !p.degree && !extra?.has(p) && (p.host != null || (v.connected && ratio < 1.6))) continue;
+    if (
+      !overview &&
+      !p.degree &&
+      p !== v.selected &&
+      !extra?.has(p) &&
+      (p.host != null || (v.total > 30 && v.connected && ratio < 1.6))
+    )
+      continue;
     p.sx = cx + p.x * width;
     p.sy = cy + p.y * height;
     p.r =
@@ -282,7 +325,7 @@ function paintGraph(v) {
         ? p.r + 19
         : Math.max(p.r + (overview ? 18 : 11), (overview ? 60 : 43) / Math.sqrt(ratio));
     if (!v.bands && !(p.original && (!v.grouped || p.core)) && used.find(p.sx, p.sy, separation)) continue;
-    if (p.host == null || overview) v.visible.push(p);
+    if (overview || (p.host == null && !p.path)) v.visible.push(p);
     visible.add(p);
     used.add(p);
   }
@@ -295,7 +338,7 @@ function paintGraph(v) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(res, 0, 0, res, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  const hot = visible.has(v.hot) ? v.hot : null,
+  const hot = visible.has(active) ? active : null,
     near = new Set([hot]);
   // A single shared vertex and disjoint sets of actual peers keep the
   // overlap visible without cloning a domain or drawing inferred arrows.
@@ -619,9 +662,22 @@ function paintGraph(v) {
         (event) => {
           // A pointer click inspects a page without replacing the map during
           // a drag. Touch and keyboard activation still open it directly.
-          if (!site) {
+          if (p.path) {
+            navigate(route(p.source) + "?" + new URLSearchParams({ relation: "links", dir: "out", host: hosts[d] }));
+          } else if (!site) {
             if (!event.detail || event.pointerType === "touch") page(i);
-            else b.focus({ preventScroll: true });
+            else {
+              v.selected = p;
+              b.focus({ preventScroll: true });
+              paint();
+              savePosition();
+              // A page may have been coalesced during the overview scan.
+              // Read its exact destinations and scoped parent/children now.
+              if (domainView === v && !v.cluster)
+                openSnapshot(i)
+                  .then(() => refreshDomain(v))
+                  .catch(reportReadError);
+            }
           } else if (v.urls) zoomDomain(p.key);
           else if (overview) select(host);
           else if (site && scope.byHost.has(host)) zoomDomain(host);
@@ -629,7 +685,8 @@ function paintGraph(v) {
         },
         site ? "site" : "pageNode"
       );
-      if (!site) b.ondblclick = () => page(i);
+      if (p.path) b.classList.add("indexed");
+      else if (!site) b.ondblclick = () => page(i);
       if (site) {
         icon(b, host);
         b.classList.toggle("outside", !scope.byHost.has(host));
@@ -658,6 +715,7 @@ function paintGraph(v) {
     });
     b.style.setProperty("--color", color);
     b.graphNode = p;
+    if (!site && !p.path) b.setAttribute("aria-pressed", String(p === v.selected));
     const bands = memberships(p);
     const inset = p === v.hub ? 10 : bands?.length ? 4 : 0;
     b.style.transform = "translate(" + (x - r + inset) + "px," + (y - r + inset) + "px)";
@@ -668,12 +726,16 @@ function paintGraph(v) {
     label.hidden = true;
     const topic =
       p.sameSite && (rows[p.lead][5] || rows[p.lead][7]?.split("/").filter(Boolean).at(-1)?.replaceAll("-", " "));
-    const text = site ? topic || hosts[host] : rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
+    const text = site
+      ? topic || hosts[host]
+      : p.path || rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
     const n = v.urls ? p.vertices.length : site ? domainSize(host) : list.length;
     const title = v.urls
       ? (topic ? hosts[host] + " · " : "") + text + " · " + num(n) + " pages in cluster"
       : site
       ? text + " · " + num(n) + " snapshots in scope"
+      : p.path
+      ? p.target + " · Indexed link"
       : url(i) +
         " · " +
         rows[i][6] +
@@ -782,7 +844,6 @@ function paintGraph(v) {
         layer,
         "",
         () => {
-          rememberZoom();
           navigate(overlapURL(host));
         },
         "shares"
@@ -875,8 +936,8 @@ function paint() {
     }
     return;
   }
-  if (!layout.graph) return;
-  if (view === "combined" || layout.graph.bands) {
+  if (!layout.graph && !domainView) return;
+  if (view === "combined" || layout.graph?.bands) {
     const g = domainView && layout.groups.get(domainView.d);
     const hint = $("caption").querySelector(".zoomHint");
     if (hint) hint.hidden = !!domainView;
@@ -888,11 +949,10 @@ function paint() {
         hosts[g.d] + " · " + num(g.mix.length) + " clusters ↗",
         () => {
           const dest = overlapURL(g.d);
-          if (location.hash === dest) {
+          if (graphRoute() === dest) {
             fitMap();
             return;
           }
-          rememberZoom();
           navigate(dest);
         },
         "openOverlap"
@@ -913,40 +973,75 @@ function paint() {
       b.remove();
     }
 }
-function rememberZoom() {
-  if (focus >= 0) return;
-  if (domainView) domainView.hot = null;
-  previousMap = zo > 1 ? { z: zo, x: dx, y: dy, domainView, hash: location.hash || "#collection" } : null;
-}
-function returnToMap() {
-  if (!previousMap) return false;
-  restore = previousMap;
-  previousMap = null;
-  if (trail.at(-1) === restore.hash) trail.pop();
-  location.hash = restore.hash;
-  return true;
-}
-function stepOut() {
-  if (focus >= 0 && previousMap && trail.at(-1) === previousMap.hash) return returnToMap();
-  if (focus < 0 && domainView) {
-    leaveDomain();
-    return true;
+// Persist normalized offsets from the map or domain center. Screen pixels
+// would land on the wrong region after resizing or sharing across devices.
+function savePosition(push = false) {
+  clearTimeout(panTimer);
+  if (!layout || reading || anim || openingDomain) return;
+  const hash = graphRoute(),
+    opts = options(hash),
+    v = domainView;
+  const { w, h } = layout;
+  for (const key of ["zoom", "domain", "selected", "map", "x", "y", "urlcluster", "center"]) opts.delete(key);
+  if (v?.cluster) opts.set("urlcluster", rows[v.cluster.lead][0]);
+  else if (v) opts.set("zoom", hosts[v.d]);
+  if (v?.selected) opts.set("selected", rows[v.selected.i][0]);
+  if (zo !== (v?.base ?? 1)) opts.set("map", +zo.toFixed(4));
+  // Anchor a close-up to a real domain when possible. A new partition
+  // can move it far from its old coordinates while references stream in.
+  let anchor;
+  if (!v && zo > 1 && layout.graph?.nodes && !layout.graph.urls) {
+    const nearest = layout.graph.visible.reduce(
+      (best, p) =>
+        !best || Math.hypot(p.sx - w / 2, p.sy - h / 2) < Math.hypot(best.sx - w / 2, best.sy - h / 2) ? p : best,
+      null
+    );
+    if (nearest) {
+      opts.set("center", hosts[nearest.host]);
+      anchor = mapPoint(nearest.key);
+    }
   }
-  if (focus < 0 && zo > 1) {
-    fitMap();
-    return true;
+  const x = ((v?.x ?? anchor?.x ?? w / 2) * zo + dx + (v?.px || 0)) / w - 0.5;
+  const y = ((v?.y ?? anchor?.y ?? h / 2) * zo + dy + (v?.py || 0)) / h - 0.5;
+  if (Math.abs(x) > 0.00001) opts.set("x", +x.toFixed(5));
+  if (Math.abs(y) > 0.00001) opts.set("y", +y.toFixed(5));
+  writeRoute(hash.split("?")[0] + (opts.size ? "?" + opts : ""), push);
+  $("back").disabled = graphRoute() === route() && !parent.history.state?.networkgraph;
+}
+function restorePosition(scene) {
+  if (layout !== scene) return;
+  const opts = options();
+  const host = opts.get("zoom") || opts.get("domain");
+  let d = hostIndex.get(host);
+  if (scene.graph?.urls && opts.has("urlcluster")) {
+    const i = byID.get(opts.get("urlcluster"));
+    d = [...scene.graph.nodes.values()].find((p) => p.vertices.some((k) => scene.graph.members[k].includes(i)))?.key;
   }
-  return false;
+  if (focus < 0 && d != null && (scene.graph?.urls || (view !== "urls" && scope.byHost.has(d)))) {
+    zoomDomain(d, opts);
+    return;
+  }
+  if (opts.has("map") || opts.has("x") || opts.has("y")) {
+    zo = clamp(Number(opts.get("map")) || 1, focus >= 0 ? 0.65 : 1, focus >= 0 ? 3 : 40);
+    const center = hostIndex.get(opts.get("center"));
+    const anchor = mapPoint(center);
+    if (anchor) scene.graph.focused = scene.graph.nodes.get(center);
+    dx = scene.w * (0.5 + clamp(Number(opts.get("x")) || 0, -zo / 2, zo / 2)) - (anchor?.x ?? scene.w / 2) * zo;
+    dy = scene.h * (0.5 + clamp(Number(opts.get("y")) || 0, -zo / 2, zo / 2)) - (anchor?.y ?? scene.h / 2) * zo;
+    paint();
+  }
 }
 function leaveDomain() {
   if (!domainView) return;
   const { x, y, back } = domainView;
   domainView = null;
+  requestNumber++;
   if (back.z > 1.18) fly(back.z, back.x, back.y);
   else fly(3.6, layout.w / 2 - x * 3.6, layout.h / 2 - y * 3.6);
 }
 function fitMap() {
   requestNumber++;
+  openingDomain = false;
   domainView = null;
   if (layout?.graph && !layout.graph.bands) delete layout.graph.center;
   if (layout?.graph) delete layout.graph.focused;
@@ -978,7 +1073,10 @@ function fly(z, x, y, landing = null, anchor = null) {
       v.py *= zo / before;
       v.px *= zo / before;
     }
-    if (landing && (zo >= landing.base * 0.57 || t === 1)) domainView = landing;
+    if (landing && domainView !== landing && (zo >= landing.base * 0.57 || t === 1)) {
+      domainView = landing;
+      $("empty").hidden = true;
+    }
     if (t === 1) {
       zo = z;
       dx = x;
@@ -986,38 +1084,101 @@ function fly(z, x, y, landing = null, anchor = null) {
       anim = aim = null;
     } else anim = requestAnimationFrame(frame);
     paint();
+    if (t === 1) {
+      savePosition(!!landing);
+      if (landing && !landing.cluster) expandDomain(landing.d, requestNumber).catch(reportReadError);
+    }
   }
   anim = requestAnimationFrame(frame);
 }
-async function zoomDomain(d) {
-  if (view !== "urls" && !scope.byHost.has(d)) {
-    select(d);
+function reportReadError(error) {
+  $("caption").lastElementChild.textContent = error.message;
+}
+function selectPage(v, i) {
+  if (i != null) v.selected = v.pages.get(family(i));
+}
+async function refreshDomain(v) {
+  if (v !== domainView || dragging || v.cluster) return;
+  if (v.updating) {
+    v.pending = true;
     return;
   }
-  const ticket = ++requestNumber,
-    scene = layout;
-  await scene.ready;
-  if (layout !== scene || ticket !== requestNumber) return;
-  const p = mapPoint(d);
-  if (!p) {
-    navigate(route(-1, "domains") + "?zoom=" + encodeURIComponent(hosts[d]));
-    return;
+  v.updating = true;
+  try {
+    if (scope.dirty) scope = scopeOf();
+    const next = await snapshotView(v.d, v.x, v.y, v.base, v);
+    if (next === v || domainView !== v || dragging) return;
+    selectPage(next, v.selected?.i);
+    domainView = { ...next, back: v.back, px: v.px, py: v.py };
+    // Button handlers close over the old graph and its hit-test tree.
+    $("detail").replaceChildren();
+    sprites.clear();
+    paint();
+  } catch (error) {
+    reportReadError(error);
+  } finally {
+    v.updating = false;
+    if (v.pending && domainView?.d === v.d) {
+      v.pending = false;
+      refreshDomain(domainView);
+    }
   }
-  if (view !== "urls" && !catalogDone) {
-    await domainPage(d);
-    if (layout !== scene || ticket !== requestNumber) return;
+}
+async function zoomDomain(d, restore = null) {
+  if (view !== "urls" && !scope.byHost.has(d)) return select(d);
+  const scene = layout,
+    ticket = ++requestNumber;
+  const current = () => layout === scene && ticket === requestNumber;
+  openingDomain = true;
+  try {
+    await scene.ready;
+    if (!current()) return;
+    // The domain can be absent from the current partition while the
+    // collection is still streaming. Its own catalog is already queryable.
+    const p = mapPoint(d) || { x: scene.w / 2, y: scene.h / 2 };
+    if (view !== "urls" && !catalogDone) await domainPage(d);
+    if (!current()) return;
+    const selected = restore?.get("selected");
+    if (selected && /^[0-9a-f]{32}$/i.test(selected)) await loadRoot(selected);
+    if (!current()) return;
+    const base = 10;
+    const next = await snapshotView(d, p.x, p.y, base);
+    if (!current()) return;
+    if (!next.total) {
+      $("caption").lastElementChild.textContent = "No snapshots in this selection";
+      return;
+    }
+    if (domainView) next.back = domainView.back;
+    if (restore) {
+      stopMotion();
+      domainView = next;
+      $("empty").hidden = true;
+      selectPage(next, byID.get(selected));
+      zo = clamp(Number(restore.get("map")) || base, base * 0.62, base * 3.8);
+      dx = scene.w / 2 - p.x * zo;
+      dy = scene.h / 2 - p.y * zo;
+      next.px = scene.w * (Number(restore.get("x")) || 0);
+      next.py = scene.h * (Number(restore.get("y")) || 0);
+      paint();
+    } else {
+      if (domainView) {
+        sprites.clear();
+        $("detail").replaceChildren();
+      }
+      fly(base, scene.w / 2 - p.x * base, scene.h / 2 - p.y * base, next);
+    }
+    if (restore && !next.cluster) expandDomain(d, ticket, byID.get(selected)).catch(reportReadError);
+  } catch (error) {
+    if (current()) reportReadError(error);
+  } finally {
+    if (ticket === requestNumber) openingDomain = false;
   }
-  const base = 10;
-  const next = await snapshotView(d, p.x, p.y, base);
-  if (layout !== scene || ticket !== requestNumber) return;
-  if (domainView) next.back = domainView.back;
-  fly(base, layout.w / 2 - p.x * base, layout.h / 2 - p.y * base, next);
 }
 function zoomAt(mult, x = layout?.w / 2, y = layout?.h / 2) {
   if (!layout) return;
   if (focus < 0 && aim?.landing && mult > 1) return;
-  if (focus >= 0 && mult < 1 && zo <= 1 && previousMap) {
-    returnToMap();
+  if (focus >= 0 && mult < 1 && zo <= 1 && parent.history.state?.networkgraph) {
+    goBack();
     return;
   }
   const prior = aim || { z: zo, x: dx, y: dy };
@@ -1116,6 +1277,8 @@ function bindZoom() {
       dy = clamp(dy + y, h * 0.7 - bottom * zo, h * 0.3);
     }
     paint();
+    clearTimeout(panTimer);
+    panTimer = setTimeout(savePosition, 120);
   };
   let skipClick = false,
     grab;
@@ -1125,6 +1288,14 @@ function bindZoom() {
     const b = e.target.closest(".site,.pageNode,.pt");
     grab = !pointers.size && b?.graphNode ? { p: b.graphNode, v: domainView || layout.graph } : null;
     if (grab) {
+      // A fast click can arrive before the flight ends. Complete that
+      // navigation before handling the page selection or drag.
+      if (aim?.landing && domainView === aim.landing) {
+        ({ z: zo, x: dx, y: dy } = aim);
+        stopMotion();
+        savePosition(true);
+        if (!domainView.cluster) expandDomain(domainView.d, requestNumber).catch(reportReadError);
+      }
       stopMotion();
       e.preventDefault();
       // Move the entire community, including hidden members. Zooming in
@@ -1185,7 +1356,10 @@ function bindZoom() {
       paint();
     }
     grab = null;
-    if (!pointers.size) dragging = false;
+    if (!pointers.size && dragging) {
+      dragging = false;
+      savePosition();
+    }
   };
   plot.addEventListener("dragstart", (e) => e.preventDefault());
   window.addEventListener("pointerup", release);

@@ -89,6 +89,12 @@
   border: 2px solid white;
   box-shadow: 0 0 0 1px #314e6726;
 }
+.pageNode.indexed {
+  background: white;
+  border-color: var(--color);
+  border-radius: 2px;
+}
+.pageNode[aria-pressed="true"],
 .pageNode:hover,
 .pageNode:focus-visible {
   background: var(--color);

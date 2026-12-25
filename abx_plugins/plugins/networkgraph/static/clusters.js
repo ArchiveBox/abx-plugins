@@ -84,21 +84,6 @@ async function layoutGraph(nodes, edges, viewport) {
     .addAll(nodes);
 }
 
-function openCluster(n) {
-  if (dialog.open) dialog.close();
-  // Keep browser Back and reload consistent when opening a cluster
-  // from a shared link, the collection picker or a folder.
-  if (n == null && location.hash.includes("?cluster=")) {
-    const before = trail.at(-1);
-    if (before) location.hash = trail.pop();
-    else location.hash = location.hash.split("?")[0];
-    return;
-  }
-  clusterIndex = n;
-  $("back").disabled = false;
-  rebuild();
-}
-
 // The worker never sees host names. Translate its numeric communities
 // after sorting, then reuse the same scores in the map and the picker.
 function overlapURL(d, group) {
@@ -372,7 +357,7 @@ async function mapDomains(groups, edges, partition) {
     count.role = "button";
     const choose = (i) => {
       dialog.close();
-      const h = location.hash.split("?")[0] || "#collection";
+      const h = graphRoute().split("?")[0];
       navigate(h + "?cluster=" + encodeURIComponent(hosts[partition[i][0]]));
     };
     count.onclick = () =>
