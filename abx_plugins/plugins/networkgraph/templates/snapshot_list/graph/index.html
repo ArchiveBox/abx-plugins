@@ -2,6 +2,15 @@
   <style>
     .networkgraph-viewer { grid-area: results; display: block; width: 100%; min-width: 0; height: 100%; min-height: 420px; border: 0 }
     #changelist-form:has(.networkgraph-viewer) .changelist-footer { display: none }
+    @media (min-width: 1025px) {
+      /* The library normally grows to the taller of the results and filters.
+         Fit uses the iframe's height, so keep long filters in their own scroll area. */
+      .snapshot-library #content-main #changelist:has(.networkgraph-viewer) {
+        flex: 1 1 0;
+        min-height: calc(420px + var(--library-toolbar-height));
+      }
+      #content #changelist:has(.networkgraph-viewer) #changelist-filter { overflow-y: auto }
+    }
   </style>
   {% include 'networkgraph/index.html#graph' with search_url=request.get_full_path %}
 {% else %}
