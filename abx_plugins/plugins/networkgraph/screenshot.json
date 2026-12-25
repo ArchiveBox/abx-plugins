@@ -13,7 +13,26 @@
       "https://www.python.org/",
       "https://www.djangoproject.com/",
       "https://news.ycombinator.com/",
-      "https://www.sqlite.org/"
+      "https://www.sqlite.org/",
+      "https://docs.python.org/3/",
+      "https://www.postgresql.org/",
+      "https://fastapi.tiangolo.com/",
+      "https://www.starlette.io/",
+      "https://docs.pydantic.dev/latest/",
+      "https://nodejs.org/en",
+      "https://www.npmjs.com/",
+      "https://vite.dev/",
+      "https://vuejs.org/",
+      "https://react.dev/",
+      "https://developer.mozilla.org/en-US/",
+      "https://www.w3.org/",
+      "https://web.dev/",
+      "https://developer.chrome.com/",
+      "https://archive.org/",
+      "https://commoncrawl.org/",
+      "https://webrecorder.net/",
+      "https://replayweb.page/",
+      "https://browsertrix.com/"
     ]
   }
 }

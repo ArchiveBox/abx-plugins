@@ -329,6 +329,7 @@ def build_commands(
     hooks: list[dict[str, Any]],
     config_fields: list[dict[str, Any]],
     url: str,
+    viewer: str = "",
 ) -> dict[str, str]:
     has_snapshot = any(hook["phase"] == "Snapshot" for hook in hooks)
     has_setup = any(hook["phase"] == "CrawlSetup" for hook in hooks)
@@ -348,6 +349,11 @@ def build_commands(
         archivebox = f"archivebox init\n{env_prefix}archivebox install"
         abx_dl = f"abx-dl plugins --install {plugin_name}"
         note = "Setup plugins install dependencies or prepare shared runtime state."
+    elif viewer:
+        # A list viewer opens an existing collection without starting a crawl.
+        archivebox = f"{env_prefix}archivebox server 127.0.0.1:5797"
+        abx_dl = f"abx-dl plugins {plugin_name}"
+        note = f"Open the snapshot list in ArchiveBox and select {viewer} from the viewer menu."
     else:
         archivebox = f"archivebox add {quoted_url}"
         abx_dl = f"abx-dl plugins {plugin_name}"
@@ -452,6 +458,8 @@ def template_badges(plugin_dir: Path) -> list[str]:
         badges.append("Embed")
     if (templates_dir / "full.html").exists():
         badges.append("Fullscreen")
+    if any((templates_dir / "snapshot_list").glob("*/index.html")):
+        badges.append("Viewer")
     return badges
 
 
@@ -478,6 +486,7 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         hooks,
         config_fields,
         screenshot.get("url") or "https://news.ycombinator.com/",
+        viewer=display_title if "Viewer" in template_labels else "",
     )
     # Library captures can give an output its own title (e.g. automatic tags).
     # Use that published view name instead of guessing its image filename.

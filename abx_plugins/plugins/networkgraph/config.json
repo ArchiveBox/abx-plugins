@@ -14,10 +14,14 @@
   "x-auto-run": false,
   "properties": {
     "NETWORKGRAPH_ENABLED": {
+      "title": "Enable Graph",
+      "description": "Show the Graph viewer for collections, folders and individual snapshots.",
       "type": "boolean",
       "default": true
     },
     "NETWORKGRAPH_BATCH_SIZE": {
+      "title": "Graph batch size",
+      "description": "Number of snapshots to read per request when loading saved links.",
       "type": "integer",
       "default": 8,
       "minimum": 1,
