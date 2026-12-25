@@ -234,6 +234,7 @@ async function main() {
         filePath,
         suggestedFilename:
           String(name)
+            // oxlint-disable-next-line no-control-regex -- Strip control bytes from filenames.
             .replace(/[\\/\x00-\x1f]/g, "_")
             .slice(0, 120) + ".ics",
       });

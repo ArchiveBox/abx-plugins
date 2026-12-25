@@ -37,7 +37,6 @@ const {
 } = require("../chrome/chrome_utils.js");
 const puppeteer = resolvePuppeteerModule();
 
-const PLUGIN_NAME = "consolelog";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -219,7 +218,7 @@ async function handleShutdown(signal) {
       // The tab may already be closed during crawl shutdown.
     }
   }
-  await Promise.allSettled([...pendingConsoleWrites]);
+  await Promise.allSettled(pendingConsoleWrites);
   if (browser) {
     try {
       browser.disconnect();

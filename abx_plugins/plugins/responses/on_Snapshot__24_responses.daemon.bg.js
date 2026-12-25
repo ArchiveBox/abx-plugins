@@ -48,7 +48,6 @@ const {
 } = require("../chrome/chrome_utils.js");
 const puppeteer = resolvePuppeteerModule();
 
-const PLUGIN_NAME = "responses";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());

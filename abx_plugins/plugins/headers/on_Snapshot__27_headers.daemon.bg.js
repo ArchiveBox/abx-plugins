@@ -37,7 +37,6 @@ const {
 } = require("../chrome/chrome_utils.js");
 const puppeteer = resolvePuppeteerModule();
 
-const PLUGIN_NAME = "headers";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -49,13 +48,10 @@ process.chdir(OUTPUT_DIR);
 const OUTPUT_FILE = "headers.json";
 const OUTPUT_PATH_STR = `${PLUGIN_DIR}/${OUTPUT_FILE}`;
 const CHROME_SESSION_DIR = "../chrome";
-const CHROME_SESSION_REQUIRED_ERROR =
-  "No Chrome session found (chrome plugin must run first)";
 const POST_CAPTURE_NAVIGATION_GRACE_MS = 2000;
 
 let browser = null;
 let page = null;
-let cdpSession = null;
 let shuttingDown = false;
 let headersWritten = false;
 
@@ -129,7 +125,7 @@ function writeHeadersFile(navigationState = null, forceRewrite = false) {
 
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const responseHeadersWithStatus = {
-    ...(responseHeaders || {}),
+    ...responseHeaders,
   };
 
   if (
@@ -169,7 +165,7 @@ function writeHeadersFile(navigationState = null, forceRewrite = false) {
   }
 }
 
-async function setupListener(url) {
+async function setupListener() {
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const timeout = getEnvInt("HEADERS_TIMEOUT", getEnvInt("TIMEOUT", 30)) * 1000;
   try {
@@ -304,10 +300,9 @@ async function main() {
 
   try {
     // Set up listeners BEFORE navigation
-    const connection = await setupListener(url);
+    const connection = await setupListener();
     browser = connection.browser;
     page = connection.page;
-    cdpSession = connection.cdpSession;
     console.log("headers listener attached");
     emitProgress("waiting for initial response...");
 

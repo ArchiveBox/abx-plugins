@@ -55,7 +55,6 @@ const {
 const puppeteer = resolvePuppeteerModule();
 
 // Extractor metadata
-const PLUGIN_NAME = "chrome_tab";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -65,7 +64,6 @@ if (!fs.existsSync(OUTPUT_DIR)) {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 }
 process.chdir(OUTPUT_DIR);
-const CHROME_SESSION_DIR = ".";
 const targetLockFile = () => path.join(chromeRuntimeDir(OUTPUT_DIR), ".target.lock");
 
 let finalStatus = "failed";
@@ -217,7 +215,9 @@ async function cleanupOwnedSnapshotPageMarkers(expectedTargetId, reason) {
     releaseLock();
     // The lock was the last file in a finished tab's private directory.
     try { fs.rmdirSync(chromeRuntimeDir(OUTPUT_DIR)); } catch (error) {
-      if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+      if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) {
+        console.error(`Chrome tab directory cleanup failed: ${error.message}`);
+      }
     }
   }
 }

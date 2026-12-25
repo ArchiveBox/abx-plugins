@@ -1,0 +1,107 @@
+"""Lint tracked scripts, including the JavaScript inside Django templates."""
+
+import re
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def inline_scripts(source: str) -> str:
+    # Preserve line numbers so diagnostics point back to the template. JSON
+    # data and scripts supplied entirely by a template variable are not JS source.
+    lines = ""
+    for match in re.finditer(
+        r"<script\b([^>]*)>(.*?)</script\s*>",
+        source,
+        re.I | re.S,
+    ):
+        attrs, body = match.groups()
+        if (
+            "json" in attrs.lower()
+            or not body.strip()
+            or re.fullmatch(r"\s*{{[^{}]*}}\s*", body)
+        ):
+            continue
+        lines += (
+            "\n" * (source.count("\n", 0, match.start(2)) - lines.count("\n"))
+            + body
+            + ";"
+        )
+    return lines
+
+
+with TemporaryDirectory(dir=".") as tmp:
+    # These deferred classic scripts share global bindings. Read the actual
+    # load order from the template to catch missing declarations across files.
+    viewer = Path("abx_plugins/plugins/networkgraph")
+    page = (viewer / "templates/networkgraph/index.html").read_text()
+    graph = [
+        viewer / "static" / f
+        for f in re.findall(r"networkgraph-asset' '([\w.-]+\.m?js)'", page)
+    ]
+    combined = Path(tmp, "networkgraph.js")
+    # Repeated directive prologues are only directives in separate scripts.
+    combined.write_text(
+        '"use strict";\n'
+        + "\n".join(path.read_text().removeprefix('"use strict";') for path in graph),
+    )
+    scripts = [str(combined)]
+    paths = subprocess.check_output(["git", "ls-files", "-z"], text=True).split("\0")
+    for name in paths:
+        path = Path(name)
+        if "/tests/fixtures/" in name or not path.is_file():
+            continue
+        if name.startswith(
+            "abx_plugins/plugins/networkgraph/static/vendor/",
+        ) or name in {
+            "abx_plugins/plugins/calendar/vendor/ical.cjs",
+            "abx_plugins/plugins/caddl/static/model-viewer/three.bundle.js",
+        }:
+            continue
+        if path in graph:
+            continue
+        if re.search(r"\.[cm]?[jt]sx?$", name):
+            scripts.append(name)
+            continue
+        if path.suffix != ".html":
+            continue
+        page = path.read_text()
+        source = inline_scripts(page)
+        if '{% plugin_ui "base" "jsonld" %}' in page:
+            source += inline_scripts(
+                Path("abx_plugins/plugins/base/templates/jsonld.html").read_text(),
+            )
+        if '{% include "hub/web/verify.mjs" %}' in source:
+            source += (path.parent.parent / "hub/web/verify.mjs").read_text()
+        if source:
+            # Django's context is only available at render time. Keep the
+            # surrounding JS expressions and block bodies visible to Oxlint.
+            source = re.sub(r"{#.*?#}", "", source)
+            source = re.sub(r"""(['"]){{[^{}]*}}\1""", "__value", source)
+            source = re.sub(r"{{.*?}}", "__value", source)
+            source = re.sub(
+                r"{% if [^%]+%}([^{}\n]*?){% else %}([^{}\n]*?){% endif %}",
+                r"(globalThis ? \1 : \2)",
+                source,
+            )
+            source = re.sub(r"{%.*?%}", "", source)
+            target = Path(tmp, name + ".js")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(source)
+            scripts.append(str(target))
+
+    raise SystemExit(
+        subprocess.call(
+            [
+                "abxpkg",
+                "--install",
+                "--binproviders=env,pnpm",
+                "--min-version=1.98.0",
+                '--overrides={"pnpm":{"install_args":["oxlint@1.98.0"],"postinstall_scripts":true}}',
+                "run",
+                "oxlint",
+                "--deny-warnings",
+                *scripts,
+            ],
+        ),
+    )

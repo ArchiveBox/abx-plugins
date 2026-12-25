@@ -44,7 +44,6 @@ const {
   startBrowserExportSweep,
 } = require("./chrome_utils.js");
 
-const PLUGIN_DIR = path.basename(__dirname);
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const chromeSessionOptions = getChromeSessionOptionsFromConfig(hookConfig);
 const CHROME_CDP_URL = chromeSessionOptions.CHROME_CDP_URL;

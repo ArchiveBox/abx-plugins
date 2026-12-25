@@ -44,7 +44,6 @@ const {
 } = require("./chrome_utils.js");
 
 // Extractor metadata
-const PLUGIN_NAME = "chrome_launch";
 const PLUGIN_DIR = path.basename(__dirname);
 // A new browser must not inherit a previous session's saved persona identity.
 const hookConfig = loadConfig(null, { hydrateUserAgent: false });

@@ -33,7 +33,6 @@ ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 
 // Extractor metadata
-const PLUGIN_NAME = "accessibility";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -189,7 +188,6 @@ async function main() {
     process.exit(1);
   }
 
-  const startTs = new Date();
   let status = "failed";
   let output = null;
   let error = "";
@@ -235,7 +233,6 @@ async function main() {
     status = "failed";
   }
 
-  const endTs = new Date();
 
   if (error) console.error(`ERROR: ${error}`);
 

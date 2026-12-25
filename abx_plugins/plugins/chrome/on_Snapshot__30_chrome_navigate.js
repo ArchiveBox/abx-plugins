@@ -32,7 +32,6 @@ ensureNodeModuleResolution(module);
 const { connectToPage, readBrowserMetadata, resolvePuppeteerModule, withTimeout } = require("./chrome_utils.js");
 const puppeteer = resolvePuppeteerModule();
 
-const PLUGIN_NAME = "chrome_navigate";
 const CHROME_SESSION_DIR = ".";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
@@ -505,7 +504,6 @@ async function main() {
     process.exit(1);
   }
 
-  const startTs = new Date();
   let status = "failed";
   let output = null;
   let error = "";
@@ -543,7 +541,6 @@ async function main() {
     JSON.stringify(navigationState, null, 2)
   );
 
-  const endTs = new Date();
 
   if (error) {
     const download = result.isDownload === true ? "yes" : result.isDownload === false ? "no" : "unknown";

@@ -27,7 +27,7 @@ const outputDir = path.join(path.resolve(config.SNAP_DIR || "."), "playwright");
 fs.mkdirSync(outputDir, { recursive: true });
 process.chdir(outputDir);
 const timeoutMs = config.PLAYWRIGHT_TIMEOUT * 1000;
-let connection, browser, page, client, evaluate, disconnect;
+let connection, browser, page, evaluate, disconnect;
 let timer;
 
 async function run() {
@@ -63,7 +63,7 @@ async function run() {
       "client",
       "outputDir",
       script,
-    )(browser, page, config, client, outputDir);
+    )(browser, page, config, undefined, outputDir);
     if (scriptResult?.status === "skipped") {
       return {
         status: "skipped",

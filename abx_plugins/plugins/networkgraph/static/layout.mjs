@@ -318,7 +318,7 @@ function memberships(edges, weights, primary, keep) {
   for (const { i, j, w, common, base } of observations) {
     let sum = base;
     for (const q of common) sum += q.rate = (q.a.mass * q.b.mass) / (totals[q.a.k] || 1);
-    for (const { a, b, rate } of common) {
+    for (const { a, rate } of common) {
       const credit = (w * rate) / sum;
       for (const [node, peer] of [
         [i, j],

@@ -39,7 +39,7 @@ function documentURL(value) {
   // resources. Only decode percent-encoded unreserved characters.
   return url.href.replace(/%[\da-f]{2}/gi, (encoded) => {
     const char = String.fromCharCode(parseInt(encoded.slice(1), 16));
-    return /^[\w.~\-]$/.test(char) ? char : encoded.toUpperCase();
+    return /^[\w.~-]$/.test(char) ? char : encoded.toUpperCase();
   });
 }
 

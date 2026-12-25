@@ -38,7 +38,6 @@ ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 
 // Extractor metadata
-const PLUGIN_NAME = "seo";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -52,7 +51,7 @@ const OUTPUT_PATH_STR = `${PLUGIN_DIR}/${OUTPUT_FILE}`;
 const CHROME_SESSION_DIR = "../chrome";
 
 // Extract SEO metadata
-async function extractSeo(url) {
+async function extractSeo() {
   // Output directory is current directory (hook already runs in output dir)
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const timeout = getEnvInt("SEO_TIMEOUT", getEnvInt("TIMEOUT", 30)) * 1000;
@@ -194,7 +193,6 @@ async function main() {
     process.exit(1);
   }
 
-  const startTs = new Date();
   let status = "failed";
   let output = null;
   let error = "";
@@ -218,7 +216,7 @@ async function main() {
       process.exit(0);
     }
 
-    const result = await extractSeo(url);
+    const result = await extractSeo();
 
     if (result.success) {
       status = "succeeded";
@@ -234,7 +232,6 @@ async function main() {
     status = "failed";
   }
 
-  const endTs = new Date();
 
   if (error) console.error(`ERROR: ${error}`);
 

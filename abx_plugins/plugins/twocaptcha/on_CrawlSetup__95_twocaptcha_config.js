@@ -422,7 +422,6 @@ async function main() {
     process.exit(1);
   }
 
-  const startTs = new Date();
   let status = "failed";
   let error = "";
 
@@ -443,8 +442,6 @@ async function main() {
     status = "failed";
   }
 
-  const endTs = new Date();
-  const duration = (endTs - startTs) / 1000;
 
   if (error) {
     console.error(`ERROR: ${error}`);

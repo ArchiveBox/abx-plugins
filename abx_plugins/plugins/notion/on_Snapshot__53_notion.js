@@ -234,7 +234,7 @@ async function main() {
       for (const unsafe of content.querySelectorAll("script,style,noscript"))
         unsafe.remove();
       for (const element of content.querySelectorAll("*")) {
-        for (const attribute of [...element.attributes]) {
+        for (const attribute of Array.from(element.attributes)) {
           if (attribute.name.startsWith("on"))
             element.removeAttribute(attribute.name);
         }

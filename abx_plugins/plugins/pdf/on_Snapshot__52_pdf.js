@@ -42,7 +42,6 @@ if (!hookConfig.PDF_ENABLED) {
 }
 
 // Extractor metadata
-const PLUGIN_NAME = "pdf";
 const PLUGIN_DIR = path.basename(__dirname);
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);

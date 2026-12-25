@@ -469,7 +469,7 @@ function sparkline(history) {
   return chart;
 }
 function historyBins(g, now) {
-  const bins = new Array(96).fill(0);
+  const bins = Array.from({ length: 96 }, () => 0);
   const start = rangeSeconds ? now - rangeSeconds : oldest;
   const width = Math.max(1, (now - start) / bins.length);
   for (const [bucket, amount] of g.buckets) {

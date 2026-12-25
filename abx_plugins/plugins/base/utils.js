@@ -211,7 +211,7 @@ function normalizeUrl(url) {
   }
 }
 
-function maybeSkipUnsupportedSnapshotUrl(schema) {
+function maybeSkipUnsupportedSnapshotUrl() {
   const scriptName = path.basename(process.argv[1] || process.argv[0] || "");
   const url = argvUrl();
   if (!scriptName.startsWith("on_Snapshot__") || !url) return;
@@ -376,14 +376,14 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
     pluginConfigPath === BASE_CONFIG_PATH
       ? baseSchema
       : JSON.parse(fs.readFileSync(pluginConfigPath, "utf8"));
-  maybeSkipUnsupportedSnapshotUrl(pluginSchema);
+  maybeSkipUnsupportedSnapshotUrl();
 
   const properties =
     pluginConfigPath === BASE_CONFIG_PATH
       ? baseSchema.properties || {}
       : {
-          ...(baseSchema.properties || {}),
-          ...(pluginSchema.properties || {}),
+          ...baseSchema.properties,
+          ...pluginSchema.properties,
         };
 
   const config = {};

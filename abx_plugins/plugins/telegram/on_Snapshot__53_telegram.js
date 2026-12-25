@@ -21,7 +21,7 @@ async function extract(page, url, entries, seo) {
   // The full message lives in a cross-origin widget on ordinary links and
   // in the exact data-post row among neighbouring messages on /s/ pages.
   for (const frame of page.frames()) {
-    if (frame !== page.mainFrame() && !/^https:\/\/t\.me\//.test(frame.url()))
+    if (frame !== page.mainFrame() && !frame.url().startsWith('https://t.me/'))
       continue;
     const result = await frame.evaluate((id) => {
       const row = document.querySelector(

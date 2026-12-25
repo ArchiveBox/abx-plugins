@@ -105,7 +105,6 @@ if (!getEnvBool("SCREENSHOT_ENABLED", true)) {
 }
 
 // Extractor metadata
-const PLUGIN_NAME = "screenshot";
 const PLUGIN_DIR = path.basename(__dirname);
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
@@ -294,6 +293,7 @@ async function takeScreenshot(url) {
     } catch (error) {
       // Target loss can also detach this session. Preserve the capture failure,
       // but still fail a successful capture when restoring its state fails.
+      // oxlint-disable-next-line no-unsafe-finally -- Only propagate cleanup failures after a successful capture.
       if (!captureError) throw error;
       console.error(`Screenshot cleanup failed: ${error.stack || error.message}`);
     } finally {

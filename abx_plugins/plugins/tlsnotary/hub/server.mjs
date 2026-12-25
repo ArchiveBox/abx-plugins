@@ -570,6 +570,7 @@ http
       }
       if (
         !expected.equals(Buffer.from(p.transcript.recv)) ||
+        // oxlint-disable-next-line no-control-regex -- The transcript can contain NUL padding.
         !/^\x00*$/.test(p.transcript.sent)
       )
         throw Error("Unexpected plaintext");

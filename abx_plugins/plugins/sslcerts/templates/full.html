@@ -21,7 +21,7 @@
   const roleInfo=role=>({leaf:['🔐','Website certificate'],intermediate:['🔗','Intermediate certificate'],root:['⚓','Root certificate']}[role]||['📜','Certificate']);const content=document.getElementById('content');
   const appendCopy=(parent,value)=>{const row=el('span',null,'hash-row'),code=el('code',value),button=el('button','Copy','copy');button.type='button';button.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(String(value));button.textContent='Copied'}catch{button.textContent='Select';const selection=getSelection();const range=document.createRange();range.selectNodeContents(code);selection.removeAllRanges();selection.addRange(range)}});row.append(code,button);parent.append(row)};
   fetch(output).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(text=>{
-    const records=parseJsonl(text);const first=records[0]||{};const chains=records.reduce((n,r)=>n+(Array.isArray(r.certificateChain)?r.certificateChain.length:0),0);
+    const records=parseJsonl(text);
     records.forEach((record,recordIndex)=>{
       const top=el('div',null,'request');
       const request=el('div');request.append(safeLink(record.url,'🌐 '+(record.url||'Captured request')));request.lastElementChild.classList.add('request-url');

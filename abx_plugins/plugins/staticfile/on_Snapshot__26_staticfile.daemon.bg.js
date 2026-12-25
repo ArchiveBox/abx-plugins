@@ -140,7 +140,6 @@ const STATIC_CONTENT_TYPE_PREFIXES = [
 ];
 
 // Global state
-let originalUrl = "";
 let detectedContentType = null;
 let isStaticFile = false;
 let savedOutputPath = null;
@@ -180,17 +179,6 @@ function getFilenameFromUrl(url) {
     return sanitizeFilename(filename);
   } catch (e) {
     return "downloaded_file";
-  }
-}
-
-function normalizeUrl(url) {
-  try {
-    const parsed = new URL(url);
-    let path = parsed.pathname || "";
-    if (path === "/") path = "";
-    return `${parsed.origin}${path}`;
-  } catch (e) {
-    return url;
   }
 }
 
@@ -676,7 +664,6 @@ async function main() {
     process.exit(1);
   }
 
-  originalUrl = url;
   fs.rmSync(RESULT_PATH, {force: true});
   writePrenavMarker("starting");
 
@@ -687,7 +674,6 @@ async function main() {
     process.exit(0);
   }
 
-  const timeout = getEnvInt("STATICFILE_TIMEOUT", 30) * 1000;
 
   // Register signal handlers for graceful shutdown
   installShutdownHandler(handleShutdown);

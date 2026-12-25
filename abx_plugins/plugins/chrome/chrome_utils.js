@@ -1334,7 +1334,6 @@ async function launchChromium(options = {}) {
     outputDir = "chrome",
     enableExtensionDebugging = false,
     extensionPaths = [],
-    timeoutMs = getEnvInt("CHROME_TIMEOUT", 60) * 1000,
     onSpawn = null,
   } = options;
   const {
@@ -2373,7 +2372,6 @@ async function isTargetExtension(target, options = {}) {
 async function loadExtensionFromTarget(extensions, target, options = {}) {
   const {
     target_is_bg,
-    target_is_extension,
     target_type,
     target_ctx,
     target_url,
@@ -3960,6 +3958,7 @@ async function captureBrowserDownloads({
       try {
         await session.detach();
       } catch (error) {
+        // oxlint-disable-next-line no-unsafe-finally -- Only propagate cleanup failures after a successful capture.
         if (!captureError) throw error;
         console.error(`Provider download cleanup failed: ${error.stack || error.message}`);
       }
@@ -3975,6 +3974,7 @@ async function captureBrowserDownloads({
           "Timed out restoring background export rendering"
         );
       } catch (error) {
+        // oxlint-disable-next-line no-unsafe-finally -- Only propagate cleanup failures after a successful capture.
         if (!captureError) throw error;
         console.error(`Provider export focus cleanup failed: ${error.stack || error.message}`);
       }
@@ -5937,7 +5937,7 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
       autoAttach: true, waitForDebuggerOnStart: true, flatten: true,
       filter: [{ type: "page" }, { type: "iframe" }],
     });
-    await Promise.all([...pending]);
+    await Promise.all(pending);
     if (failure) throw failure;
     startup = false;
     if (outputDir && (config.ABX_RUNTIME === "archivebox" || config.OPENCODE_ENABLED)) {

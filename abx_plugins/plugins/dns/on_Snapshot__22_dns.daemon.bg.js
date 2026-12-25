@@ -39,7 +39,6 @@ const {
 } = require("../chrome/chrome_utils.js");
 const puppeteer = resolvePuppeteerModule();
 
-const PLUGIN_NAME = "dns";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -52,7 +51,6 @@ const OUTPUT_FILE = "dns.jsonl";
 const CHROME_SESSION_DIR = "../chrome";
 
 let browser = null;
-let page = null;
 let recordCount = 0;
 let shuttingDown = false;
 let primaryHostname = "";
@@ -398,7 +396,6 @@ async function main() {
     // Set up listener BEFORE navigation
     const connection = await setupListener(url);
     browser = connection.browser;
-    page = connection.page;
     console.log("dns listener attached");
     emitProgress("0 DNS records");
 

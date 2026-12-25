@@ -58,7 +58,6 @@ if (!getEnvBool("MODALCLOSER_ENABLED", true)) {
   process.exit(0);
 }
 
-const PLUGIN_NAME = "modalcloser";
 const CHROME_SESSION_DIR = path.join(SNAP_DIR, "chrome");
 
 function sleep(ms) {

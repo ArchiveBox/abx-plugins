@@ -27,10 +27,11 @@
  }
  // Both current ZIPs and older unpacked repositories use the native
  // browser. Keep repository metadata and README rendering outside it.
+ let listing;
  {% if STATIC_EXPORT %}{% snapshot_url snapshot 'git/' as git_folder %}
- const listing=browseZip?.href||new URL('{{ git_folder|escapejs }}index.html',location.href).href;
+ listing=browseZip?.href||new URL('{{ git_folder|escapejs }}index.html',location.href).href;
  {% else %}
- const listing=browseZip?.href||folder.href+'?files=1';
+ listing=browseZip?.href||folder.href+'?files=1';
  {% endif %}
  byId('files').href=listing;
  const source='{{ snapshot.url|escapejs }}';try{const url=new URL(source);if(['http:','https:'].includes(url.protocol)){byId('source').href=url.href;byId('source').hidden=false;const parts=url.pathname.split('/').filter(Boolean);byId('name').textContent=parts.slice(0,2).join(' / ').replace(/\.git$/,'')||url.hostname}}catch{}

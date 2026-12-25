@@ -86,15 +86,6 @@ async function main() {
   }
 
   const pid = readySession.pid || "external";
-  let port = "?";
-  try {
-    const endpoint = new URL(readySession.cdpUrl);
-    port =
-      endpoint.port ||
-      (endpoint.protocol === "https:" || endpoint.protocol === "wss:"
-        ? "443"
-        : "80");
-  } catch (error) {}
 
   console.log(
     `${CHROME_BINARY} ready pid=${pid} cdp=${

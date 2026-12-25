@@ -28,7 +28,6 @@ ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 
 // Extractor metadata
-const PLUGIN_NAME = "title";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -40,7 +39,7 @@ process.chdir(OUTPUT_DIR);
 const OUTPUT_FILE = "title.txt";
 const CHROME_SESSION_DIR = "../chrome";
 
-async function extractTitle(url) {
+async function extractTitle() {
   // Output directory is current directory (hook already runs in output dir)
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const timeoutMs = getEnvInt("TITLE_TIMEOUT", getEnvInt("TIMEOUT", 30)) * 1000;
@@ -92,14 +91,13 @@ async function main() {
     process.exit(1);
   }
 
-  const startTs = new Date();
   let status = "failed";
   let output = null;
   let error = "";
   let extractedTitle = null;
 
   try {
-    const result = await extractTitle(url);
+    const result = await extractTitle();
 
     if (result.success) {
       if (result.noresults) {

@@ -148,7 +148,7 @@ async function run() {
         target_id: connection.targetId,
         title: result.title,
         url: result.url,
-        ...(agentResult || {}),
+        ...agentResult,
       },
       null,
       2

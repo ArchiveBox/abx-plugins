@@ -39,7 +39,6 @@ const {
   waitForNavigationComplete,
 } = require("../chrome/chrome_utils.js");
 
-const PLUGIN_NAME = "sslcerts";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -52,7 +51,6 @@ const OUTPUT_FILE = "sslcerts.jsonl";
 const CHROME_SESSION_DIR = "../chrome";
 
 let browser = null;
-let page = null;
 let sslCaptured = false;
 let shuttingDown = false;
 let sslIssuer = null;
@@ -584,7 +582,6 @@ async function main() {
     // Set up listener BEFORE navigation
     const connection = await setupListener(url);
     browser = connection.browser;
-    page = connection.page;
     console.log("sslcerts listener attached");
     emitProgress("0 SSL certificates");
 

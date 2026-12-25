@@ -156,11 +156,11 @@
     }
     function rewriteHtml(rawHtml, baseUrl, resources) {
       const doc = new DOMParser().parseFromString(rawHtml, "text/html")
-      for (const element of [...doc.querySelectorAll("[src]")]) {
+      for (const element of doc.querySelectorAll("[src]")) {
         const replacement = lookupResource(resources, element.getAttribute("src") || "", baseUrl)
         if (replacement) element.setAttribute("src", replacement)
       }
-      for (const element of [...doc.querySelectorAll("[href]")]) {
+      for (const element of doc.querySelectorAll("[href]")) {
         const value = element.getAttribute("href") || ""
         const replacement = lookupResource(resources, value, baseUrl)
         if (replacement) element.setAttribute("href", replacement)
@@ -169,17 +169,17 @@
           element.setAttribute("rel", "noreferrer")
         }
       }
-      for (const element of [...doc.querySelectorAll("[poster]")]) {
+      for (const element of doc.querySelectorAll("[poster]")) {
         const replacement = lookupResource(resources, element.getAttribute("poster") || "", baseUrl)
         if (replacement) element.setAttribute("poster", replacement)
       }
-      for (const element of [...doc.querySelectorAll("[srcset]")]) {
+      for (const element of doc.querySelectorAll("[srcset]")) {
         element.setAttribute("srcset", rewriteSrcset(element.getAttribute("srcset") || "", baseUrl, resources))
       }
-      for (const element of [...doc.querySelectorAll("[style]")]) {
+      for (const element of doc.querySelectorAll("[style]")) {
         element.setAttribute("style", rewriteCssUrls(element.getAttribute("style") || "", baseUrl, resources))
       }
-      for (const style of [...doc.querySelectorAll("style")]) {
+      for (const style of doc.querySelectorAll("style")) {
         style.textContent = rewriteCssUrls(style.textContent || "", baseUrl, resources)
       }
       if (!doc.querySelector("base")) {

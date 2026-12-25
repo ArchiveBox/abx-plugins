@@ -47,7 +47,6 @@ const {
   withTimeout,
 } = require("../chrome/chrome_utils.js");
 
-const PLUGIN_NAME = "infiniscroll";
 const CHROME_SESSION_DIR = "../chrome";
 
 function sleep(ms) {
@@ -192,8 +191,6 @@ async function expandDetails(page, options = {}) {
   let { article = null } = options;
   const stopOutside = await page.evaluate(hasOtherArticle, initialArticle);
   if (stopOutside) article = initialArticle;
-
-  const startTime = Date.now();
 
   // Expand content disclosures, preserving popup controls in their current state.
   const details = await page.evaluate((article, stopOutside) => {

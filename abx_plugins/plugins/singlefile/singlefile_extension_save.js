@@ -523,6 +523,7 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       // Browser interruption can detach the helper during capture and cleanup.
       // Retain the initiating error, but still fail a successful capture if its
       // normal profile restoration fails.
+      // oxlint-disable-next-line no-unsafe-finally -- Only propagate cleanup failures after a successful capture.
       if (!captureError) throw error;
       console.error(`SingleFile profile restoration failed: ${error.stack || error.message}`);
     } finally {

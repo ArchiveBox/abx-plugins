@@ -36,7 +36,6 @@ if (!getEnvBool("CHROME_MHTML_ENABLED", true)) {
   process.exit(0);
 }
 
-const PLUGIN_NAME = "chrome_mhtml";
 const PLUGIN_DIR = path.basename(__dirname);
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
