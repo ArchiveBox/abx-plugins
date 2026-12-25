@@ -332,15 +332,16 @@
             // other formats in its listing instead of stacking toolbars.
             const pdf = files.find(item => item.format === "pdf");
             if (pdf) {
+              let folder;
               {% if STATIC_EXPORT %}
               const path = fileUrl(pdf);
-              const folder = new URL("index.html", path);
+              folder = new URL("index.html", path);
               folder.hash = new URLSearchParams({
                 layout: "preview", file: decodeURIComponent(path.pathname.split("/").pop())
               });
               {% else %}
               {% snapshot_files_url snapshot as browser_url %}
-              const folder = new URL("{{ browser_url|escapejs }}", document.baseURI);
+              folder = new URL("{{ browser_url|escapejs }}", document.baseURI);
               folder.searchParams.set("card", "downloads");
               folder.searchParams.set("layout", "preview");
               folder.searchParams.set("file", "{{ plugin|escapejs }}/" + pdf.path);
