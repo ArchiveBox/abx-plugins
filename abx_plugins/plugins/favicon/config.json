@@ -1,4 +1,5 @@
 {
+  "app_module": "abx_plugins.plugins.favicon.app",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "screenshot": "screenshot.json",
   "title": "Favicon",

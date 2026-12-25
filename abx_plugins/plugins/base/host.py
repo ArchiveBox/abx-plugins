@@ -6,6 +6,8 @@ from typing import Any, Protocol
 
 
 class Host(Protocol):
+    def domain_favicon_files(self, domain: str) -> Iterator[tuple[bytes, str]]: ...
+
     def domain_favicons(
         self,
         request: Any,

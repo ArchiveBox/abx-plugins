@@ -187,7 +187,15 @@ function render(template, row, files, multiple, root) {
     site.textContent = channel?.[1] || host;
     if (row.url) site.href = link(row.url, original)?.href || original;
     site.title = site.href;
-    header.prepend(siteIcon(host));
+    // Keep the logo or initial until an archived image actually loads.
+    const fallback = siteIcon(host);
+    header.prepend(fallback);
+    if (header.dataset.favicon) {
+        const icon = new Image(22, 22);
+        icon.alt = '';
+        icon.onload = () => fallback.replaceWith(icon);
+        icon.src = header.dataset.favicon;
+    }
     const time = header.querySelector('time');
     if (row.author) header.insertBefore(el('b', null, row.author), time);
     if (row.date) time.textContent = dateLabel(row.date);

@@ -76,7 +76,7 @@
   {% regroup tracks by snapshot as groups %}
   {% for group in groups %}
     <div data-snapshot-id="{{ group.grouper.pk }}" data-files="{{ group.list.0.related_files }}"
-         data-title="{{ group.grouper.title|default:'' }}"{% if playback_speed %} data-podcast{% endif %}>
+         data-favicon="{% snapshot_role_output_url group.grouper 'list_icon' %}" data-title="{{ group.grouper.title|default:'' }}"{% if playback_speed %} data-podcast{% endif %}>
       {# Only this input contributes to the action counter and POST. Tracks can move between albums. #}
       <input type="checkbox" class="action-select" name="_selected_action" value="{{ group.grouper.pk }}" id="select-{{ group.grouper.pk }}">
       {% for track in group.list %}

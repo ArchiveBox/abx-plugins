@@ -349,7 +349,7 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                     || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
                 const track = trackInfo(row.cloneNode(true), images, {}, snapshot, rows.length > 1);
                 track.screenshot = screenshot;
-                track.favicon = favicon;
+                track.favicon = favicon || snapshot.dataset.favicon;
                 track.date = Number(row.querySelector('.music-date').dataset.time);
                 track.src = row.querySelector('button').dataset.src;
                 // A search refresh can restore the selection before albums render.

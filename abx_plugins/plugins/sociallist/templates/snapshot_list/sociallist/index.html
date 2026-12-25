@@ -39,7 +39,7 @@
         <article>
           <input type="checkbox" data-snapshot-select="select-{{ snapshot.pk }}" aria-label="{% translate 'Select snapshot' %}: {{ snapshot.title|default:snapshot.url }}">
           <div class="abx-post-content">
-            <div class="abx-post-byline"><a href="{{ snapshot.url }}" target="_blank" rel="noopener noreferrer">{{ snapshot.domain }}</a><time>{{ snapshot.created_at|date:"Y-m-d" }}</time></div>
+            <div class="abx-post-byline" data-favicon="{% snapshot_role_output_url snapshot 'list_icon' %}"><a href="{{ snapshot.url }}" target="_blank" rel="noopener noreferrer">{{ snapshot.domain }}</a><time>{{ snapshot.created_at|date:"Y-m-d" }}</time></div>
             <a class="abx-post-title" href="{% snapshot_detail_url snapshot %}?header=collapsed">{{ snapshot.title|default:snapshot.url }}</a>
           </div>
           <a class="abx-post-open" href="{% snapshot_detail_url snapshot %}?header=collapsed" aria-label="{% translate 'Open snapshot' %}" title="{% translate 'Open snapshot' %}">

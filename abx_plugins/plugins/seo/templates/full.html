@@ -81,8 +81,16 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
     if (!icon) {
       try { icon = localImage(new URL('/favicon.ico', url).href, site); } catch {}
     }
-    if (icon) { icon.className = 'site-icon'; top.append(icon); }
-    else top.append(el('span', '🌐', 'site-icon site-placeholder'));
+    const placeholder = el('span', '🌐', 'site-icon site-placeholder');
+    top.append(placeholder);
+    const shared = "{% snapshot_role_output_url snapshot 'list_icon' as shared_icon %}{{ shared_icon|escapejs }}";
+    if (!icon && shared) {
+      icon = el('img'); icon.alt = site || ''; icon.src = shared;
+    }
+    if (icon) {
+      icon.className = 'site-icon';
+      icon.onload = () => placeholder.replaceWith(icon);
+    }
     const identity = el('div', null, 'identity');
     identity.append(el('strong', site || title));
     if (url && site !== hostname(url)) identity.append(el('span', hostname(url)));
