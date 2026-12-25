@@ -57,8 +57,8 @@ function visibleComments(provider, article) {
     provider === "giscus"
       ? ".gsc-comment, .gsc-reply"
       : provider === "utterances"
-      ? ".comment"
-      : "li.comment[id], .wpd-comment[id], li.wp-block-comment[id]";
+        ? ".comment"
+        : "li.comment[id], .wpd-comment[id], li.wp-block-comment[id]";
   const comment = [];
   const parents = new Map();
   for (const row of document.querySelectorAll(selector)) {
@@ -72,8 +72,8 @@ function visibleComments(provider, article) {
       provider === "utterances"
         ? ".markdown-body"
         : provider === "giscus"
-        ? ".gsc-comment-content, .gsc-reply-content"
-        : ".comment-content, .wpd-comment-text, .wp-block-comment-content",
+          ? ".gsc-comment-content, .gsc-reply-content"
+          : ".comment-content, .wpd-comment-text, .wp-block-comment-content",
     );
     const text = body?.textContent.trim();
     if (!text) continue;
@@ -125,20 +125,46 @@ function visibleComments(provider, article) {
 }
 
 async function extract(page, url, entries, seo) {
-  // Browser frames are already loaded by the article. Only wait for known
-  // asynchronous widgets, concurrently, without contacting another service.
+  // DOMContentLoaded only covers the main document. Widget scripts can
+  // still be creating their iframe or navigating it away from about:blank.
+  const widgets = await page.evaluate(() => ({
+    disqus: !!document.querySelector(
+      '#disqus_thread, script[src*=".disqus.com/embed.js"]',
+    ),
+    giscus: !!document.querySelector(
+      'script[src^="https://giscus.app/client.js"]',
+    ),
+    utterances: !!document.querySelector(
+      'script[src^="https://utteranc.es/client.js"]',
+    ),
+  }));
+  const frames = {
+    disqus: /^https:\/\/disqus\.com\/embed\/comments\//,
+    giscus: /^https:\/\/giscus\.app\/(?:[^/]+\/)?widget[?]/,
+    utterances: /^https:\/\/utteranc\.es\/utterances\.html[?]/,
+  };
+  // Share the widget's existing budget between navigation and rendering.
+  const deadline = performance.now() + 3000;
+  const remaining = () => Math.max(1, deadline - performance.now());
+  await Promise.all(
+    Object.entries(frames).map(async ([provider, pattern]) => {
+      if (!widgets[provider]) return;
+      try {
+        await page.waitForFrame((frame) => pattern.test(frame.url()), {
+          timeout: remaining(),
+        });
+      } catch (error) {
+        console.error(provider, error.message);
+      }
+    }),
+  );
   const threads = await Promise.all(
     page.frames().map(async (frame) => {
       if (frame === page.mainFrame())
         return frame.evaluate(visibleComments, "wordpress", url.href);
-      const src = frame.url();
-      const provider = /^https:\/\/disqus\.com\/embed\/comments\//.test(src)
-        ? "disqus"
-        : /^https:\/\/giscus\.app\/(?:[^/]+\/)?widget[?]/.test(src)
-        ? "giscus"
-        : /^https:\/\/utteranc\.es\/utterances\.html[?]/.test(src)
-        ? "utterances"
-        : null;
+      const provider = Object.keys(frames).find((key) =>
+        frames[key].test(frame.url()),
+      );
       if (!provider) return;
       const selector = {
         disqus: "#disqus-threadData",
@@ -146,7 +172,7 @@ async function extract(page, url, entries, seo) {
         utterances: '.comment-meta a[href*="#issuecomment-"]',
       }[provider];
       try {
-        await frame.waitForSelector(selector, { timeout: 3000 });
+        await frame.waitForSelector(selector, { timeout: remaining() });
         if (provider === "disqus")
           return await frame.evaluate(disqus, url.href);
         return await frame.evaluate(visibleComments, provider, url.href);

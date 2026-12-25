@@ -49,7 +49,7 @@ def extract(url, api):
             "downvoteCount": issue["downvotes"],
             "commentCount": issue["user_notes_count"],
             "comment": [],
-        }
+        },
     )
     # GitLab renders this public feed even when its REST notes endpoint
     # requires a token. Individual notes may be bundled into a single group.

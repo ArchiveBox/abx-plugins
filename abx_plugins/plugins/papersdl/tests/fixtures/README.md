@@ -13,6 +13,8 @@ with pymupdf.open() as document:
     document.set_metadata({"title": "Correction", "subject": f"DOI: {correction}"})
     page = document.new_page()
     page.insert_text((72, 72), f"Correction\nDOI: {correction}")
-    page.insert_text((72, 180), f"This correction cites the original article.\nDOI: {original}")
+    page.insert_text(
+        (72, 180), f"This correction cites the original article.\nDOI: {original}"
+    )
     document.save("correction.pdf", deflate=True, no_new_id=True)
 ```

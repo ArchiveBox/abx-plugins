@@ -11,7 +11,8 @@ from abx_plugins.plugins.base.social import _post
 
 def extract(url, api):
     match = re.fullmatch(
-        r"/([\w.-]+/[\w.-]+)/(issues|pulls)/(\d+)(?:/files)?/?", url.path
+        r"/([\w.-]+/[\w.-]+)/(issues|pulls)/(\d+)(?:/files)?/?",
+        url.path,
     )
     if not match:
         return None
@@ -47,7 +48,7 @@ def extract(url, api):
             "creativeWorkStatus": issue["state"],
             "commentCount": issue["comments"],
             "comment": [],
-        }
+        },
     )
     # The server can cap the page size below the requested limit.
     rows = {}

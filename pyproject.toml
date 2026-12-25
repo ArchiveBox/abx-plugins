@@ -55,6 +55,9 @@ dev = [
     "playwright>=1.62.0",
     "django-stubs>=6.0",
 ]
+typecheck = [
+    "yt-dlp==2026.12.12",
+]
 
 
 [build-system]
@@ -109,12 +112,9 @@ exclude-newer-package = { certifi = "2026-10-23T00:00:00Z", uv = "2026-10-23T00:
 
 [tool.pyright]
 include = [
+    "docs",
     "abx_plugins",
     "tests",
-]
-extraPaths = [
-    "abxpkg",
-    "../abxpkg",
 ]
 exclude = [
     ".venv",
@@ -153,6 +153,10 @@ ignore-words-list = "abx,bu,wit,dont,cant,wont,re-use,re-used,re-using,re-usable
 skip = "*.json,*/pnpm-lock.yaml,abx_plugins/plugins/singlefile/patches/font-serialization.patch"
 
 [tool.ty.src]
+exclude = ["abx_plugins/plugins/papersdl/papers-dl-patches/**"]
+
+[tool.ruff.format]
+# Match the pre-commit policy for byte-for-byte upstream patches.
 exclude = ["abx_plugins/plugins/papersdl/papers-dl-patches/**"]
 
 [tool.ruff.lint]

@@ -13,7 +13,8 @@ from abx_plugins.plugins.base.social import _counter, _post
 
 
 def reaction(emoji, count):
-    return {**_counter("ReactAction", count), "name": emoji}
+    if counter := _counter("ReactAction", count):
+        return {**counter, "name": emoji}
 
 
 class Discussion(HTMLParser):
@@ -76,15 +77,14 @@ class Discussion(HTMLParser):
             self.reaction = ""
         if match := re.fullmatch(r"Upvote: (\d+)", fields.get("aria-label") or ""):
             self.current.setdefault("interactionStatistic", []).append(
-                _counter("VoteAction", match[1])
+                _counter("VoteAction", match[1]),
             )
 
     def handle_endtag(self, tag):
         if tag == "button" and self.reaction is not None:
             if match := re.fullmatch(r"(\S+?)\s*([0-9,]+)", self.reaction.strip()):
-                self.current.setdefault("interactionStatistic", []).append(
-                    reaction(match[1], match[2])
-                )
+                if counter := reaction(match[1], match[2]):
+                    self.current.setdefault("interactionStatistic", []).append(counter)
             self.reaction = None
         if tag == "span":
             self.title = False
@@ -129,10 +129,13 @@ def message(raw, parent=None):
             "eyes": "👀",
         }
         item["interactionStatistic"] = [
-            reaction(emoji, reactions[key])
+            counter
             for key, emoji in emojis.items()
-            if reactions.get(key)
-        ] or [_counter("ReactAction", reactions["total_count"])]
+            if reactions.get(key) and (counter := reaction(emoji, reactions[key]))
+        ]
+        if not item["interactionStatistic"]:
+            if total := _counter("ReactAction", reactions["total_count"]):
+                item["interactionStatistic"].append(total)
     if raw.get("path"):
         item["about"] = raw["path"]
         item["text"] = raw["path"] + "\n" + body
@@ -236,7 +239,8 @@ def extract(url, api):
         for c in comments:
             entry = rows[c["id"]]
             parent = rows.get(c.get("in_reply_to_id")) or summaries.get(
-                c.get("pull_request_review_id"), result
+                c.get("pull_request_review_id"),
+                result,
             )
             entry["parentItem"] = {"@id": parent["url"]}
             parent.setdefault("comment", []).append(entry)

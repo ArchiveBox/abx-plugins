@@ -2,8 +2,9 @@
 
 import re
 from functools import lru_cache, partial
+from inspect import iscoroutinefunction
 
-from asgiref.sync import iscoroutinefunction, sync_to_async
+from asgiref.sync import sync_to_async
 from django.apps import AppConfig as DjangoAppConfig
 from django.conf import settings
 from django.core.cache import cache
@@ -20,7 +21,7 @@ class AppConfig(DjangoAppConfig):
         # Public icons have no session or machine settings. Avoid loading both
         # on every cache hit, including on isolated replay origins.
         index = settings.MIDDLEWARE.index(
-            "django.middleware.security.SecurityMiddleware"
+            "django.middleware.security.SecurityMiddleware",
         )
         settings.MIDDLEWARE.insert(index + 1, f"{__name__}.FaviconMiddleware")
 
@@ -41,16 +42,17 @@ def FaviconMiddleware(get_response):
 
     if iscoroutinefunction(get_response):
 
-        async def middleware(request):
+        async def async_middleware(request):
             if matches(request):
                 return await sync_to_async(serve)(request)
             return await get_response(request)
-    else:
 
-        def middleware(request):
-            if matches(request):
-                return serve(request)
-            return get_response(request)
+        return async_middleware
+
+    def middleware(request):
+        if matches(request):
+            return serve(request)
+        return get_response(request)
 
     return middleware
 
@@ -94,6 +96,8 @@ def favicon(request, domain, *, host):
 def get_urlpatterns(host):
     return [
         path(
-            "favicons/<str:domain>", partial(favicon, host=host), name="domain-favicon"
-        )
+            "favicons/<str:domain>",
+            partial(favicon, host=host),
+            name="domain-favicon",
+        ),
     ]

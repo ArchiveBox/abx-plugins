@@ -27,7 +27,12 @@ class PublicAPI:
         self.remaining = 32 * 1024 * 1024
 
     def fetch(
-        self, url, *, optional=False, accept="application/json", response_headers=None
+        self,
+        url,
+        *,
+        optional=False,
+        accept="application/json",
+        response_headers=None,
     ):
         # All pages and attachments share the hook's time and byte budgets.
         # Public APIs need an identifiable user agent, never browser cookies.

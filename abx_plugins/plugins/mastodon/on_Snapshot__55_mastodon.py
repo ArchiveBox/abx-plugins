@@ -33,7 +33,8 @@ def message(data):
 
 def extract(url, api):
     match = re.fullmatch(
-        r"/(?:@[^/]+|users/[^/]+/statuses|web/statuses)/(\d+)/?", url.path
+        r"/(?:@[^/]+|users/[^/]+/statuses|web/statuses)/(\d+)/?",
+        url.path,
     )
     if not match:
         return None

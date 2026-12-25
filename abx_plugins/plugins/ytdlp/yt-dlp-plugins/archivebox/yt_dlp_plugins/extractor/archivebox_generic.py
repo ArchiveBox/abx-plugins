@@ -15,10 +15,10 @@ import os
 import re
 from urllib.parse import urljoin, urlsplit
 
-from yt_dlp.networking import Response  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
+from yt_dlp.networking import Response
 
-from yt_dlp.extractor.generic import GenericIE as UpstreamGenericIE  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
-from yt_dlp.extractor.genericembeds import (  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
+from yt_dlp.extractor.generic import GenericIE as UpstreamGenericIE
+from yt_dlp.extractor.genericembeds import (
     HTML5MediaEmbedIE as UpstreamHTML5MediaEmbedIE,
 )
 
@@ -37,7 +37,7 @@ class _CommentParser(HTMLParser):
         self.comments.append((start, end))
 
 
-class HTML5MediaEmbedIE(UpstreamHTML5MediaEmbedIE, plugin_name="archivebox"):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
+class HTML5MediaEmbedIE(UpstreamHTML5MediaEmbedIE, plugin_name="archivebox"):
     def _extract_from_webpage(self, url, webpage):
         # Native HTML5 tag scanning includes commented authoring examples.
         # Locate real comments so JavaScript strings containing <!-- remain intact.
@@ -48,7 +48,7 @@ class HTML5MediaEmbedIE(UpstreamHTML5MediaEmbedIE, plugin_name="archivebox"):  #
         return super()._extract_from_webpage(url, webpage)
 
 
-class GenericIE(UpstreamGenericIE, plugin_name="archivebox"):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
+class GenericIE(UpstreamGenericIE, plugin_name="archivebox"):
     def _request_webpage(self, url_or_request, *args, **kwargs):
         # Keep yt-dlp's redirect dispatch and relative media URL resolution.
         # All other requests, including embedded players, still use HTTP.

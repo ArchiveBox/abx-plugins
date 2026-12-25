@@ -19,10 +19,10 @@ import re
 import urllib.parse
 
 # This module runs inside yt-dlp's interpreter (--plugin-dirs), not abx-plugins'.
-from yt_dlp.extractor.reddit import RedditIE as UpstreamRedditIE  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
+from yt_dlp.extractor.reddit import RedditIE as UpstreamRedditIE
 
 
-class RedditIE(UpstreamRedditIE, plugin_name="archivebox"):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
+class RedditIE(UpstreamRedditIE, plugin_name="archivebox"):
     def _real_extract(self, url):
         info = super()._real_extract(url)
         if not isinstance(info, dict) or info.get("_type") != "url_transparent":

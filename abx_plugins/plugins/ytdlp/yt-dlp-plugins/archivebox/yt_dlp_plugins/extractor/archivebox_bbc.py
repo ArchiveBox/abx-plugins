@@ -2,11 +2,11 @@
 
 from urllib.parse import urlsplit
 
-from yt_dlp.extractor.bbc import BBCIE as UpstreamBBCIE  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
-from yt_dlp.utils import RegexNotFoundError  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
+from yt_dlp.extractor.bbc import BBCIE as UpstreamBBCIE
+from yt_dlp.utils import RegexNotFoundError
 
 
-class BBCIE(UpstreamBBCIE, plugin_name="archivebox"):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
+class BBCIE(UpstreamBBCIE, plugin_name="archivebox"):
     def _real_extract(self, url):
         try:
             return super()._real_extract(url)

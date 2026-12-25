@@ -8,9 +8,10 @@ Remove this override when the pinned upstream extractor reads the new script.
 
 import urllib.parse
 
-from yt_dlp.extractor.substack import SubstackIE as UpstreamSubstackIE  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
-from yt_dlp.networking import HEADRequest  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
-from yt_dlp.utils import (  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
+from yt_dlp.extractor.substack import SubstackIE as UpstreamSubstackIE
+from yt_dlp.networking import HEADRequest
+from yt_dlp.utils import (
+    ExtractorError,
     determine_ext,
     get_element_html_by_id,
     js_to_json,
@@ -19,11 +20,13 @@ from yt_dlp.utils import (  # pyright: ignore[reportMissingImports]  # ty: ignor
 )
 
 
-class SubstackIE(UpstreamSubstackIE, plugin_name="archivebox"):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
+class SubstackIE(UpstreamSubstackIE, plugin_name="archivebox"):
     def _real_extract(self, url):
         display_id = self._match_id(url)
         webpage = self._download_webpage(url, display_id)
 
+        if not isinstance(webpage, str):
+            raise ExtractorError("Could not download Substack page")
         preloads = get_element_html_by_id("preloads-json", webpage, tag="script")
         if preloads is not None:
             webpage_info = self._search_json(
@@ -45,6 +48,11 @@ class SubstackIE(UpstreamSubstackIE, plugin_name="archivebox"):  # pyright: igno
                 display_id,
             )
 
+        if not isinstance(webpage_info, dict) or not isinstance(
+            webpage_info.get("post"),
+            dict,
+        ):
+            raise ExtractorError("Missing Substack post data")
         canonical_url = url
         domain = try_get(
             webpage_info,
@@ -61,14 +69,15 @@ class SubstackIE(UpstreamSubstackIE, plugin_name="archivebox"):  # pyright: igno
             if not determine_ext(fmt["url"], default_ext=""):
                 # The redirected format URL expires but the original URL doesn't,
                 # so we only want to extract the extension from this request
-                fmt["ext"] = determine_ext(
-                    self._request_webpage(
-                        HEADRequest(fmt["url"]),
-                        display_id,
-                        "Resolving podcast file extension",
-                        "Podcast URL is invalid",
-                    ).url,
+                response = self._request_webpage(
+                    HEADRequest(fmt["url"]),
+                    display_id,
+                    "Resolving podcast file extension",
+                    "Podcast URL is invalid",
                 )
+                if not response:
+                    raise ExtractorError("Podcast URL is invalid")
+                fmt["ext"] = determine_ext(response.url)
             formats.append(fmt)
         elif post_type == "video":
             formats, subtitles = self._extract_video_formats(
