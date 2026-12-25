@@ -5,7 +5,7 @@
 {% if not definition or definition.plugin == "importers_browser" %}
 <link rel="stylesheet" href="{% static 'plugins/config.css' %}">
 <style>
-#providers #plugin-settings {width:auto;min-height:0;border:0;background:transparent;box-shadow:none;overflow:visible;container-type:normal}
+#providers #plugin-settings {width:auto;min-height:0;border:0;background:transparent;box-shadow:none;overflow:visible;container-type:normal;flex-direction:column}
 #providers #plugin-settings label {display:flex;align-items:center;justify-content:center;gap:14px;margin:0;padding:10px;font-size:16px;font-weight:600;cursor:pointer}
 #providers .ai-label {display:flex;flex-direction:column;gap:3px;text-align:left}
 #providers .ai-label small {color:var(--body-quiet-color,#737983);font-size:12px;font-weight:400}
@@ -162,15 +162,22 @@
         if (!enabled || !keys.length) throw Error('Provider settings unavailable.');
         original.querySelector('#plugin-settings').remove();
         fields.replaceChildren();
-        for (const input of keys) fields.append(input.closest('.plugin-config-field').querySelector('label'), input);
+        // Keep Machine's environment labels and Details with the controls
+        // when moving them into the narrower provider editor.
+        for (const input of keys) {
+            const row = input.closest('.plugin-config-field');
+            fields.append(row.querySelector('label'), input, ...row.querySelectorAll('.plugin-config-meta'));
+        }
         form.querySelector('#plugin-settings')?.remove();
         const settings = document.createElement('div');
         settings.id = 'plugin-settings';
         const label = dialog.querySelector('#opencode-label').content.firstElementChild.cloneNode(true);
         enabled.setAttribute('form', form.id);
         enabled.setAttribute('aria-label', 'Enable AI Features');
+        const header = enabled.closest('.plugin-card-main');
+        label.querySelector('.ai-label').append(...header.querySelectorAll('.config-environment'));
         label.append(enabled);
-        settings.append(label);
+        settings.append(label, ...header.querySelectorAll('.plugin-config-meta'));
         form.prepend(settings);
         enabled.addEventListener('change', () => form.requestSubmit());
         save.disabled = false;
@@ -214,7 +221,8 @@
         } catch (error) {
             if (!dialog.open) return;
             enabled.checked = enabled.defaultChecked;
-            enabled.disabled = save.disabled = false;
+            enabled.disabled = enabled.hasAttribute('data-environment');
+            save.disabled = false;
             status.textContent = error.message;
             if (toggled) {
                 if (enabled.checked) openCode();
