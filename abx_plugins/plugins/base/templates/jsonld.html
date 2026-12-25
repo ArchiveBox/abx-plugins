@@ -1,4 +1,5 @@
-{% load core_tags %}
+{% load core_tags static %}
+<link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
 {% snapshot_results snapshot 'seo' as captures %}
 <style>
 *{box-sizing:border-box}body{margin:0;color:#1c2837;background:var(--bg,#f3f5f8);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
@@ -7,7 +8,7 @@ header a{margin-left:auto;font-size:13px}
 main{width:min(var(--width,940px),96%);margin:24px auto;border-radius:18px;background:white;padding:clamp(14px,3vw,30px);box-shadow:0 3px 18px #19345712}
 h1,h2,p{margin:0 0 16px}h1{line-height:1.17;font-size:clamp(26px,4vw,38px);letter-spacing:-.03em}
 small{color:#526678;font-size:14px}p,a{white-space:pre-line}a{color:var(--accent,#205f8a);text-decoration:none}a:hover{text-decoration:underline}
-details{margin-top:16px;border-top:1px solid #dfe5ed;padding-top:12px}summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+details:not(.abx-post-replies){margin-top:16px;border-top:1px solid #dfe5ed;padding-top:12px}details:not(.abx-post-replies)>summary{cursor:pointer;font-weight:600;margin-bottom:8px}
 img{width:100%;display:block;border-radius:12px;object-fit:contain;max-height:70vh}
 .split:has(>img){display:grid;gap:26px;grid-template-columns: minmax(0,var(--cover,32%)) minmax(0,1fr)}
 @media(max-width:600px){main{margin:10px auto}.split:has(>img){display:block}.split>img{max-height:310px;margin-bottom:18px}}
@@ -58,20 +59,20 @@ function engagement(item) {
   }
   return stats.join(" · ");
 }
-function comments(value, parent) {
-  for (const reply of [value].flat()) {
-    if (!reply?.text && !reply?.articleBody) continue;
-    const item = panel(reply.author?.name || reply.author || "Comment");
-    const meta = [reply.datePublished?.slice?.(0,10),engagement(reply)].filter(Boolean).join(" · ");
-    if (meta) item.firstChild.append(el("small",meta));
-    item.append(el("p", reply.text || reply.articleBody));
-    if (reply.url) item.append(safeLink(reply.url, "Original reply ↗"));
-    // Keep deeper replies lazy. Expanding one comment must not render the
-    // full discussion, especially in a small snapshot card.
-    if (reply.comment) item.addEventListener("toggle",() => {
-      if (item.open && !item.querySelector("details")) comments(reply.comment,item);
-    });
-    parent.append(item);
+async function comments(value, parent, commentCount) {
+  if (!value || (Array.isArray(value) && !value.length)) return;
+  // Reserve the original position even if a viewer draws more posts while
+  // the shared renderer loads. The JSON is already local to this viewer.
+  const container = el("div", null, "abx-posts");
+  parent.append(container);
+  const [{post}, {replies}] = await Promise.all([
+    import("{% static 'sociallist/posts.js' %}"),
+    import("{% static 'sociallist/sociallist.js' %}"),
+  ]);
+  const panel = replies(post({comment:value, commentCount}), "{{ snapshot.url|escapejs }}", null, {});
+  if (panel) {
+    panel.open = true;
+    container.append(panel);
   }
 }
 

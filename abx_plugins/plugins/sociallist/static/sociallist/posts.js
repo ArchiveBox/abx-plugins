@@ -70,7 +70,7 @@ function forum(records) {
     });
 }
 
-function post(node) {
+export function post(node) {
     const author = node.author || node.owner || node.user || node.uploader || node.channel;
     let score = node.score ?? node.upvoteCount ?? node.ups;
     const counters = objects(node.interactionStatistic).map(counter => {
@@ -167,6 +167,17 @@ async function downloads(files, paths, signal) {
     return thread([...groups.values()]);
 }
 
+// yt-dlp canonicalizes watch links, dropping timestamps and share parameters.
+function youtubeId(value) {
+    try {
+        const url = new URL(value);
+        if (url.hostname === 'youtu.be') return url.pathname.split('/')[1];
+        if (/(^|\.)youtube\.com$/.test(url.hostname)) {
+            return url.pathname === '/watch' ? url.searchParams.get('v') : url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1];
+        }
+    } catch { return null; }
+}
+
 export async function loadPosts(files, signal, source) {
     const paths = Object.keys(files);
     const host = new URL(source).hostname.replace(/^www\./, '');
@@ -196,11 +207,18 @@ export async function loadPosts(files, signal, source) {
         });
     }
     const sidecars = paths.filter(p => /^(?:gallerydl\/.+\.json|ytdlp\/.+\.info\.json)$/i.test(p));
-    if (channel && rows.length === 1 && !rows[0].replies.length && sidecars.length === 1) {
+    const video = channel === 'youtube/youtube.json' && youtubeId(source);
+    if (channel && rows.length === 1 && (video || !rows[0].replies.length) && sidecars.length === 1) {
         // Media downloads can finish after the post hook. Only attach a
         // download's comments to the exact post they were captured from.
         const [saved] = await downloads(files, sidecars, signal);
-        if (saved && (saved.url === source || saved.url === rows[0].url)) rows[0].replies = saved.replies;
+        if (saved?.replies.length && (saved.url === source || saved.url === rows[0].url || (video && video === youtubeId(saved.url)))) {
+            // YouTube often renders only the pinned comment. Keep any
+            // distinct DOM comments alongside the complete downloaded tree.
+            const key = reply => JSON.stringify([reply.author, reply.text]);
+            const seen = new Set(saved.replies.map(key));
+            rows[0].replies = saved.replies.concat(rows[0].replies.filter(reply => !seen.has(key(reply))));
+        }
     }
     if (!rows.length) {
         rows = await downloads(files, sidecars, signal);
@@ -246,7 +264,10 @@ export async function loadPosts(files, signal, source) {
         row.date ||= seo('article:published_time');
         row.author ||= seo('author');
         if (!row.media?.length) row.media = media.filter(p => !p.startsWith('seo/'));
-        if (!row.media.length && cover) row.media.push(cover);
+        // A fragment jumps to a reply inside the same page. Its Open
+        // Graph cover still illustrates the post, not the reply.
+        const page = rows[0].url === source.split('#')[0] ? rows[0] : row;
+        if (!page.media?.length && cover) page.media = [cover];
     }
     // Associate named attachments with their own post, even in a gallery.
     const names = new Map(media.map(path => [path.split('/').pop(), path]));

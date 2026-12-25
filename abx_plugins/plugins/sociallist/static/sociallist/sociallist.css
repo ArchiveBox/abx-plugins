@@ -5,6 +5,7 @@
     --ink: var(--body-fg, #202734);
     --muted: var(--body-quiet-color, #656c75);
     --accent: var(--link-fg, #296789);
+    --thread-line: color-mix(in srgb, var(--accent) 34%, var(--rule));
     container-type: inline-size;
     color: var(--ink);
     line-height: 1.45;
@@ -22,7 +23,7 @@ abx-sociallist { display: block; }
 }
 .abx-posts article:has([data-snapshot-select]:checked) { background: var(--selected-row, #fff5dd); }
 .abx-posts article > input { margin: 4px 0; }
-.abx-posts article a { text-decoration: none !important; }
+.abx-posts a { text-decoration: none !important; }
 .abx-posts .abx-post-title {
     font-size: 17px;
     font-weight: 650;
@@ -65,7 +66,7 @@ abx-sociallist { display: block; }
     border-radius: 50%;
 }
 .abx-posts .abx-post-content, .abx-posts .abx-post-comment { min-width: 0; overflow-wrap: anywhere; }
-.abx-posts .abx-post-body { margin: 5px 0; font-size: 14px; }
+.abx-posts .abx-post-body { margin: 3px 0; font-size: 15px; line-height: 1.45; }
 .abx-posts .abx-post-body.plain { white-space: pre-line; }
 .abx-posts .abx-post-content > .abx-post-byline,
 .abx-posts .abx-post-stats { flex-wrap: nowrap; }
@@ -130,7 +131,13 @@ abx-sociallist { display: block; }
 .abx-posts .abx-post-media button.expanded { cursor: zoom-out; max-width: 100%; }
 .abx-posts .abx-post-media button.expanded img { height: auto; width: auto; max-width: 100%; max-height: 65vh; object-fit: contain; }
 .abx-posts .abx-post-media :is(video, audio) { min-width: min(100%, 480px); max-width: 100%; max-height: 55vh; border-radius: 9px; }
-.abx-posts .abx-post-replies { min-width: 0; grid-column: 2 / -1; margin-top: 4px; }
+.abx-posts .abx-post-replies {
+    min-width: 0;
+    grid-column: 2 / -1;
+    margin-top: 4px;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    color: color-mix(in srgb, var(--ink) 88%, #144981);
+}
 .abx-posts .abx-post-replies > summary {
     display: flex;
     align-items: center;
@@ -162,17 +169,19 @@ abx-sociallist { display: block; }
     padding: 3px 9px;
     font-size: 12px;
     font-weight: 650;
-    color: var(--ink);
-    background: var(--darkened-bg, #f1f4f6);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     border-radius: 20px;
 }
 .abx-posts .abx-post-replies > summary::-webkit-details-marker { display:none; }
 .abx-posts .abx-post-replies > summary .abx-post-toggle::before { content: '+'; font: 600 15px/1 system-ui; }
 .abx-posts .abx-post-replies[open] > summary .abx-post-toggle::before { content: '−'; }
-.abx-posts .abx-post-replies > summary:hover .abx-post-toggle { color: var(--accent); }
-.abx-posts .abx-post-comment { padding: 10px 0 1px 16px; border-left: 2px solid var(--rule); margin-left: 9px; }
+.abx-posts .abx-post-replies > summary:hover .abx-post-toggle { color: var(--ink); }
+.abx-posts .abx-post-comment { padding: 9px 0 1px 12px; border-inline-start: 2px solid var(--thread-line); margin-inline-start: 7px; }
 .abx-posts .abx-post-comment:hover { border-color: var(--accent); }
-.abx-posts .abx-post-comment b { color: var(--accent); }
+.abx-posts .abx-post-comment > .abx-post-byline > b { color: var(--accent); font-weight: 650; font-size: 13px; }
+.abx-posts .abx-post-comment a { color: var(--accent); background: none; padding: 0; }
+.abx-posts .abx-post-comment a:hover { color: var(--ink); }
 .abx-posts .abx-post-comment .abx-post-stats { margin: 0; }
 .abx-posts .abx-post-comment .abx-post-replies .abx-post-toggle { background: none; padding: 0; color: var(--accent); }
 .abx-posts section { container-type: inline-size; }
@@ -182,11 +191,20 @@ abx-sociallist { display: block; }
     .abx-posts .abx-post-byline { gap: 4px 7px; }
     .abx-posts .abx-post-media img { width: 64px; height: 60px; }
     .abx-posts .abx-post-media { max-width: 64px; }
-    .abx-posts .abx-post-comment { padding-left: 8px; margin-left: 2px; }
+    .abx-posts .abx-post-comment { padding-inline-start: 8px; margin-inline-start: 2px; }
     .abx-posts article > .abx-post-replies { grid-column: 1 / -1; }
     .abx-posts article > .abx-post-replies > summary { gap: 7px; }
     .abx-posts summary .abx-post-stats { max-width: 30%; }
 }
 @container (max-width: 270px) {
-    .abx-posts .abx-post-comment { margin-left: 0; padding-left: 0; border: 0; }
+    .abx-posts .abx-post-comment { margin-inline-start: 0; padding-inline-start: 4px; }
 }
+/* Stop consuming text width once a deeply nested branch is this narrow. */
+@container (max-width: 190px) {
+    .abx-posts .abx-post-comment { padding-inline-start: 0; border: 0; }
+}
+
+/* Keep discussion in the snapshot scroller, outside the isolated viewer. */
+#snapshot-discussion { grid-area: 3 / 1; box-sizing: border-box; width: 100%; text-align: start; background: var(--body-bg, white); }
+#snapshot-discussion:not(:empty) { padding: 12px clamp(12px, 3vw, 24px) 24px; border-top: 1px solid var(--rule); }
+#snapshot-discussion > .abx-post-replies { max-width: 800px; margin: 0 auto; }

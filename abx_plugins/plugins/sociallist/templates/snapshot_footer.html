@@ -1,0 +1,6 @@
+{% load static %}
+{% if discussion_sources %}
+<link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
+<div id="snapshot-discussion" class="abx-posts" data-outputs="{{ discussion_outputs }}" data-files="{{ discussion_sources }}" data-url="{{ url }}" aria-label="Discussion" role="region" hidden></div>
+<script type="module" src="{% static 'sociallist/discussion.js' %}"></script>
+{% endif %}

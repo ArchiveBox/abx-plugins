@@ -73,7 +73,9 @@ function body(row, url, root) {
     } else if (typeof row.text === 'string') {
         text.classList.add('plain');
         text.dir = 'auto';
-        for (const part of row.text.split(/(https?:\/\/[^\s<>]+)/g))
+        // Render blank lines between plain-text paragraphs as a single
+        // break. Some providers insert several around each list item.
+        for (const part of row.text.trim().replace(/\n(?:[ \t]*\r?\n)+/g, '\n').split(/(https?:\/\/[^\s<>]+)/g))
             text.append(/^https?:/.test(part) ? link(part, url, part) || part : part);
     }
     return text;
@@ -110,7 +112,7 @@ function dateLabel(value) {
     return Number.isNaN(time.getTime()) ? String(value) : time.toISOString().slice(0, 10);
 }
 
-function replies(row, base, root, files, preview = false) {
+export function replies(row, base, root, files, preview = false) {
     if (!row.replies.length) return null;
     const panel = el('details', 'abx-post-replies');
     // Render only the visible level. A single board can have thousands of

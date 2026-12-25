@@ -7,12 +7,9 @@ body{--accent:#0969da;--bg:#fff;--width:960px}
 body main{box-shadow:none;padding:12px;margin:12px auto}
 main h1{font-size:28px;font-weight:600;margin:8px 0 12px}
 main h1 span{color:#656d76;font-weight:400}
-main article,main details{border:1px solid #d0d7de;border-radius:8px;padding:0;margin:16px 0;overflow:hidden}
-main article>div,main summary{padding:10px 14px;background:#f6f8fa;border-bottom:1px solid #d0d7de}
-main article>div{background:#ddf4ff}
-main p,main details>a{display:block;font-size:15px;padding:0 16px;margin:12px 0}
-main details details{margin:10px}
-main summary small{margin-left:12px;font-weight:400}
+main article{border:1px solid #d0d7de;border-radius:8px;padding:0;margin:16px 0;overflow:hidden}
+main article>div{padding:10px 14px;border-bottom:1px solid #d0d7de;background:#ddf4ff}
+main p{display:block;font-size:15px;padding:0 16px;margin:12px 0}
 .status{padding:4px 12px;border-radius:20px;background:#1a7f37;color:white;text-transform:capitalize;font-size:14px}
 .merged,.closed{background:#8250df}
 nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
@@ -41,9 +38,7 @@ render(item => {
   article.append(body);
   if (engagement(item)) article.append(el("p",engagement(item)));
   post.append(title,links,article);
-  if (item.comment?.length) post.append(el("strong","Conversation · "+item.comment.length));
-  comments(item.comment,post);
-  for (const reply of Array.from(post.querySelectorAll(":scope > details")).slice(0,2)) reply.open = true;
+  comments(item.comment,post,item.commentCount);
   for (const asset of item.hasPart || []) { const p=el("p"); p.append(safeLink(asset.url,asset.name)); post.append(p); }
 });
 </script></body></html>
