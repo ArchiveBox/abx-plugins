@@ -143,26 +143,17 @@ def template_context(slot, context):
         return {}
     # Use the same successful manifests as the output cards. Avoid reading
     # any files or adding a query while opening the snapshot.
-    viewers = {
-        "readability",
-        "defuddle",
-        "mercury",
-        "htmltotext",
-        "trafilatura",
-        "mediawiki",
-        "gallerydl",
-        "ytdlp",
-        "podcast_archiver",
-        "papersdl",
-        "pdf",
-        "liteparse",
-    }
+    # One footer follows the content, including new plugins. A thread
+    # viewer already renders its own replies and must not get a second copy.
+    files = context["output_files"]
+    threads = snapshot_preview_metadata.keys() - {"dom/output.html"}
     outputs = [
-        item["path"] for item in context["archiveresults"] if item["name"] in viewers
+        item["path"]
+        for item in context["archiveresults"]
+        if item.get("output_group") != "metadata" and item["path"] not in threads
     ]
     if not outputs:
         return {}
-    files = context["output_files"]
     sources = [
         path
         for path in snapshot_preview_metadata

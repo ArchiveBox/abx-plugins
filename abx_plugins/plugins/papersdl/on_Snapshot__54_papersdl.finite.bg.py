@@ -254,7 +254,9 @@ def publish_papers(directory: Path) -> list[Path]:
     # and rescan an entire bibliography for every citation.
     files = []
     for path in directory.iterdir():
-        target = OUTPUT_DIR / path.name
+        # Publisher titles can wrap across lines. Common ZIP tools drop
+        # newlines on extraction, leaving the saved preview pointing nowhere.
+        target = OUTPUT_DIR / re.sub(r"\s*[\r\n\t]\s*", " ", path.name)
         # Different DOIs can have the same title. Keep both, using the
         # downloader's content-based filename when the title is taken.
         # Serialize only publication, never provider requests or PDF parsing.

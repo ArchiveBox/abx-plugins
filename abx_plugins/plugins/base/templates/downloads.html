@@ -254,7 +254,6 @@
           "avif",
         ];
         const previewOrder = [
-          "pdf",
           "html",
           ...imageFormats,
           "md",
@@ -301,7 +300,6 @@
             preview.searchParams.set("preview", "1");
             preview.searchParams.set("raw", "1");
           }
-          if (shown.format === "pdf") preview.hash = "view=FitH";
           byId("preview").src = preview.href;
           byId("preview").hidden = false;
           byId("empty").hidden = true;
@@ -330,6 +328,26 @@
               );
             });
             if (!files.length) throw Error("No exports saved");
+            // Open the actual PDF in the shared file browser. Keep the
+            // other formats in its listing instead of stacking toolbars.
+            const pdf = files.find(item => item.format === "pdf");
+            if (pdf) {
+              {% if STATIC_EXPORT %}
+              const path = fileUrl(pdf);
+              const folder = new URL("index.html", path);
+              folder.hash = new URLSearchParams({
+                layout: "preview", file: decodeURIComponent(path.pathname.split("/").pop())
+              });
+              {% else %}
+              {% snapshot_files_url snapshot as browser_url %}
+              const folder = new URL("{{ browser_url|escapejs }}", document.baseURI);
+              folder.searchParams.set("card", "downloads");
+              folder.searchParams.set("layout", "preview");
+              folder.searchParams.set("file", "{{ plugin|escapejs }}/" + pdf.path);
+              {% endif %}
+              location.replace(folder.href);
+              return;
+            }
             const formats = [...new Set(files.map((item) => item.format))];
             byId("summary").textContent =
               formats.length +
