@@ -89,7 +89,8 @@ function renderContents() {
     for (const entry of positive) {
       const button = el("button");
       const hash = Array.from(entry.path).reduce((sum, char) => ((sum * 31) + char.codePointAt(0)) >>> 0, 0);
-      button.style.background = colors[hash % colors.length];
+      const color = colors[hash % colors.length];
+      button.style.background = `light-dark(${color}, color-mix(in srgb, ${color} 30%, #181818))`;
       button.dataset.path = entry.path;
       button.title = `${entry.path}\n${size(entry[state.metric])}`;
       button.setAttribute("aria-label", `${name(entry)}, ${size(entry[state.metric])}`);

@@ -3,19 +3,19 @@
 <style>
   .opencode-agent-shell { display: flex; }
   .opencode-agent-frame { min-width: 0; flex: 1; }
-  .agent-browsers { width: 40%; min-width: 300px; max-width: 700px; overflow: auto; background: #f5f6f8; border-left: 1px solid #d1d5db; color: #202b36; font: 13px/1.5 var(--font-family-primary, system-ui, sans-serif); }
+  .agent-browsers { width: 40%; min-width: 300px; max-width: 700px; overflow: auto; background: light-dark(#f5f6f8, #181818); border-left: 1px solid light-dark(#d1d5db, #313131); color: light-dark(#202b36, #f4f0e6); font: 13px/1.5 var(--font-family-primary, system-ui, sans-serif); }
   .agent-browsers[hidden] { display: none; }
   .agent-browsers header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; }
   .agent-browsers button { cursor: pointer; font: inherit; color: inherit; }
-  .agent-browsers .chrome-window { margin: 0 10px 14px; border: 1px solid #b7c1cc; border-radius: 10px; }
-  .agent-browsers .browser-label { padding: 6px 10px; font-size: 11px; overflow-wrap: anywhere; background: #edf0f3; }
+  .agent-browsers .chrome-window { margin: 0 10px 14px; border: 1px solid light-dark(#b7c1cc, #313131); border-radius: 10px; }
+  .agent-browsers .browser-label { padding: 6px 10px; font-size: 11px; overflow-wrap: anywhere; background: light-dark(#edf0f3, #181818); }
   .agent-browsers .tabs { overflow-x: auto; gap: 3px; padding: 0 6px; }
-  .agent-browsers .tab { min-width: 110px; max-width: 220px; border: 0; background: #dfe3e8; flex-shrink: 0; }
-  .agent-browsers .tab[aria-selected=true] { background: white; box-shadow: inset 0 3px #446b97; }
+  .agent-browsers .tab { min-width: 110px; max-width: 220px; border: 0; background: light-dark(#dfe3e8, #2a2a2a); flex-shrink: 0; }
+  .agent-browsers .tab[aria-selected=true] { background: var(--body-bg, white); box-shadow: inset 0 3px #446b97; }
   .agent-browsers .tab-title { min-width: 0; pointer-events: none; }
-  .agent-browsers .tab-pid { flex-shrink: 0; font-size: 10px; color: #526171; }
-  .agent-browsers .viewport { min-height: 90px; padding: 0; background: #fff; }
-  .agent-browsers .viewport p { padding: 12px; margin: 0; color: #64748b; }
+  .agent-browsers .tab-pid { flex-shrink: 0; font-size: 10px; color: light-dark(#526171, #bcb8b0); }
+  .agent-browsers .viewport { min-height: 90px; padding: 0; background: var(--body-bg, white); }
+  .agent-browsers .viewport p { padding: 12px; margin: 0; color: light-dark(#64748b, #bcb8b0); }
   .agent-browsers img { width: 100%; height: auto; display: block; }
   .agent-browsers img[hidden] { display: none; }
   .agent-browsers .browser-error { padding: 10px 12px; }

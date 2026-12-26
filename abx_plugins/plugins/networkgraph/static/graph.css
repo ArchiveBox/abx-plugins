@@ -45,7 +45,7 @@
   width: 74%;
   height: 74%;
   font-weight: 650;
-  color: var(--color);
+  color: light-dark(var(--color), color-mix(in srgb, var(--color) 45%, white));
 }
 .site .favicon img {
   position: absolute;
@@ -53,14 +53,14 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #fff;
+  background: var(--panel);
   border-radius: 50%;
 }
 .site > span,
 .pageNode > span {
   position: absolute;
-  color: #162f47;
-  background: #f8fafdf0;
+  color: light-dark(#162f47, #f4f0e6);
+  background: light-dark(#f8fafdf0, #1e1e1ef0);
   font: 620 13.5px/21px system-ui;
   border-radius: 4px;
   white-space: nowrap;
@@ -71,7 +71,7 @@
 .pageNode small {
   font: 500 12px system-ui;
   font-variant-numeric: tabular-nums;
-  color: #465e76;
+  color: light-dark(#465e76, #bcb8b0);
   margin-left: 5px;
 }
 .site:hover,
@@ -90,8 +90,8 @@
   box-shadow: 0 0 0 1px #314e6726;
 }
 .pageNode.indexed {
-  background: white;
-  border-color: var(--color);
+  background: var(--panel);
+  border-color: light-dark(var(--color), color-mix(in srgb, var(--color) 45%, white));
   border-radius: 2px;
 }
 .pageNode[aria-pressed="true"],
@@ -104,16 +104,16 @@
 .pageNode:has(.favicon) {
   display: grid;
   place-items: center;
-  border-color: var(--color);
-  background: #fff;
+  border-color: light-dark(var(--color), color-mix(in srgb, var(--color) 45%, white));
+  background: var(--panel);
 }
 .pageNode .favicon {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  background: #fff;
+  background: var(--panel);
   font-size: 10px;
-  color: var(--color);
+  color: light-dark(var(--color), color-mix(in srgb, var(--color) 45%, white));
 }
 .pageNode > span {
   font-size: 13px;
@@ -126,11 +126,11 @@
 }
 #plot.closeup ~ #legend #caption:before {
   content: "●  Archived";
-  color: #007769;
+  color: light-dark(#007769, #7edbd5);
 }
 #plot.closeup ~ #legend #caption:after {
   content: "●  Record only";
-  color: #ab590c;
+  color: light-dark(#ab590c, #edd195);
   order: -1;
 }
 /* A longer hover title must never resize the plot. Its ResizeObserver
@@ -147,7 +147,7 @@
   display: none;
 }
 #caption.inspecting > span:last-child {
-  color: #153e66;
+  color: light-dark(#153e66, #9fc6ee);
   font-weight: 550;
 }
 #caption .spacer:has(.snapshotInfo) {
@@ -171,7 +171,7 @@
   pointer-events: none;
   max-width: 100%;
   text-align: center;
-  color: #244d73;
+  color: light-dark(#244d73, #9fc6ee);
 }
 #caption:has(.edgeText) > :not(.edgeText) {
   visibility: hidden;
@@ -191,7 +191,7 @@
 #plot.closeup.repeated ~ #legend #caption > .spacer:before {
   content: "⇢  Repeated links";
   font-size: 12px;
-  color: #456799;
+  color: light-dark(#456799, #bcb8b0);
 }
 @media (max-width: 700px) {
   #plot.closeup.repeated ~ #legend #caption > .spacer:before {
@@ -234,12 +234,12 @@
 #plot .site > span,
 #plot .pageNode > span {
   padding: 0 4px;
-  background: rgba(249, 251, 254, 0.86);
+  background: light-dark(rgba(249, 251, 254, 0.86), #181818dd);
 }
 #plot .site:hover > span,
 #plot .pageNode:hover > span {
-  background: white;
-  color: #073965;
+  background: var(--panel);
+  color: light-dark(#073965, #9fc6ee);
   box-shadow: 0 0 0 1px #c8d8e6;
 }
 #plot .site .favicon {
@@ -260,13 +260,13 @@
 }
 
 #plot .site.shared {
-  border-color: #fff;
+  border-color: light-dark(#fff, #313131);
   box-shadow: 0 2px 8px #12345636;
 }
 #plot .shared > span {
   font-weight: 740;
-  color: #102a45;
-  background: #fff;
+  color: light-dark(#102a45, #f4f0e6);
+  background: var(--panel);
   box-shadow: 0 1px 4px #2038581c;
 }
 #plot .linkCounts {
@@ -279,7 +279,7 @@
   border-radius: 12px;
   overflow: hidden;
   min-height: 0;
-  color: white;
+    color: white;
   font: 650 11.5px/20px system-ui;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 1px 4px #213c5826;
@@ -290,10 +290,10 @@
   justify-content: center;
   gap: 2px;
   width: 49px;
-  background: var(--teal);
+  background: #087f78;
 }
 #plot .linkCounts span + span {
-  background: var(--blue);
+  background: #215d91;
   border-left: 1px solid white;
 }
 #plot .linkCounts span:first-child::before,
@@ -317,7 +317,7 @@
   padding: 0 2px;
   border-radius: 12px;
   background: var(--color);
-  color: #fff;
+    color: #fff;
   border: 1px solid #fff;
   box-shadow: 0 1px 4px #213c5826;
   font-variant-numeric: tabular-nums;
@@ -338,16 +338,17 @@
 }
 
 :root {
+  --panel: light-dark(#fff, #1e1e1e);
   font: 14px/1.38 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  color: #1c3247;
-  background: #edf1f6;
-  --rule: #d6e0ea;
-  --blue: #215d91;
-  --burgundy: #832445;
-  --paper: #f7f9fc;
-  --muted: #556b7d;
-  --teal: #087f78;
-  --amber: #aa6211;
+  color: light-dark(#1c3247, #f4f0e6);
+  background: light-dark(#edf1f6, #181818);
+  --rule: light-dark(#d6e0ea, #313131);
+  --blue: light-dark(#215d91, #9fc6ee);
+  --burgundy: light-dark(#832445, #ef91a6);
+  --paper: light-dark(#f7f9fc, #181818);
+  --muted: light-dark(#556b7d, #bcb8b0);
+  --teal: light-dark(#087f78, #7edbd5);
+  --amber: light-dark(#aa6211, #edd195);
 }
 * {
   box-sizing: border-box;
@@ -364,7 +365,7 @@ a {
 button,
 a {
   cursor: pointer;
-  background: white;
+  background: var(--panel);
   padding: 6px 10px;
   border-radius: 5px;
   border: 1px solid var(--rule);
@@ -381,16 +382,16 @@ a {
 button:hover,
 a:hover,
 button:focus-visible {
-  background: #e9f2fb;
-  color: #124f7d;
+  background: light-dark(#e9f2fb, #43232e);
+  color: light-dark(#124f7d, #9fc6ee);
 }
 button:disabled {
   cursor: default;
   opacity: 0.45;
 }
 button.active {
-  background: #dbeafa;
-  color: #153f6c;
+  background: light-dark(#dbeafa, #43232e);
+  color: light-dark(#153f6c, #9fc6ee);
   font-weight: 600;
 }
 button:focus-visible,
@@ -430,7 +431,7 @@ main {
   min-height: 560px;
 }
 nav {
-  background: white;
+  background: var(--panel);
   padding: 10px 16px;
   border-bottom: 1px solid var(--rule);
   gap: 12px;
@@ -446,9 +447,9 @@ nav {
 }
 #scope {
   max-width: min(350px, 32vw);
-  color: #184b73;
-  background: #edf5fc;
-  border-color: #ccdfed;
+  color: light-dark(#184b73, #9fc6ee);
+  background: light-dark(#edf5fc, #181818);
+  border-color: light-dark(#ccdfed, #313131);
 }
 #story {
   max-width: 40%;
@@ -505,7 +506,7 @@ nav {
   flex-wrap: wrap;
 }
 #metrics b {
-  color: #183c59;
+  color: light-dark(#183c59, #f4f0e6);
   font-size: 15px;
   font-weight: 650;
 }
@@ -521,7 +522,7 @@ nav {
   flex: 1;
   isolation: isolate;
   overflow: hidden;
-  background: radial-gradient(#e4eaf0 0.7px, transparent 0.8px) 0 0/19px 19px;
+  background: radial-gradient(light-dark(#e4eaf0, #313131) 0.7px, transparent 0.8px) 0 0/19px 19px;
   touch-action: none;
 }
 #net,
@@ -597,7 +598,7 @@ nav {
   border: none;
   padding: 0;
   border-radius: 50%;
-  color: var(--ink);
+  color: light-dark(var(--ink), #f4f0e6);
   gap: 0;
   cursor: pointer;
   overflow: visible;
@@ -612,7 +613,7 @@ nav {
   border: 1.5px solid #f9fcff;
   box-shadow: 0 0 0 1px #17416b18;
   font: 600 11px system-ui;
-  color: #fff;
+    color: #fff;
 }
 .pt i img {
   width: 73%;
@@ -621,7 +622,7 @@ nav {
   border-radius: 3px;
 }
 .pt i.icon {
-  background: #fff;
+  background: var(--panel);
   border: 2px solid var(--tone);
 }
 .pt span {
@@ -634,12 +635,12 @@ nav {
   white-space: nowrap;
   border-radius: 3px;
   padding: 1px 4px;
-  background: #f7f9fcf5;
+  background: light-dark(#f7f9fcf5, #1e1e1ef5);
   max-width: var(--limit, 180px);
 }
 .pt small {
   font: 11px ui-monospace, monospace;
-  color: #47617b;
+  color: light-dark(#47617b, #bcb8b0);
   margin-left: 5px;
 }
 .pt.faint {
@@ -681,7 +682,7 @@ nav {
   transform: rotate(45deg);
 }
 .pt.bubble span {
-  background: #ffffffdc;
+  background: light-dark(#ffffffdc, #1e1e1edc);
   border: 1px solid #dce5ef;
   font-size: 12px;
   font-weight: 600;
@@ -694,9 +695,9 @@ nav {
   flex-wrap: wrap;
   gap: 8px 16px;
   font-size: 12px;
-  color: #415c74;
+  color: light-dark(#415c74, #bcb8b0);
   border-top: 1px solid var(--rule);
-  background: #fff;
+  background: var(--panel);
 }
 #caption > span {
   display: flex;
@@ -710,22 +711,22 @@ nav {
   font-size: 12px;
   min-height: 24px;
   padding: 2px 7px;
-  background: #f4f8fd;
+  background: light-dark(#f4f8fd, #181818);
 }
 #caption em {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #168780;
+    background: #168780;
   display: inline-block;
 }
 #caption .source {
-  background: #2c66a4;
+    background: #2c66a4;
   border-radius: 2px;
 }
 #caption .link {
   border-radius: 1px;
-  background: #bd7517;
+    background: #bd7517;
   transform: rotate(45deg);
 }
 #caption .dash {
@@ -736,14 +737,14 @@ nav {
 }
 #caption .outside {
   border: 1px solid #bac8d2;
-  background: #fff;
+  background: var(--panel);
 }
 
 .result {
   display: flex;
   align-items: center;
   border: 0;
-  background: white;
+  background: var(--panel);
   gap: 10px;
   width: 100%;
   font-size: 13px;
@@ -773,7 +774,7 @@ nav {
 }
 .result:disabled {
   opacity: 1;
-  background: white;
+  background: var(--panel);
   cursor: text;
   user-select: text;
 }
@@ -795,7 +796,7 @@ dialog {
   box-shadow: 0 12px 60px #12304e33;
 }
 dialog::backdrop {
-  background: #152a4280;
+    background: #152a4280;
 }
 #dialogBar {
   justify-content: space-between;
@@ -820,7 +821,7 @@ dialog input {
 #options h3 {
   font: 600 12px system-ui;
   color: var(--muted);
-  background: #f0f5fa;
+  background: light-dark(#f0f5fa, #181818);
   padding: 6px 14px;
   margin: 0;
 }
@@ -945,7 +946,7 @@ dialog input {
   opacity: 0.045;
 }
 #caption em.root {
-  background: var(--burgundy);
+  background: #832445;
   border-radius: 2px;
 }
 .pt.root span {
@@ -968,8 +969,8 @@ dialog input {
   position: absolute;
   top: 105%;
   border-radius: 4px;
-  background: #173d5b;
-  color: white;
+    background: #173d5b;
+    color: white;
   padding: 3px 6px;
   font-size: 12px;
 }
@@ -977,13 +978,13 @@ dialog input {
   display: block;
   position: absolute;
   top: 71px;
-  color: #53697b;
+  color: light-dark(#53697b, #bcb8b0);
   font: 500 11px/15px system-ui;
   max-width: var(--limit);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  background: #f7f9fcf2;
+  background: light-dark(#f7f9fcf2, #1e1e1ef2);
 }
 #empty button {
   display: block;
@@ -994,7 +995,7 @@ dialog input {
 }
 
 #caption em.path {
-  background: #869bb3;
+    background: #869bb3;
 }
 .pt.path span {
   font: 12px/17px ui-monospace, monospace;
@@ -1013,15 +1014,15 @@ dialog input {
   height: 20px;
   border-radius: 5px;
   font: 700 12px/1 system-ui;
-  color: #24547e;
-  background: #e8f1fc;
+  color: light-dark(#24547e, #9fc6ee);
+  background: light-dark(#e8f1fc, #43232e);
 }
 .favicon img,
 .pt i .favicon img,
 .result .favicon img {
   position: absolute;
   inset: 0;
-  background: white;
+  background: var(--panel);
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -1032,8 +1033,8 @@ dialog input {
   height: 84%;
   border-radius: 50%;
   font-size: clamp(9px, calc(var(--size) * 0.52), 20px);
-  color: var(--tone);
-  background: white;
+  color: light-dark(var(--tone), color-mix(in srgb, var(--tone) 45%, white));
+  background: var(--panel);
 }
 .pt.diamond i.icon {
   transform: none;
@@ -1055,7 +1056,7 @@ dialog input {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  background: #fff;
+  background: var(--panel);
   padding: 6px 13px;
   border-bottom: 1px solid var(--rule);
 }
@@ -1068,7 +1069,7 @@ dialog input {
 #metrics .metric {
   font-size: 14px;
   font-weight: 600;
-  color: #244864;
+  color: light-dark(#244864, #f4f0e6);
 }
 #metrics .metric:disabled {
   opacity: 0.75;
@@ -1081,25 +1082,25 @@ dialog input {
   background: var(--dot);
 }
 .archived {
-  --dot: #007769;
+    --dot: #007769;
 }
 .record {
-  --dot: #bd6717;
+    --dot: #bd6717;
 }
 .indexed {
-  --dot: #536da0;
+    --dot: #536da0;
 }
 .result.archived small,
 .result.record small,
 .result.indexed small {
-  color: var(--dot);
+  color: light-dark(var(--dot), color-mix(in srgb, var(--dot) 45%, white));
   font-weight: 600;
 }
 .laneTitle {
   position: absolute;
   transform: translateX(-50%);
   top: 12px;
-  color: #566d86;
+  color: light-dark(#566d86, #bcb8b0);
   letter-spacing: 1.4px;
   font-size: 11px;
   font-weight: 650;
@@ -1109,7 +1110,7 @@ dialog input {
 .pt.destination span {
   font-size: 13px;
   font-weight: 600;
-  color: var(--dot);
+  color: light-dark(var(--dot), color-mix(in srgb, var(--dot) 45%, white));
 }
 #net .arrow {
   cursor: pointer;
@@ -1183,7 +1184,7 @@ dialog input {
   border-radius: 2px;
 }
 .pt.path.indexed i {
-  background: white;
+  background: var(--panel);
   border: 2px solid var(--dot);
 }
 .pt.path.record i {
@@ -1210,7 +1211,7 @@ dialog input {
 #explorer {
   height: 100dvh;
   min-height: 500px;
-  background: #f7f9fc;
+  background: light-dark(#f7f9fc, #181818);
 }
 #explorer nav {
   height: 57px;
@@ -1231,8 +1232,8 @@ dialog input {
   max-width: 23vw;
   min-width: 90px;
   flex: none;
-  background: white;
-  color: #153955;
+  background: var(--panel);
+  color: light-dark(#153955, #f4f0e6);
 }
 #explorer #back {
   font-size: 18px;
@@ -1265,7 +1266,7 @@ dialog input {
 }
 #explorer #more {
   font-weight: 700;
-  color: #40617e;
+  color: light-dark(#40617e, #bcb8b0);
   letter-spacing: 1px;
 }
 #explorer #stage {
@@ -1274,7 +1275,7 @@ dialog input {
   border-radius: 0;
 }
 #explorer #plot {
-  background-color: #f8fafd;
+  background-color: light-dark(#f8fafd, #181818);
 }
 #legend {
   display: flex;
@@ -1283,7 +1284,7 @@ dialog input {
   gap: 7px;
   min-height: 34px;
   border-top: 1px solid #dce5ef;
-  background: #fff;
+  background: var(--panel);
   padding: 2px 14px;
   font-size: 12px;
 }
@@ -1298,7 +1299,7 @@ dialog input {
 }
 #explorer #caption {
   flex: 1;
-  color: #587086;
+  color: light-dark(#587086, #bcb8b0);
 }
 #explorer #direct button {
   padding: 3px 6px;
@@ -1311,13 +1312,13 @@ dialog input {
 }
 
 #explorer .laneTitle {
-  color: #1c496e;
+  color: light-dark(#1c496e, #9fc6ee);
   font-size: 14px;
   letter-spacing: 0;
   text-align: center;
   min-height: 28px;
   padding: 4px 11px;
-  background: #fff;
+  background: var(--panel);
   border: 1px solid #dce5ef;
   top: 10px;
   font-weight: 630;
@@ -1335,9 +1336,9 @@ dialog input {
   display: block;
   position: absolute;
   top: 90px;
-  background: #f8fafd;
+  background: light-dark(#f8fafd, #181818);
   font: 11px/16px system-ui;
-  color: #51667d;
+  color: light-dark(#51667d, #bcb8b0);
   white-space: normal;
   width: var(--limit);
   overflow-wrap: anywhere;
@@ -1348,8 +1349,8 @@ dialog input {
 #explorer .pt.member span {
   font: 550 11px/16px system-ui;
   border: none;
-  color: #334e65;
-  background: #f8fafdde;
+  color: light-dark(#334e65, #f4f0e6);
+  background: light-dark(#f8fafdde, #1e1e1ede);
   padding: 1px 4px;
 }
 #menu {
@@ -1362,13 +1363,13 @@ dialog input {
   border: 1px solid #d2dce8;
   border-radius: 10px;
   box-shadow: 0 8px 32px #20365029;
-  color: #1d374f;
+  color: light-dark(#1d374f, #f4f0e6);
   overflow: auto;
 }
 #menu button,
 #menu a {
   font-weight: 500;
-  color: #233e56;
+  color: light-dark(#233e56, #f4f0e6);
   justify-content: flex-start;
   min-height: 32px;
   padding: 5px 10px;
@@ -1378,13 +1379,13 @@ dialog input {
 }
 #menu button:hover,
 #menu a:hover {
-  color: #164b7b;
-  background: #edf5fc;
+  color: light-dark(#164b7b, #9fc6ee);
+  background: light-dark(#edf5fc, #181818);
   text-decoration: none;
 }
 #menu .sectionTitle {
   font-size: 11px;
-  color: #61798d;
+  color: light-dark(#61798d, #bcb8b0);
   font-weight: 650;
   margin: 8px 9px 5px;
   padding-top: 7px;
@@ -1400,10 +1401,10 @@ dialog input {
 #menu #views button {
   flex: 1;
   justify-content: center;
-  background: #f2f6fa;
+  background: light-dark(#f2f6fa, #181818);
 }
 #menu #views button.active {
-  background: #d4e7fa;
+  background: light-dark(#d4e7fa, #43232e);
 }
 #menu #summary .line {
   display: block;
@@ -1417,7 +1418,7 @@ dialog input {
 }
 #summary .sub {
   font-size: 12px;
-  color: #64788d;
+  color: light-dark(#64788d, #bcb8b0);
 }
 
 @media (max-width: 1060px) {
@@ -1522,7 +1523,7 @@ dialog input {
 }
 .clusterPicker:after {
   content: " ▾";
-  color: #436485;
+  color: light-dark(#436485, #bcb8b0);
 }
 
 #menu .mobileOnly {
@@ -1578,16 +1579,16 @@ dialog input {
   display: block;
   padding: 0 3px;
   border: 0;
-  color: #26649a;
+  color: light-dark(#26649a, #9fc6ee);
   font-weight: 550;
 }
 #networkgraph-ui #scope .separator {
   flex: none;
-  color: #7993ac;
+  color: light-dark(#7993ac, #bcb8b0);
   font: 19px/1 system-ui;
 }
 #networkgraph-ui #scope [aria-current] {
-  color: #153955;
+  color: light-dark(#153955, #f4f0e6);
   font-weight: 680;
   max-width: 35vw;
   flex-shrink: 0.5;
@@ -1629,15 +1630,15 @@ dialog input {
   align-items: baseline;
   gap: 8px;
   padding: 5px 10px;
-  background: #e7f2ff;
+  background: light-dark(#e7f2ff, #43232e);
   border-radius: 6px;
-  color: #124d84;
+  color: light-dark(#124d84, #9fc6ee);
   font-weight: 750;
 }
 #networkgraph-ui #scope .domainFocus small {
   font-size: 12px;
   font-weight: 500;
-  color: #365f83;
+  color: light-dark(#365f83, #9fc6ee);
 }
 #plot[aria-busy="true"],
 #plot[aria-busy="true"] button {

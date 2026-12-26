@@ -952,9 +952,9 @@ function paintGraph(v, edgesOnly = false) {
         continue;
       if (strokes.some((f) => f !== e && !(f.a === b && f.b === a) && overlap(f, l, u, r, d))) continue;
       ctx.globalAlpha = hot && a !== hot && b !== hot ? 0.24 : 1;
-      ctx.fillStyle = "#f8fafd";
+      ctx.fillStyle = document.documentElement.style.colorScheme === "dark" ? "#181818" : "#f8fafd";
       ctx.fillRect(l, u, rw * 2, 20);
-      ctx.fillStyle = "#3f5871";
+      ctx.fillStyle = document.documentElement.style.colorScheme === "dark" ? "#bcb8b0" : "#3f5871";
       ctx.fillText(value, x, y);
       boxes.push([l - 2, u - 2, r + 2, d + 2]);
     }

@@ -57,7 +57,7 @@ abx-sociallist { display: block; }
     width: 20px;
     height: 20px;
     border-radius: 4px;
-    background: white;
+    background: var(--body-bg, white);
 }
 .abx-posts .abx-post-avatar {
     font: 700 12px system-ui;

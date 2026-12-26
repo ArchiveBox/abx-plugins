@@ -1,4 +1,18 @@
 "use strict";
+// A srcdoc iframe can follow the OS instead of the embedding admin's
+// explicit theme. Keep canvas labels in sync without resetting the graph.
+const adminRoot = parent.document.documentElement;
+function applyTheme() {
+  document.documentElement.style.colorScheme = adminRoot.dataset.theme === "dark" ? "dark" : "light";
+  if (layout) paint();
+}
+const themeObserver = new MutationObserver(applyTheme);
+applyTheme();
+themeObserver.observe(adminRoot, { attributes: true, attributeFilter: ["data-theme"] });
+window.addEventListener("pagehide", (event) => {
+  // A cached page still needs its observer when restored with Back.
+  if (!event.persisted) themeObserver.disconnect();
+});
 // The enclosing viewer supplies the list URL, including the active folder and
 // search. Every page, file lookup and drill-down uses that same selection.
 const { searchUrl, snapshot } = $("networkgraph-ui").dataset;
