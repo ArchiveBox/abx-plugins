@@ -51,12 +51,7 @@ def test_service_worker_cached_bodies_preserve_bytes_without_refetching(
         assert origin != child_origin
         document = "<!doctype html><title>Service worker response capture</title>"
         server.expect_request("/").respond_with_data(
-            document
-            + (
-                f'<iframe src="{child_origin}child"></iframe>'
-                if cross_site_frame
-                else ""
-            ),
+            document,
             content_type="text/html",
         )
         server.expect_request("/child").respond_with_data(
@@ -130,13 +125,22 @@ const {connectToPage}=require(process.argv[1]);
  const {browser,page}=await connectToPage({chromeSessionDir:process.argv[2]});
  try {
   const deadline=Date.now()+25000;
-  // The navigation hook waits for the main DOMContentLoaded only; a
-  // cross-site child can commit afterward, so wait within this probe budget.
-  const target=process.argv[4]==='true'
-    ?await page.waitForFrame(frame=>frame.url()===process.argv[5],{timeout:Math.max(1,deadline-Date.now())})
-    :page;
-  if(process.argv[4]==='true')await target.waitForFunction(
+  let target=page;
+  if(process.argv[4]==='true'){
+   // This probe connects after the navigation hook disconnects. Observe the
+   // cross-process frame from creation so its commit cannot race that handoff.
+   const [child]=await Promise.all([
+    page.waitForFrame(frame=>frame.url()===process.argv[5],{timeout:25000}),
+    page.evaluate(src=>{
+     const frame=document.createElement('iframe');
+     frame.src=src;
+     document.body.append(frame);
+    },process.argv[5]),
+   ]);
+   target=child;
+   await target.waitForFunction(
     ()=>document.title==='Service worker response capture',{timeout:Math.max(1,deadline-Date.now())});
+  }
   await target.evaluate(async()=>{
    await navigator.serviceWorker.register('/sw.js');
    await navigator.serviceWorker.ready;
