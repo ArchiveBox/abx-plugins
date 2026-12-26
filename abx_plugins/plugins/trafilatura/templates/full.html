@@ -8,7 +8,7 @@
 <script>
 (() => {
   // Full article viewers grow with their content; the snapshot page owns scrolling.
-  if (parent !== window && window.name === 'preview') {
+  if (parent !== window && ['preview', 'file-preview'].includes(window.name)) {
     let previousHeight = 0;
     const reportHeight = () => {
       const height = Math.ceil(document.body.getBoundingClientRect().height);

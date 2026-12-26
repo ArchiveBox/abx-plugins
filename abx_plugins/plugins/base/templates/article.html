@@ -23,7 +23,7 @@ html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh
     const height = Math.ceil(doc.body.getBoundingClientRect().height);
     if (!Number.isFinite(height) || height <= 0) return;
     if (reader.style.height !== `${height}px`) reader.style.height = `${height}px`;
-    if (window.name !== 'preview') return;
+    if (!['preview', 'file-preview'].includes(window.name)) return;
     const fullHeight = Math.ceil(document.body.getBoundingClientRect().height);
     if (Number.isFinite(fullHeight) && fullHeight > 0 && fullHeight !== lastHeight) {
       lastHeight = fullHeight;
