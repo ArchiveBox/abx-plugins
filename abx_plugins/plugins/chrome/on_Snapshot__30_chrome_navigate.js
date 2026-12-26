@@ -29,7 +29,7 @@ const {
   writeFileAtomic,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
-const { connectToPage, readBrowserMetadata, resolvePuppeteerModule, withTimeout } = require("./chrome_utils.js");
+const { connectToPage, findExtensionMetadataByName, readBrowserMetadata, resolvePuppeteerModule, withTimeout } = require("./chrome_utils.js");
 const puppeteer = resolvePuppeteerModule();
 
 const CHROME_SESSION_DIR = ".";
@@ -92,33 +92,7 @@ function retryDelayMs(headers, now) {
   return null;
 }
 
-// Cloudflare Turnstile interstitials answer the real URL with a challenge page
-// that reloads into the site once the browser passes. Later extractors must see
-// the site, not the interstitial, so give it a fixed window to clear. Past
-// that, keep the challenge page as this snapshot's (visible) result.
 const CHALLENGE_WAIT_MS = 90000;
-
-// The origin may return an error after the interstitial, even another 403.
-// Only a committed main document without the challenge header ends the wait.
-// Keep its actual status for the normal navigation failure handling below.
-async function waitForChallenge(session, deadline, waitUntil, currentDocument) {
-  const readyStates = waitUntil === "domcontentloaded" ? ["interactive", "complete"] : ["complete"];
-  while (Date.now() < deadline) {
-    await sleep(1000);
-    const response = currentDocument();
-    if (!response || response.headers["cf-mitigated"] === "challenge") continue;
-    // Headers may arrive before the old document is replaced. Don't read
-    // readiness from that document or from a subsequent reload.
-    const { frameTree } = await session.send("Page.getFrameTree");
-    if (frameTree.frame.loaderId !== response.loaderId) continue;
-    const state = await session.send("Runtime.evaluate", {
-      expression: "document.readyState",
-      returnByValue: true,
-    }).then(({ result }) => result.value, () => null);
-    if (response === currentDocument() && readyStates.includes(state)) return response;
-  }
-  return null;
-}
 
 async function navigateMainDocument(session, page, url, timeout, mainFrameId, reloadLoaderId = null) {
   // Puppeteer's DOMContentLoaded waiter also waits for every loading iframe.
@@ -344,20 +318,12 @@ async function navigate(url) {
       }
       status = mainDocumentResponse?.status || null;
       const responseHeaders = mainDocumentResponse?.headers || {};
-      if (responseHeaders["cf-mitigated"] === "challenge") {
-        const deadline = Math.min(
-          Date.now() + CHALLENGE_WAIT_MS,
-          navStartTime + hookBudget - 5000
-        );
-        console.log(`Waiting up to ${Math.max(0, deadline - Date.now())}ms for Cloudflare challenge to clear...`);
-        const cleared = await waitForChallenge(network, deadline, waitUntil, () => mainDocumentResponse);
-        challenge = cleared ? "cleared" : "unsolved";
-        status = cleared?.status || status;
-        console.log(`Cloudflare challenge ${challenge} after ${Date.now() - navStartTime}ms`);
-      }
+      // A managed challenge can itself be a 503. Let the final document
+      // check below handle it, including challenges reached by client redirects.
+      if (responseHeaders["cf-mitigated"] === "challenge") break;
       if (status !== 429 && status !== 503) break;
       // Do not resubmit a form, or turn an access challenge into retry traffic.
-      if (mainRequestMethod !== "GET" || challenge) break;
+      if (mainRequestMethod !== "GET") break;
       const received = mainDocumentResponse.received;
       const delay = retryDelayMs(responseHeaders, received);
       retryAfterMs = Math.max(1000, delay ?? TRANSIENT_RETRY_DELAY_MS);
@@ -404,57 +370,90 @@ async function navigate(url) {
     // The page can recover itself during a cooldown or navigate again during
     // the requested post-load delay. Read the committed document, not a stale
     // earlier status paired with its replacement's URL. Never request it again.
-    const remainingBudget = hookBudget - (Date.now() - navStartTime);
-    if (remainingBudget <= 0) throw new Error("Navigation budget exhausted before document settled");
+    const hasSolver = Boolean(findExtensionMetadataByName(conn.extensions || [], "twocaptcha"));
     const readyStates = waitUntil === "domcontentloaded" ? ["interactive", "complete"] : ["complete"];
-    const finalDocument = await withTimeout(async () => {
-      while (true) {
-        const requestId = mainRequestId;
-        // An app link (e.g. whatsapp://) starts a Document request that Chrome
-        // aborts without committing a new page. Only reuse the HTTP status if
-        // the frame still has that response's loader. A pending replacement
-        // must still settle, and an initial download still fails navigation.
-        const documentResponse = (mainDocumentResponse || mainRequestAborted) ? lastDocument : null;
-        const { frameTree: currentTree } = await network.send("Page.getFrameTree");
-        if (currentTree.frame.unreachableUrl || currentTree.frame.url.startsWith("chrome-error:")) {
-          throw new Error("Navigation committed an unreachable error page");
-        }
-        const state = await page.evaluate(() => {
-          // Chrome schedules an immediate meta refresh after load. Even a
-          // complete document can still be the redirect page at this point.
-          const refresh = document.querySelector('meta[http-equiv="refresh" i]');
-          const target = refresh?.content.match(/^\s*0+(?:\.0*)?\s*[;,]\s*(?:url\s*=\s*)?["']?(.+?)["']?\s*$/i)?.[1];
-          const next = target && URL.parse(target, document.baseURI);
-          return {
-            url: location.href,
-            readyState: document.readyState,
-            contentType: document.contentType,
-            redirecting: next && /^https?:$/.test(next.protocol) && next.href !== location.href,
-          };
-        }).catch(() => null);
-        // history.back() can restore this tab's initial about:blank after
-        // the HTTP document loads. That committed loader has no network
-        // response to wait for. A pending HTTP replacement clears
-        // mainDocumentResponse, so keep waiting for that case.
-        if (requestId === mainRequestId && mainDocumentResponse &&
-            currentTree.frame.loaderId !== mainDocumentResponse.loaderId &&
-            currentTree.frame.url === "about:blank" && state?.url === "about:blank" &&
-            state.readyState === "complete") {
-          throw new Error("Navigation returned to about:blank");
-        }
-        if (requestId === mainRequestId && readyStates.includes(state?.readyState) && (!state.redirecting || mainRequestAborted) &&
-            (!requestId || (documentResponse && documentResponse.loaderId === currentTree.frame.loaderId))) {
-          return { ...state, status: documentResponse?.status || null };
-        }
-        // waitForChallenge already waited for this loader and readyState.
-        // Keep a settled HTTP error page for capture, but don't spend the
-        // rest of the hook polling a replacement that never finished.
-        if (challenge === "unsolved") {
-          throw new Error("Current document did not settle during challenge");
-        }
-        await sleep(50);
+    const deadline = navStartTime + hookBudget;
+    let challengeDeadline = 0;
+    let solveDeadline = 0;
+    let settleDeadline = deadline;
+    const settledDocument = async () => {
+      const requestId = mainRequestId;
+      // An app link (e.g. whatsapp://) starts a Document request that Chrome
+      // aborts without committing a new page. Only reuse the HTTP status if
+      // the frame still has that response's loader. A pending replacement
+      // must still settle, and an initial download still fails navigation.
+      const documentResponse = (mainDocumentResponse || mainRequestAborted) ? lastDocument : null;
+      const { frameTree: currentTree } = await network.send("Page.getFrameTree");
+      if (currentTree.frame.unreachableUrl || currentTree.frame.url.startsWith("chrome-error:")) {
+        throw new Error("Navigation committed an unreachable error page");
       }
-    }, remainingBudget, "Current document did not settle within navigation budget");
+      const state = await page.evaluate((checkSolver) => {
+        // DOI resolvers can schedule a short refresh on load. Even a
+        // complete document can still be the redirect page at this point.
+        const refresh = document.querySelector('meta[http-equiv="refresh" i]');
+        const target = refresh?.content.match(/^\s*(\d+(?:\.\d*)?)\s*[;,]\s*(?:url\s*=\s*)?["']?(.+?)["']?\s*$/i);
+        const next = target && Number(target[1]) <= 2 && URL.parse(target[2], document.baseURI);
+        return {
+          url: location.href,
+          readyState: document.readyState,
+          contentType: document.contentType,
+          solving: checkSolver && Boolean(document.querySelector('.captcha-solver[data-state="solving"]')),
+          redirecting: next && /^https?:$/.test(next.protocol) && next.href !== location.href,
+        };
+      }, hasSolver).catch(() => null);
+      // history.back() can restore this tab's initial about:blank after
+      // the HTTP document loads. That committed loader has no network
+      // response to wait for. A pending HTTP replacement clears
+      // mainDocumentResponse, so keep waiting for that case.
+      if (requestId === mainRequestId && mainDocumentResponse &&
+          currentTree.frame.loaderId !== mainDocumentResponse.loaderId &&
+          currentTree.frame.url === "about:blank" && state?.url === "about:blank" &&
+          state.readyState === "complete") {
+        throw new Error("Navigation returned to about:blank");
+      }
+      if (requestId === mainRequestId && readyStates.includes(state?.readyState) && (!state.redirecting || mainRequestAborted) &&
+          (!requestId || (documentResponse && documentResponse.loaderId === currentTree.frame.loaderId))) {
+        return { ...state, status: documentResponse?.status || null, challenged: documentResponse?.headers["cf-mitigated"] === "challenge" };
+      }
+      return null;
+    };
+    let finalDocument;
+    while (true) {
+      const remaining = settleDeadline - Date.now();
+      if (remaining <= 0) throw new Error("Navigation budget exhausted before document settled");
+      finalDocument = await withTimeout(settledDocument, remaining, "Current document did not settle within navigation budget");
+      const now = Date.now();
+      if (finalDocument?.challenged && !challengeDeadline) {
+        // Never restart the passive wait when the same challenge reloads.
+        challengeDeadline = Math.min(now + CHALLENGE_WAIT_MS, deadline - 5000);
+        console.log(`Waiting up to ${Math.max(0, challengeDeadline - now)}ms for Cloudflare challenge to clear...`);
+      }
+      if (finalDocument?.solving && !solveDeadline) {
+        // A widget, an API key or a 403 alone cannot extend the normal budget.
+        // Use a single clock even if the extension starts another attempt.
+        solveDeadline = now + CHALLENGE_WAIT_MS;
+        console.log("2Captcha solving");
+      }
+      const waitingUntil = Math.max(
+        finalDocument?.challenged ? challengeDeadline : 0,
+        finalDocument?.solving ? solveDeadline : 0
+      );
+      if (waitingUntil > now) {
+        const poll = Math.min(1000, waitingUntil - now);
+        // Reserve only the next check and time to read a replacement document.
+        // A vanished solver must never leave the whole 90s window open.
+        settleDeadline = Math.max(settleDeadline, now + poll + 1000);
+        await sleep(poll);
+        continue;
+      }
+      if (challengeDeadline) {
+        challenge = finalDocument && !finalDocument.challenged ? "cleared" : "unsolved";
+        if (finalDocument) console.log(`Cloudflare challenge ${challenge} after ${now - navStartTime}ms`);
+        else if (now >= challengeDeadline) throw new Error("Current document did not settle during challenge");
+      }
+      if (finalDocument) break;
+      await sleep(50);
+    }
     const finalUrl = finalDocument.url;
     const contentType = finalDocument.contentType;
     status = finalDocument.status;

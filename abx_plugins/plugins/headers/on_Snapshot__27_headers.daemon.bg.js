@@ -32,6 +32,7 @@ ensureNodeModuleResolution(module);
 // Import chrome-specific utilities from chrome_utils.js
 const {
   connectToPage,
+  findExtensionMetadataByName,
   resolvePuppeteerModule,
   waitForNavigationComplete,
 } = require("../chrome/chrome_utils.js");
@@ -177,7 +178,7 @@ async function setupListener() {
     timeoutMs: timeout,
     puppeteer,
   });
-  const { browser, page, cdpSession } = connection;
+  const { cdpSession } = connection;
 
   // This session consumes metadata only. Opt out of Chrome's per-session
   // response body cache while responses records the bytes independently.
@@ -249,7 +250,7 @@ async function setupListener() {
   if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR);
   fs.closeSync(fs.openSync(outputPath, "a"));
 
-  return { browser, page, cdpSession };
+  return connection;
 }
 
 function emitResult(status = "succeeded", outputStr = OUTPUT_PATH_STR) {
@@ -327,10 +328,11 @@ async function main() {
     // Let chrome_navigate signal when redirects and challenges have settled.
     let navigationState = null;
     try {
-      navigationState = await waitForNavigationComplete(
-        CHROME_SESSION_DIR,
-        (getEnvInt("CHROME_TIMEOUT") || getEnvInt("TIMEOUT", 60)) * 1000
-      );
+      // A solver can keep Chrome navigating past its ordinary deadline.
+      // The completion marker still releases us immediately on every page.
+      const timeoutSeconds = getEnvInt("CHROME_TIMEOUT") || getEnvInt("TIMEOUT", 60);
+      const solver = findExtensionMetadataByName(connection.extensions || [], "twocaptcha");
+      navigationState = await waitForNavigationComplete(CHROME_SESSION_DIR, (timeoutSeconds + (solver ? 90 : 0)) * 1000);
       latestNavigationState = navigationState;
     } catch (error) {
       // Preserve the last HTTP exchange even if navigation failed.

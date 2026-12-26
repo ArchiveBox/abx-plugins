@@ -187,3 +187,31 @@ def test_unsolved_challenge_does_not_wait_again_for_unsettled_document(
         )
         assert navigation["pageUrl"] == httpserver.url_for("/pending")
         assert 10000 <= navigation["elapsed"] < 16000, navigation
+
+
+@pytest.mark.usefixtures("ensure_chrome_test_prereqs")
+@pytest.mark.parametrize("delay", [0, 2])
+def test_challenge_after_refresh(tmp_path, httpserver, delay):
+    # A DOI resolver can finish loading before it forwards Chrome to a
+    # publisher that presents a challenge on the replacement document.
+    httpserver.expect_request("/doi").respond_with_data(
+        f'<meta http-equiv="refresh" content="{delay};url=/article">',
+        content_type="text/html",
+    )
+    httpserver.expect_request("/article").respond_with_handler(
+        challenge_site("reload"),
+    )
+    url = httpserver.url_for("/doi")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (
+        _,
+        _,
+        chrome_dir,
+        env,
+    ):
+        result, record, navigation = navigate(url, chrome_dir, env)
+        assert result.returncode == 0, result.stderr
+        assert record["output_str"] == "page loaded http=200"
+        assert navigation["challenge"] == "cleared"
+        assert navigation["finalUrl"] == httpserver.url_for("/article")
+        assert navigation["status"] == 200
+        assert navigation["attempts"] == 1

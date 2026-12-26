@@ -179,10 +179,7 @@ async function main() {
 
   try {
     ensureNodeModuleResolution(module);
-    const {
-      connectToPage,
-      waitForNavigationComplete,
-    } = require("../chrome/chrome_utils.js");
+    const { connectToPage } = require("../chrome/chrome_utils.js");
 
     const connection = await connectToPage({
       networkEnabled: false,
@@ -195,16 +192,8 @@ async function main() {
     console.log("twocaptcha observer attached");
     lastProgressLine = "0 captchas detected";
 
-    try {
-      // CAPTCHA observation is useful only after navigation, but the observer
-      // must be considered ready before chrome_navigate can run. Earlier
-      // foreground hooks may delay navigation.json past TWOCAPTCHA_TIMEOUT, so
-      // treat that wait as advisory and keep the observer alive until cleanup.
-      await waitForNavigationComplete(CHROME_SESSION_DIR, timeoutMs, 0);
-    } catch (error) {
-      console.error(`WARN: ${error.message}`);
-    }
-
+    // Observe during navigation. A cleared challenge replaces its document
+    // before Chrome writes navigation.json, taking the widget with it.
     while (running) {
       let state = null;
       try {
