@@ -55,7 +55,9 @@ def browser_view(request, settings, action, *, host):
             ):
                 return JsonResponse({"error": "Unknown persona"}, status=400)
             save_selection(
-                config, {"persona": selected["persona"]} if selected else {}, session_id
+                config,
+                {"persona": selected["persona"]} if selected else {},
+                session_id,
             )
             return JsonResponse({"ok": True}, headers=headers)
         browser = next(

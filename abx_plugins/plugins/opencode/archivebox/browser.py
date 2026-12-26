@@ -365,7 +365,7 @@ def get_cli_command(host):
                 choice = json.loads(path.read_text()) if path.exists() else None
                 if not choice:
                     raise ValueError(
-                        "Select a tab or persona in the Agent browser first"
+                        "Select a tab or persona in the Agent browser first",
                     )
                 if choice.get("persona"):
                     if target:

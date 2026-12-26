@@ -665,8 +665,8 @@ def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str,
                             Path(__file__)
                             .with_name("browser_session.mjs")
                             .resolve()
-                            .as_uri()
-                        ]
+                            .as_uri(),
+                        ],
                     }
                     if settings.get("browser_command")
                     else {}
