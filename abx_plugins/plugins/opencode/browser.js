@@ -19,8 +19,12 @@ const { connectToPage, connectToBrowserEndpoint, waitForChromeSessionState,
       : await connectToBrowserEndpoint(puppeteer, state.cdpUrl, { defaultViewport: null });
     const client = await browser.target().createCDPSession();
     await client.send("Browser.getVersion");
+    // A pending persona selection needs a fresh target even when its
+    // browser already has other conversations' tabs open.
+    const created = process.argv[3] === "new"
+      ? await client.send("Target.createTarget", { url: "about:blank" }) : null;
     const { targetInfos } = await client.send("Target.getTargets");
-    const targetId = process.argv[4] || state.targetId;
+    const targetId = created?.targetId || process.argv[4] || state.targetId;
     const target = targetId ? targetInfos.find(target => target.targetId === targetId && target.type === 'page') : null;
     if (targetId && !target) throw new Error("Selected target has closed; select a live tab");
     console.log(JSON.stringify({ cdp_url: browser.wsEndpoint(), target_id: targetId || null,

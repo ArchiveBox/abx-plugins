@@ -1,8 +1,9 @@
-"""Attach tools to a selected capture's existing browser."""
+"""Attach tools to selected capture tabs and standalone persona browsers."""
 
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -157,14 +158,23 @@ def browser_inventory(config, *, sources, snapshot_targets=False):
     ]
 
 
-def selection_path(config):
+def selection_path(config, session_id=None):
     from abx_plugins.plugins.opencode import runtime
 
-    return runtime._settings(config)["opencode_dir"] / "browser.json"
+    # The daemon serves many conversations concurrently. Never use another
+    # conversation's selection, even when a session has no browser yet.
+    if session_id is None:
+        session_id = os.environ.get("ARCHIVEBOX_OPENCODE_SESSION_ID", "")
+    directory = runtime._settings(config)["opencode_dir"]
+    if session_id:
+        if not re.fullmatch(r"ses_[A-Za-z0-9]+", session_id):
+            raise ValueError("Invalid session ID")
+        return directory / "browsers" / (session_id + ".json")
+    return directory / "browser.json"
 
 
-def save_selection(config, selection):
-    filename = selection_path(config)
+def save_selection(config, selection, session_id=None):
+    filename = selection_path(config, session_id)
     # Re-selecting a tab is idempotent. Replacing the same persistent file on
     # every click adds filesystem writes to the request path under I/O pressure.
     try:
@@ -188,6 +198,8 @@ def browser_environment(
     sources,
     target_id: str | None = None,
     remember: bool = True,
+    new_tab: bool = False,
+    previous_selection: dict | None = None,
 ) -> dict[str, str]:
     from abx_plugins.plugins.opencode import runtime
 
@@ -249,7 +261,7 @@ def browser_environment(
             env.get("NODE_BINARY") or "node",
             str(Path(__file__).parents[1] / "browser.js"),
             str(session_dir),
-            "snapshot" if scope == "snapshot" else "crawl",
+            "new" if new_tab else "snapshot" if scope == "snapshot" else "crawl",
             target_id or "",
         ],
         env=env,
@@ -261,7 +273,12 @@ def browser_environment(
         raise RuntimeError(result.stderr.strip())
     session = json.loads(result.stdout)
     endpoint = session["cdp_url"]
-    if remember:
+    # Chrome startup can take several seconds. Preserve a newer choice
+    # if the user switched tabs while this command was launching Chrome.
+    if remember and (
+        previous_selection is None
+        or json.loads(selection_path(config).read_text()) == previous_selection
+    ):
         save_selection(
             config,
             {
@@ -316,7 +333,7 @@ def get_cli_command(host):
         target,
         command,
     ):
-        """Attach tools to an existing browser."""
+        """Attach tools to a live browser or open the selected persona tab."""
         if (
             sum(
                 bool(value)
@@ -340,16 +357,46 @@ def get_cli_command(host):
             )
             return
         try:
+            sources = host.browser_sources()
+            new_tab = False
+            choice = None
+            if current:
+                path = selection_path(host.request_config())
+                choice = json.loads(path.read_text()) if path.exists() else None
+                if not choice:
+                    raise ValueError(
+                        "Select a tab or persona in the Agent browser first"
+                    )
+                if choice.get("persona"):
+                    if target:
+                        raise ValueError("A new tab has no existing target")
+                    persona = choice["persona"]
+                    if persona not in sources["personas"]:
+                        raise ValueError("Selected persona is no longer available")
+                    new_tab = True
+                else:
+                    # Use the exact choice we read. A concurrent click must
+                    # never redirect this command to a different tab.
+                    browser = choice["id"]
+                    target = target or choice.get("target_id")
             binding = host.browser_binding(
                 persona_name=persona,
                 snapshot_id=snapshot,
                 crawl_id=crawl,
                 browser_id=browser,
-                current=current,
             )
+            # Only an explicit --current tool call turns the picker into
+            # a page. Never reuse a running capture or its isolated profile.
+            if new_tab and not any(
+                Path(item["directory"]) == Path(binding["persona_dir"]) / ".browser"
+                for item in published_browsers(binding["config"], sources=sources)
+            ):
+                host.open_persona_browser(persona)
             env = browser_environment(
                 binding=binding,
-                sources=host.browser_sources(),
+                sources=sources,
+                new_tab=new_tab,
+                previous_selection=choice,
                 target_id=target,
             )
         except (ValueError, RuntimeError, OSError) as error:

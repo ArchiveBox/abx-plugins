@@ -20,20 +20,44 @@ from .browser import (
 def browser_view(request, settings, action, *, host):
     config = settings["config"]
     headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
+    session_id = request.GET.get("session", "")
+    try:
+        filename = selection_path(config, session_id)
+    except ValueError:
+        return JsonResponse({"error": "Invalid session ID"}, status=400)
     if action == "list" and request.method == "GET":
         try:
-            selected = json.loads(selection_path(config).read_text())
+            selected = json.loads(filename.read_text())
         except (OSError, ValueError):
             selected = None
+        sources = host.browser_sources()
         return JsonResponse(
             {
-                "browsers": browser_inventory(config, sources=host.browser_sources()),
+                "browsers": browser_inventory(config, sources=sources),
+                "personas": sorted(sources["personas"], key=str.casefold),
                 "selected": selected,
             },
             headers=headers,
         )
     if action == "select" and request.method == "POST":
-        selected = json.loads(request.body)
+        try:
+            selected = json.loads(request.body)
+        except ValueError:
+            selected = None
+        if not isinstance(selected, dict):
+            return JsonResponse({"error": "Invalid selection"}, status=400)
+        if not selected or "persona" in selected:
+            # Only the host's available persona names may reach the CLI.
+            # Selecting one is inert until this conversation uses --current.
+            if (
+                selected
+                and selected["persona"] not in host.browser_sources()["personas"]
+            ):
+                return JsonResponse({"error": "Unknown persona"}, status=400)
+            save_selection(
+                config, {"persona": selected["persona"]} if selected else {}, session_id
+            )
+            return JsonResponse({"ok": True}, headers=headers)
         browser = next(
             (
                 item
@@ -50,6 +74,7 @@ def browser_view(request, settings, action, *, host):
         save_selection(
             config,
             {"id": browser["id"], "target_id": selected["target_id"]},
+            session_id,
         )
         return JsonResponse({"ok": True}, headers=headers)
     if action == "stream" and request.method == "GET":

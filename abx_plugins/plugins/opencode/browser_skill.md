@@ -27,7 +27,10 @@ changes there do not automatically update the base persona.
 
 `{browser_command} --list` lists active
 browsers, crawl/persona identities, tabs, and CDP URLs. Use `--current` to attach
-to the exact browser/tab selected in `/admin/agent/`, or `--browser ID --target ID`
+to this conversation's selected tab in `/admin/agent/`. When the user asks
+you to use their new tab, `--current` opens the selected persona's browser
+if needed and creates the tab. Reuse its returned target for later actions.
+Use `--browser ID --target ID`
 for an explicit selection. Always select `ARCHIVEBOX_BROWSER_TARGET_ID` in the
 client when set. Never guess which concurrent crawl the user means.
 Choose exactly one selector (`--persona`, `--snapshot`, `--crawl`, `--browser`,

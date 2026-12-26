@@ -657,6 +657,20 @@ def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str,
         "OPENCODE_CONFIG_CONTENT": json.dumps(
             {
                 **json.loads(_DEFAULT_CONFIG),
+                # Attach conversation identity to each shell call, never to
+                # the shared daemon process or a global "last active" file.
+                **(
+                    {
+                        "plugin": [
+                            Path(__file__)
+                            .with_name("browser_session.mjs")
+                            .resolve()
+                            .as_uri()
+                        ]
+                    }
+                    if settings.get("browser_command")
+                    else {}
+                ),
                 "instructions": [
                     str(settings["opencode_dir"] / "SKILL.md"),
                     *(

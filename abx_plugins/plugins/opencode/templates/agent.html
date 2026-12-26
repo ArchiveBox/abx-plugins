@@ -160,6 +160,12 @@
                             try { localStorage.setItem(key, value); } catch { /* Persistence is optional. */ }
                         },
                     };
+                    // OpenCode reads the scheme from same-origin storage on
+                    // startup. Keep it in sync without reloading a draft prompt.
+                    const root = document.documentElement;
+                    const syncTheme = () => storage.set("opencode-color-scheme", root.dataset.theme);
+                    syncTheme();
+                    new MutationObserver(syncTheme).observe(root, {attributes: true, attributeFilter: ["data-theme"]});
                     const readJSON = (key) => {
                         try {
                             const value = JSON.parse(storage.get(key) || "{}");

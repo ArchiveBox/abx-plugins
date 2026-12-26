@@ -3,133 +3,234 @@
 <style>
   .opencode-agent-shell { display: flex; }
   .opencode-agent-frame { min-width: 0; flex: 1; }
-  .agent-browsers { width: 40%; min-width: 300px; max-width: 700px; overflow: auto; background: light-dark(#f5f6f8, #181818); border-left: 1px solid light-dark(#d1d5db, #313131); color: light-dark(#202b36, #f4f0e6); font: 13px/1.5 var(--font-family-primary, system-ui, sans-serif); }
-  .agent-browsers[hidden] { display: none; }
-  .agent-browsers header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; }
-  .agent-browsers button { cursor: pointer; font: inherit; color: inherit; }
-  .agent-browsers .chrome-window { margin: 0 10px 14px; border: 1px solid light-dark(#b7c1cc, #313131); border-radius: 10px; }
-  .agent-browsers .browser-label { padding: 6px 10px; font-size: 11px; overflow-wrap: anywhere; background: light-dark(#edf0f3, #181818); }
-  .agent-browsers .tabs { overflow-x: auto; gap: 3px; padding: 0 6px; }
-  .agent-browsers .tab { min-width: 110px; max-width: 220px; border: 0; background: light-dark(#dfe3e8, #2a2a2a); flex-shrink: 0; }
-  .agent-browsers .tab[aria-selected=true] { background: var(--body-bg, white); box-shadow: inset 0 3px #446b97; }
-  .agent-browsers .tab-title { min-width: 0; pointer-events: none; }
-  .agent-browsers .tab-pid { flex-shrink: 0; font-size: 10px; color: light-dark(#526171, #bcb8b0); }
-  .agent-browsers .viewport { min-height: 90px; padding: 0; background: var(--body-bg, white); }
-  .agent-browsers .viewport p { padding: 12px; margin: 0; color: light-dark(#64748b, #bcb8b0); }
-  .agent-browsers img { width: 100%; height: auto; display: block; }
-  .agent-browsers img[hidden] { display: none; }
-  .agent-browsers .browser-error { padding: 10px 12px; }
-  @media(max-width: 900px) { .opencode-agent-shell { flex-direction: column; } .agent-browsers { width: 100%; max-width: none; max-height: 45%; min-width: 0; border-left: 0; } }
+  .agent-browsers { width: 40%; min-width: 300px; max-width: 700px; box-sizing: border-box; padding: 12px; overflow: auto; background: var(--base); border-left: 1px solid var(--line); color: var(--ink); }
+  .agent-browsers .screencast-panel { border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+  .agent-browsers .screencast-frame { min-height: 180px; }
+  .agent-browsers .screencast-frame img { object-fit: contain; }
+  .agent-browsers .screencast-placeholder { color: var(--muted); font-weight: 400; padding: 16px; box-sizing: border-box; }
+  .agent-browsers .screencast-placeholder label { display: grid; gap: 6px; width: min(100%, 280px); color: var(--ink); font-weight: 600; }
+  .agent-browsers select { width: 100%; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+  .agent-browsers .tab-title { min-width: 0; }
+  .agent-browsers .tab-pid { flex: none; font-size: 10px; color: var(--muted); }
+  @container (max-width: 180px) { .agent-browsers .tab-pid { display: none; } }
+  @media(max-width: 900px) {
+    .opencode-agent-shell { flex-direction: column; }
+    .opencode-agent-frame { min-height: 0; }
+    .agent-browsers { width: 100%; max-width: none; max-height: 45%; min-width: 0; border-left: 0; padding: 6px; }
+  }
 </style>
-<aside class="agent-browsers" aria-label="Server browsers">
-  <header><strong>Server browsers</strong><button type="button" data-browser-refresh aria-label="Refresh server browsers">↻</button></header>
-  <div class="browser-error" role="status">No browser selected. Ask the agent to open a persona or inspect an active crawl.</div>
-  <section class="chrome-window">
-    <div class="browser-label" data-browser-label>Select a tab</div>
-    <div class="chrome-top">
-      <div class="tabs" role="tablist" aria-label="Server tabs"></div>
-      <div class="toolbar"><div class="omnibox" data-current-url>Select a tab</div></div>
-    </div>
-    <div class="viewport"></div>
-  </section>
-</aside>
+<div class="agent-browsers">
+  {% include "progressmonitor/browser.html" with agent=True browser_id="agent-browser" %}
+</div>
 <script>
 (() => {
-  const panel = document.querySelector('.agent-browsers'), tabs = panel.querySelector('[role=tablist]'), status = panel.querySelector('[role=status]');
+  const panel = document.querySelector('.agent-browsers');
+  const frame = document.querySelector('.opencode-agent-frame');
+  const tabs = panel.querySelector('[role=tablist]');
+  const template = panel.querySelector('.preview-tab-template');
+  const placeholder = panel.querySelector('.screencast-placeholder');
+  const persona = placeholder.querySelector('select');
+  const status = placeholder.querySelector('[role=status]');
+  const address = panel.querySelector('[data-current-url]');
+  const image = panel.querySelector('.viewport img');
   const api = '{% url "opencode-browser" action="list" %}'.replace(/list$/, '');
-  const image = document.createElement('img'); image.alt = 'Live view of the selected server tab'; image.hidden = true;
-  const message = document.createElement('p'); message.textContent = 'Select a tab to view it.';
-  panel.querySelector('.viewport').append(image, message);
-  let controller, streamKey = '', renderKey = '', selected = null, stopped = false, refreshing = false;
-  const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = text; if (cls) node.className = cls; return node; };
-  const stop = () => { controller?.abort(); controller = null; image.hidden = true; image.removeAttribute('src'); };
-  async function select(id, target_id) {
-    stop(); streamKey = '';
-    const response = await fetch(api + 'select', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token|escapejs }}' }, body: JSON.stringify({ id, target_id }) });
-    if (!response.ok) throw new Error('That browser or tab is no longer available.');
-    await refresh();
-  }
-  async function stream(browser, tab) {
-    stop(); controller = new AbortController();
-    const ownController = controller;
-    message.textContent = 'Connecting…';
+  const hidden = new Set();
+  let controller, streamKey, timer, data, session, pending, draft = false;
+  const currentSession = () => frame.contentWindow.location.pathname.match(/\/session\/(ses_[a-zA-Z0-9]+)\/?$/)?.[1] || '';
+  const stop = () => {
+    controller?.abort();
+    streamKey = '';
+    image.hidden = true;
+    image.removeAttribute('src');
+    placeholder.hidden = false;
+  };
+  async function stream(id, target) {
+    controller = new AbortController();
+    const { signal } = controller;
+    status.textContent = 'Connecting…';
     try {
-      const response = await fetch(api + 'stream?' + new URLSearchParams({ id: browser.id, target: tab.target_id }), { signal: ownController.signal, credentials: 'same-origin' });
+      const response = await fetch(api + 'stream?' + new URLSearchParams({ id, target, session }), { signal });
       if (!response.ok || !response.body) throw new Error('Browser preview unavailable');
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-      let pending = '';
+      let buffer = '';
       while (true) {
-        const { value, done } = await reader.read(); if (done) break;
-        if (ownController.signal.aborted) return;
-        pending += value;
-        let newline;
-        while ((newline = pending.indexOf('\n')) >= 0) {
-          const event = JSON.parse(pending.slice(0, newline)); pending = pending.slice(newline + 1);
-          if (event.type === 'frame') { image.src = 'data:image/jpeg;base64,' + event.data; image.hidden = false; message.textContent = ''; }
-          if (event.type === 'navigation') { panel.querySelector('[data-current-url]')?.replaceChildren(document.createTextNode(event.url)); image.hidden = true; }
-          if (event.type === 'unavailable') throw new Error(event.message);
+        const { value, done } = await reader.read();
+        if (done) throw new Error('Browser disconnected');
+        if (signal.aborted) return;
+        buffer += value;
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          const event = JSON.parse(line);
+          if (event.type === 'frame') {
+            image.src = 'data:image/jpeg;base64,' + event.data;
+            image.hidden = false;
+            placeholder.hidden = true;
+          } else if (event.type === 'navigation') {
+            address.textContent = event.url;
+            image.hidden = true;
+            placeholder.hidden = false;
+          } else if (event.type === 'unavailable') throw new Error(event.message);
         }
       }
-      throw new Error('Browser disconnected');
     } catch (error) {
-      if (ownController.signal.aborted) return;
-      image.hidden = true; image.removeAttribute('src'); message.textContent = error.message + '. Refresh to reconnect.';
+      if (signal.aborted) return;
+      image.hidden = true;
+      placeholder.hidden = false;
+      status.textContent = error.message;
     }
   }
-  async function refresh() {
-    if (stopped || document.hidden || refreshing) return;
-    refreshing = true;
-    try {
-      const response = await fetch(api + 'list', { credentials: 'same-origin', cache: 'no-store' });
-      if (!response.ok) throw new Error('Browser inventory unavailable');
-      const data = await response.json(); selected = data.selected;
-      for (const browser of data.browsers) browser.tabs = browser.tabs.filter(tab => !/^about:blank(?:[?#]|$)/i.test(tab.url));
-      const current = data.browsers.find(browser => browser.id === selected?.id);
-      // Follow a foreground tab only within the explicitly selected browser.
-      if (current?.available && !selected.target_id) {
-        const foreground = current.tabs.filter(tab => tab.available && tab.foreground);
-        const choice = foreground.length === 1 ? foreground[0] : current.tabs.length === 1 ? current.tabs[0] : null;
-        if (choice) { refreshing = false; await select(current.id, choice.target_id); return; }
+
+  function addTab(title, active, select, close, browser, tab) {
+    const group = template.content.firstElementChild.cloneNode(true);
+    const button = group.querySelector('.tab');
+    button.querySelector('.tab-title').textContent = title;
+    button.setAttribute('aria-selected', String(active));
+    button.title = title;
+    if (browser) {
+      button.dataset.browserId = browser.id;
+      button.dataset.targetId = tab.target_id;
+      button.disabled = !browser.available || !tab.available;
+      button.title = [title, tab.url, ...browser.sources.map(s => s.persona || s.persona_name || s.crawl)].filter(Boolean).join('\n');
+      if (data.browsers.length > 1 && browser.pid) {
+        const pid = document.createElement('span');
+        pid.className = 'tab-pid';
+        pid.textContent = '(pid: ' + browser.pid + ')';
+        button.append(pid);
       }
-      const nextRenderKey = JSON.stringify(data);
-      if (nextRenderKey !== renderKey) {
-        renderKey = nextRenderKey;
-        const scrollLeft = tabs.scrollLeft;
-        tabs.replaceChildren();
-        panel.querySelector('[data-browser-label]').textContent = 'Select a tab';
-        for (const browser of data.browsers) {
-          const labels = browser.sources.flatMap(source => [
-            (source.persona || source.persona_name) && 'Persona: ' + (source.persona || source.persona_name),
-            source.crawl && 'Crawl ' + source.crawl.slice(-8),
-            !source.crawl && source.snapshot && 'Snapshot ' + source.snapshot.slice(-8),
-          ].filter(Boolean));
-          const label = [...new Set(labels)].join(' · ') + (browser.pid ? ' · PID ' + browser.pid : '');
-          if (selected?.id === browser.id) panel.querySelector('[data-browser-label]').textContent = label;
-          for (const tab of browser.tabs) {
-            const active = selected?.id === browser.id && selected?.target_id === tab.target_id;
-            const button = el('button', null, 'tab'); button.type = 'button'; button.setAttribute('role', 'tab'); button.setAttribute('aria-selected', String(active)); button.dataset.browserId = browser.id; button.dataset.targetId = tab.target_id;
-            button.title = label + '\n' + tab.url + '\nTarget ' + tab.target_id + (tab.window_id ? '\nWindow ' + tab.window_id : '') + (tab.foreground ? '\nForeground' : '');
-            button.append(el('span', (tab.foreground ? '● ' : '') + (tab.title || tab.url || 'New tab'), 'tab-title'));
-            if (data.browsers.length > 1 && browser.pid) button.append(el('span', '(pid: ' + browser.pid + ')', 'tab-pid'));
-            button.disabled = !browser.available || !tab.available;
-            button.addEventListener('click', () => { void select(browser.id, tab.target_id).catch(error => { status.textContent = error.message; }); });
-            tabs.append(button);
-          }
-        }
-        tabs.scrollLeft = scrollLeft;
-        panel.querySelector('[data-current-url]').textContent = current?.tabs.find(tab => tab.target_id === selected?.target_id)?.url || 'Select a tab';
-      }
-      status.textContent = data.browsers.length ? 'The selected tab is shared with the agent.' : 'No active server browsers.';
-      const tab = current?.tabs.find(tab => tab.target_id === selected?.target_id && tab.available);
-      const key = current?.available && tab ? current.id + ':' + tab.target_id : '';
-      if (key !== streamKey) { streamKey = key; stop(); if (key) void stream(current, tab); else message.textContent = 'Select an available tab to view it.'; }
-    } catch (error) { stop(); streamKey = ''; status.textContent = error.message + '. Other agent tools remain available.'; }
-    finally { refreshing = false; }
+    }
+    button.onclick = select;
+    const hide = group.querySelector('.close-preview');
+    hide.setAttribute('aria-label', 'Hide preview for ' + title);
+    hide.onclick = close;
+    tabs.append(group);
   }
-  panel.querySelector('[data-browser-refresh]').addEventListener('click', () => { streamKey = ''; void refresh(); });
-  const tick = async () => { await refresh(); if (!stopped) setTimeout(tick, 1000); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { stop(); streamKey = ''; } else void refresh(); });
-  window.addEventListener('pagehide', () => { stopped = true; stop(); });
-  void tick();
+
+  function render() {
+    const selected = pending || data.selected;
+    const picking = draft || Boolean(selected?.persona);
+    const previousScroll = tabs.scrollLeft;
+    tabs.replaceChildren();
+    let current;
+    for (const browser of data.browsers) {
+      for (const tab of browser.tabs) {
+        const key = browser.id + ':' + tab.target_id;
+        const active = !picking && browser.id === selected?.id && tab.target_id === selected?.target_id;
+        const blank = /^about:blank(?:[?#]|$)/i.test(tab.url);
+        // Chrome can open extension setup pages during persona startup.
+        // Show the chosen blank target without surfacing those background tabs.
+        if (!active && (blank || tab.url?.startsWith('chrome-extension:') || hidden.has(key))) continue;
+        if (active && browser.available && tab.available) current = { browser, tab, key };
+        addTab(blank ? 'New tab' : tab.title || tab.url, active,
+          () => choose({ id: browser.id, target_id: tab.target_id }),
+          () => { hidden.add(key); if (active) choose({}); else render(); }, browser, tab);
+      }
+    }
+    if (picking) {
+      addTab(draft ? 'New tab' : selected.persona, true, () => persona.focus(), () => {
+        if (draft) { draft = false; render(); } else choose({});
+      });
+    }
+    tabs.scrollLeft = previousScroll;
+    const active = tabs.querySelector('[aria-selected=true]');
+    if (active) tabs.scrollLeft = active.parentElement.offsetLeft - (tabs.clientWidth - active.parentElement.offsetWidth) / 2;
+    persona.parentElement.hidden = !picking;
+    if (picking) {
+      // Leave the native picker open while unrelated live tabs change title.
+      const names = Array.from(persona.options).slice(1).map(option => option.value);
+      if (!persona.options.length || JSON.stringify(names) !== JSON.stringify(data.personas)) {
+        persona.replaceChildren(new Option('Choose a persona', ''), ...data.personas.map(name => new Option(name, name)));
+        persona.options[0].disabled = true;
+      }
+      persona.value = draft ? '' : selected.persona;
+    }
+    address.textContent = current?.tab.url || (picking ? 'New tab' : '');
+    if (current && current.key === streamKey) return;
+    stop();
+    if (current) {
+      streamKey = current.key;
+      void stream(current.browser.id, current.tab.target_id);
+    } else {
+      status.textContent = picking ? (data.personas.length ? '' : 'No personas available') :
+        (tabs.childElementCount ? 'Select a tab' : 'Open a new tab');
+    }
+  }
+
+  // OpenCode navigates between conversations inside the same iframe. Scope
+  // both the stream and the saved selection to its current session route.
+  let request;
+  async function refresh() {
+    clearTimeout(timer);
+    request?.abort();
+    if (document.hidden) return;
+    request = new AbortController();
+    const { signal } = request;
+    try {
+      const id = currentSession();
+      if (session !== id) {
+        stop();
+        if (session) { pending = null; draft = false; }
+        hidden.clear();
+        session = id;
+        data = null;
+        tabs.replaceChildren();
+        address.textContent = '';
+        persona.parentElement.hidden = true;
+        status.textContent = '';
+      }
+      const params = '?' + new URLSearchParams({ session });
+      // A newly composed conversation receives its ID on the first prompt.
+      // Until then its choice stays local to this window.
+      if (pending && session) {
+        const result = await fetch(api + 'select' + params, {
+          method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token|escapejs }}' },
+          body: JSON.stringify(pending),
+        });
+        if (signal.aborted) return;
+        pending = null;
+        if (!result.ok) throw new Error('Selection unavailable');
+      }
+      const response = await fetch(api + 'list' + params, { signal, cache: 'no-store' });
+      if (!response.ok) throw new Error('Browser inventory unavailable');
+      const next = await response.json();
+      if (signal.aborted || session !== currentSession()) return;
+      if (!session) next.selected = null;
+      if (JSON.stringify(next) !== JSON.stringify(data)) {
+        data = next;
+        render();
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      stop();
+      data = null;
+      status.textContent = error.message;
+    } finally {
+      if (!signal.aborted) timer = setTimeout(refresh, 1000);
+    }
+  }
+  function choose(value) {
+    if (!data || (session && session !== currentSession())) { void refresh(); return; }
+    pending = value;
+    draft = false;
+    render();
+    void refresh();
+  }
+  const plus = panel.querySelector('.open-preview');
+  plus.onclick = () => {
+    if (!data) return;
+    draft = true;
+    render();
+    persona.focus();
+  };
+  persona.onchange = () => choose({ persona: persona.value });
+  const reload = panel.querySelector('.refresh-frame');
+  reload.disabled = false;
+  reload.onclick = () => { hidden.clear(); stop(); data = null; void refresh(); };
+  function suspend() { clearTimeout(timer); request?.abort(); stop(); data = null; }
+  document.addEventListener('visibilitychange', () => document.hidden ? suspend() : void refresh());
+  window.addEventListener('pagehide', suspend);
+  window.addEventListener('pageshow', event => { if (event.persisted) void refresh(); });
+  frame.addEventListener('load', refresh);
+  void refresh();
 })();
 </script>
