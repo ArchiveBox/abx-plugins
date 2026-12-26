@@ -470,6 +470,7 @@ async function scrollDown(page, options = {}) {
           page.evaluate(
             (yOffset) =>
               new Promise((resolve) => {
+                const startY = scrollY;
                 window.scrollTo({
                   top: yOffset,
                   left: 0,
@@ -477,7 +478,7 @@ async function scrollDown(page, options = {}) {
                 });
                 // IntersectionObserver runs after animation callbacks. Give
                 // lazy images and scroll listeners a paint before measuring.
-                requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve({ moved: scrollY !== startY })));
               }),
             scrollPosition,
           ),
@@ -501,8 +502,11 @@ async function scrollDown(page, options = {}) {
       // and while requests or layout changes are in progress. Between
       // already rendered viewports there is no load to wait for.
       let measured = await measurePage();
+      // Chrome clamps a scroll past the bottom without firing a scroll event.
+      // Keep both paint checks, but don't sleep again at a stationary bottom.
+      const stationary = measured.atBottom && !rendered.moved;
       if (initialArticle || pending.size || measured.height !== lastHeight ||
-          !measured.canAdvance || scrollCount === scrollLimit) {
+          (!stationary && (!measured.canAdvance || scrollCount === scrollLimit))) {
         const remaining = scrollDelay - (Date.now() - stepStarted);
         if (remaining > 0) {
           await sleep(remaining);
