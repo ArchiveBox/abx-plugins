@@ -9,6 +9,7 @@ import re
 import sys
 import time
 from html.parser import HTMLParser
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import quote, unquote, urlencode, urlsplit
@@ -240,13 +241,7 @@ def main(url: str, depth: int):
                 and ref != works[0]["id"]
             ]
             if ids:
-                try:
-                    works.extend(lookup("openalex", ids[:MAX_WORKS], deadline))
-                except HTTPError as error:
-                    if error.code != 429:
-                        raise
-                    # The primary work still contains all its reference IDs.
-                    click.echo("OpenAlex rate limited reference details", err=True)
+                works.extend(lookup("openalex", ids[:MAX_WORKS], deadline))
         records = profiles(works, depth)
         if not works:
             if OUTPUT_DIR.is_dir():
@@ -263,6 +258,33 @@ def main(url: str, depth: int):
             "succeeded",
             f"{len(works)} paper{'s' if len(works) != 1 else ''}, {len(records)} author profile{'s' if len(records) != 1 else ''}",
         )
+    except HTTPError as error:
+        # A quota failure at either stage leaves the requested graph incomplete.
+        # Keep OpenAlex's deadline separate from retry_at, which throttles
+        # the captured site's host across crawls, not the metadata provider.
+        details: dict[str, int | str] = {"status": error.code}
+        if error.code == 429:
+            for name in (
+                "Retry-After",
+                "X-RateLimit-Remaining-USD",
+                "X-RateLimit-Reset",
+            ):
+                if value := error.headers.get(name):
+                    details[name] = value[:64]
+            # Error bodies can include account details. Only keep the reason code.
+            try:
+                body = json.loads(error.read(4096))
+            except (OSError, ValueError, HTTPException, RecursionError):
+                body = {}
+            reason = body.get("reason") if isinstance(body, dict) else None
+            if isinstance(reason, str) and re.fullmatch(r"[a-z_]{1,64}", reason):
+                details["reason"] = reason
+        emit_archive_result_record(
+            "failed",
+            f"HTTP {error.code}: OpenAlex {details.get('reason', error.reason)}",
+            output_json=details,
+        )
+        sys.exit(1)
     except (OSError, ValueError, KeyError, TypeError) as error:
         emit_archive_result_record("failed", f"{type(error).__name__}: {error}")
         sys.exit(1)
