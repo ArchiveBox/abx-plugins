@@ -3442,89 +3442,44 @@ async function waitForChromeSessionState(chromeSessionDir, options = {}) {
 
   return await new Promise((resolve, reject) => {
     let settled = false;
-    let inspectionRunning = false;
-    let inspectionPending = false;
-    let watcher = null;
-    let timeout = null;
     let recheck = null;
+    const timeout = setTimeout(() => finish(null), Math.max(timeoutMs, 0));
 
-    const finish = (state) => {
+    function finish(state, error) {
       if (settled) return;
       settled = true;
-      if (timeout) clearTimeout(timeout);
+      clearTimeout(timeout);
       if (recheck) clearTimeout(recheck);
-      if (watcher) watcher.close();
-      resolve(state);
-    };
+      if (error) reject(error);
+      else resolve(state);
+    }
 
+    // Each hook runs in a separate Node process. Even a short-lived fs.watch
+    // uses a per-user inotify instance until that process exits. Inspect ready
+    // sessions immediately and only schedule another read for pending ones.
     const inspect = async () => {
-      if (settled) return;
-      if (recheck) {
-        clearTimeout(recheck);
-        recheck = null;
-      }
-      if (inspectionRunning) {
-        inspectionPending = true;
-        return;
-      }
-      inspectionRunning = true;
       try {
-        const inspection = await inspectChromeSessionArtifacts(sessionDir, {
+        const { state, stale } = await inspectChromeSessionArtifacts(sessionDir, {
           requireTargetId,
           validateLiveness: requireConnectable,
           probeTimeoutMs,
           puppeteer,
         });
-        const state = inspection.state;
-        if (
-          state?.cdpUrl &&
+        if (settled) return;
+        const published = state?.cdpUrl &&
           (!requireTargetId || state.targetId) &&
-          (!requireBrowserReady || state.ready) &&
-          (!requireConnectable || !inspection.stale)
-        ) {
+          (!requireBrowserReady || state.ready);
+        if (published && (!requireConnectable || !stale)) {
           finish(state);
+          return;
         }
+        const delay = published ? Math.min(Math.max(probeTimeoutMs, 100), 1000) : 50;
+        recheck = setTimeout(inspect, delay);
       } catch (error) {
-        if (!settled) {
-          settled = true;
-          if (timeout) clearTimeout(timeout);
-          if (watcher) watcher.close();
-          reject(error);
-        }
-      } finally {
-        inspectionRunning = false;
-        if (inspectionPending && !settled) {
-          inspectionPending = false;
-          void inspect();
-        } else if (!settled && requireConnectable) {
-          recheck = setTimeout(() => {
-            recheck = null;
-            void inspect();
-          }, Math.min(Math.max(probeTimeoutMs, 100), 1000));
-        }
+        finish(null, error);
       }
     };
 
-    const markerNames = new Set(
-      getChromeSessionArtifactPaths(sessionDir).map((filePath) =>
-        path.basename(filePath)
-      )
-    );
-    watcher = fs.watch(sessionDir, (_eventType, filename) => {
-      if (!filename || markerNames.has(String(filename))) {
-        void inspect();
-      }
-    });
-    watcher.on("error", (error) => {
-      if (!settled) {
-        settled = true;
-        if (timeout) clearTimeout(timeout);
-        if (recheck) clearTimeout(recheck);
-        watcher.close();
-        reject(error);
-      }
-    });
-    timeout = setTimeout(() => finish(null), Math.max(timeoutMs, 0));
     void inspect();
   });
 }
