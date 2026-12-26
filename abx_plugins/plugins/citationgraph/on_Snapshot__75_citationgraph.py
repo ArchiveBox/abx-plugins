@@ -10,7 +10,8 @@ import sys
 import time
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlencode, urlsplit
+from urllib.error import HTTPError
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 import click
 
@@ -151,17 +152,17 @@ def discover(url: str) -> tuple[list[str], bool]:
 def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
     from urllib.request import urlopen
 
-    # One OR filter per set of works avoids serial lookups per citation or
-    # author. Only a captured paper's immediate references are expanded.
-    params = urlencode(
-        {
-            "filter": field + ":" + "|".join(ids),
-            "select": "id,doi,title,authorships,referenced_works",
-            "per_page": MAX_WORKS,
-        },
-    )
+    # A paper already has a unique identifier. Avoid spending a list query
+    # on every capture, but keep bibliographies batched in a single request.
+    endpoint = "https://api.openalex.org/works"
+    params = {"select": "id,doi,title,authorships,referenced_works"}
+    if len(ids) == 1:
+        prefix = "https://doi.org/" if field == "doi" else ""
+        endpoint += "/" + prefix + quote(ids[0])
+    else:
+        params.update(filter=field + ":" + "|".join(ids), per_page=str(MAX_WORKS))
     req = build_request(
-        "https://api.openalex.org/works?" + params,
+        endpoint + "?" + urlencode(params),
         headers={"User-Agent": resolve_user_agent(CONFIG.model_dump())},
     )
     if CONFIG.CITATIONGRAPH_OPENALEX_API_KEY:
@@ -169,8 +170,15 @@ def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
             "Authorization",
             "Bearer " + CONFIG.CITATIONGRAPH_OPENALEX_API_KEY,
         )
-    with urlopen(req, timeout=remaining(deadline)) as response:
-        works = json.load(response)["results"]
+    try:
+        with urlopen(req, timeout=remaining(deadline)) as response:
+            payload = json.load(response)
+    except HTTPError as error:
+        # A singleton miss is the equivalent of an empty filter result.
+        if len(ids) == 1 and error.code == 404:
+            return []
+        raise
+    works = [payload] if len(ids) == 1 else payload["results"]
     if not isinstance(works, list):
         raise ValueError("Invalid OpenAlex results")
     return works
@@ -232,7 +240,13 @@ def main(url: str, depth: int):
                 and ref != works[0]["id"]
             ]
             if ids:
-                works.extend(lookup("openalex", ids[:MAX_WORKS], deadline))
+                try:
+                    works.extend(lookup("openalex", ids[:MAX_WORKS], deadline))
+                except HTTPError as error:
+                    if error.code != 429:
+                        raise
+                    # The primary work still contains all its reference IDs.
+                    click.echo("OpenAlex rate limited reference details", err=True)
         records = profiles(works, depth)
         if not works:
             if OUTPUT_DIR.is_dir():
