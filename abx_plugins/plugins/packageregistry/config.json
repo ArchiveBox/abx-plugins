@@ -11,6 +11,7 @@
   "default_output_path": "metadata.json",
   "category": "media",
   "display_order": 65,
+  "snapshot_files": true,
   "snapshot_output_group": "embedded_media",
   "snapshot_display_name": "Package Registry",
   "properties": {

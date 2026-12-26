@@ -10,6 +10,7 @@
   "output_mimetypes": ["application/json", "application/warc", "application/zip", "application/octet-stream"],
   "category": "media",
   "display_order": 66,
+  "snapshot_files": true,
   "snapshot_output_group": "embedded_media",
   "snapshot_display_name": "Archive Import",
   "default_output_path": "metadata.json",

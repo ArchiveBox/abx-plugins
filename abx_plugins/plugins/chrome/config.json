@@ -402,5 +402,6 @@
   },
   "category": "page_setup",
   "display_order": 10,
+  "snapshot_files": true,
   "snapshot_output_group": "metadata"
 }
