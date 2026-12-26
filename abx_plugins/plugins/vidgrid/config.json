@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "app_module": "abx_plugins.plugins.vidgrid.app",
   "title": "Video Grid",
-  "description": "Watch saved videos side by side in a grid with shared playback controls.",
+  "description": "Trying to find a specific video and can't remember the name? Quickly scan through dozens of videos at at time with synced playback and speed controls.",
   "type": "object",
   "additionalProperties": false,
   "screenshot": "screenshot.json",
