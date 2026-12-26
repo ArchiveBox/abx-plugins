@@ -71,6 +71,10 @@ with TemporaryDirectory(dir=".") as tmp:
             source += inline_scripts(
                 Path("abx_plugins/plugins/base/templates/jsonld.html").read_text(),
             )
+        if '{% plugin_ui "seo" "link_preview" %}' in source:
+            source += Path(
+                "abx_plugins/plugins/seo/templates/link_preview.html"
+            ).read_text()
         if '{% include "hub/web/verify.mjs" %}' in source:
             source += (path.parent.parent / "hub/web/verify.mjs").read_text()
         if source:

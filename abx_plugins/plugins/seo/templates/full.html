@@ -17,6 +17,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
 <main id="content"></main>
 <script>
 (() => {
+  {% plugin_ui "seo" "link_preview" %}
   const output = new URL('{{ output_path|escapejs }}', location.href);
   output.searchParams.delete('preview'); output.searchParams.delete('titlebar'); output.hash = '';
   const folder = new URL('./', output);
@@ -96,7 +97,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
     if (url && site !== hostname(url)) identity.append(el('span', hostname(url)));
     top.append(identity); card.append(top);
     const preview = url ? safeLink(url, '') : el('div');
-    preview.textContent = ''; preview.className = 'link-preview';
+    preview.textContent = '';
     const imageURLs = [data['og:image:secure_url'], data['og:image'], data['og:image:url'], data['twitter:image'], data['twitter:image:src'], data.image];
     const seoFiles = [{% for path, info in result.output_files.items %}'{{ path|escapejs }}',{% endfor %}];
     const featured = seoFiles.find(file => /^featured-image\.[a-z0-9]+$/i.test(file));
@@ -110,11 +111,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
         if (image) break;
       }
     }
-    if (image) preview.append(image);
-    const linkCopy = el('div', null, 'link-copy');
-    if (title) linkCopy.append(el('h2', title));
-    if (description) linkCopy.append(el('p', description));
-    preview.append(linkCopy); card.append(preview);
+    card.append(linkPreview(preview, title, image, description));
     const readList = async name => {
       if (!seoFiles.includes(name)) return [];
       const items = await fetch(new URL(name + "?raw=1", folder))

@@ -2,7 +2,8 @@
 
 import json
 import os
-from urllib.parse import urljoin
+from datetime import date
+from urllib.parse import unquote, urljoin, urlsplit
 from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path
@@ -70,7 +71,24 @@ class Page(HTMLParser):
 
 
 def template_context(slot, context):
-    if slot not in {"snapshot_head", "snapshot_thumbnail"}:
+    outputs = []
+    if slot == "snapshot_header":
+        # Only the two article readers need this fragment. Most snapshots
+        # have no SEO capture or no reader, so skip even the metadata read.
+        outputs = [
+            item["path"]
+            for item in context["archiveresults"]
+            if (item.get("path") or "").startswith(("readability/", "defuddle/"))
+        ]
+        if not outputs or "seo/seo.json" not in context["output_files"]:
+            return {}
+        # The same article may also be opened in its saved Markdown or text format.
+        for output in outputs.copy():
+            stem = output.rsplit(".", 1)[0]
+            for suffix in (".html", ".md", ".txt"):
+                if stem + suffix in context["output_files"] and stem + suffix != output:
+                    outputs.append(stem + suffix)
+    elif slot not in {"snapshot_head", "snapshot_thumbnail"}:
         return {}
     root = Path(context["output_dir"])
     files = context["output_files"]
@@ -141,7 +159,73 @@ def template_context(slot, context):
         seo.get("og:title"),
         seo.get("twitter:title"),
         seo.get("title"),
-    ) or first_plain(article().get("title"), context["title"], context["url"])
+    )
+    if outputs:
+        if not seo:
+            return {}
+        # The reader should never present a capture timestamp, snapshot title,
+        # or screenshot as the publisher's own article metadata.
+        author = first_plain(
+            seo.get("author"), seo.get("article:author"), seo.get("citation_author")
+        )
+        if author.startswith(("http://", "https://")):
+            author = ""
+        published = ""
+        for key in (
+            "article:published_time",
+            "datePublished",
+            "pubdate",
+            "citation_publication_date",
+        ):
+            if not (value := first_plain(seo.get(key))):
+                continue
+            try:
+                # Preserve the publisher's calendar day across time zones.
+                published = date.fromisoformat(value[:10]).isoformat()
+                break
+            except ValueError:
+                continue
+        image = next(
+            (path for path in files if path.startswith("seo/featured-image.")), ""
+        )
+        # Older captures may only have the original Open Graph image in wget.
+        # Match the saved manifest, never send the browser to the live page.
+        if not image:
+            for key in (
+                "og:image:secure_url",
+                "og:image",
+                "og:image:url",
+                "twitter:image",
+                "twitter:image:src",
+                "image",
+            ):
+                if not (value := first_plain(seo.get(key))):
+                    continue
+                try:
+                    url = urlsplit(urljoin(context["url"], value))
+                except ValueError:
+                    continue
+                path = f"wget/{url.netloc}{unquote(url.path)}"
+                if path in files:
+                    image = path
+                    break
+        fields = {
+            "title": title,
+            "author": author,
+            "published": published,
+            "image": image,
+        }
+        if image:
+            fields["alt"] = first_plain(
+                seo.get("og:image:alt"), seo.get("twitter:image:alt")
+            )
+        return {
+            "article": {key: value for key, value in fields.items() if value},
+            "article_outputs": json.dumps(outputs),
+        }
+    title = title or first_plain(
+        article().get("title"), context["title"], context["url"]
+    )
     description = first_plain(
         seo.get("og:description"),
         seo.get("twitter:description"),

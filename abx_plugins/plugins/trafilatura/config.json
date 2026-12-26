@@ -68,6 +68,7 @@
   },
   "category": "text",
   "display_order": 60,
+  "snapshot_files": true,
   "snapshot_output_group": "article_text",
   "snapshot_output_order": 3,
   "snapshot_html_replay": true,

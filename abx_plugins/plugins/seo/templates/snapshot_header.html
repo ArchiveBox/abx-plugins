@@ -1,0 +1,44 @@
+{% load core_tags %}
+{% if article %}
+<style>
+    #snapshot-article { background: #fff; color: #292724; text-align: center; }
+    /* The reader uses a 76ch Georgia column with 24px side padding. */
+    #snapshot-article .link-preview {
+        display: flex; flex-direction: column-reverse; align-items: center; gap: 18px;
+        width: calc(100% - 64px); max-width: min(612px, 72ch); margin: auto;
+        font: 18px/1.5 Georgia, 'Times New Roman', serif;
+    }
+    #snapshot-article .link-preview:not(:empty) { padding: 28px 0 18px; }
+    #snapshot-article .link-copy { max-width: 100%; overflow-wrap: anywhere; color: #645e57; font: 14px/1.6 var(--font-family-primary, system-ui, sans-serif); }
+    #snapshot-article h2 { margin: 0; color: #292724; font: bold clamp(23px, 4vw, 33px)/1.16 Georgia, 'Times New Roman', serif; letter-spacing: -.02em; text-wrap: balance; }
+    #snapshot-article h2:not(:last-child) { margin-bottom: 10px; }
+    #snapshot-article span + time::before { content: " · "; }
+    #snapshot-article img { display: block; width: 100%; max-height: 360px; object-fit: contain; border-radius: 6px; }
+</style>
+<div id="snapshot-article" data-outputs="{{ article_outputs }}" hidden></div>
+<script>
+(() => {
+    {% plugin_ui "seo" "link_preview" %}
+    const header = document.getElementById('snapshot-article');
+    const outputs = new Set(JSON.parse(header.dataset.outputs));
+    function select(card) {
+        // The file browser can switch documents without changing its parent card.
+        const [folder, query] = location.hash.slice(1).split('?');
+        const params = new URLSearchParams(query);
+        const path = params.has('file') ? folder + params.get('file') : card?.dataset.outputPath;
+        header.hidden = params.get('view') === 'source' || ['list', 'grid'].includes(params.get('layout')) || !outputs.has(path);
+        if (header.hidden || header.childElementCount) return;
+        let image;
+        {% if article.image %}
+        image = document.createElement('img');
+        image.alt = '{{ article.alt|escapejs }}';
+        image.src = '{% snapshot_url snapshot article.image as cover %}{{ cover|escapejs }}';
+        {% endif %}
+        header.append(linkPreview(document.createElement('div'), '{{ article.title|escapejs }}', image,
+            '', '{{ article.author|escapejs }}', '{{ article.published|escapejs }}'));
+    }
+    document.addEventListener('snapshot-preview-selected', event => select(event.detail.card));
+    select(document.querySelector('.thumb-card.selected-card'));
+})();
+</script>
+{% endif %}

@@ -18,3 +18,55 @@ def test_thumbnail_uses_saved_metadata(tmp_path):
         social = template_context("snapshot_thumbnail", context)["social"]
         assert social["title"] == "ArchiveBox"
         assert social["image"] == "https://archivebox.io/cover.png"
+
+
+def test_article_preview_only_uses_saved_seo_fields(tmp_path):
+    import json
+
+    folder = tmp_path / "seo"
+    folder.mkdir()
+    metadata = folder / "seo.json"
+    context = {
+        "url": "https://archivebox.io/",
+        "output_dir": tmp_path,
+        "output_files": {
+            "seo/seo.json": {},
+            "wget/archivebox.io/assets/social-card.png": {},
+        },
+        "archiveresults": [
+            {"path": "defuddle/content.html"},
+            {"path": "readability/content.html"},
+        ],
+    }
+
+    def preview():
+        return template_context("snapshot_header", context).get("article")
+
+    assert not preview()
+    metadata.write_text("broken")
+    assert not preview()
+    metadata.write_text('{"description":"No article fields"}')
+    assert not preview()
+    metadata.write_text('{"og:title":"ArchiveBox"}')
+    assert preview() == {"title": "ArchiveBox"}
+    metadata.write_text(
+        json.dumps(
+            {
+                "og:title": ["ArchiveBox", "Other"],
+                "author": "Nick Sweeting",
+                "article:published_time": "2024-02-26T23:00:00-08:00",
+                "og:image": "/assets/social-card.png",
+            }
+        )
+    )
+    assert preview() == {
+        "title": "ArchiveBox",
+        "author": "Nick Sweeting",
+        "published": "2024-02-26",
+        "image": "wget/archivebox.io/assets/social-card.png",
+    }
+    context["output_files"]["seo/featured-image.webp"] = {}
+    featured = preview()
+    assert featured and featured["image"] == "seo/featured-image.webp"
+    context["archiveresults"] = [{"path": "screenshot/screenshot.png"}]
+    assert not preview()
