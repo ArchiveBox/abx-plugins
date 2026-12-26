@@ -166,7 +166,9 @@ def template_context(slot, context):
         # The reader should never present a capture timestamp, snapshot title,
         # or screenshot as the publisher's own article metadata.
         author = first_plain(
-            seo.get("author"), seo.get("article:author"), seo.get("citation_author")
+            seo.get("author"),
+            seo.get("article:author"),
+            seo.get("citation_author"),
         )
         if author.startswith(("http://", "https://")):
             author = ""
@@ -186,7 +188,8 @@ def template_context(slot, context):
             except ValueError:
                 continue
         image = next(
-            (path for path in files if path.startswith("seo/featured-image.")), ""
+            (path for path in files if path.startswith("seo/featured-image.")),
+            "",
         )
         # Older captures may only have the original Open Graph image in wget.
         # Match the saved manifest, never send the browser to the live page.
@@ -217,14 +220,17 @@ def template_context(slot, context):
         }
         if image:
             fields["alt"] = first_plain(
-                seo.get("og:image:alt"), seo.get("twitter:image:alt")
+                seo.get("og:image:alt"),
+                seo.get("twitter:image:alt"),
             )
         return {
             "article": {key: value for key, value in fields.items() if value},
             "article_outputs": json.dumps(outputs),
         }
     title = title or first_plain(
-        article().get("title"), context["title"], context["url"]
+        article().get("title"),
+        context["title"],
+        context["url"],
     )
     description = first_plain(
         seo.get("og:description"),

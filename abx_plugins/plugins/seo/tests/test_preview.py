@@ -56,8 +56,8 @@ def test_article_preview_only_uses_saved_seo_fields(tmp_path):
                 "author": "Nick Sweeting",
                 "article:published_time": "2024-02-26T23:00:00-08:00",
                 "og:image": "/assets/social-card.png",
-            }
-        )
+            },
+        ),
     )
     assert preview() == {
         "title": "ArchiveBox",
