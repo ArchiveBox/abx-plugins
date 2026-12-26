@@ -550,6 +550,7 @@ def _server_state(
     timeout: float = 2,
     *,
     auth: tuple[str, str] | None = None,
+    probe: str = "global/health",
 ) -> _ServerState:
     """Distinguish a refused connection from an occupied endpoint we cannot verify."""
     import requests
@@ -574,7 +575,7 @@ def _server_state(
 
     try:
         response = requests.get(
-            f"{settings['origin']}/global/health",
+            f"{settings['origin']}/{probe}",
             auth=_server_auth(settings) if auth is None else auth,
             timeout=timeout,
         )
@@ -601,7 +602,10 @@ def _server_state(
 
 
 def _health(settings: dict, timeout: float = 2) -> bool:
-    return _server_state(settings, timeout) == "ready"
+    # The listener answers global/health before the collection is initialized.
+    # Probe the owned server's working directory so the first /event subscriber
+    # doesn't pay the project's cold start inside its streaming deadline.
+    return _server_state(settings, timeout, probe="path") == "ready"
 
 
 def _unsecured_error(settings: dict) -> str:
