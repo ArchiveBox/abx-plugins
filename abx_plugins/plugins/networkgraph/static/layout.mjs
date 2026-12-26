@@ -507,7 +507,7 @@ function hierarchy(data) {
 
 // At fit scale, expand a connected set inside each community. A ranked
 // list of individual nodes loses the very edges one is trying to see.
-function overview({ nodes, edges, viewport: [width, height] }) {
+function overview({ nodes, edges, terms = [], viewport: [width, height] }) {
   // Reserve enough room for the icon and a short label. The viewport
   // collision pass can omit labels without discarding their endpoints.
   const cap = Math.min(260, Math.max(11, Math.floor((width * height) / (width < 600 ? 12500 : 9500))));
@@ -579,6 +579,14 @@ function overview({ nodes, edges, viewport: [width, height] }) {
     if (!summary.has(k)) summary.set(k, { source: a.c, target: b.c, w: 0 });
     summary.get(k).w += w;
   }
+  // Keep name matches out of the evidence graph. Common words would pull unrelated groups together.
+  const springs = [...summary.values()];
+  for (const ids of terms) {
+    const matches = [...new Set(ids)].map((k) => byGroup.get(k)).filter((c) => c.picked.length);
+    if (matches.length > 6) continue;
+    for (const [i, source] of matches.entries())
+      for (const target of matches.slice(i + 1)) springs.push({ source, target, w: 36 / matches.length });
+  }
   const aspect = Math.max(0.3, Math.min(3, ((width - 85) / (height - 85)) * 0.7));
   for (const c of groups) c.r = 0.62 * Math.sqrt(c.picked.length) + 0.35;
   forceSimulation(groups)
@@ -586,7 +594,7 @@ function overview({ nodes, edges, viewport: [width, height] }) {
     .randomSource(randomLcg(11))
     .force(
       "link",
-      forceLink([...summary.values()])
+      forceLink(springs)
         .distance((e) => e.source.r + e.target.r + 0.5)
         .strength((e) => Math.min(0.45, 0.06 * Math.sqrt(e.w)))
     )

@@ -441,7 +441,9 @@ function paintGraph(v, edgesOnly = false) {
       continue;
     p.sx = cx + p.x * width;
     p.sy = cy + p.y * height;
-    p.r = overview ? clamp(9 + p.size * 3, 11, 23) : p.host != null ? 13 : clamp(p.size * 8, p.path ? 5 : 10, 15);
+    // Freeze the logarithmic domain radius with the layout so streaming links can't move hit targets.
+    if (p.host != null) p.radius ??= Math.min(19, 11 + 1.25 * Math.log2(1 + p.degree));
+    p.r = p.radius ?? clamp(p.size * 8, p.path ? 5 : 10, 15);
     if (memberships(p)?.length) p.r += 4;
     // Keep label density close to the fit view as more communities
     // appear. Weak neighbors get the remaining space at deep zoom.
@@ -894,8 +896,9 @@ function paintGraph(v, edgesOnly = false) {
         "shares"
       );
       button.setAttribute("aria-label", "Focus on " + hosts[host]);
-      button.title = hosts[host] + " · % of modeled link weight";
+      button.title = hosts[host] + " · Estimated share of weighted links by cluster";
       for (const m of bands.slice(0, 2)) {
+        button.title += "\n" + hosts[communities[m.k][0]] + " cluster · " + shareLabel(m.share);
         const pill = el(button, "span", "", shareLabel(m.share));
         pill.style.backgroundColor = clusterColors[m.k % clusterColors.length];
       }

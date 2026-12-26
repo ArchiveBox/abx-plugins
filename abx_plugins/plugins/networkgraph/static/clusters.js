@@ -45,8 +45,16 @@ function solve(input) {
 }
 async function layoutGraph(nodes, edges, viewport) {
   const index = new Map(nodes.map((p, i) => [p, i]));
+  const terms = new Map();
+  // A suffix can also be an organization name. Require it to occur outside the suffix somewhere.
+  const domains = viewport && nodes[0]?.group ? nodes.filter((p) => !p.satellite) : [];
+  for (const p of domains)
+    for (const word of hosts[p.host].split(/[.-]/).slice(0, -1))
+      if (/^[a-z]{4,}$/.test(word)) push(terms, word, p.community);
+  for (const p of domains) terms.get(hosts[p.host].split(".").at(-1))?.push(p.community);
   const points = await solve({
     viewport,
+    terms: [...terms.values()].filter((ids) => ids.length > 1),
     nodes: nodes.map((p) => [p.size, p.community ?? 0, p.priority, p.sub, p.rank, p.satellite]),
     edges: edges.map((e) => [index.get(e.a), index.get(e.b), e.weight]),
   });
