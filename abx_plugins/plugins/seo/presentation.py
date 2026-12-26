@@ -182,8 +182,9 @@ def template_context(slot, context):
             if not (value := first_plain(seo.get(key))):
                 continue
             try:
-                # Preserve the publisher's calendar day across time zones.
-                published = date.fromisoformat(value[:10]).isoformat()
+                # Citation metadata also uses YYYY/MM/DD. Keep the publisher's
+                # calendar day without applying a timezone conversion.
+                published = date.fromisoformat(value[:10].replace("/", "-")).isoformat()
                 break
             except ValueError:
                 continue

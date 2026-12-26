@@ -49,6 +49,10 @@ def test_article_preview_only_uses_saved_seo_fields(tmp_path):
     assert not preview()
     metadata.write_text('{"og:title":"ArchiveBox"}')
     assert preview() == {"title": "ArchiveBox"}
+    metadata.write_text('{"citation_publication_date":"2021/12/01"}')
+    assert preview() == {"published": "2021-12-01"}
+    metadata.write_text('{"citation_publication_date":"2021/02/29"}')
+    assert not preview()
     metadata.write_text(
         json.dumps(
             {
