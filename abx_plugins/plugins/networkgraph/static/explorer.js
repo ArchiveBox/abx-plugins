@@ -668,7 +668,7 @@ function summary() {
     el(h, "strong", "", scopeName());
     const line = scope.combined.size
       ? num(scope.combined.size) + " domain pairs"
-      : num(scope.total) + " snapshots grouped by domain · Size represents snapshot count";
+      : num(scope.total) + " snapshots grouped by domain";
     el(h, "div", "sub", line).title = line;
     btn(l, "Browse all domains", () => domainsMenu(scope.domains));
   }
@@ -967,7 +967,7 @@ function bind() {
   $("how").onclick = () => {
     const lines = [
       "Leiden groups domains by their link patterns. Ring colors show the share of a domain’s weighted connections in each cluster.",
-      "The overlap model uses connections between well-linked domains. It shows memberships with at least 2% of the modeled weight and two distinct neighbors. Gray represents background and smaller shares.",
+      "Larger domains have more connections. Incoming and outgoing counts include each source page once per destination domain.",
       "The collection includes queued, paused and unfinished snapshots. Folders use ArchiveBox’s folder rules.",
       "Dotted arrows show pages discovered by following a link during a crawl.",
       "Page links include " +

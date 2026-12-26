@@ -347,9 +347,23 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
     back: parentView?.back,
   };
 }
+const compactLinks = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
+function linkCountsText(p) {
+  return num(p.inlinks) + " incoming · " + num(p.outlinks) + " outgoing";
+}
+function updateLinkBadge(button, p) {
+  const title = hosts[p.host] + " · " + linkCountsText(p);
+  if (button.title === title) return;
+  button.title = title;
+  button.setAttribute("aria-label", "Focus on " + title);
+  button.firstChild.textContent = compactLinks.format(p.inlinks).replace("K", "k");
+  button.lastChild.textContent = compactLinks.format(p.outlinks).replace("K", "k");
+}
 function updateCounts(button, p) {
   const text =
     button.info +
+    " · " +
+    linkCountsText(p) +
     " · " +
     num(p.incoming) +
     " referring domains · " +
@@ -704,9 +718,12 @@ function paintGraph(v, edgesOnly = false) {
       // the actual buttons and their hit areas where the pointer found them.
       const button = sprites.get(key);
       button.style.opacity = opacity;
-      if (v.hierarchy && !hot) updateCounts(button, p);
-      const shares = sprites.get("shares" + host);
-      if (shares) shares.style.opacity = opacity;
+      if (v.hierarchy) updateCounts(button, p);
+      const badge = sprites.get("links" + host);
+      if (badge) {
+        updateLinkBadge(badge, p);
+        badge.style.opacity = opacity;
+      }
       continue;
     }
     const b = sprite(key, () => {
@@ -803,17 +820,12 @@ function paintGraph(v, edgesOnly = false) {
         typeName[statusOf(i)] +
         (n > 1 ? " · " + num(n) + " records" : "") +
         (small ? "" : " · Double-click to open snapshot");
-    const info =
-      title +
-      (bands?.length
-        ? " · " + bands.map((m) => shareLabel(m.share) + " " + hosts[communities[m.k][0]]).join(" · ")
-        : "");
     if (v.hierarchy) {
-      b.info = info;
+      b.info = title;
       updateCounts(b, p);
-    } else if (b.title !== info) {
-      b.title = info;
-      b.setAttribute("aria-label", info);
+    } else if (b.title !== title) {
+      b.title = title;
+      b.setAttribute("aria-label", title);
     }
     measure.font = (site ? "620 " : "550 ") + (small ? 12 : site ? 13.5 : 13) + "px system-ui";
     const nameWidth = Math.ceil(measure.measureText(text).width) + 11;
@@ -877,8 +889,7 @@ function paintGraph(v, edgesOnly = false) {
       boxes.push(box);
       p.label = { ...best, x, y, box };
     }
-    // Keep the two strongest shares together with the domain label. If
-    // space is tight the ring still carries every supported membership.
+    // Reserve a fixed footprint so a streamed count gaining a digit never displaces its label.
     if (!badges || !(bands?.length > 1)) continue;
     const left = clamp(Math.round(l + labelWidth / 2) - 51, 3, w - 105);
     const top = [u + 24, u - 25].find(
@@ -886,25 +897,14 @@ function paintGraph(v, edgesOnly = false) {
         t >= 2 && t + 22 < h && !boxes.some(([x1, y1, x2, y2]) => left < x2 && left + 102 > x1 && t < y2 && t + 22 > y1)
     );
     if (top == null) continue;
-    const shares = sprite("shares" + host, () => {
-      const button = btn(
-        layer,
-        "",
-        () => {
-          select(host);
-        },
-        "shares"
-      );
-      button.setAttribute("aria-label", "Focus on " + hosts[host]);
-      button.title = hosts[host] + " · Estimated share of weighted links by cluster";
-      for (const m of bands.slice(0, 2)) {
-        button.title += "\n" + hosts[communities[m.k][0]] + " cluster · " + shareLabel(m.share);
-        const pill = el(button, "span", "", shareLabel(m.share));
-        pill.style.backgroundColor = clusterColors[m.k % clusterColors.length];
-      }
+    const badge = sprite("links" + host, () => {
+      const button = btn(layer, "", () => select(host), "linkCounts");
+      el(button, "span");
+      el(button, "span");
       return button;
     });
-    shares.style.cssText = "left:" + left + "px;top:" + top + "px;opacity:" + b.style.opacity;
+    updateLinkBadge(badge, p);
+    badge.style.cssText = "left:" + left + "px;top:" + top + "px;opacity:" + b.style.opacity;
     boxes.push([left - 1, top - 1, left + 103, top + 23]);
     badges--;
   }
@@ -976,13 +976,7 @@ function paintGraph(v, edgesOnly = false) {
         ? " · " + num(item.incoming) + " referring domains · " + num(item.outgoing) + " linked domains"
         : "";
     details = hosts[item.host] + " · " + num(domainSize(item.host)) + " snapshots" + links;
-    if (item.group?.mix?.length)
-      details +=
-        " · " +
-        item.group.mix
-          .slice(0, 3)
-          .map((m) => shareLabel(m.share) + " " + hosts[communities[m.k][0]])
-          .join(" · ");
+    if (item.inlinks != null) details += " · " + linkCountsText(item);
   }
   const parents = item?.arcs.filter((e) => e.crawl).length;
   if (parents) details += " · " + num(parents) + " via crawl";
@@ -1366,7 +1360,7 @@ function bindZoom() {
   let skipClick = false,
     grab;
   plot.onpointerdown = (e) => {
-    if (e.button || e.target.closest("#zoom,.share,.shares")) return;
+    if (e.button || e.target.closest("#zoom,.share,.linkCounts")) return;
     if (!pointers.size) skipClick = dragging = false;
     const b = e.target.closest(".site,.pageNode,.pt");
     grab = !pointers.size && b?.graphNode ? { p: b.graphNode, v: domainView || layout.graph } : null;

@@ -269,23 +269,43 @@
   background: #fff;
   box-shadow: 0 1px 4px #2038581c;
 }
-#plot .shares {
+#plot .linkCounts {
   position: absolute;
   z-index: 2;
   display: flex;
   padding: 0;
-  gap: 1px;
+  gap: 0;
   border: 1px solid white;
   border-radius: 12px;
   overflow: hidden;
   min-height: 0;
   color: white;
-  font: 680 12px/20px system-ui;
+  font: 650 11.5px/20px system-ui;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 1px 4px #213c5826;
 }
-#plot .shares span {
+#plot .linkCounts span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   width: 49px;
+  background: var(--teal);
+}
+#plot .linkCounts span + span {
+  background: var(--blue);
+  border-left: 1px solid white;
+}
+#plot .linkCounts span:first-child::before,
+#plot .linkCounts span:last-child::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 13 13 3M4 3h9v9' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#plot .linkCounts span:first-child::before {
+  transform: rotate(180deg);
 }
 #plot .share {
   position: absolute;
@@ -303,8 +323,8 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-#plot .shares:hover,
-#plot .shares:focus-visible,
+#plot .linkCounts:hover,
+#plot .linkCounts:focus-visible,
 #plot .share:hover,
 #plot .share:focus-visible {
   box-shadow: 0 0 0 3px #688ab35c;

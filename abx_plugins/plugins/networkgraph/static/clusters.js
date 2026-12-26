@@ -92,17 +92,20 @@ async function layoutGraph(nodes, edges, viewport) {
     .addAll(nodes);
 }
 
-function shareLabel(x) {
-  return (100 * x).toFixed(1) + "%";
-}
 function connectDomains(nodes, edges) {
-  for (const p of nodes.values()) p.arcs.length = 0;
+  for (const p of nodes.values()) {
+    p.arcs.length = 0;
+    p.inlinks = p.outlinks = 0;
+  }
   const links = [];
   for (const e of edges) {
     const a = nodes.get(e.a),
       b = nodes.get(e.b);
     if (!a || !b) continue;
     const link = { a, b, weight: e.strength, crawl: !scope.links.has(pairKey(e.a, e.b)), sources: e.sources };
+    // Count each source page once per destination domain, including arrows hidden at this zoom.
+    a.outlinks += link.sources;
+    b.inlinks += link.sources;
     a.arcs.push(link);
     b.arcs.push(link);
     links.push(link);
