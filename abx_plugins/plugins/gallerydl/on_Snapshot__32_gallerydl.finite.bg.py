@@ -158,7 +158,9 @@ def save_gallery(
         cmd.append("--no-check-certificate")
 
     if has_netscape_cookie_entries(cookies_file):
-        cmd.extend(["-C", cookies_file])
+        # A response cookie belongs to this download. Writing the jar back
+        # could undo an extension sync while another snapshot is starting.
+        cmd.extend(["-C", cookies_file, "--option", "cookies-update=false"])
 
     if gallerydl_args_extra:
         cmd.extend(gallerydl_args_extra)

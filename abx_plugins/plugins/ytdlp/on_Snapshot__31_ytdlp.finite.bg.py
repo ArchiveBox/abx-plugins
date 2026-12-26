@@ -37,6 +37,7 @@ if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
 import os
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -253,8 +254,14 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
         # yt-dlp otherwise uses certifi, which omits the CA supplied by the runner.
         cmd.extend(["--compat-options", "no-certifi"])
 
-    if has_netscape_cookie_entries(cookies_file):
-        cmd.extend(["--cookies", cookies_file])
+    # yt-dlp writes its jar back on exit. Use an anonymous file so an old
+    # download cannot overwrite an extension sync, and even SIGKILL leaves
+    # no named copy behind once the process group exits.
+    jar = (
+        tempfile.TemporaryFile() if has_netscape_cookie_entries(cookies_file) else None
+    )
+    if jar is not None:
+        cmd.extend(["--cookies", f"/dev/fd/{jar.fileno()}"])
 
     if ytdlp_args_extra:
         cmd.extend(ytdlp_args_extra)
@@ -301,8 +308,17 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
         # Forward progress directly. Only stderr can request impersonation,
         # and each attempt needs its own diagnostics for error classification.
         lines: list[str] = []
+        if jar is not None:
+            # /dev/fd shares the file position on macOS. Start every attempt
+            # with a fresh copy, including the generic impersonation retry.
+            jar.seek(0)
+            jar.truncate()
+            with open(cookies_file, "rb") as source:
+                shutil.copyfileobj(source, jar)
+            jar.seek(0)
         process = subprocess.Popen(
             [*cmd, url],
+            pass_fds=(jar.fileno(),) if jar is not None else (),
             env=env,
             stdout=sys.stderr,
             stderr=subprocess.PIPE,
@@ -410,6 +426,8 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
     except Exception as e:
         return False, None, f"{type(e).__name__}: {e}"
     finally:
+        if jar is not None:
+            jar.close()
         # Preserve useful metadata on failed/timed-out downloads too. Sanitize a
         # separate serialized copy, never the live info dict or authentication jar.
         # The private directory also prevents exposure before this boundary runs.

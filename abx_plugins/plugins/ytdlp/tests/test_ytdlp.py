@@ -1350,6 +1350,9 @@ def test_http_only_persona_cookies_reach_media_request(
     metadata_during_requests = []
 
     def serve_media(_request):
+        # An extension sync can replace the persona jar while yt-dlp is
+        # still downloading with the cookies it loaded at startup.
+        cookies.write_bytes(b"")
         # The second real media request follows yt-dlp's metadata write. No raw
         # sidecar may be public even while the subprocess has not finished yet.
         metadata_during_requests.append(list((tmp_path / "ytdlp").glob("*.info.json")))
@@ -1433,6 +1436,7 @@ def test_http_only_persona_cookies_reach_media_request(
     )
     httpserver.check_assertions()
     assert len(metadata_during_requests) >= 2
+    assert cookies.read_bytes() == b""
     assert all(not paths for paths in metadata_during_requests)
     sidecars = list((tmp_path / "ytdlp").glob("*.info.json"))
     assert len(sidecars) == 1

@@ -321,11 +321,14 @@ def test_real_gallery_url(httpserver):
         b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
         b"\xff\xda\x00\x08\x01\x01\x00\x00?\x00\x2a\xcf\xff\xd9"
     )
-    httpserver.expect_request(image_path).respond_with_data(
+    httpserver.expect_request(
+        image_path, headers={"Cookie": "color=blue"}
+    ).respond_with_data(
         image_bytes,
         content_type="image/jpeg",
+        headers={"Set-Cookie": "color=green; Path=/"},
     )
-    gallery_url = httpserver.url_for(image_path)
+    gallery_url = httpserver.url_for(image_path).replace("localhost", "127.0.0.1")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir = Path(tmpdir)
@@ -334,6 +337,10 @@ def test_real_gallery_url(httpserver):
         env["GALLERYDL_BINARY"] = binary_path
         env["SNAP_DIR"] = str(tmpdir)
         env["DATA_DIR"] = str(tmpdir.parent)
+        jar = "# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t2145916800\tcolor\tblue\n"
+        cookies = tmpdir / "cookies.txt"
+        cookies.write_text(jar)
+        env["GALLERYDL_COOKIES_FILE"] = str(cookies)
         cache = tmpdir / "cache/users/reader/plugins"
         env["PLUGIN_CACHE_DIR"] = str(cache)
 
@@ -384,6 +391,7 @@ def test_real_gallery_url(httpserver):
         original = entries[0].read_bytes()
         count = len(httpserver.log)
         assert count > 0
+        assert cookies.read_text() == jar
         env["CACHE_CANDIDATES"] = json.dumps(
             [{"snapdir": tmpdir.name, "url": gallery_url}],
         )

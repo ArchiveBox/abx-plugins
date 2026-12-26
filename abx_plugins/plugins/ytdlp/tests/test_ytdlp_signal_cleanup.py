@@ -82,6 +82,11 @@ def test_ytdlp_owns_ffmpeg_merge_across_cleanup(
 ):
     output = tmp_path / "snapshot"
     output.mkdir()
+    cookies = tmp_path / "cookies.txt"
+    jar = "# Netscape HTTP Cookie File\narchivebox.io\tFALSE\t/\tTRUE\t2145916800\tcolor\tblue\n"
+    cookies.write_text(jar)
+    private = tmp_path / "private"
+    private.mkdir()
     descendants = []
     # Real-time input reading keeps the native merger active long enough to send
     # the normal cleanup signal after ffmpeg has installed its own handlers.
@@ -90,6 +95,8 @@ def test_ytdlp_owns_ffmpeg_merge_across_cleanup(
         **os.environ,
         **ytdlp_runtime_env,
         "SNAP_DIR": str(output),
+        "TMPDIR": str(private),
+        "YTDLP_COOKIES_FILE": str(cookies),
         "YTDLP_TIMEOUT": "10" if termination == "hook-timeout" else "30",
         "YTDLP_ARGS_EXTRA": json.dumps(extra),
     }
@@ -134,6 +141,9 @@ def test_ytdlp_owns_ffmpeg_merge_across_cleanup(
             _, alive = psutil.wait_procs(descendants, timeout=3)
             assert not alive, [(p.pid, p.name()) for p in alive]
             stdout, stderr = hook.communicate(timeout=5)
+            assert cookies.read_text() == jar
+            assert not list(private.rglob("cookies.txt"))
+            assert not list(output.rglob("cookies.txt"))
             if termination == "cleanup":
                 assert hook.returncode == 0, stdout + stderr
                 result = parse_jsonl_output(stdout)
