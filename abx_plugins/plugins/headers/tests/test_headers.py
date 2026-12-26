@@ -26,6 +26,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     get_test_env,
     chrome_session,
 )
+from abx_plugins.plugins.chrome.tests.test_chrome_challenge import CHALLENGE_PAGE
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
@@ -569,6 +570,54 @@ def test_redirect_updates_headers_final_url(require_chrome_runtime, headers_test
         assert normalize_root_url(output_data["response_url"]) == normalize_root_url(
             final_url,
         ), output_data
+
+
+def test_headers_after_challenge_and_redirect(
+    require_chrome_runtime,
+    tmp_path,
+    httpserver,
+    headers_test_urls,
+):
+    # The challenge outlives the old two-second grace period. Its replacement
+    # redirects again before Chrome commits the article.
+    httpserver.expect_request("/challenge").respond_with_data(
+        CHALLENGE_PAGE % 'setTimeout(() => location.replace("/redirect"), 500);',
+        status=403,
+        headers={"cf-mitigated": "challenge"},
+        content_type="text/html; charset=utf-8",
+    )
+    url = httpserver.url_for("/challenge")
+    with chrome_session(tmp_path, test_url=url, navigate=False) as (
+        _,
+        _,
+        chrome_dir,
+        env,
+    ):
+        headers_dir = chrome_dir.parent / "headers"
+        headers_dir.mkdir(exist_ok=True)
+        code, stdout, stderr, nav, output = run_headers_capture(
+            headers_dir,
+            chrome_dir,
+            env,
+            url,
+            "challenge",
+        )
+
+    assert nav.returncode == 0, nav.stderr
+    assert code == 0, stderr
+    data = json.loads(output.read_text())
+    assert data["status"] == 200
+    assert data["url"] == url
+    assert data["final_url"] == data["response_url"] == headers_test_urls["base"]
+    assert data["headers"] == data["response_headers"]
+    final = {k.lower(): v for k, v in data["response_headers"].items()}
+    assert final[":status"] == "200"
+    assert final["cache-control"] == "max-age=60"
+    assert "cf-mitigated" not in final
+    assert data["request_headers"]["Referer"] == url
+    result = parse_jsonl_output(stdout)
+    assert result is not None, stdout
+    assert result["output_json"] == {"status": 200}
 
 
 if __name__ == "__main__":
