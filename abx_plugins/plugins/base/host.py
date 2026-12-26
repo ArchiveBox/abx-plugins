@@ -54,6 +54,10 @@ class Host(Protocol):
 
     def group_domains(self, request: Any, hosts: list[str]) -> dict[str, str]: ...
 
+    def can_view_snapshots(self, request: Any) -> bool: ...
+
+    def collection_matches(self, request: Any, *, query: str, ids: list[str], domains: list[str]) -> list[str]: ...
+
     def outlink_records(
         self,
         request: Any,

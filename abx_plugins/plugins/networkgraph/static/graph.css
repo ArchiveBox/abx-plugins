@@ -205,84 +205,6 @@
   line-height: 21px;
   pointer-events: auto;
 }
-#plot.closeup ~ #legend #caption > span:not(:last-child) {
-  display: none;
-}
-#plot.closeup ~ #legend #caption:before {
-  content: "●  Archived";
-  color: light-dark(#007769, #7edbd5);
-}
-#plot.closeup ~ #legend #caption:after {
-  content: "●  Record only";
-  color: light-dark(#ab590c, #edd195);
-  order: -1;
-}
-/* A longer hover title must never resize the plot. Its ResizeObserver
-   would replace the hovered node and immediately retrigger pointerenter. */
-#explorer #caption {
-  position: relative;
-  min-width: 0;
-}
-#direct[hidden] + #caption {
-  flex-wrap: nowrap;
-  white-space: nowrap;
-}
-#caption.inspecting .zoomHint {
-  display: none;
-}
-#caption.inspecting > span:last-child {
-  color: light-dark(#153e66, #9fc6ee);
-  font-weight: 550;
-}
-#caption .spacer:has(.snapshotInfo) {
-  display: block;
-  min-width: 0;
-}
-#caption .snapshotInfo,
-#direct[hidden] + #caption > span:last-child,
-#caption .edgeText {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-}
-/* Preserve the space taken by the snapshot controls, including when
-   pagination wraps onto a second line. */
-#caption .edgeText {
-  position: absolute;
-  inset-inline: 0;
-  pointer-events: none;
-  max-width: 100%;
-  text-align: center;
-  color: light-dark(#244d73, #9fc6ee);
-}
-#caption:has(.edgeText) > :not(.edgeText) {
-  visibility: hidden;
-}
-.redirectCount {
-  min-height: 21px;
-  font-size: 12px;
-  padding: 1px 5px;
-  color: var(--blue);
-}
-@media (max-width: 700px) {
-  #plot.closeup ~ #legend #caption:before,
-  #plot.closeup ~ #legend #caption:after {
-    display: none;
-  }
-}
-#plot.closeup.repeated ~ #legend #caption > .spacer:before {
-  content: "⇢  Repeated links";
-  font-size: 12px;
-  color: light-dark(#456799, #bcb8b0);
-}
-@media (max-width: 700px) {
-  #plot.closeup.repeated ~ #legend #caption > .spacer:before {
-    content: none;
-  }
-}
-
 @media (max-width: 650px) {
   #points .laneTitle {
     max-width: 43%;
@@ -486,7 +408,6 @@ a:focus-visible {
   display: none !important;
 }
 nav,
-#caption,
 #dialogBar,
 .line,
 .segment {
@@ -592,7 +513,7 @@ nav {
   font-size: 15px;
   font-weight: 650;
 }
-#find svg {
+#find svg, footer svg {
   width: 16px;
   height: 16px;
   stroke: currentColor;
@@ -644,56 +565,6 @@ nav {
   color: var(--muted);
   font-size: 13px;
 }
-#caption {
-  padding: 7px 14px;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  font-size: 12px;
-  color: light-dark(#415c74, #bcb8b0);
-  border-top: 1px solid var(--rule);
-  background: var(--panel);
-}
-#caption > span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-#caption b {
-  font-weight: 600;
-}
-#caption button {
-  font-size: 12px;
-  min-height: 24px;
-  padding: 2px 7px;
-  background: light-dark(#f4f8fd, #181818);
-}
-#caption em {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-    background: #168780;
-  display: inline-block;
-}
-#caption .source {
-    background: #2c66a4;
-  border-radius: 2px;
-}
-#caption .link {
-  border-radius: 1px;
-    background: #bd7517;
-  transform: rotate(45deg);
-}
-#caption .dash {
-  background: none;
-  width: 15px;
-  height: 1px;
-  border-top: 2px dashed #ac732b;
-}
-#caption .outside {
-  border: 1px solid #bac8d2;
-  background: var(--panel);
-}
-
 .result {
   display: flex;
   align-items: center;
@@ -832,11 +703,6 @@ dialog input {
     min-height: 32px;
     padding: 5px 7px;
   }
-  #caption {
-    font-size: 11px;
-    padding: 6px;
-    gap: 5px 9px;
-  }
   #zoom {
     right: 4px;
     bottom: 3px;
@@ -874,18 +740,11 @@ dialog input {
     max-width: 140px;
     overflow: hidden;
   }
-  #caption .spacer {
-    display: none;
-  }
   .result small {
     max-width: 44%;
     text-overflow: ellipsis;
     overflow: hidden;
   }
-}
-#caption em.root {
-  background: #832445;
-  border-radius: 2px;
 }
 #empty {
   top: 69%;
@@ -898,9 +757,6 @@ dialog input {
   top: 60%;
 }
 
-#caption em.path {
-    background: #869bb3;
-}
 .favicon {
   display: inline-grid;
   place-items: center;
@@ -1088,29 +944,71 @@ dialog input {
 #explorer #plot {
   background-color: light-dark(#f8fafd, #181818);
 }
-#legend {
+footer, footer label, #pages {
   display: flex;
+  gap: 8px;
   align-items: center;
-  justify-content: space-between;
-  gap: 7px;
-  min-height: 34px;
-  border-top: 1px solid #dce5ef;
+}
+footer {
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-top: 1px solid var(--rule);
   background: var(--panel);
-  padding: 2px 14px;
-  font-size: 12px;
+  font-size: 13px;
 }
-#explorer #direct,
-#explorer #caption {
+footer label, #openFocus {
+  font-weight: 600;
+  color: var(--blue);
+}
+#query {
+  flex: 1 1 220px;
+  min-width: 120px;
+  height: 32px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  padding: 0 9px;
+}
+#matches, #caption, #pages {
+  font-size: 12px;
+  color: var(--muted);
+}
+#matches:empty, #caption:empty, #pages:empty {
+  display: none;
+}
+#pages {
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+}
+#caption {
+  position: absolute;
+  left: 10px;
+  bottom: 9px;
+  max-width: min(55%, calc(100% - 380px));
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  background: var(--paper);
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+#plot .site.centered {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+@media (max-width: 1100px) {
+  footer { gap: 5px; padding: 6px; }
+  footer button, footer a { padding: 4px 6px; font-size: 12px; }
+  #query { flex-basis: 150px; }
+}
+@media (max-width: 860px) {
+  #query { flex-basis: calc(100% - 100px); }
+  #caption { max-width: calc(100% - 20px); bottom: 40px; }
+}
+#menu #direct {
+  flex-wrap: wrap;
   padding: 0;
-  border: none;
-  gap: 12px;
-  background: transparent;
-  font-size: 12px;
-  min-height: 30px;
-}
-#explorer #caption {
-  flex: 1;
-  color: light-dark(#587086, #bcb8b0);
 }
 #explorer #direct button {
   padding: 3px 6px;
@@ -1237,18 +1135,11 @@ dialog input {
   #explorer nav:before {
     display: none;
   }
-  #explorer #caption {
-    gap: 5px 10px;
-  }
   #explorer #story {
     display: none;
   }
   #explorer #story:not([hidden]) ~ .spacer {
     display: block;
-  }
-  #legend {
-    padding: 4px 8px;
-    flex-wrap: wrap;
   }
   #explorer #direct {
     width: 100%;
@@ -1285,14 +1176,6 @@ dialog input {
     font-size: 11px;
     gap: 4px;
     padding: 2px;
-  }
-  #explorer #caption {
-    font-size: 11px;
-    min-height: 20px;
-    justify-content: center;
-  }
-  #explorer #legend {
-    gap: 0;
   }
   #explorer .laneTitle {
     font-size: 11px;

@@ -163,14 +163,6 @@ function prepareZoom() {
     return;
   }
   layout.back = $("back").disabled;
-  if (!layout.small) {
-    const hint = document.createElement("span");
-    hint.className = "zoomHint";
-    hint.textContent = layout.graph?.grouped
-      ? "Drag a node · Shift-drag a cluster · Scroll to zoom"
-      : "Drag a node · Scroll to zoom";
-    $("caption").prepend(hint);
-  }
   paint();
 }
 function mapPoint(d) {
@@ -204,6 +196,7 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
   const node = (key, i, host) => {
     const p = prior.get(key) || { key, i, host };
     p.list = [];
+    p.captures = null;
     p.degree = 0;
     p.arcs = [];
     p.paths = p.repeated = undefined;
@@ -228,6 +221,7 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
     }
     const host = i >= 0 ? rows[i][1] : u[0];
     if (!outside.has(host)) outside.set(host, node("h" + host, null, host));
+    if (i >= 0) (outside.get(host).captures ??= new Set()).add(i);
     return outside.get(host);
   }
   // Track exact targets before grouping by destination domain. A single
@@ -577,7 +571,7 @@ function paintGraph(v, edgesOnly = false) {
   );
   v.visible = [];
   for (const p of candidates) {
-    if (overview && v.grouped && !p.core && ratio < (p.satellite ? 2 : 1.15)) continue;
+    if (overview && v.grouped && p !== v.focused && !p.core && ratio < (p.satellite ? 2 : 1.15)) continue;
     if (!overview && !p.degree && !p.shown && p.host != null && !extra?.has(p)) continue;
     p.sx = cx + p.x * width;
     p.sy = cy + p.y * height;
@@ -606,6 +600,7 @@ function paintGraph(v, edgesOnly = false) {
     visible.add(p);
     used.add(p);
   }
+  filterViewport(v, visible, w, h, cx, cy);
   const canvas = sprite("lines", () => {
       const c = el(layer, "canvas");
       c.setAttribute("role", "img");
@@ -987,6 +982,7 @@ function paintGraph(v, edgesOnly = false) {
     });
     b.style.setProperty("--color", color);
     b.graphNode = p;
+    b.classList.toggle("centered", p === v.focused);
     if (!site && !p.path && !v.detail) b.setAttribute("aria-pressed", String(p === v.selected));
     const bands = memberships(p);
     const inset = bands?.length ? 4 : 0;
@@ -1113,12 +1109,12 @@ function paintGraph(v, edgesOnly = false) {
   if (!overview && !v.detail) for (const b of v.visible) strokes.push({ a: v.root, b, member: true });
   v.strokes = strokes;
   v.drawn = visible;
+  updateActions(v);
+  const caption = $("caption");
   if (v.detail) {
-    const info = $("caption").querySelector(".snapshotInfo");
-    if (info) info.textContent = hot ? text : focusInfo();
+    caption.title = caption.textContent = hot ? text : focusInfo();
     return;
   }
-  const caption = $("caption").lastElementChild;
   const item = hot || v.selected;
   // The selected page stays inspectable when panned out of view. Hover
   // temporarily takes precedence without changing the saved selection.
@@ -1138,14 +1134,12 @@ function paintGraph(v, edgesOnly = false) {
   }
   const parents = item?.arcs.filter((e) => e.crawl).length;
   if (parents) details += " · " + num(parents) + " via crawl";
-  $("caption").classList.toggle("inspecting", !!item);
+
   caption.title = caption.textContent = details;
 }
 function paint() {
   if (!layout) return;
   if (!layout.graph && !domainView) return;
-  const hint = $("caption").querySelector(".zoomHint");
-  if (hint) hint.hidden = !!domainView;
   if (!inDetail()) $("filter").hidden = !domainView?.hasAssets;
   if (!inDetail()) $("back").disabled = !openingDomain && layout.back && zo === 1;
   $("plot").classList.toggle("closeup", !!domainView);
@@ -1170,13 +1164,14 @@ function savePosition(push = false) {
   const { w, h } = layout;
   for (const key of ["zoom", "domain", "selected", "map", "x", "y", "urlcluster", "center"]) opts.delete(key);
   if (v) opts.set("zoom", hosts[v.d]);
+  if (v && showAux) opts.set("all", "1");
   if (v) for (const id of v.levels) opts.append("urlcluster", id);
   if (v?.selected) opts.set("selected", rows[v.selected.i][0]);
   if (zo !== (v?.base ?? 1)) opts.set("map", +zo.toFixed(4));
   // Anchor a close-up to a real domain when possible. A new partition
   // can move it far from its old coordinates while references stream in.
   let anchor;
-  if (!v && !inDetail() && zo > 1 && layout.graph?.nodes) {
+  if (!v && !inDetail() && (zo > 1 || layout.graph?.focused) && layout.graph?.nodes) {
     const nearest = layout.graph.visible.includes(layout.graph.focused)
       ? layout.graph.focused
       : layout.graph.visible.reduce(
@@ -1206,7 +1201,7 @@ function restorePosition(scene) {
   if (!inDetail() && d != null && scope.byHost.has(d)) {
     return zoomDomain(d, opts);
   }
-  if (opts.has("map") || opts.has("x") || opts.has("y")) {
+  if (opts.has("center") || opts.has("map") || opts.has("x") || opts.has("y")) {
     zo = clamp(Number(opts.get("map")) || 1, inDetail() ? 0.65 : 1, inDetail() ? 3 : 40);
     const center = hostIndex.get(opts.get("center"));
     const anchor = inDetail() ? null : mapPoint(center);
@@ -1271,7 +1266,7 @@ function fly(z, x, y, landing = null, anchor = null) {
   anim = requestAnimationFrame(frame);
 }
 function reportReadError(error) {
-  $("caption").lastElementChild.textContent = error.message;
+  $("caption").textContent = error.message;
 }
 function selectPage(v, i) {
   if (i != null) v.selected = v.pages.get(family(i));
@@ -1316,6 +1311,7 @@ async function zoomDomain(d, restore = null, anchor = null) {
   openingDomain = { d, levels: [], before };
   if (!restore) {
     const opts = new URLSearchParams({ zoom: hosts[d] });
+    if (showAux) opts.set("all", "1");
     if (options().has("cluster")) opts.set("cluster", options().get("cluster"));
     writeRoute(route() + "?" + opts, push);
   }
@@ -1352,7 +1348,7 @@ async function zoomDomain(d, restore = null, anchor = null) {
     const next = await snapshotView(d, p.x, p.y, base, null, levels);
     if (!current()) return;
     if (!next.total) {
-      $("caption").lastElementChild.textContent = "No snapshots in this selection";
+      $("caption").textContent = "No snapshots in this selection";
       return;
     }
     openingDomain = false;
@@ -1393,7 +1389,7 @@ async function zoomDomain(d, restore = null, anchor = null) {
   } catch (error) {
     if (current()) reportReadError(error);
   } finally {
-    if (current() && openingDomain) {
+    if (ticket === requestNumber && openingDomain) {
       openingDomain = false;
       $("plot").removeAttribute("aria-busy");
       if (!restore) writeRoute(before);

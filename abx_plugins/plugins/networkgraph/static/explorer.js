@@ -419,6 +419,9 @@ let returnMap,
   reading = false;
 async function render(zooming = false) {
   const id = ++renderID;
+  updateActions(null);
+  $("caption").textContent = "";
+  $("pages").replaceChildren();
   discovery = null;
   if ($("pause")) clearTimeout(expandTimer);
   $("pause").hidden = true;
@@ -563,7 +566,7 @@ function rebuild(sync = true, zooming = false) {
     dy = layout.h / 2 - domainView.y * zo;
     $("points").replaceChildren();
     $("empty").hidden = true;
-    caption([], "");
+    caption("");
     prepareZoom();
     breadcrumbs();
     expandDomain(domainView.d, requestNumber).catch(reportReadError);
@@ -679,18 +682,10 @@ function metrics(entries) {
     e.append(" " + (n === 1 ? name.replace(/s$/, "") : name));
   }
 }
-function caption(legend, summary, more) {
-  const e = $("caption");
-  e.replaceChildren();
-  e.classList.remove("inspecting");
+function caption(summary, more) {
   $("commands").replaceChildren();
-  for (const [type, label] of legend) {
-    const s = el(e, "span");
-    el(s, "em", type);
-    s.append(label);
-  }
-  el(e, "div", "spacer");
-  el(e, "span", "", summary);
+  $("pages").replaceChildren();
+  $("caption").textContent = summary;
   if (more) btn($("commands"), more[0], more[1]);
 }
 function summary() {
@@ -740,7 +735,7 @@ function draw() {
     w = map.clientWidth,
     h = map.clientHeight;
   if (w < 10 || h < 10) return;
-  if (domainView && layout) {
+  if ((domainView || openingDomain) && layout) {
     // The iframe changes size when the library sidebars open or close.
     // Preserve the camera center in the new plot.
     dx += (w - layout.w) / 2;
@@ -835,6 +830,9 @@ async function overview(refresh = false) {
     source.weight += Math.log2(1 + l.strength);
     target.weight += Math.log2(1 + l.strength);
   }
+  // A domain without recorded edges still needs a landing point when returning from a page.
+  const center = hostIndex.get(options().get("center"));
+  if (scope.byHost.has(center)) ensure(center);
   let partition = null;
   if (graphEdges.length) {
     // Recompute communities from the selected graph as the stream grows.

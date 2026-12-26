@@ -255,7 +255,7 @@ async function mapDomains(groups, edges, partition, refresh, records) {
       }
     };
   }
-  caption([], !edges.length ? num(nodes.size) + " domains" : num(links.length) + " domain pairs");
+  caption(!edges.length ? num(nodes.size) + " domains" : num(links.length) + " domain pairs");
   if (partition?.length)
     btn($("commands"), "Browse clusters", () => $("metrics").lastElementChild.click(), "narrowOnly");
   scene.graph = {

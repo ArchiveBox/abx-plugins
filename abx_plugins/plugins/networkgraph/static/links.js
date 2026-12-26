@@ -205,9 +205,10 @@ async function linkMap(scene, lanes, max, previous) {
     for (const g of lane.values()) {
       for (const e of g.items) {
         const key = pages ? (e.other >= 0 ? family(e.other) : e.u[6]) : g.d;
-        if (!endpoints.has(key)) endpoints.set(key, { key, g, e, count: 0, crawl: true });
+        if (!endpoints.has(key)) endpoints.set(key, { key, g, e, count: 0, crawl: true, captures: new Set() });
         const endpoint = endpoints.get(key);
         endpoint.count++;
+        if (e.other >= 0) endpoint.captures.add(e.other);
         if (e.kind !== "crawl") endpoint.crawl = false;
         if (endpoint.e.other < 0 && e.other >= 0) endpoint.e = e;
       }
@@ -221,7 +222,7 @@ async function linkMap(scene, lanes, max, previous) {
     );
     const offset = branch?.offset || 0;
     if (branch && ranked.length > max) branch.total = ranked.length;
-    for (const { key, g, e, count, crawl } of ranked.slice(offset, offset + max)) {
+    for (const { key, g, e, count, crawl, captures } of ranked.slice(offset, offset + max)) {
       const parent = pages && g.level > 1 ? nodes.get(family(side ? e.s : e.t)) : via.get(g.via);
       if (!parent) continue;
       let p = nodes.get(key);
@@ -243,6 +244,7 @@ async function linkMap(scene, lanes, max, previous) {
       }
       if (parent === root) p.via = null;
       p.count += count;
+      p.list.push(...captures);
       p[side ? "out" : "in"] = count;
       via.set((side ? "o" : "i") + g.d, p);
       connect(side ? parent : p, side ? p : parent, crawl, count);
@@ -573,20 +575,11 @@ function detailGraph(previous) {
     else if (aggregate != null) btn($("empty"), "Same domain", zoomFromSnapshot);
     else btn($("empty"), "Next snapshot", () => step(1));
   }
-  caption([], "", ["All connections", () => (branch ? focusLinks(null) : zoomFromSnapshot())]);
-  // Keep the focused capture in the same place as hover details, without
-  // competing with the direction filters and pagination on small screens.
-  const meta = el($("caption").querySelector(".spacer"), "span", "snapshotInfo", focusInfo());
-  meta.title = meta.textContent;
-  if (!branch && direct.length > visible.length)
-    btn($("caption"), "Show all URLs", () => {
-      showAux = true;
-      rebuild();
-    });
-  if (branch) btn($("caption"), "All connections", () => focusLinks(null), "redirectCount");
+  caption(focusInfo());
+  if (branch) btn($("commands"), "All connections", () => focusLinks(null));
   else if (redirects.length)
     btn(
-      $("caption"),
+      $("commands"),
       num(new Set(redirects.map((e) => urlGroup[e.s])).size) + " via redirect",
       () => focusLinks({ dir: "in", redirect: true }),
       "redirectCount"
@@ -597,14 +590,18 @@ function detailGraph(previous) {
       branch.offset = start + n;
       rebuild();
     };
-    btn($("caption"), "‹", () => jump(-max)).disabled = !start;
+    const prev = btn($("pages"), "‹", () => jump(-max));
+    prev.disabled = !start;
+    prev.title = "Previous links";
     el(
-      $("caption"),
+      $("pages"),
       "span",
       "",
       num(start + 1) + "–" + num(Math.min(branch.total, start + max)) + " / " + num(branch.total)
     );
-    btn($("caption"), "›", () => jump(max)).disabled = start + max >= branch.total;
+    const next = btn($("pages"), "›", () => jump(max));
+    next.disabled = start + max >= branch.total;
+    next.title = "Next links";
   }
   if (!discovery?.done) {
     $("pause").hidden = false;
@@ -618,7 +615,7 @@ function detailGraph(previous) {
     branch?.dir !== "out" &&
     (relation === "links" || !discovery.hadLinks)
   ) {
-    const status = el($("caption"), "span", "checking", "Checking backlinks…");
+    const status = el($("commands"), "span", "checking", "Checking backlinks…");
     status.title = "Reading archived page links";
   }
   if (items.length) btn($("commands"), "Export CSV", () => exportLinks(items));

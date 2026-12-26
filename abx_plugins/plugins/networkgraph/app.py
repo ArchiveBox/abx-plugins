@@ -150,12 +150,19 @@ def view(request, *, host, data=False, asset=None):
     from django.contrib.auth.views import redirect_to_login
     from django.http import Http404, HttpResponseForbidden, HttpResponseNotAllowed
 
-    if request.method != "GET":
-        return HttpResponseNotAllowed(["GET"])
+    filtering = data and request.GET.get("scan") == "filter"
+    if request.method != ("POST" if filtering else "GET"):
+        return HttpResponseNotAllowed(["POST" if filtering else "GET"])
     user = host.authenticate(request)
     if not user or not user.is_authenticated:
         return redirect_to_login(request.get_full_path())
-    if not user.is_active or not user.is_superuser:
+    # Older hosts only support admin-wide collection reads. Never expose
+    # those reads to a member without the host's scoped viewer contract.
+    if not user.is_active or not (
+        host.can_view_snapshots(request)
+        if hasattr(host, "can_view_snapshots")
+        else user.is_superuser
+    ):
         return HttpResponseForbidden()
     config = host.request_config(request)
     if not config.get("NETWORKGRAPH_ENABLED", True):
@@ -164,6 +171,7 @@ def view(request, *, host, data=False, asset=None):
 
 
 def graph_response(request, *, host, config, data, asset):
+    from django.core.exceptions import ValidationError
     from django.http import Http404, JsonResponse
     from django.shortcuts import render
     from django.views.static import serve
@@ -208,6 +216,32 @@ def graph_response(request, *, host, config, data, asset):
                 32,
                 max(1, int(config.get("NETWORKGRAPH_BATCH_SIZE", 8))),
             )
+        elif scan == "filter":
+            ids = (
+                request.POST.get("ids", "").split(",")
+                if request.POST.get("ids")
+                else []
+            )
+            domains = (
+                request.POST.get("domains", "").split(",")
+                if request.POST.get("domains")
+                else []
+            )
+            query = request.POST.get("q", "").strip()
+            if (
+                not query
+                or len(ids) > 16384
+                or len(domains) > 512
+                or bool(ids) == bool(domains)
+            ):
+                raise ValueError
+            if not hasattr(host, "collection_matches"):
+                return JsonResponse({}, status=501)
+            result = {
+                "matches": host.collection_matches(
+                    request, query=query, ids=ids, domains=domains
+                )
+            }
         elif scan == "search":
             domain = request.GET.get("domain", "")
             if not re.fullmatch(r"[\w.-]{1,253}", domain):
@@ -249,10 +283,11 @@ def graph_response(request, *, host, config, data, asset):
                 request.GET.getlist("domain"),
                 # Normal badges share the cached domain icon with list views.
                 # Keep explicit replay candidates available to existing clients.
-                fallbacks=request.GET.get("fallbacks") != "0",
+                fallbacks=request.user.is_superuser
+                and request.GET.get("fallbacks") != "0",
             )
         else:
             raise ValueError
-    except ValueError:
+    except (ValueError, ValidationError):
         return JsonResponse({}, status=400)
     return JsonResponse(result, headers={"Cache-Control": "private, no-store"})

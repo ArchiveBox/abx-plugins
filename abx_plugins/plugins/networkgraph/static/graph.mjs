@@ -15,16 +15,156 @@ window.addEventListener("pagehide", (event) => {
 });
 // The enclosing viewer supplies the list URL, including the active folder and
 // search. Every page, file lookup and drill-down uses that same selection.
-const { searchUrl, snapshot } = $("networkgraph-ui").dataset;
+const panel = $("networkgraph-ui").dataset;
+const { searchUrl, snapshot } = panel;
 const listParams = new URL(searchUrl || document.baseURI, document.baseURI).searchParams;
-async function readGraph(scan, params = {}) {
+const queryField = $("query");
+let pendingFilter, filterTimer, filterKey, matched, viewport;
+queryField.oninput = () => paint();
+
+// Use the same viewport for search and the list link. Indexed URLs without
+// a record have no admin row. The fixed root stays on the map for context.
+function filterViewport(v, visible, w, h, cx, cy) {
+  const inside = (x, y) => x >= 0 && y >= 0 && x <= w && y <= h;
+  const domains = !!v.overview;
+  const keys = new Map();
+  const selection = new Set();
+  const q = queryField.value.trim();
+  for (const p of visible) {
+    const captures = p.captures || p.list;
+    const values = domains
+      ? counts.get(p.host)?.scope
+        ? [counts.get(p.host).scope]
+        : []
+      : Array.from(captures, (i) => rows[i][0]);
+    if (inside(p.sx, p.sy)) for (const key of values) selection.add(key);
+    if (q) keys.set(p, values);
+  }
+  if (v.detail && focus >= 0 && inside(cx, cy)) selection.add(rows[focus][0]);
+  const field = domains ? "domains" : "ids";
+  // Highlight and icon repaints don't change the selection. Cancel a stale
+  // search on pan or typing, and never feed filtered nodes back into it.
+  const signature = q && JSON.stringify([field, q, [...selection].sort()]);
+  if (filterKey !== signature) {
+    clearTimeout(filterTimer);
+    pendingFilter?.abort();
+    filterKey = signature;
+    matched = q && !selection.size ? new Set() : null;
+    $("matches").textContent = !q ? "" : selection.size ? "Filtering…" : "No matches";
+    if (q && selection.size)
+      filterTimer = setTimeout(async () => {
+        const { signal } = (pendingFilter = new AbortController());
+        try {
+          const result = await readGraph(
+            "filter",
+            {},
+            {
+              method: "POST",
+              signal,
+              headers: { "X-CSRFToken": panel.csrf },
+              body: new URLSearchParams({ q, [field]: [...selection].join(",") }),
+            }
+          );
+          if (signal.aborted) return;
+          matched = new Set(result.matches);
+          $("matches").textContent = matched.size ? "" : "No matches";
+          paint();
+        } catch {
+          if (!signal.aborted) $("matches").textContent = "Couldn’t apply filter";
+        }
+      }, 300);
+  }
+  if (matched) {
+    for (const [p, values] of keys) {
+      if (!values.some((key) => matched.has(key))) visible.delete(p);
+    }
+    v.visible = v.visible.filter((p) => visible.has(p));
+    for (const key of selection) {
+      if (!matched.has(key)) selection.delete(key);
+    }
+  }
+  viewport = { domains, selection, q };
+  $("visibleList").disabled = !selection.size || (!!q && !matched);
+}
+function adminList() {
+  const list = new URL(panel.listUrl, document.baseURI);
+  list.searchParams.set("view", "list");
+  return list;
+}
+$("visibleList").onclick = () => {
+  const { domains, selection, q } = viewport;
+  const list = adminList(),
+    params = list.searchParams;
+  if (domains) {
+    // Multiple domain filters intersect. Preserve a folder, crawl or search
+    // used to seed the map, even if it already restricts these same sites.
+    for (const [key, value] of listParams) if (!["view", "p", "page", "o"].includes(key)) params.append(key, value);
+    params.append("domain", [...selection].join(","));
+    if (q) {
+      const seed = params.get("q");
+      params.set("q", seed ? "(" + seed + ") AND (" + q + ")" : q);
+      params.set("search_mode", "query");
+    }
+  } else {
+    params.set("id__in", [...selection].join(","));
+  }
+  parent.location.assign(list.href);
+};
+let actionKey;
+function updateActions(v) {
+  if (!v) {
+    // A previous request must not repaint the old map during navigation.
+    clearTimeout(filterTimer);
+    pendingFilter?.abort();
+    filterKey = matched = null;
+    $("matches").textContent = "";
+    $("visibleList").disabled = true;
+  }
+  const selected = v?.selected;
+  const i = selected?.i >= 0 && selected.host == null ? selected.i : v?.detail && !selected ? focus : -1;
+  const d = i >= 0 ? rows[i][1] : selected?.host ?? selected?.entry?.d ?? v?.focused?.host ?? v?.d;
+  const pattern = counts.get(d)?.scope;
+  const onSite =
+    v && v === domainView && !v.levels.length && !selected && (showAux || (!v.hasAssets && !domainCursors.get(d)));
+  const centered = v?.overview && clusterIndex == null && zo === 1;
+  const key = [i, d, pattern, onSite, centered].join("/");
+  if (actionKey === key) return;
+  actionKey = key;
+  const open = $("openFocus");
+  open.hidden = i < 0 && !pattern;
+  if (i >= 0) {
+    open.href = new URL(panel.snapshotUrl.replace("SNAPSHOT_ID", rows[i][0]), document.baseURI);
+    open.textContent = "Open Snapshot";
+    open.title = url(i);
+  } else if (pattern) {
+    const list = adminList();
+    list.searchParams.set("sidebar", "domains");
+    list.searchParams.set("domain", pattern);
+    list.searchParams.set("domain_label", hosts[d]);
+    open.href = list.href;
+    open.textContent = "Open Domain";
+    open.title = hosts[d];
+  }
+  $("collection").hidden = !pattern || centered;
+  $("collection").onclick = () => navigate(route() + "?" + new URLSearchParams({ center: hosts[d] }));
+  $("sitePages").hidden = !pattern || onSite;
+  $("sitePages").onclick = () => {
+    // Use the existing map immediately when possible, without repartitioning it.
+    if (v.overview && clusterIndex == null) {
+      showAux = true;
+      return zoomDomain(d);
+    }
+    navigate(route() + "?" + new URLSearchParams({ zoom: hosts[d], all: "1" }));
+  };
+}
+async function readGraph(scan, params = {}, init) {
   const url = new URL("data/", document.baseURI);
   url.searchParams.set("scan", scan);
   if (searchUrl) url.searchParams.set("search_url", searchUrl);
   for (const [k, value] of Object.entries(params)) {
     for (const v of [].concat(value)) if (v) url.searchParams.append(k, v);
   }
-  const res = await fetch(url);
+  const res = await fetch(url, init);
   if (!res.ok) throw Error("Could not read archive links");
   return res.json();
 }
@@ -440,8 +580,16 @@ function domainPage(d, more = false) {
 // and read local link manifests before the collection-wide scan catches up.
 async function expandDomain(d, ticket, selected) {
   const active = () => ticket === requestNumber && domainView?.d === d;
+  if (!summaryData || !active()) return;
+  // Paint the first catalog window immediately. Only an explicit request
+  // for all URLs should keep reading the site's indexed pages on its own.
+  if (showAux && domainCursors.get(d)) {
+    while (active() && !paused && domainCursors.get(d)) await domainPage(d, true);
+    if (!active()) return;
+    await refreshDomain(domainView);
+  }
   const ids = scope.byHost.get(d) || [];
-  if (!summaryData || !ids.length || !active()) return;
+  if (!ids.length) return;
   loadIncoming(d).catch(reportReadError);
   const batch = Math.min(8, summaryData.batch);
   const roots = new Map();
@@ -584,6 +732,6 @@ async function load() {
 }
 load().catch((error) => {
   if (main.hidden) $("loading").textContent = error.message;
-  else el($("caption"), "span", "", error.message);
+  else $("caption").textContent = error.message;
   console.error(error);
 });
