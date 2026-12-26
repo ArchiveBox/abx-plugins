@@ -3,6 +3,12 @@ const outputs = new Set(JSON.parse(footer.dataset.outputs));
 const source = footer.dataset.url;
 const modules = window.archiveboxThreadModules || {};
 const records = document.getElementById('thread-records');
+const header = document.querySelector('#main-frame-wrapper > .snapshot-header');
+const frame = document.getElementById('main-frame');
+const title = document.createElement('strong');
+title.hidden = true;
+// Issue titles often contain an entire file path or API route.
+title.style.overflowWrap = 'anywhere';
 
 // Reuse one thread across readers and preserve the user's expanded replies
 // as the snapshot switches between cards. Never repeat the original post.
@@ -23,12 +29,25 @@ const observer = new IntersectionObserver(async entries => {
     if (!row?.replies.length) return footer.remove();
     const {replies} = await import(modules.sociallist || './sociallist.js');
     const panel = replies(row, source, null, files);
-    panel.open = true;
+    // A long thread can push the entire repository out of view. Keep its
+    // subject and reply count together in the expandable summary above Git.
+    if (row.title) {
+        title.textContent = row.title;
+        panel.querySelector('summary').append(title);
+    }
+    panel.open = footer.parentElement !== header;
     footer.append(panel);
 }, {rootMargin: '250px'});
 
 function select(card) {
     footer.hidden = !outputs.has(card?.dataset.outputPath);
+    if (footer.hidden || !header) return;
+    // Move the original panel so switching outputs preserves expanded replies
+    // and never loads a second copy of the same discussion.
+    const repository = card.dataset.outputPath.startsWith('git/');
+    title.hidden = !repository;
+    if (repository && footer.parentElement !== header) header.append(footer);
+    else if (!repository && footer.parentElement === header) frame.after(footer);
 }
 document.addEventListener('snapshot-preview-selected', event => select(event.detail.card));
 select(document.querySelector('.thumb-card.selected-card'));
