@@ -1,4 +1,5 @@
 {% load core_tags static %}
+{% plugin_ui "base" "snapshot_head" %}
 {% if STATIC_EXPORT %}
 {% plugin_ui "sociallist" "static_threads" %}
 {% else %}
@@ -67,7 +68,7 @@ async function comments(value, parent, commentCount) {
   if (!value || (Array.isArray(value) && !value.length)) return;
   // Reserve the original position even if a viewer draws more posts while
   // the shared renderer loads. The JSON is already local to this viewer.
-  const container = el("div", null, "abx-posts");
+  const container = el("div", null, "abx-posts snapshot-card");
   parent.append(container);
   const modules = window.archiveboxThreadModules || {};
   const [{post}, {replies}] = await Promise.all([

@@ -204,7 +204,13 @@ abx-sociallist { display: block; }
     .abx-posts .abx-post-comment { padding-inline-start: 0; border: 0; }
 }
 
-/* Keep discussion in the snapshot scroller, outside the isolated viewer. */
-#snapshot-discussion { grid-area: 3 / 1; box-sizing: border-box; width: 100%; text-align: start; background: var(--body-bg, white); }
-#snapshot-discussion:not(:empty) { padding: 12px clamp(12px, 3vw, 24px) 24px; border-top: 1px solid var(--rule); }
-#snapshot-discussion > .abx-post-replies { max-width: 800px; margin: 0 auto; }
+main .snapshot-card:has(> .abx-post-replies) { margin-top: 10px; }
+
+/* The snapshot owns scrolling. Inline JSON-LD threads stay with their post. */
+#snapshot-discussion { grid-area: 3 / 1; text-align: start; }
+.snapshot-card.abx-posts {
+    --ink: var(--body-fg, light-dark(#192539, #f4f0e6));
+    --muted: var(--body-quiet-color, light-dark(#596a80, #bcb8b0));
+    --accent: var(--link-fg, var(--blue, #296789));
+    --rule: var(--line, #dde1e5);
+}

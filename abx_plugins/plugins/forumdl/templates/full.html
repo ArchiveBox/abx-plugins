@@ -6,6 +6,7 @@
 <header><h1>{{ plugin_icon }} ForumDL</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
 <main id="content"><div class="empty">Loading thread…</div></main>
 {% load core_tags static %}
+{% plugin_ui "base" "snapshot_head" %}
 {% if STATIC_EXPORT %}{% plugin_ui "sociallist" "static_threads" %}{% else %}
 <link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
 {% endif %}
@@ -66,7 +67,7 @@
         hero.append(intro);
       }
       content.append(hero);
-      const tree = el('div', null, 'abx-posts');
+      const tree = el('div', null, 'abx-posts snapshot-card');
       const panel = replies(row, base, null, {});
       if (panel) {
         panel.open = true;

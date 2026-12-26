@@ -1,0 +1,19 @@
+<style>
+    /* Attach the outer card to the viewer. Lazy threads and failed covers
+       must not leave an empty border or padding behind. */
+    .snapshot-card:has(> :not(:empty)) {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        padding: clamp(6px, 1dvh, 10px) clamp(12px, 3vw, 24px);
+        background: var(--base, #f6f8fa);
+        border: 1px solid var(--line, #dce2e9);
+        border-radius: 0 0 10px 10px;
+        box-shadow: 0 2px 5px #1925390a;
+    }
+    .snapshot-header > .snapshot-card {
+        border-radius: 10px 10px 0 0;
+        box-shadow: 0 -2px 5px #1925390a;
+    }
+    .snapshot-card > :only-child { max-width: 48rem; margin: 0 auto; }
+</style>
