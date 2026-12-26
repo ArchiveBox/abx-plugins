@@ -225,7 +225,6 @@ async function navigate(url) {
   let page = null;
   let network = null;
   let observedResponse = null;
-  let cookiesUsed = false;
   let challenge = null;
   let attempts = 0;
   let retryAfterMs = null;
@@ -268,18 +267,9 @@ async function navigate(url) {
       if (requestId === mainRequestId) observedResponse = response;
       else if (mainRequestId === null) earlyResponses.set(requestId, response);
     };
-    // Chrome may deliver the wire headers before the matching request. Keep
-    // only request IDs, never cookie values, blocked cookies or Set-Cookie.
-    const cookieRequests = new Set();
-    network.on("Network.requestWillBeSentExtraInfo", ({ requestId, headers }) => {
-      if (!Object.keys(headers).some(name => name.toLowerCase() === "cookie" && headers[name])) return;
-      if (requestId === mainRequestId) cookiesUsed = true;
-      else cookieRequests.add(requestId);
-    });
     network.on("Network.requestWillBeSent", (event) => {
       if (event.type !== "Document" || event.frameId !== frameTree.frame.id) return;
       mainRequestId = event.requestId;
-      cookiesUsed ||= cookieRequests.has(mainRequestId);
       mainRequestMethod = event.request.method;
       mainRequestAborted = false;
       mainDocumentResponse = null;
@@ -473,7 +463,7 @@ async function navigate(url) {
 
     browser.disconnect();
 
-    return { success: !error, cookiesUsed, error, finalUrl, status, waitUntil, elapsed, challenge, contentType, attempts, retryAfterMs, retryAt };
+    return { success: !error, error, finalUrl, status, waitUntil, elapsed, challenge, contentType, attempts, retryAfterMs, retryAt };
   } catch (e) {
     // Chrome can abort Page.navigate before Puppeteer receives the close
     // event. Check the original session before reporting a surviving page:
@@ -491,7 +481,6 @@ async function navigate(url) {
     const elapsed = Date.now() - navStartTime;
     return {
       success: false,
-      cookiesUsed,
       error,
       challenge,
       isDownload: e.isDownload,
@@ -560,11 +549,11 @@ async function main() {
   }
 
   // Output clean JSONL (no RESULT_JSON= prefix)
-  const output_json = { cookies_used: result.cookiesUsed };
-  if (result.retryAt && [429, 503].includes(result.status)) {
-    Object.assign(output_json, { status: result.status, retry_at: result.retryAt });
-  }
-  emitArchiveResultRecord(status, output || error || "", { output_json });
+  emitArchiveResultRecord(status, output || error || "",
+    result.retryAt && [429, 503].includes(result.status)
+      ? { output_json: { status: result.status, retry_at: result.retryAt } }
+      : {}
+  );
 
   process.exit(status === "succeeded" ? 0 : 1);
 }

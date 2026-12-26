@@ -668,28 +668,3 @@ def test_archivebox_queues_retry_after_without_waiting(tmp_path, httpserver, sta
         assert navigation["attempts"] == 1
         retry = datetime.fromisoformat(record["output_json"]["retry_at"]).timestamp()
         assert start + (122 if status == 429 else 121) <= retry <= time.time() + 123
-
-
-def test_navigation_reports_only_sent_cookies(tmp_path, httpserver):
-    seen = []
-
-    def page(request):
-        seen.append(request.cookies.get("reader"))
-        return Response(
-            "<title>Library</title>",
-            content_type="text/html",
-            headers={"Set-Cookie": "reader=member; Path=/members; HttpOnly"},
-        )
-
-    for path in ("/login", "/public", "/members"):
-        httpserver.expect_request(path).respond_with_handler(page)
-    with chrome_session(
-        tmp_path, test_url=httpserver.url_for("/login"), navigate=False
-    ) as (_, _, chrome_dir, env):
-        for path, sent in [("/login", False), ("/public", False), ("/members", True)]:
-            result, record, _ = run_navigation(
-                httpserver.url_for(path), chrome_dir, env
-            )
-            assert result.returncode == 0, result.stderr
-            assert record["output_json"] == {"cookies_used": sent}
-    assert seen == [None, None, "member"]
