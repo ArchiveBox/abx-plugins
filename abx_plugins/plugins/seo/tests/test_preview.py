@@ -74,3 +74,7 @@ def test_article_preview_only_uses_saved_seo_fields(tmp_path):
     assert featured and featured["image"] == "seo/featured-image.webp"
     context["archiveresults"] = [{"path": "screenshot/screenshot.png"}]
     assert not preview()
+    # A metadata sidecar can be the only surviving reader output. It has
+    # no article to display above the JSON viewer.
+    context["archiveresults"] = [{"path": "readability/article.json"}]
+    assert not preview()

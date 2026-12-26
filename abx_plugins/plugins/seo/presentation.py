@@ -79,6 +79,7 @@ def template_context(slot, context):
             item["path"]
             for item in context["archiveresults"]
             if (item.get("path") or "").startswith(("readability/", "defuddle/"))
+            and item["path"].endswith((".html", ".md", ".txt"))
         ]
         if not outputs or "seo/seo.json" not in context["output_files"]:
             return {}
