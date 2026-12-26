@@ -4996,7 +4996,10 @@ async function connectToPage(options = {}) {
     }
 
     const targetId = state.targetId;
-    const operationTimeoutMs = Math.min(Math.max(remainingMs, 250), 2000);
+    const operationTimeoutMs = Math.min(
+      Math.max(remainingMs, 250),
+      processIsLocal ? 2000 : 10000
+    );
     const browser = await withTimeout(
       () =>
         connectToBrowserEndpoint(resolvedPuppeteer, state.cdpUrl, {
@@ -5049,7 +5052,7 @@ async function connectToPage(options = {}) {
         page = await resolvePageByTargetId(
           browser,
           targetId,
-          Math.min(remainingMs, 1000)
+          Math.min(remainingMs, processIsLocal ? 1000 : operationTimeoutMs)
         );
         if (!page) {
           const currentTargetKey = `${state.cdpUrl}::${targetId}`;
