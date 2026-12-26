@@ -5748,7 +5748,7 @@ async function holdBaselineEmulation(session, metrics, unemulated, focus) {
   await session.send("Page.enable");
 }
 
-async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage = true, outputDir, downloadsDir, userAgentCache } = {}) {
+async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage = true, outputDir, downloadsDir, userAgentCache, launchedNewBrowser } = {}) {
   // This connection belongs to the launch daemon. Keep emulation sessions alive:
   // disconnecting them clears CDP overrides, including for other CDP clients.
   const browser = await connectToBrowserEndpoint(puppeteer, cdpUrl, { defaultViewport: null });
@@ -5767,6 +5767,14 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
       behavior: "allowAndName", downloadPath: downloadsDir,
     });
     console.error(`[+] Configured Chrome download directory via CDP: ${downloadsDir}`);
+  }
+  // The temporary launch connection can close before Chrome reports its GPU.
+  // Use the daemon connection without delaying the first navigation.
+  if (launchedNewBrowser) {
+    sendBrowserCommand(browser, "SystemInfo.getInfo").then(({ gpu }) => {
+      const { gpu_compositing, rasterization, webgl } = gpu.featureStatus;
+      console.error(`[*] Chrome GPU: ${gpu.auxAttributes.glRenderer || "unavailable"}; compositing=${gpu_compositing} raster=${rasterization} webgl=${webgl}`);
+    }).catch(error => console.error(`[*] Chrome GPU status unavailable: ${error.message}`));
   }
   const version = await root.send("Browser.getVersion");
   const nativeUserAgent = version.userAgent.replace("HeadlessChrome/", "Chrome/");
@@ -6243,14 +6251,6 @@ async function ensureChromeSession(options = {}) {
         (lateBrowser) => lateBrowser.disconnect(),
       );
 
-      // Chrome can silently fall back to software. Report the actual renderer
-      // once per launch, without making diagnostics block the first page.
-      if (launchedNewBrowser) {
-        sendBrowserCommand(browser, "SystemInfo.getInfo").then(({ gpu }) => {
-          const { gpu_compositing, rasterization, webgl } = gpu.featureStatus;
-          console.error(`[*] Chrome GPU: ${gpu.auxAttributes.glRenderer || "unavailable"}; compositing=${gpu_compositing} raster=${rasterization} webgl=${webgl}`);
-        }).catch(error => console.error(`[*] Chrome GPU status unavailable: ${error.message}`));
-      }
       if (!reusingSession) await waitForBrowserPageReady({
         browser,
         timeoutMs: getEnvInt("CHROME_PAGE_READY_TIMEOUT_MS", 10000),
@@ -6308,7 +6308,7 @@ async function ensureChromeSession(options = {}) {
     ...chromeLaunchOptions, CHROME_BINARY: resolvedBinary,
   }, personaConfig.TMP_DIR, true);
   const personaHydration = personaConfig && (!reusingSession || hydrateReusedSession)
-    ? await startPersonaHydration(puppeteer, resolvedCdpUrl, personaConfig, { importStorage: !importState.imported, outputDir, downloadsDir, userAgentCache })
+    ? await startPersonaHydration(puppeteer, resolvedCdpUrl, personaConfig, { importStorage: !importState.imported, outputDir, downloadsDir, userAgentCache, launchedNewBrowser })
     : null;
   importState.save();
   // Snapshot hooks inherit browser.json; navigation re-applies this identity.
