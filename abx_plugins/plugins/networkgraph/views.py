@@ -159,7 +159,7 @@ def catalog(host, request, *, indexed=False, **filters):
     page = host.collection_records(
         request,
         indexed=indexed,
-        url_plugins=("parse_dom_outlinks",),
+        url_plugins=("parse_dom_outlinks", "parse_txt_urls"),
         outputs=("redirects",),
         **filters,
     )
@@ -230,7 +230,13 @@ def page_references(host, request, ids, resolve, html=False):
             target = graph_url(url)
             if not target or target == original or is_boilerplate_url(target):
                 continue
-            if method == "parse_dom_outlinks" or target not in links:
+            if (
+                method == "parse_dom_outlinks"
+                or target not in links
+                or (
+                    method == "parse_txt_urls" and links[target] != "parse_dom_outlinks"
+                )
+            ):
                 links[target] = method
         targets.update(links)
         sources[record["id"]] = links

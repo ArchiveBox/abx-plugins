@@ -1,7 +1,10 @@
 """Register Graph with the ArchiveBox admin and snapshot detail page."""
 
 from functools import partial
+from inspect import signature
+import json
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -169,7 +172,6 @@ def graph_response(request, *, host, config, data, asset):
         if asset not in {
             "vendor/d3-quadtree.min.js",
             "vendor/d3-polygon.min.js",
-            "vendor/dagre.min.js",
             "clusters.js",
             "links.js",
             "zoom.js",
@@ -206,6 +208,20 @@ def graph_response(request, *, host, config, data, asset):
                 32,
                 max(1, int(config.get("NETWORKGRAPH_BATCH_SIZE", 8))),
             )
+        elif scan == "search":
+            domain = request.GET.get("domain", "")
+            if not re.fullmatch(r"[\w.-]{1,253}", domain):
+                raise ValueError
+            # The link operator finds recorded parents. A word also finds
+            # indexed text on machines whose URL files are in remote storage.
+            # Only the saved URLs from these candidates become graph edges.
+            query = "linksto:" + json.dumps(domain)
+            word = re.search(r"[a-z0-9]{3,}", domain.split(".")[0])
+            if word and word[0] not in {"and", "not"}:
+                query = f"{word[0]} OR {query}"
+            if "query" not in signature(host.collection_records).parameters:
+                return JsonResponse({"records": [], "available": False})
+            result = catalog(host, request, query=query, limit=32)
         elif scan == "catalog":
             result = catalog(
                 host,

@@ -18,8 +18,76 @@
 #detail canvas {
   pointer-events: none;
 }
+#plot .edgeLabel {
+  position: absolute;
+  pointer-events: none;
+  z-index: 7;
+  padding: 4px 9px;
+  max-width: calc(100% - 8px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 5px;
+  color: #fff;
+  background: #16344e;
+  font: 600 12px/17px system-ui;
+}
 #zoom {
   z-index: 5;
+}
+/* Float above the plot so the guide never resizes it or steals wheel events. */
+#plot .zoomLevels {
+  --step: clamp(23px, 5vh, 32px);
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  top: 50%;
+  transform: translate(-105%, -50%);
+  opacity: 0;
+  pointer-events: none;
+  padding: 5px;
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  border: 1px solid var(--rule);
+  border-left: 0;
+  border-radius: 0 12px 12px 0;
+  box-shadow: 0 4px 16px #142e4814;
+  transition: transform 180ms ease-out, opacity 160ms;
+}
+#plot .zoomLevels.visible {
+  transform: translate(0, -50%);
+  opacity: 1;
+}
+#plot .zoomLevels::before {
+  content: "";
+  position: absolute;
+  inset: 5px 5px auto;
+  height: var(--step);
+  transform: translateY(calc(var(--level) * 100%));
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--blue) 16%, transparent);
+  box-shadow: inset 3px 0 var(--blue);
+}
+#plot .zoomLevels.snap::before {
+  transition: transform 170ms ease-out;
+}
+#plot .zoomLevels span {
+  display: block;
+  position: relative;
+  padding: 0 16px;
+  font-size: 13px;
+  line-height: var(--step);
+  font-weight: 600;
+  color: var(--muted);
+}
+#plot .zoomLevels .current {
+  color: var(--blue);
+  font-weight: 750;
+}
+@media (prefers-reduced-motion: reduce) {
+  #plot .zoomLevels,
+  #plot .zoomLevels.snap::before {
+    transition: none;
+  }
 }
 .site,
 .pageNode {
@@ -37,6 +105,22 @@
 }
 .site.outside {
   border-style: dashed;
+}
+#plot .site.domainRoot {
+  --color: #96264c;
+  width: 44px;
+  height: 44px;
+  z-index: 4;
+  cursor: pointer;
+  box-shadow: 0 0 0 5px #96264c20, 0 2px 6px #142c4c2b;
+}
+#plot .domainRoot > span {
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 184px;
+  color: light-dark(#862143, #ffa5c5);
+  font-weight: 750;
 }
 .site .favicon {
   position: relative;
@@ -211,14 +295,12 @@
   touch-action: none;
 }
 #plot .site,
-#plot .pageNode,
-#plot .pt {
+#plot .pageNode {
   cursor: grab;
   touch-action: none;
 }
 #plot .site:active,
-#plot .pageNode:active,
-#plot .pt:active {
+#plot .pageNode:active {
   cursor: grabbing;
 }
 #plot .favicon img {
@@ -525,18 +607,15 @@ nav {
   background: radial-gradient(light-dark(#e4eaf0, #313131) 0.7px, transparent 0.8px) 0 0/19px 19px;
   touch-action: none;
 }
-#net,
 #points {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-#net {
-  overflow: visible;
-}
 #points {
   pointer-events: none;
+  z-index: 3;
 }
 #points button {
   pointer-events: auto;
@@ -564,131 +643,6 @@ nav {
   text-align: center;
   color: var(--muted);
   font-size: 13px;
-}
-#net path {
-  fill: none;
-  stroke: #8ea5bf;
-  stroke-width: 1.2;
-  opacity: 0.58;
-}
-#net .hint {
-  stroke: #ae752c;
-  stroke-dasharray: 5 5;
-}
-#net .direct {
-  stroke: #3979b1;
-  opacity: 0.8;
-}
-#net path.hot {
-  stroke: var(--teal);
-  opacity: 0.96;
-}
-#net path.fade {
-  opacity: 0.08;
-}
-#points .pt {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  background: none;
-  display: grid;
-  place-items: center;
-  min-height: 0;
-  width: var(--size);
-  height: var(--size);
-  border: none;
-  padding: 0;
-  border-radius: 50%;
-  color: light-dark(var(--ink), #f4f0e6);
-  gap: 0;
-  cursor: pointer;
-  overflow: visible;
-}
-.pt i {
-  border-radius: 50%;
-  width: var(--size);
-  height: var(--size);
-  display: grid;
-  place-items: center;
-  background: var(--tone);
-  border: 1.5px solid #f9fcff;
-  box-shadow: 0 0 0 1px #17416b18;
-  font: 600 11px system-ui;
-    color: #fff;
-}
-.pt i img {
-  width: 73%;
-  height: 73%;
-  object-fit: contain;
-  border-radius: 3px;
-}
-.pt i.icon {
-  background: var(--panel);
-  border: 2px solid var(--tone);
-}
-.pt span {
-  pointer-events: auto;
-  position: absolute;
-  font: 500 12px/17px system-ui;
-  display: block;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-  border-radius: 3px;
-  padding: 1px 4px;
-  background: light-dark(#f7f9fcf5, #1e1e1ef5);
-  max-width: var(--limit, 180px);
-}
-.pt small {
-  font: 11px ui-monospace, monospace;
-  color: light-dark(#47617b, #bcb8b0);
-  margin-left: 5px;
-}
-.pt.faint {
-  opacity: 0.27;
-}
-.pt:hover,
-.pt.sel,
-.pt:focus-visible {
-  z-index: 3;
-}
-.pt:hover i,
-.pt.sel i,
-.pt:focus-visible i {
-  outline: 2px solid var(--tone);
-  outline-offset: 2px;
-}
-.pt:hover span,
-.pt.sel span,
-.pt:focus-visible span {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.pt.source i {
-  border-radius: 7px;
-}
-.pt.source span {
-  white-space: normal;
-  line-height: 16px;
-  text-align: center;
-  font-weight: 650;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  max-height: 34px;
-  min-width: var(--limit);
-}
-.pt.diamond i {
-  border-radius: 2px;
-  transform: rotate(45deg);
-}
-.pt.bubble span {
-  background: light-dark(#ffffffdc, #1e1e1edc);
-  border: 1px solid #dce5ef;
-  font-size: 12px;
-  font-weight: 600;
-}
-.pt.bubble i {
-  opacity: 0.92;
 }
 #caption {
   padding: 7px 14px;
@@ -883,13 +837,6 @@ dialog input {
     padding: 6px;
     gap: 5px 9px;
   }
-
-  .pt span {
-    font-size: 11px;
-  }
-  .pt small {
-    display: none;
-  }
   #zoom {
     right: 4px;
     bottom: 3px;
@@ -936,55 +883,12 @@ dialog input {
     overflow: hidden;
   }
 }
-#net path.weak {
-  opacity: 0.24;
-}
-#net path.weak.hot {
-  opacity: 1;
-}
-#net path.weak.fade {
-  opacity: 0.045;
-}
 #caption em.root {
   background: #832445;
   border-radius: 2px;
 }
-.pt.root span {
-  color: var(--burgundy);
-  font-size: 13px;
-}
-.pt.root i {
-  box-shadow: 0 0 0 3px #92234625;
-}
 #empty {
   top: 69%;
-}
-.pt.bubble span {
-  white-space: nowrap;
-}
-.pt.bubble:not(:has(span)):hover:after,
-.pt.bubble:not(:has(span)).sel:after {
-  content: attr(aria-label);
-  pointer-events: none;
-  position: absolute;
-  top: 105%;
-  border-radius: 4px;
-    background: #173d5b;
-    color: white;
-  padding: 3px 6px;
-  font-size: 12px;
-}
-.pt.source em {
-  display: block;
-  position: absolute;
-  top: 71px;
-  color: light-dark(#53697b, #bcb8b0);
-  font: 500 11px/15px system-ui;
-  max-width: var(--limit);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  background: light-dark(#f7f9fcf2, #1e1e1ef2);
 }
 #empty button {
   display: block;
@@ -996,13 +900,6 @@ dialog input {
 
 #caption em.path {
     background: #869bb3;
-}
-.pt.path span {
-  font: 12px/17px ui-monospace, monospace;
-  text-align: left;
-}
-.pt.path i {
-  border-radius: 3px;
 }
 .favicon {
   display: inline-grid;
@@ -1018,7 +915,6 @@ dialog input {
   background: light-dark(#e8f1fc, #43232e);
 }
 .favicon img,
-.pt i .favicon img,
 .result .favicon img {
   position: absolute;
   inset: 0;
@@ -1027,28 +923,6 @@ dialog input {
   height: 100%;
   object-fit: contain;
   border-radius: 0;
-}
-.pt i .favicon {
-  width: 84%;
-  height: 84%;
-  border-radius: 50%;
-  font-size: clamp(9px, calc(var(--size) * 0.52), 20px);
-  color: light-dark(var(--tone), color-mix(in srgb, var(--tone) 45%, white));
-  background: var(--panel);
-}
-.pt.diamond i.icon {
-  transform: none;
-  border-radius: 4px;
-  box-shadow: 0 0 0 2px #e9b75542;
-}
-.pt.diamond i .favicon {
-  border-radius: 2px;
-}
-.pt i.icon {
-  border-width: 1.5px;
-}
-.pt.root i.icon {
-  border-width: 2px;
 }
 
 #direct {
@@ -1106,23 +980,8 @@ dialog input {
   font-weight: 650;
   text-align: center;
 }
-
-.pt.destination span {
-  font-size: 13px;
-  font-weight: 600;
-  color: light-dark(var(--dot), color-mix(in srgb, var(--dot) 45%, white));
-}
-#net .arrow {
-  cursor: pointer;
-  stroke-width: 1.65;
-  opacity: 0.66;
-}
 /* Emphasize the stroke without expanding its hit area across a
    neighboring edge. */
-#net .arrow:hover {
-  opacity: 1;
-  filter: drop-shadow(0 0 1px var(--teal));
-}
 
 .actions {
   display: flex;
@@ -1144,51 +1003,6 @@ dialog input {
     font-size: 9px;
     letter-spacing: 0;
   }
-
-  .pt.destination span {
-    font-size: 11px;
-  }
-}
-#net .bridge {
-  stroke-dasharray: 5 6;
-  stroke: #788fa4;
-  opacity: 0.49;
-  cursor: pointer;
-  pointer-events: stroke;
-}
-#net .internal {
-  opacity: 0.5;
-  cursor: pointer;
-  pointer-events: stroke;
-}
-#net .bridge:hover,
-#net .internal:hover {
-  opacity: 1;
-  stroke: #8a264b !important;
-  filter: drop-shadow(0 0 1px #8a264b);
-}
-
-.pt.hub i.icon {
-  box-shadow: 0 0 0 3px white, 0 0 0 5px color-mix(in srgb, var(--tone) 23%, white), 0 5px 9px #1a304b26;
-  border: 2px solid var(--tone);
-}
-.pt.member i.icon {
-  opacity: 1;
-}
-
-.pt.path span {
-  font-size: 12px;
-  font-weight: 500;
-}
-.pt.path i {
-  border-radius: 2px;
-}
-.pt.path.indexed i {
-  background: var(--panel);
-  border: 2px solid var(--dot);
-}
-.pt.path.record i {
-  transform: rotate(45deg);
 }
 #empty {
   top: 72%;
@@ -1202,9 +1016,6 @@ dialog input {
   }
   #direct .spacer {
     display: none;
-  }
-  .pt.source span {
-    font-size: 11px;
   }
 }
 
@@ -1331,27 +1142,6 @@ dialog input {
 #explorer .laneTitle:disabled {
   opacity: 0.7;
   box-shadow: none;
-}
-#explorer .pt.source .rootMeta {
-  display: block;
-  position: absolute;
-  top: 90px;
-  background: light-dark(#f8fafd, #181818);
-  font: 11px/16px system-ui;
-  color: light-dark(#51667d, #bcb8b0);
-  white-space: normal;
-  width: var(--limit);
-  overflow-wrap: anywhere;
-}
-#explorer .pt.path span {
-  font: 500 12px/17px system-ui;
-}
-#explorer .pt.member span {
-  font: 550 11px/16px system-ui;
-  border: none;
-  color: light-dark(#334e65, #f4f0e6);
-  background: light-dark(#f8fafdde, #1e1e1ede);
-  padding: 1px 4px;
 }
 #menu {
   position: fixed;
@@ -1507,9 +1297,6 @@ dialog input {
   #explorer .laneTitle {
     font-size: 11px;
     padding: 3px 7px;
-  }
-  #explorer .pt.path span {
-    font-size: 11px;
   }
   #explorer #plot {
     min-height: 160px;

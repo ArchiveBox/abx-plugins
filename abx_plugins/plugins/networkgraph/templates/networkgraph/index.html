@@ -32,7 +32,7 @@
 <button id="how">Data &amp; coverage</button>
 </section>
 <section id="stage">
-<div id="plot"><svg id="net" role="img" aria-label="Connections"></svg><div id="points"></div><div id="empty" hidden></div><div id="detail" hidden></div><div id="zoom"><button id="plus" title="Zoom in">+</button><button id="minus" title="Zoom out">−</button><button id="fit" title="Fit graph">Fit</button></div></div>
+<div id="plot"><div id="points"></div><div id="empty" hidden></div><div id="detail" hidden></div><div id="zoom"><button id="plus" title="Zoom in">+</button><button id="minus" title="Zoom out">−</button><button id="fit" title="Fit graph">Fit</button></div></div>
 <div id="legend"><div id="direct" hidden></div><div id="caption"></div></div>
 </section>
 </main>
@@ -40,7 +40,6 @@
 </div>
 <script defer src="{% url 'networkgraph-asset' 'vendor/d3-quadtree.min.js' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>
 <script defer src="{% url 'networkgraph-asset' 'vendor/d3-polygon.min.js' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>
-<script defer src="{% url 'networkgraph-asset' 'vendor/dagre.min.js' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>
 <script defer src="{% url 'networkgraph-asset' 'clusters.js' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>
 <script defer src="{% url 'networkgraph-asset' 'links.js' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>
 <script defer src="{% url 'networkgraph-asset' 'zoom.js' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>

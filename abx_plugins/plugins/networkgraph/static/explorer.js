@@ -41,7 +41,6 @@ const byID = new Map(),
   referenced = new Map();
 const url = (i) => (actualHosts[i] || hosts[rows[i][1]]) + rows[i][7],
   name = (i) => rows[i][5] || url(i),
-  domain = (i) => hosts[rows[i][1]],
   formatSize = (n) =>
     n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.round(n / 1e3) + " KB";
 // Count distinct pages before zooming in, so recaptures stay together
@@ -154,7 +153,7 @@ const rowsFor = (i) => saved[i] || [];
 // Matching a script URL to an archived file does not make it an editorial link.
 const background = (u) =>
   u[4] ||
-  /^(parse_html_urls|parse_txt_urls|parse_jsonl_urls)$/.test(u[5]) ||
+  /^(parse_html_urls|parse_jsonl_urls)$/.test(u[5]) ||
   /^(?:accounts?|ads|analytics|metrics|consent|cdn)\.|(?:^|\.)(ethyca|newrelic|onetrust|doubleclick|adobe|adobedtm)\.(com|net)$/i.test(
     u[1]
   ) ||
@@ -289,6 +288,10 @@ function scopeOf() {
 function domainSize(d) {
   return counts.get(d)?.count ?? scope?.byHost?.get(d)?.length ?? 0;
 }
+function snapshotCount(d) {
+  const n = domainSize(d);
+  return num(n) + (n === 1 ? " snapshot" : " snapshots");
+}
 function scopeName() {
   // Sidebar selections already carry their display names alongside the
   // filter. Sorting, pagination and opening a sidebar do not limit the set.
@@ -325,11 +328,12 @@ function breadcrumbs() {
     item.title = title;
     return item;
   };
-  const root = graphRoute() === route() && focus < 0 && !v;
+  const root = graphRoute() === route() && !inDetail() && !v;
   add(scopeName(), root ? null : () => navigate(route()));
-  if (focus >= 0) {
-    add(domain(focus), () => navigate(route() + "?zoom=" + encodeURIComponent(domain(focus))));
-    add(name(focus), branch ? () => focusLinks(null) : stories, url(focus) + " · " + rows[focus][6], story);
+  if (inDetail()) {
+    add(hosts[focusDomain()], () => navigate(route() + "?zoom=" + encodeURIComponent(hosts[focusDomain()])));
+    if (aggregate != null) add("All URLs", branch ? () => focusLinks(null) : null);
+    else add(name(focus), branch ? () => focusLinks(null) : stories, url(focus) + " · " + rows[focus][6], story);
     if (branch) {
       const direction = branch.redirect
         ? "Redirects"
@@ -351,7 +355,7 @@ function breadcrumbs() {
       const badge = add(hosts[v.d], v.levels.length || v.selected ? () => focusGroup(v, []) : null);
       badge.classList.add("domainFocus");
       badge.prepend(el(badge, "small", "", openingDomain ? "Opening" : "Focused on"));
-      el(badge, "small", "", num(domainSize(v.d)) + " snapshots");
+      el(badge, "small", "", snapshotCount(v.d));
       for (let j = 0; j < v.levels.length; j++) {
         const i = byID.get(v.levels[j]);
         add(
@@ -364,8 +368,15 @@ function breadcrumbs() {
   }
   story.removeAttribute("aria-current");
   bar.lastElementChild.setAttribute("aria-current", "page");
-  $("metrics").hidden = focus >= 0 || !!v;
+  $("metrics").hidden = inDetail() || !!v;
 }
+// A domain has its own graph address even when its home page was never saved.
+let aggregate;
+const inDetail = () => aggregate != null || focus >= 0;
+const focusDomain = () => aggregate ?? rows[focus][1];
+const focusName = () => (aggregate == null ? name(focus) : hosts[aggregate]);
+const focusInfo = () => (aggregate == null ? snapshotInfo(focus) : hosts[aggregate] + " · " + snapshotCount(aggregate));
+const domainRoute = (d) => route() + "/domain/" + encodeURIComponent(hosts[d]);
 function route(s = -1) {
   return "#collection" + (s >= 0 ? "/snapshot/" + rows[s][0] : "");
 }
@@ -385,31 +396,37 @@ function writeRoute(hash, push = false) {
   if (push) state.networkgraph = graphRoute();
   history[push ? "pushState" : "replaceState"](state, "", location.pathname + location.search + hash);
 }
-function navigate(h) {
+function navigate(h, zooming = false) {
   if (graphRoute() === h) return;
   writeRoute(h, true);
-  render();
+  return render(zooming);
 }
 function page(i) {
   if (rows[i]) navigate(route(i));
 }
 function goBack() {
-  if (focus >= 0 && branch) return focusLinks(null);
+  if (inDetail() && branch) return focusLinks(null);
   if (parent.history.state?.networkgraph) return parent.history.back();
-  if (domainView || (focus < 0 && zo > 1)) return fitMap();
+  if (domainView || (!inDetail() && zo > 1)) return fitMap();
   writeRoute(route());
   render();
 }
-let renderID = 0,
+let returnMap,
+  renderID = 0,
   reading = false;
-async function render() {
+async function render(zooming = false) {
   const id = ++renderID;
   discovery = null;
   if ($("pause")) clearTimeout(expandTimer);
   $("pause").hidden = true;
   reading = false;
   const hash = graphRoute();
-  resetZoom();
+  // Hold just the layout we drilled through. Repartitioning the whole
+  // library on the way back would change every landmark under the cursor.
+  if (domainView && hash.startsWith("#collection/"))
+    returnMap = { layout, domainView, clusterIndex, hash: layout.hash };
+  else if (!zooming) returnMap = null;
+  resetZoom(zooming);
   $("menu").hidePopover();
   const [path, query = ""] = hash.slice(1).split("?"),
     opts = new URLSearchParams(query),
@@ -427,7 +444,8 @@ async function render() {
   }
   focus = byID.get(root) ?? -1;
   if (!scope.keep.has(focus)) focus = -1;
-  if (focus >= 0) {
+  aggregate = parts[1] === "domain" ? scope.domains.find((d) => encodeURIComponent(hosts[d]) === parts[2]) : null;
+  if (inDetail()) {
     const i = focus;
     // ResizeObserver and late worker responses can otherwise render the
     // previous snapshot's graph while the new archive read is in flight.
@@ -437,39 +455,42 @@ async function render() {
     $("find").disabled = true;
     $("scope").replaceChildren();
     $("metrics").hidden = true;
-    resetZoom();
     $("detail").hidden = true;
-    $("net").replaceChildren();
     $("points").replaceChildren();
     $("direct").replaceChildren();
     $("caption").replaceChildren();
     blank("Reading archived links…");
     try {
-      await openSnapshot(i);
+      if (aggregate == null) await openSnapshot(i);
+      else if (!catalogDone) await domainPage(aggregate);
     } catch {
-      linkCounts[i] = null;
+      if (i >= 0) linkCounts[i] = null;
     }
     if (id !== renderID || hash !== graphRoute()) return;
     reading = false;
   }
   $("find").disabled = false;
-  if (focus >= 0) {
-    discovery = { done: finished, hadLinks: directLinks(focus).some((e) => e.kind === "links" && !background(e.u)) };
+  if (inDetail()) {
+    discovery = {
+      done: aggregate == null && (finished || incomingSearches.get(focusDomain()) === true),
+      hadLinks: focusedLinks().some((e) => e.kind === "links" && !background(e.u)),
+    };
   }
   depth = 1;
   targetDepth = [1, 2, 3].includes(+opts.get("hops")) ? +opts.get("hops") : 3;
   paused = false;
   resumeScan?.();
   showAux = opts.has("all");
-  $("actions").hidden = $("navigate").hidden = focus < 0;
-  $("back").disabled = focus < 0 && hash === route() && !parent.history.state?.networkgraph;
+  $("actions").hidden = !inDetail();
+  $("navigate").hidden = focus < 0;
+  $("back").disabled = !inDetail() && hash === route() && !parent.history.state?.networkgraph;
   $("views").replaceChildren();
-  $("filter").hidden = focus < 0;
-  $("direct").hidden = focus < 0;
+  $("filter").hidden = !inDetail();
+  $("direct").hidden = !inDetail();
   clusterIndex = null;
   linkFilter = "all";
   resetLinks();
-  if (focus >= 0)
+  if (inDetail())
     for (const n of [1, 2, 3])
       btn(
         $("views"),
@@ -483,14 +504,14 @@ async function render() {
         },
         targetDepth === n ? "active" : ""
       );
-  $("views").hidden = $("hopLabel").hidden = focus < 0;
-  $("metrics").hidden = focus >= 0;
-  $("find").title = focus < 0 ? "Find a domain" : "Find a page or URL";
-  $("prev").title = focus >= 0 ? "Previous snapshot" : "Previous folder";
-  $("next").title = focus >= 0 ? "Next snapshot" : "Next folder";
-  $("shuffle").title = focus >= 0 ? "Random snapshot" : "Random folder";
-  document.title = (focus >= 0 ? short(name(focus), 56) : scopeName()) + " · ArchiveBox Graph";
-  if (focus >= 0) {
+  $("views").hidden = $("hopLabel").hidden = !inDetail();
+  $("metrics").hidden = inDetail();
+  $("find").title = !inDetail() ? "Find a domain" : "Find a page or URL";
+  $("prev").title = inDetail() ? "Previous snapshot" : "Previous folder";
+  $("next").title = inDetail() ? "Next snapshot" : "Next folder";
+  $("shuffle").title = inDetail() ? "Random snapshot" : "Random folder";
+  document.title = (inDetail() ? short(focusName(), 56) : scopeName()) + " · ArchiveBox Graph";
+  if (inDetail()) {
     if (Object.hasOwn(typeName, opts.get("status"))) linkFilter = opts.get("status");
     const dir = ["in", "out"].includes(opts.get("dir")) ? opts.get("dir") : undefined;
     const d = opts.has("host") ? hostId(opts.get("host")) : undefined;
@@ -502,10 +523,13 @@ async function render() {
         offset: Math.max(0, Number(opts.get("offset")) || 0),
       };
   }
-  rebuild(false);
+  rebuild(false, zooming);
+  if (inDetail()) loadIncoming(focusDomain()).catch(reportReadError);
+  if (aggregate != null) loadDomainLinks(aggregate, id).catch(reportReadError);
+  if (zooming) await layout?.ready;
 }
-function rebuild(sync = true) {
-  if (sync && focus >= 0) {
+function rebuild(sync = true, zooming = false) {
+  if (sync && inDetail()) {
     const opts = new URLSearchParams();
     if (showAux) opts.set("all", "1");
     if (targetDepth !== 3) opts.set("hops", targetDepth);
@@ -514,18 +538,34 @@ function rebuild(sync = true) {
     if (branch?.d != null) opts.set("host", hosts[branch.d]);
     if (branch?.redirect) opts.set("redirect", "1");
     if (branch?.offset) opts.set("offset", branch.offset);
-    writeRoute(route(focus) + (opts.size ? "?" + opts : ""));
+    writeRoute((aggregate == null ? route(focus) : domainRoute(aggregate)) + (opts.size ? "?" + opts : ""));
   }
   if (reading) return;
-  if (focus >= 0)
+  if (inDetail())
     Array.from($("views").children).forEach((b, i) => b.classList.toggle("active", i === targetDepth - 1));
   $("filter").textContent = showAux ? "Hide noise" : "Show all URLs";
   $("filter").classList.toggle("active", showAux);
-  $("filter").title = "Include assets, account links, trackers and URLs found only in source text";
-  resetZoom();
+  $("filter").title = "Include assets, account links and trackers";
+  resetZoom(zooming);
+  if (inDetail()) layout = null;
   summary();
   breadcrumbs();
-  requestAnimationFrame(draw);
+  if (zooming && !inDetail() && returnMap && hosts[returnMap.domainView.d] === options().get("zoom")) {
+    ({ layout, domainView, clusterIndex } = returnMap);
+    returnMap = null;
+    domainView.hot = domainView.selected = null;
+    selectPage(domainView, byID.get(options().get("selected")));
+    zo = domainView.base;
+    dx = layout.w / 2 - domainView.x * zo;
+    dy = layout.h / 2 - domainView.y * zo;
+    $("points").replaceChildren();
+    $("empty").hidden = true;
+    caption([], "");
+    prepareZoom();
+    breadcrumbs();
+    expandDomain(domainView.d, requestNumber).catch(reportReadError);
+  } else if (zooming) draw();
+  else requestAnimationFrame(draw);
 }
 function step(n) {
   if (focus < 0) return;
@@ -619,7 +659,7 @@ function domainsMenu(specific = null, title = "Find domain") {
         g?.links.length ? num(g.links.length) + " connections" : "",
         () => {
           dialog.close();
-          if (focus < 0 && scope.byHost.has(d)) zoomDomain(d);
+          if (!inDetail() && scope.byHost.has(d)) zoomDomain(d);
           else select(d);
         },
         d
@@ -655,7 +695,10 @@ function summary() {
   info.replaceChildren();
   const l = el(info, "div", "line"),
     h = el(l, "div", "label");
-  if (focus >= 0) {
+  if (aggregate != null) {
+    el(h, "strong", "", focusInfo());
+    btn(l, "Same domain", zoomFromSnapshot);
+  } else if (focus >= 0) {
     const r = rows[focus];
     el(h, "strong", "", name(focus)).title = name(focus);
     el(h, "div", "sub", [url(focus), r[6], r[4], formatSize(r[3])].join("  ·  ")).title = url(focus);
@@ -675,7 +718,7 @@ function summary() {
 }
 
 function select(d) {
-  if (focus >= 0) {
+  if (inDetail()) {
     focusLinks({ d });
     return;
   }
@@ -683,7 +726,7 @@ function select(d) {
     zoomDomain(d);
     return;
   }
-  highlight("d" + d);
+  domainsMenu();
 }
 const tone = { main: "#96264c", blue: "#295f9e", teal: "#10877d", gold: "#b8791a", gray: "#869bb3" };
 function draw() {
@@ -703,15 +746,21 @@ function draw() {
     paint();
     return;
   }
-  layout = { hash: graphRoute(), w, h, small: w < 740, nodes: new Map(), edges: [], groups: new Map(), taken: [] };
+  const previous = layout?.graph?.detail ? layout.graph : null;
+  layout = { hash: graphRoute(), w, h, small: w < 740, groups: new Map() };
   $("points").replaceChildren();
-  $("net").replaceChildren();
   $("empty").hidden = true;
-  if (focus >= 0) {
-    detailGraph();
-    highlight(null);
-    prepareZoom();
-    restorePosition(layout);
+  if (inDetail()) {
+    const scene = layout;
+    scene.graph = previous;
+    detailGraph(previous);
+    scene.ready = scene.ready
+      .then(() => {
+        if (layout !== scene) return;
+        if (!previous) restorePosition(scene);
+        prepareZoom();
+      })
+      .catch(reportReadError);
   } else {
     $("detail").hidden = true;
     sprites.clear();
@@ -725,7 +774,7 @@ function draw() {
       .then(() => {
         if (layout === scene) {
           if (scene.graph) $("empty").hidden = true;
-          if (!domainView && !openingDomain) restorePosition(scene);
+          if (!domainView && !openingDomain) return restorePosition(scene);
         }
       })
       .catch((e) => {
@@ -736,90 +785,6 @@ function draw() {
         scene.arranging = false;
         clearTimeout(timer);
       });
-  }
-}
-function point(key, x, y, size, color, cls, text, action, d) {
-  const b = btn($("points"), "", action, "pt " + cls);
-  const o = { key, x, y, size, b, text, cls };
-  b.style.left = x + "px";
-  b.style.top = y + "px";
-  b.style.setProperty("--size", size + "px");
-  b.style.setProperty("--tone", color);
-  b.style.setProperty("--ink", cls.includes("source") ? "#1e5083" : cls.includes("diamond") ? "#914e07" : "#233e56");
-  const dot = el(b, "i");
-  if (size >= 11 && d != null && icon(dot, d)) dot.className = "icon";
-  b.setAttribute("aria-label", text);
-  b.title = text;
-  b.onpointerenter = (e) => {
-    if (e.pointerType !== "touch") highlight(key);
-  };
-  b.onpointerleave = () => highlight(null);
-  b.onfocus = () => highlight(key);
-  b.onblur = () => highlight(null);
-  b.graphNode = o;
-  layout.nodes.set(key, o);
-  return o;
-}
-function label(o, offsetX, offsetY, max, side, count) {
-  const b = o.b;
-  b.style.setProperty("--limit", Math.floor(max) + "px");
-  const t = el(b, "span", "", o.text);
-  if (count > 1) el(t, "small", "", num(count));
-  t.style.left = "calc(50% + " + offsetX + "px)";
-  t.style.top = "calc(50% + " + offsetY + "px)";
-  t.style.transform =
-    "translate(" + (side === "left" ? -100 : side === "right" ? 0 : -50) + "%," + (side === "under" ? 0 : -50) + "%)";
-  return t;
-}
-function positionEdge({ k, l, e, arrow }) {
-  const a = layout.nodes.get(k),
-    b = layout.nodes.get(l);
-  const angle = Math.atan2(b.y - a.y, b.x - a.x),
-    gap = b.size / 2 + 4;
-  e.setAttribute("d", "M" + a.x + " " + a.y + "L" + b.x + " " + b.y);
-  arrow.setAttribute(
-    "transform",
-    "translate(" +
-      (b.x - Math.cos(angle) * gap) +
-      " " +
-      (b.y - Math.sin(angle) * gap) +
-      ") rotate(" +
-      (angle * 180) / Math.PI +
-      ")"
-  );
-}
-function edge(k, l, cls = "", n = 1, curve = 0) {
-  const a = layout.nodes.get(k),
-    b = layout.nodes.get(l);
-  if (!a || !b || a === b) return;
-  const e = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  const x = (a.x + b.x) * 0.5 + (b.y - a.y) * curve,
-    y = (a.y + b.y) * 0.5 - (b.x - a.x) * curve;
-  e.setAttribute("d", "M" + a.x + " " + a.y + "Q" + x + " " + y + " " + b.x + " " + b.y);
-  if (n > 1) e.style.strokeWidth = Math.min(5, 1 + Math.log2(n) * 0.48) + "px";
-  if (cls) e.setAttribute("class", cls);
-  $("net").append(e);
-  layout.edges.push({ k, l, e });
-}
-function highlight(key) {
-  if (!layout) return;
-  const visible = layout.nodes.has(key),
-    neighbors = new Set([key]);
-  for (const { k, l, e } of layout.edges) {
-    // A page path and the domain between it and the root are one route.
-    const parent = focus >= 0 && key?.includes("-") ? key.split("-")[0] : null;
-    const hot =
-      k === key || l === key || (!!parent && ((k === parent && l === "root") || (l === parent && k === "root")));
-    if (hot) {
-      neighbors.add(k);
-      neighbors.add(l);
-    }
-    e.classList.toggle("hot", hot);
-    e.classList.toggle("fade", visible && !hot);
-  }
-  for (const [k, { b }] of layout.nodes) {
-    b.classList.toggle("sel", key === k);
-    b.classList.toggle("faint", visible && layout.edges.length > 0 && !neighbors.has(k));
   }
 }
 function blank(text) {
@@ -939,16 +904,29 @@ function bind() {
   $("next").onclick = () => step(1);
   $("pause").onclick = () => {
     paused = !paused;
-    if (!paused) resumeScan?.();
+    if (!paused) {
+      resumeScan?.();
+      if (inDetail()) loadIncoming(focusDomain()).catch(reportReadError);
+      if (aggregate != null) loadDomainLinks(aggregate, renderID).catch(reportReadError);
+      cachedLinks = null;
+    }
     draw();
   };
   $("filter").onclick = () => {
+    if (domainView) {
+      const opts = options();
+      if (showAux) opts.delete("all");
+      else opts.set("all", "1");
+      opts.delete("urlcluster");
+      opts.delete("selected");
+      return navigate(route() + "?" + opts);
+    }
     branch = null;
     showAux = !showAux;
     rebuild();
   };
   $("find").onclick = () =>
-    focus >= 0
+    inDetail()
       ? linkList(cachedLinks, "All indexed connections")
       : domainsMenu(clusterIndex != null ? communities[clusterIndex] : null);
 
@@ -973,11 +951,11 @@ function bind() {
       "Page links include " +
         num(scope.sourcePages.length) +
         " indexed sources in this scope. A hollow node represents a linked destination without a snapshot in scope. Queries are removed for display.",
-      "Incoming and outgoing page links use extracted DOM links. Indexed references include URLs in text, HTML and other outputs. Crawl records show parent and child relationships.",
+      "Incoming and outgoing page links include links in HTML and URLs in saved text. Crawl records show parent and child relationships.",
       "Incoming links include recorded redirects to the selected URL. Hover over a connection to see its original URL and redirect.",
       "Archived means a matching sealed snapshot has stored output. A record without confirmed output and a URL found only in the index are shown separately. URL keys include queries and omit fragments. ",
       "Shading groups domains by link patterns, including common sources, destinations and host diversity. Reciprocal links count more and widespread destinations count less. Arrows follow recorded links or crawl paths. Each arrow count gives the number of distinct source pages. Zoom for smaller groups and nearby domains in gray.",
-      "The default view hides common assets, sign-in and tracking URLs, and text-only URL discoveries. Show all URLs restores these in the snapshot graph. Long lists are searchable.",
+      "The default view hides common assets, sign-in and tracking URLs. Show all URLs restores these in the snapshot graph. Long lists are searchable.",
     ];
     browse("Data & coverage", "", lines, (p, s) => el(p, "p", "", s));
   };

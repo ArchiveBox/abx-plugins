@@ -158,6 +158,8 @@ const requests = new Map(),
   opened = new Set(),
   resolved = new Set();
 const checkedHTML = new Set();
+// Text references count as links but do not prove HTML was already read.
+const hasAnchors = (i) => rowsFor(i).some((u) => domLink(u) && u[5] !== "parse_txt_urls");
 async function readSources(batch, resolve = false, html = false) {
   const { sources, records, unavailable } = await readGraph("references", {
     id: batch.map((i) => rows[i][0]),
@@ -174,14 +176,14 @@ async function readSources(batch, resolve = false, html = false) {
     // On a large overview one vote per external domain is sufficient.
     // Keep exact targets in the collection for backlink and redirect matching.
     // Opening a source reads its complete set of unarchived URLs on demand.
-    const compact = !resolve && !catalogDone;
+    const compact = !resolve && !catalogDone && rows[i][1] !== aggregate;
     const external = new Set();
     const items = [];
     for (const [raw, domain, method] of targets) {
       const u = address(raw);
       if (!u || u.href === urlGroup[i]) continue;
       const d = hostId(domain || u.hostname);
-      if (compact && !counts.has(d) && !aliases[u.href]) {
+      if (compact && !counts.has(d) && !byFamily.has(aliases[u.href] ?? u.href)) {
         if (external.has(d) || !pageLink(method)) continue;
         external.add(d);
       }
@@ -201,7 +203,7 @@ async function readSources(batch, resolve = false, html = false) {
   } else if (scope) scope.dirty = true;
 }
 async function loadLinks(i) {
-  if (scanned.has(i) && (catalogDone || resolved.has(i)) && (checkedHTML.has(i) || rowsFor(i).some(domLink))) return;
+  if (scanned.has(i) && (catalogDone || resolved.has(i)) && (checkedHTML.has(i) || hasAnchors(i))) return;
   if (!requests.has(i))
     requests.set(
       i,
@@ -225,6 +227,48 @@ async function openSnapshot(i) {
   await loadRoot(rows[i][0]);
   await loadLinks(i);
 }
+// Search once per focused domain. The same reverse index serves its pages,
+// so switching between the map and a snapshot needs no second lookup.
+const incomingSearches = new Map();
+let searchAvailable = true;
+async function loadIncoming(d) {
+  if (finished || !searchAvailable || catalogDone) return;
+  if (!/^[\w.-]+$/.test(hosts[d])) {
+    incomingSearches.set(d, true);
+    refreshGraph();
+    return;
+  }
+  if (incomingSearches.has(d)) return;
+  incomingSearches.set(d, false);
+  try {
+    const page = await readGraph("search", { domain: hosts[d] });
+    if (page.available === false) {
+      searchAvailable = false;
+      resumeScan?.();
+      return;
+    }
+    addRecords(page.records);
+    indexCatalog();
+    scope = scopeOf();
+    const batch = page.records.map((r) => byID.get(r.id)).filter((i) => !scanned.has(i) && !requests.has(i));
+    for (let n = 0; n < batch.length; n += 8) {
+      await readSources(batch.slice(n, n + 8));
+      if (paused || (domainView?.d !== d && (!inDetail() || focusDomain() !== d))) {
+        incomingSearches.delete(d);
+        return;
+      }
+      if (n === 0) refreshGraph();
+    }
+    incomingSearches.set(d, true);
+  } catch (error) {
+    incomingSearches.delete(d);
+    searchAvailable = false;
+    resumeScan?.();
+    throw error;
+  } finally {
+    if (domainView?.d === d || (inDetail() && focusDomain() === d)) refreshGraph();
+  }
+}
 function canRefreshMap() {
   return (
     !reading &&
@@ -243,19 +287,28 @@ function canRefreshMap() {
   );
 }
 function refreshGraph(refit = false) {
-  if (!scope || reading || dragging || dialog.open || paused) return;
-  if (focus >= 0) {
-    if (discovery) discovery.done = finished;
+  if (!scope || reading || paused) return;
+  if (dragging || dialog.open) {
+    // A targeted search can be the last read. Deliver its result after
+    // interaction, even when the collection scanner is suspended.
+    const target = dialog.open ? dialog : window;
+    target.addEventListener(dialog.open ? "close" : "pointerup", refreshAfterInteraction, { once: true });
+    return;
+  }
+  if (inDetail()) {
+    const done = !discovery?.loading && (finished || incomingSearches.get(focusDomain()) === true);
+    const settled = done && !discovery?.done;
+    if (discovery) discovery.done = done;
     if (scope.dirty) scope = scopeOf();
     if (!cachedLinks) {
       draw();
       return;
     }
-    const next = directLinks(focus);
+    const next = focusedLinks();
     // An unrelated scan batch must not detach the currently inspected
     // arrow. Repaint when its links or their archive status actually change.
     if (
-      !finished &&
+      !settled &&
       cachedLinks.length === next.length &&
       next.every((e, i) => {
         const old = cachedLinks[i];
@@ -303,8 +356,16 @@ function refreshGraph(refit = false) {
     }
   }
 }
+function refreshAfterInteraction() {
+  refreshGraph();
+}
 async function continueScan() {
-  if (paused)
+  // A focused view already has a scoped search. Reserve sequential
+  // manifest reads for the overview and small, fully loaded selections.
+  while (
+    paused ||
+    (searchAvailable && !catalogDone && (inDetail() || options().has("zoom") || options().has("domain")))
+  )
     await new Promise((resolve) => {
       resumeScan = resolve;
     });
@@ -333,6 +394,33 @@ function morePages() {
       .finally(() => (catalogRequest = null));
   return catalogRequest;
 }
+// Advance just this site's keyset and indexed manifests. A broad site
+// must not delay the first graph or start a scan of every other site.
+async function loadDomainLinks(d, id) {
+  if (discovery.loading) return;
+  discovery.loading = true;
+  const active = () => renderID === id && !paused;
+  let last = performance.now();
+  try {
+    while (active() && !catalogDone) {
+      const ids = scope.byHost.get(d).filter((i) => pendingSources.has(i) && !requests.has(i));
+      for (let n = 0; n < ids.length && active(); n += 8) {
+        await readSources(ids.slice(n, n + 8));
+        if (active() && (n === 0 || performance.now() - last > 2500)) {
+          refreshGraph();
+          last = performance.now();
+        }
+      }
+      if (!active() || !domainCursors.get(d)) break;
+      await domainPage(d, true);
+    }
+  } finally {
+    if (renderID === id) {
+      discovery.loading = false;
+      refreshGraph();
+    }
+  }
+}
 function domainPage(d, more = false) {
   if (!counts.has(d) || (!more && domainCursors.has(d))) return;
   if (loadingDomains.has(d)) return loadingDomains.get(d);
@@ -354,6 +442,7 @@ async function expandDomain(d, ticket, selected) {
   const active = () => ticket === requestNumber && domainView?.d === d;
   const ids = scope.byHost.get(d) || [];
   if (!summaryData || !ids.length || !active()) return;
+  loadIncoming(d).catch(reportReadError);
   const batch = Math.min(8, summaryData.batch);
   const roots = new Map();
   if (selected != null) roots.set(selected, selected);
@@ -375,7 +464,7 @@ async function expandDomain(d, ticket, selected) {
   // very large sites; the ongoing scan supplies the remaining references.
   const sources = new Set();
   for (const p of domainView.pages.values()) {
-    if (p.list.some((i) => rowsFor(i).some(domLink))) continue;
+    if (p.list.some(hasAnchors)) continue;
     const i =
       p.list.find((i) => pendingSources.has(i) && !requests.has(i)) ??
       p.list.find((i) => stored(i) && !requests.has(i) && !checkedHTML.has(i));
@@ -384,9 +473,7 @@ async function expandDomain(d, ticket, selected) {
   }
   const queue = [...sources];
   for (let n = 0; active() && n < queue.length; n += batch) {
-    const chunk = queue
-      .slice(n, n + batch)
-      .filter((i) => !checkedHTML.has(i) && !requests.has(i) && !rowsFor(i).some(domLink));
+    const chunk = queue.slice(n, n + batch).filter((i) => !checkedHTML.has(i) && !requests.has(i) && !hasAnchors(i));
     if (!chunk.length) continue;
     await readSources(chunk, false, true);
     if (active()) await refreshDomain(domainView);

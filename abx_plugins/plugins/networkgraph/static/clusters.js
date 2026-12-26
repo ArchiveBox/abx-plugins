@@ -43,11 +43,41 @@ function solve(input) {
   }
   return result;
 }
+// A single crawl parent gives Leiden no way to distinguish its leaves.
+// Add sparse term vertices only to the solver. Never materialize the
+// quadratic set of page pairs or turn shared words into observed links.
+function pageTerms(nodes, d) {
+  const terms = new Map();
+  const pages = nodes.filter((p) => p.host == null);
+  const siblings = new Map();
+  for (const p of pages) {
+    const site = hosts[p.entry?.d ?? d].split(/[.-]/);
+    // A syndicated site name after a title separator is usually the
+    // same across unrelated sections. Favor the path and page title.
+    const path = p.path ? p.entry?.u?.[2] || p.path : rows[p.i][7];
+    const text = p.path ? path : path + " " + (rows[p.i][5] || "").split("|", 1)[0];
+    // A translated landing page may share no words with its siblings.
+    // Group distinct paths under the same parent, never query variants.
+    if (d != null && !p.path) {
+      const parts = path.split("/").filter(Boolean);
+      const last = parts.pop();
+      const parent = parts.length ? "/" + parts.join("/") + "/…" : "Top level";
+      if (!siblings.has(parent)) siblings.set(parent, new Map());
+      if (last) siblings.get(parent).set(last, p);
+    }
+    const words = text.toLowerCase().match(/[\p{L}][\p{L}\d]{2,24}/gu) || [];
+    for (const word of new Set(words.slice(0, 24))) if (!site.includes(word)) push(terms, word, p);
+  }
+  for (const [parent, children] of siblings) if (children.size >= 3) terms.set(parent, [...children.values()]);
+  for (const [word, members] of terms)
+    if (members.length < 3 || members.length > pages.length * 0.42) terms.delete(word);
+  return terms;
+}
 async function layoutGraph(nodes, edges, viewport) {
   const index = new Map(nodes.map((p, i) => [p, i]));
   const terms = new Map();
   // A suffix can also be an organization name. Require it to occur outside the suffix somewhere.
-  const domains = viewport && nodes[0]?.group ? nodes.filter((p) => !p.satellite) : [];
+  const domains = viewport && nodes[0]?.group ? nodes.filter((p) => !p.satellite && p.host != null) : [];
   for (const p of domains)
     for (const word of hosts[p.host].split(/[.-]/).slice(0, -1))
       if (/^[a-z]{4,}$/.test(word)) push(terms, word, p.community);

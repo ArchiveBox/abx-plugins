@@ -7,7 +7,8 @@ let domainView,
   requestNumber = 0;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const sprites = new Map();
-function resetZoom() {
+function resetZoom(zooming = false) {
+  if (!zooming) cancelZoom();
   requestNumber++;
   openingDomain = false;
   $("plot").removeAttribute("aria-busy");
@@ -21,18 +22,17 @@ function resetZoom() {
   $("morePages").hidden = true;
   $("detail").hidden = true;
   $("plot").classList.remove("closeup");
-  for (const node of [$("net"), $("points")]) node.style.cssText = "";
 }
 // Pin coordinates in graph space, not screen pixels. Keep the scope
 // and level in the key so a domain and one of its pages cannot collide.
 const moved = new Map();
 function pins(v = domainView) {
-  const id = [clusterIndex, focus, relationKey(), v?.d, ...(v?.levels || [])].join("/");
+  const id = [clusterIndex, aggregate, focus, relationKey(), v?.d, ...(v?.levels || [])].join("/");
   if (!moved.has(id)) moved.set(id, new Map());
   return moved.get(id);
 }
 function relationKey() {
-  return focus >= 0 ? relation + "/" + (branch?.dir || "") + "/" + (branch?.d ?? "") : "";
+  return inDetail() ? relation + "/" + (branch?.dir || "") + "/" + (branch?.d ?? "") : "";
 }
 function syncPins(v) {
   const map = pins(v);
@@ -60,13 +60,12 @@ function resetNodes() {
     v.hot = null;
   }
   map.clear();
-  if (focus >= 0) draw();
-  else paint();
+  paint();
 }
 function prepareZoom() {
   initDrag();
   $("resetNodes").hidden = !pins().size;
-  if (focus >= 0) {
+  if (inDetail()) {
     paint();
     return;
   }
@@ -92,7 +91,17 @@ function sprite(key, create) {
   return b;
 }
 async function snapshotView(d, x, y, base, previous, levels = [], parentView = null) {
-  const ids = scope.byHost.get(d),
+  // Mixed crawls can include a capture for every font and thumbnail.
+  // Keep explicit selections and asset-only domains browsable.
+  const allIDs = scope.byHost.get(d);
+  const content = allIDs.filter(
+    (i) =>
+      !/(?:\.(?:css|m?js|woff2?|ttf|eot|ico|jpe?g|png|webp|gif|svg|avif)|\/manifest\.json)$/i.test(rows[i][7]) &&
+      !/^static\.[^/]+\/(fonts|icons)\//i.test(url(i))
+  );
+  const selected = byID.get(options().get("selected"));
+  const hasAssets = content.length > 0 && content.length < allIDs.length;
+  const ids = !hasAssets || showAux || (selected != null && !content.includes(selected)) ? allIDs : content,
     pages = new Map(),
     outside = new Map(),
     edges = new Map();
@@ -132,6 +141,11 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
   // profile repeated in footers is different from 66 distinct articles.
   function connect(s, t, crawl, u) {
     if (!scope.keep.has(s) || (crawl && !scope.keep.has(t))) return;
+    if (
+      ids !== allIDs &&
+      ((rows[s][1] === d && !pages.has(family(s))) || (t >= 0 && rows[t][1] === d && !pages.has(family(t))))
+    )
+      return;
     // Favor distinct, non-navigation links. Cap uncaptured paths per
     // source and per map so one menu cannot displace the actual pages.
     if (!crawl && t < 0 && u[0] === d) {
@@ -253,8 +267,8 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
     // Leave the inspected hit target intact during a late batch.
     if (previous.hot && !keep.has(previous.hot)) previous.hot = previous.held = null;
     previous.pages = pages;
+    previous.hasAssets = hasAssets;
     previous.total = nodes.filter((p) => p.list.length).length;
-    previous.connected = !!links.length;
     if (previous.selected && !keep.has(previous.selected)) previous.selected = pages.get(family(previous.selected.i));
     return previous;
   }
@@ -294,12 +308,18 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
     sizes.push(...parentView.sizes, nodes.filter((p) => p.list.length).length);
   }
   let groups;
-  while (nodes.length >= 6 && links.length >= 3) {
+  while (nodes.length >= 6) {
     const index = new Map(nodes.map((p, i) => [p, i]));
-    const labels = await solve({
-      count: nodes.length,
-      edges: links.map((e) => [index.get(e.a), index.get(e.b), e.weight]),
-    });
+    const input = links.map((e) => [index.get(e.a), index.get(e.b), e.weight]);
+    const terms = pageTerms(nodes, d);
+    let count = nodes.length;
+    for (const members of terms.values()) {
+      const weight = 0.3 / Math.sqrt(members.length);
+      for (const p of members) if (p.degree <= 2) input.push([index.get(p), count, weight]);
+      count++;
+    }
+    if (!input.length) break;
+    const labels = await solve({ count, edges: input });
     const parts = new Map();
     nodes.forEach((p, i) => {
       if (labels[i] >= 0) push(parts, labels[i], p);
@@ -313,6 +333,18 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
     if (groups.size < 2) {
       groups = null;
       break;
+    }
+    // Name a group only when the term covers much of it and is specific
+    // to that group. Keep the page count alone for ambiguous communities.
+    for (const [word, members] of terms) {
+      const hits = new Map();
+      for (const p of members) inc(hits, labels[index.get(p)]);
+      for (const [k, n] of hits) {
+        const section = groups.get(k);
+        if (!section || n < 3 || n < section.count / 3) continue;
+        const score = (n * n) / (section.count * members.length);
+        if (score > (section.score ?? 0.2)) Object.assign(section, { word, score });
+      }
     }
     nodes.forEach((p, i) => {
       p.community = labels[i];
@@ -332,6 +364,7 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
     d,
     groups,
     grouped: !!groups,
+    hasAssets,
     levels: path,
     sizes,
     x,
@@ -340,11 +373,9 @@ async function snapshotView(d, x, y, base, previous, levels = [], parentView = n
     tree,
     pages,
     breadth: Math.max(2, Math.sqrt(nodes.length + links.length)) * 132,
-    connected: !!links.length,
     total: nodes.filter((p) => p.list.length).length,
     px: 0,
     py: 0,
-    back: parentView?.back,
   };
 }
 const compactLinks = new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 3 });
@@ -376,6 +407,16 @@ function updateCounts(button, p) {
     button.setAttribute("aria-label", text);
   }
 }
+function edgeLabel(v, e) {
+  if (e.member) return "contains";
+  const kind = e.crawl ? "crawl" : e.repeated ? "repeated link" : "links to";
+  const n = e.sources;
+  if (v.detail && (e.a === v.root || e.b === v.root)) {
+    const direction = e.a === v.root ? "outgoing" : "incoming";
+    return (n > 1 ? num(n) + " " : "") + direction + (e.crawl ? " · crawl" : "");
+  }
+  return kind + (n > 1 ? " · " + num(n) + " pages" : "");
+}
 function paintGraph(v, edgesOnly = false) {
   const { w, h, small } = layout,
     { d, overview } = v,
@@ -387,7 +428,7 @@ function paintGraph(v, edgesOnly = false) {
   const breadth = overview ? Infinity : v.breadth;
   const scale = ratio * (0.18 + 0.82 * open),
     width = Math.min(w - 82, breadth * 1.4) * scale,
-    height = Math.min(h - 86, breadth) * scale;
+    height = Math.max(1, Math.min(h - (overview ? 86 : 194), breadth)) * scale;
   if (!overview) {
     v.px = clamp(v.px, -width / 2, width / 2);
     v.py = clamp(v.py, -height / 2, height / 2);
@@ -403,7 +444,7 @@ function paintGraph(v, edgesOnly = false) {
   // Membership at each scale comes from the same precomputed hierarchy.
   const fine = v.hierarchy && ratio >= 1.85;
   const group = (p) => (fine ? p.sub : p.community);
-  const memberships = (p) => (overview && !fine && clusterIndex == null ? p.group?.mix : null);
+  const memberships = (p) => ((overview || v.detail) && !fine && clusterIndex == null ? p.group?.mix : null);
   v.fine = fine;
   const candidates = [],
     left = (-cx - 32) / width,
@@ -444,17 +485,15 @@ function paintGraph(v, edgesOnly = false) {
   v.visible = [];
   for (const p of candidates) {
     if (overview && v.grouped && !p.core && ratio < (p.satellite ? 2 : 1.15)) continue;
-    if (
-      !overview &&
-      !p.degree &&
-      !p.shown &&
-      p !== v.selected &&
-      !extra?.has(p) &&
-      (p.host != null || (v.total > 30 && v.connected && ratio < 1.6))
-    )
-      continue;
+    if (!overview && !p.degree && !p.shown && p.host != null && !extra?.has(p)) continue;
     p.sx = cx + p.x * width;
     p.sy = cy + p.y * height;
+    // Leave space for the domain without changing the community layout.
+    // Scale the clearance with the pages to keep pointer zoom stationary.
+    if (!overview) {
+      p.clearance ??= (p.y < 0 ? -42 : 65) * clamp(2 - Math.abs((p.x * width) / scale) / 112, 0, 1);
+      p.sy += p.clearance * scale;
+    }
     // Freeze the logarithmic domain radius with the layout so streaming links can't move hit targets.
     if (p.host != null) p.radius ??= Math.min(19, 11 + 1.25 * Math.log2(1 + p.degree));
     p.r = p.radius ?? clamp(p.size * 8, p.path ? 5 : 10, 15);
@@ -473,7 +512,12 @@ function paintGraph(v, edgesOnly = false) {
     visible.add(p);
     used.add(p);
   }
-  const canvas = sprite("lines", () => el(layer, "canvas")),
+  const canvas = sprite("lines", () => {
+      const c = el(layer, "canvas");
+      c.setAttribute("role", "img");
+      c.setAttribute("aria-label", "Connections");
+      return c;
+    }),
     res = Math.min(2, devicePixelRatio);
   // Fractional device pixel ratios otherwise reset the backing buffer
   // on every highlight, even when the plot size is unchanged.
@@ -525,7 +569,39 @@ function paintGraph(v, edgesOnly = false) {
       ctx.restore();
     }
   }
+  if (!overview) {
+    v.root ??= { r: 22 };
+    Object.assign(v.root, { sx: cx, sy: cy });
+    const root = sprite("domain" + d, () => {
+      const open = () => (v.detail ? (branch ? focusLinks(null) : zoomFromSnapshot()) : navigate(domainRoute(d)));
+      const b = btn(layer, "", open, "site domainRoot");
+      icon(b, v.detail && aggregate == null ? iconDomain(focus) : d);
+      el(b, "span", "", v.detail ? focusName() : hosts[d]);
+      b.title = v.detail ? focusInfo() : hosts[d] + " · Incoming and outgoing links for all URLs";
+      return b;
+    });
+    root.style.transform = "translate(" + (cx - 22) + "px," + (cy - 22) + "px)";
+    // Membership spokes have no arrow and never enter the link index,
+    // clustering weights, evidence export or incoming/outgoing counts.
+    ctx.save();
+    ctx.globalAlpha = hot ? 0.035 : Math.min(0.25, 1.15 / Math.sqrt(v.visible.length));
+    ctx.strokeStyle = "#56789b";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    if (!v.detail)
+      for (const p of v.visible) {
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(p.sx, p.sy);
+      }
+    ctx.stroke();
+    ctx.restore();
+  }
   const edges = [];
+  if (v.detail) {
+    visible.add(v.root);
+    near.add(v.root);
+  }
   // A page hover exposes its own frequently repeated links. Keep them
   // out of the force simulation so global navigation cannot pull otherwise
   // unrelated articles into a single clique.
@@ -574,6 +650,7 @@ function paintGraph(v, edgesOnly = false) {
     }
     for (const [e] of ranked) if (drawn.size < budget) drawn.add(e);
   }
+  if (v.detail) visible.delete(v.root);
   edges.sort((e, f) => Number(!!f.repeated) - Number(!!e.repeated) || f.b.degree - e.b.degree);
   const strokes = [];
   let shown = 0;
@@ -581,18 +658,33 @@ function paintGraph(v, edgesOnly = false) {
     const { a, b, crawl, repeated } = e;
     const lit = hot === a || hot === b;
     if (!lit && !repeated) {
-      if (drawn.size && !drawn.has(e)) continue;
+      if (drawn.size && !drawn.has(e) && a !== v.root && b !== v.root) continue;
     }
     shown++;
     strokes.push(e);
     ctx.setLineDash(crawl ? [2, 4] : repeated || group(a) !== group(b) ? [5, 5] : []);
     ctx.globalAlpha =
-      (lit ? 0.96 : hot ? 0.065 : repeated ? 0.67 : group(a) !== group(b) ? 0.4 : edges.length > 180 ? 0.37 : 0.64) *
-      open;
+      (lit
+        ? 0.96
+        : hot
+        ? 0.065
+        : repeated
+        ? 0.67
+        : v.detail && edges.length > 70
+        ? 0.28
+        : group(a) !== group(b)
+        ? 0.4
+        : edges.length > 180
+        ? 0.37
+        : 0.64) * open;
     ctx.strokeStyle = ctx.fillStyle = lit
       ? "#146aa6"
       : repeated
       ? "#4d6da1"
+      : v.detail && (a === v.root || b === v.root)
+      ? a === v.root
+        ? "#a65b1b"
+        : "#007769"
       : overview || v.groups
       ? clusterColors[group(a) % clusterColors.length] || tone.blue
       : crawl
@@ -620,6 +712,7 @@ function paintGraph(v, edgesOnly = false) {
     }
   }
   const boxes = [...visible].map((p) => [p.sx - p.r - 2, p.sy - p.r - 2, p.sx + p.r + 2, p.sy + p.r + 2]);
+  if (!overview) boxes.push([cx - 95, cy - 26, cx + 95, cy + 50]);
   boxes.push([w - 115, h - 44, w, h]);
   // Reserve the label the mouse actually entered before placing any
   // neighbors. Moving that hit target would trigger leave, put it back
@@ -654,8 +747,8 @@ function paintGraph(v, edgesOnly = false) {
   // Place group counts against the hull, reserving space before labels.
   // A one-page group already has its own direct snapshot target.
   for (const { k, section, hull } of regions) {
-    const text = num(section.count) + " pages ›";
-    const rw = 13 + text.length * 3.3;
+    const text = (section.word ? short(section.word, 16) + " · " : "") + num(section.count) + " pages ›";
+    const rw = 13 + text.length * 3.65;
     const pos = hull
       .slice()
       .sort((a, b) => a[1] - b[1])
@@ -712,7 +805,7 @@ function paintGraph(v, edgesOnly = false) {
         : site
         ? clusterColors[group(p) % clusterColors.length] || "#385e98"
         : typeColor[statusOf(i)];
-    const opacity = (site ? 1 : open) * (hot && !near.has(p) ? 0.28 : 1);
+    const opacity = (site ? 1 : open) * (hot && !near.has(p) ? 0.35 : 1);
     if (edgesOnly) {
       // Expanded incident edges change the cost of label positions. Leave
       // the actual buttons and their hit areas where the pointer found them.
@@ -733,7 +826,10 @@ function paintGraph(v, edgesOnly = false) {
         (event) => {
           // A pointer click inspects a page without replacing the map during
           // a drag. Touch and keyboard activation still open it directly.
-          if (p.path) {
+          if (v.detail) {
+            if (site && p.count > 1) focusLinks({ d: p.host, dir: p.in && p.out ? undefined : p.in ? "in" : "out" });
+            else followLink(p.entry, p.key);
+          } else if (p.path) {
             navigate(route(p.source) + "?" + new URLSearchParams({ dir: "out", host: hosts[d] }));
           } else if (!site) {
             if (!event.detail || event.pointerType === "touch") page(i);
@@ -757,7 +853,7 @@ function paintGraph(v, edgesOnly = false) {
       );
       if (p.path) b.classList.add("indexed");
       else if (!site) {
-        b.ondblclick = () => page(i);
+        if (!v.detail) b.ondblclick = () => page(i);
         // At page scale keep the status color on the rim. The icon
         // identifies the actual capture, including in mixed URL clusters.
         icon(b, iconDomain(i));
@@ -781,7 +877,7 @@ function paintGraph(v, edgesOnly = false) {
         if (v.hot === p && v === (domainView || layout?.graph)) {
           // Moving directly onto another label should keep its position
           // until its own enter handler has recorded the hit.
-          if (e.type === "pointerleave" && e.relatedTarget?.closest?.(".site, .pageNode")) return;
+          if (e.type === "pointerleave" && e.relatedTarget?.closest?.(".site:not(.domainRoot), .pageNode")) return;
           v.hot = v.held = null;
           paint();
         }
@@ -797,7 +893,7 @@ function paintGraph(v, edgesOnly = false) {
     });
     b.style.setProperty("--color", color);
     b.graphNode = p;
-    if (!site && !p.path) b.setAttribute("aria-pressed", String(p === v.selected));
+    if (!site && !p.path && !v.detail) b.setAttribute("aria-pressed", String(p === v.selected));
     const bands = memberships(p);
     const inset = bands?.length ? 4 : 0;
     b.style.transform = "translate(" + (x - r + inset) + "px," + (y - r + inset) + "px)";
@@ -805,11 +901,16 @@ function paintGraph(v, edgesOnly = false) {
     b.style.width = b.style.height = 2 * (r - inset) + "px";
     b.style.opacity = opacity;
     const label = b.lastChild;
-    const text = site
-      ? hosts[host]
-      : p.path || p.caption || rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
-    const n = site ? domainSize(host) : list.length;
-    const title = site
+    const text =
+      v.detail && host === d
+        ? "Same domain"
+        : site
+        ? hosts[host]
+        : p.caption || p.path || rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
+    const n = v.detail ? p.count : site ? domainSize(host) : list.length;
+    const title = v.detail
+      ? (site ? hosts[host] : p.path || snapshotInfo(i)) + " · " + num(p.in || 0) + " in · " + num(p.out || 0) + " out"
+      : site
       ? text + " · " + num(n) + " snapshots in scope"
       : p.path
       ? p.target + " · Indexed link"
@@ -890,7 +991,7 @@ function paintGraph(v, edgesOnly = false) {
       p.label = { ...best, x, y, box };
     }
     // Reserve a fixed footprint so a streamed count gaining a digit never displaces its label.
-    if (!badges || !(bands?.length > 1)) continue;
+    if (v.detail || !badges || !(bands?.length > 1)) continue;
     const left = clamp(Math.round(l + labelWidth / 2) - 51, 3, w - 105);
     const top = [u + 24, u - 25].find(
       (t) =>
@@ -917,25 +1018,30 @@ function paintGraph(v, edgesOnly = false) {
       num(overview && clusterIndex == null ? scope.byHost.size : v.total) +
       (overview ? " domains" : " pages") +
       (shown ? " · " + num(shown) + (v.pairs ? " / " + num(v.pairs) : "") + " connections" : "");
-  // On a two-way link each count sits toward its own destination.
-  // Draw after placing names, and omit a count if it would obscure a
-  // label, another arrow or a node. Counts never include inferred ties.
-  if (compact && strokes.length <= 14 && (!small || strokes.length <= 6)) {
+  // Labels only use remaining space. In crowded neighborhoods any line
+  // can still be inspected without moving a node or its hit target.
+  if (!overview && !v.detail) for (const b of v.visible) strokes.push({ a: v.root, b, member: true });
+  v.strokes = strokes;
+  if (!anim && !dragging && !gesture) {
     ctx.save();
     if (edgesOnly) boxes.push(...v.labelBoxes);
     ctx.font = "600 12px system-ui";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.setLineDash([]);
+    const repeats = new Map();
+    let remaining = small ? 5 : 18;
     for (const e of strokes) {
-      if (!e.sources) continue;
+      if (!remaining) break;
+      if (hot && e.a !== hot && e.b !== hot) continue;
       const { a, b } = e,
         dist = Math.hypot(a.sx - b.sx, a.sy - b.sy);
-      if (dist < 130) continue;
-      const value = num(e.sources) + (e.sources === 1 ? " page" : " pages");
+      if (dist < 100) continue;
+      const value = edgeLabel(v, e);
+      if (repeats.get(value) >= (e.member ? 1 : 3)) continue;
       const rw = Math.ceil(ctx.measureText(value).width * 0.5) + 5;
       const t = Math.min(0.74, 1 - (b.r + rw + 15) / dist);
-      if (t < 0.56) continue;
+      if (t < 0.44) continue;
       const x = Math.round(a.sx * (1 - t) + b.sx * t),
         y = Math.round(a.sy * (1 - t) + b.sy * t);
       const l = x - rw,
@@ -950,15 +1056,23 @@ function paintGraph(v, edgesOnly = false) {
         boxes.some((box) => l < box[2] && r > box[0] && u < box[3] && d > box[1])
       )
         continue;
-      if (strokes.some((f) => f !== e && !(f.a === b && f.b === a) && overlap(f, l, u, r, d))) continue;
+      if (strokes.length < 40 && strokes.some((f) => f !== e && !(f.a === b && f.b === a) && overlap(f, l, u, r, d)))
+        continue;
       ctx.globalAlpha = hot && a !== hot && b !== hot ? 0.24 : 1;
       ctx.fillStyle = document.documentElement.style.colorScheme === "dark" ? "#181818" : "#f8fafd";
       ctx.fillRect(l, u, rw * 2, 20);
       ctx.fillStyle = document.documentElement.style.colorScheme === "dark" ? "#bcb8b0" : "#3f5871";
       ctx.fillText(value, x, y);
+      inc(repeats, value);
+      remaining--;
       boxes.push([l - 2, u - 2, r + 2, d + 2]);
     }
     ctx.restore();
+  }
+  if (v.detail) {
+    const info = $("caption").querySelector(".snapshotInfo");
+    if (info) info.textContent = hot ? text : focusInfo();
+    return;
   }
   const caption = $("caption").lastElementChild;
   const item = hot || v.selected;
@@ -985,18 +1099,11 @@ function paintGraph(v, edgesOnly = false) {
 }
 function paint() {
   if (!layout) return;
-  if (focus >= 0) {
-    for (const id of ["net", "points"]) {
-      const node = $(id);
-      node.style.transformOrigin = "0 0";
-      node.style.transform = "translate(" + dx + "px," + dy + "px) scale(" + zo + ")";
-    }
-    return;
-  }
   if (!layout.graph && !domainView) return;
   const hint = $("caption").querySelector(".zoomHint");
   if (hint) hint.hidden = !!domainView;
-  $("back").disabled = !openingDomain && layout.back && zo === 1;
+  if (!inDetail()) $("filter").hidden = !domainView?.hasAssets;
+  if (!inDetail()) $("back").disabled = !openingDomain && layout.back && zo === 1;
   $("plot").classList.toggle("closeup", !!domainView);
   $("morePages").hidden = !domainView || !domainCursors.get(domainView.d);
   $("detail").hidden = false;
@@ -1012,7 +1119,7 @@ function paint() {
 // would land on the wrong region after resizing or sharing across devices.
 function savePosition(push = false) {
   clearTimeout(panTimer);
-  if (!layout || reading || anim || openingDomain) return;
+  if (!layout || reading || anim || openingDomain || gesture) return;
   const hash = graphRoute(),
     opts = options(hash),
     v = domainView;
@@ -1025,12 +1132,14 @@ function savePosition(push = false) {
   // Anchor a close-up to a real domain when possible. A new partition
   // can move it far from its old coordinates while references stream in.
   let anchor;
-  if (!v && zo > 1 && layout.graph?.nodes) {
-    const nearest = layout.graph.visible.reduce(
-      (best, p) =>
-        !best || Math.hypot(p.sx - w / 2, p.sy - h / 2) < Math.hypot(best.sx - w / 2, best.sy - h / 2) ? p : best,
-      null
-    );
+  if (!v && !inDetail() && zo > 1 && layout.graph?.nodes) {
+    const nearest = layout.graph.visible.includes(layout.graph.focused)
+      ? layout.graph.focused
+      : layout.graph.visible.reduce(
+          (best, p) =>
+            !best || Math.hypot(p.sx - w / 2, p.sy - h / 2) < Math.hypot(best.sx - w / 2, best.sy - h / 2) ? p : best,
+          null
+        );
     if (nearest) {
       opts.set("center", hosts[nearest.host]);
       anchor = mapPoint(nearest.key);
@@ -1041,6 +1150,7 @@ function savePosition(push = false) {
   if (Math.abs(x) > 0.00001) opts.set("x", +x.toFixed(5));
   if (Math.abs(y) > 0.00001) opts.set("y", +y.toFixed(5));
   writeRoute(hash.split("?")[0] + (opts.size ? "?" + opts : ""), push);
+  if (!v && !inDetail()) resumeScan?.();
   breadcrumbs();
   $("back").disabled = graphRoute() === route() && !parent.history.state?.networkgraph;
 }
@@ -1049,29 +1159,21 @@ function restorePosition(scene) {
   const opts = options();
   const host = opts.get("zoom") || opts.get("domain");
   const d = hostIndex.get(host);
-  if (focus < 0 && d != null && scope.byHost.has(d)) {
-    zoomDomain(d, opts);
-    return;
+  if (!inDetail() && d != null && scope.byHost.has(d)) {
+    return zoomDomain(d, opts);
   }
   if (opts.has("map") || opts.has("x") || opts.has("y")) {
-    zo = clamp(Number(opts.get("map")) || 1, focus >= 0 ? 0.65 : 1, focus >= 0 ? 3 : 40);
+    zo = clamp(Number(opts.get("map")) || 1, inDetail() ? 0.65 : 1, inDetail() ? 3 : 40);
     const center = hostIndex.get(opts.get("center"));
-    const anchor = mapPoint(center);
-    if (anchor) scene.graph.focused = scene.graph.nodes.get(center);
+    const anchor = inDetail() ? null : mapPoint(center);
+    if (anchor && scene.graph) scene.graph.focused = scene.graph.nodes.get(center);
     dx = scene.w * (0.5 + clamp(Number(opts.get("x")) || 0, -zo / 2, zo / 2)) - (anchor?.x ?? scene.w / 2) * zo;
     dy = scene.h * (0.5 + clamp(Number(opts.get("y")) || 0, -zo / 2, zo / 2)) - (anchor?.y ?? scene.h / 2) * zo;
     paint();
   }
 }
-function leaveDomain() {
-  if (!domainView) return;
-  const { x, y, back } = domainView;
-  domainView = null;
-  requestNumber++;
-  if (back.z > 1.18) fly(back.z, back.x, back.y);
-  else fly(3.6, layout.w / 2 - x * 3.6, layout.h / 2 - y * 3.6);
-}
 function fitMap() {
+  cancelZoom();
   requestNumber++;
   openingDomain = false;
   $("plot").removeAttribute("aria-busy");
@@ -1118,7 +1220,7 @@ function fly(z, x, y, landing = null, anchor = null) {
     paint();
     if (t === 1) {
       savePosition();
-      if (!landing && !anchor && z === 1 && focus < 0) refreshGraph(true);
+      if (!landing && !anchor && z === 1 && !inDetail()) refreshGraph(true);
       if (landing) expandDomain(landing.d, requestNumber).catch(reportReadError);
     }
   }
@@ -1156,7 +1258,7 @@ async function refreshDomain(v) {
   await snapshotView(v.d, v.x, v.y, v.base, v);
   if (domainView === v && !openingDomain) paint();
 }
-async function zoomDomain(d, restore = null) {
+async function zoomDomain(d, restore = null, anchor = null) {
   if (!scope.byHost.has(d)) return select(d);
   if (openingDomain?.d === d) return;
   const scene = layout,
@@ -1177,15 +1279,13 @@ async function zoomDomain(d, restore = null) {
   $("back").disabled = false;
   breadcrumbs();
   try {
-    await scene.ready;
+    if (!restore) await scene.ready;
     if (!current()) return;
     // The domain can be absent from the current partition while the
     // collection is still streaming. Its own catalog is already queryable.
     const p = mapPoint(d) || { x: scene.w / 2, y: scene.h / 2 };
     // Center the clicked cluster while its page catalog is in flight.
-    // Keep Back anchored to the camera before this first animation.
-    const back = { z: zo, x: dx, y: dy };
-    if (!restore && !domainView && scene.graph?.nodes.has(d) && !catalogDone && !domainCursors.has(d)) {
+    if (!restore && !anchor && !domainView && scene.graph?.nodes.has(d) && !catalogDone && !domainCursors.has(d)) {
       const z = Math.max(1.65, zo);
       scene.graph.focused = scene.graph.nodes.get(d);
       fly(z, scene.w / 2 - p.x * z, scene.h / 2 - p.y * z);
@@ -1213,15 +1313,24 @@ async function zoomDomain(d, restore = null) {
     }
     openingDomain = false;
     $("plot").removeAttribute("aria-busy");
-    next.back = back;
     const switching = !!domainView;
     if (switching) {
-      next.back = domainView.back;
       // Cluster buttons carry the previous domain's membership and route.
       $("detail").replaceChildren();
       sprites.clear();
     }
-    if (restore || switching) {
+    if (anchor) {
+      await crossfade(() => {
+        if (!current()) return;
+        domainView = next;
+        $("empty").hidden = true;
+        zo = base;
+        dx = anchor.x - p.x * base;
+        dy = anchor.y - p.y * base;
+        paint();
+        breadcrumbs();
+      });
+    } else if (restore || switching) {
       stopMotion();
       domainView = next;
       $("empty").hidden = true;
@@ -1236,7 +1345,7 @@ async function zoomDomain(d, restore = null) {
     } else {
       fly(base, scene.w / 2 - p.x * base, scene.h / 2 - p.y * base, next);
     }
-    if (restore || switching) expandDomain(d, ticket, byID.get(selected)).catch(reportReadError);
+    if (restore || switching || anchor) expandDomain(d, ticket, byID.get(selected)).catch(reportReadError);
   } catch (error) {
     if (current()) reportReadError(error);
   } finally {
@@ -1248,52 +1357,157 @@ async function zoomDomain(d, restore = null) {
     }
   }
 }
+// Keep the old layout visible until the replacement is painted. Native
+// transitions capture the canvas too, without duplicating live DOM nodes.
+async function crossfade(update) {
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
+  const transition = document.startViewTransition(update);
+  await transition.finished;
+}
+let zoomGuide, snapTimer, hideTimer, gesture;
+function cancelZoom() {
+  clearTimeout(snapTimer);
+  if (gesture) zoomGuide.classList.remove("visible");
+  gesture = null;
+}
+function showLevel(value, snap) {
+  if (!zoomGuide) {
+    zoomGuide = el($("plot"), "div", "zoomLevels");
+    zoomGuide.setAttribute("aria-hidden", "true");
+    for (const label of ["Global", "Cluster", "Domains", "Domain", "URL"]) el(zoomGuide, "span", "", label);
+  }
+  clearTimeout(hideTimer);
+  zoomGuide.classList.add("visible");
+  zoomGuide.classList.toggle("snap", snap);
+  zoomGuide.style.setProperty("--level", value);
+  for (const [i, label] of [...zoomGuide.children].entries())
+    label.classList.toggle("current", i === Math.round(value));
+  if (snap) hideTimer = setTimeout(() => zoomGuide.classList.remove("visible"), 1000);
+}
 function zoomAt(mult, x = layout?.w / 2, y = layout?.h / 2) {
-  if (!layout || openingDomain) return;
-  if (focus < 0 && aim?.landing && mult > 1) return;
-  if (focus >= 0 && mult < 1 && zo <= 1 && parent.history.state?.networkgraph) {
-    goBack();
-    return;
+  if (!Number.isFinite(mult) || !Number.isFinite(x + y)) return;
+  if (!gesture && (!layout || reading || openingDomain || aim?.landing)) return;
+  const v = domainView;
+  const base = inDetail() ? 4 : v ? 3 : clusterIndex != null ? 1 : 0;
+  const g = (gesture ??= {
+    level: base + Math.log2((aim?.z ?? zo) / (v?.base || 1)),
+    max: inDetail() ? 4 + Math.log2(3) : 4,
+  });
+  // Accumulate input even while a keyset read, worker or crossfade is
+  // pending. Never reinterpret inertia as a hit on the replacement layout.
+  if (!g.busy && (g.x == null || Math.hypot(x - g.x, y - g.y) > 5)) {
+    g.x = x;
+    g.y = y;
+    const near = (v || layout.graph)?.visible?.reduce((best, p) => {
+      const dist = Math.hypot(p.sx - x, p.sy - y);
+      return dist < (best?.dist ?? 40) ? { p, dist } : best;
+    }, null)?.p;
+    g.d = v?.d ?? near?.host;
+    g.i = v && Math.hypot(v.root.sx - x, v.root.sy - y) > 28 ? near?.i : null;
+    if (!v && !inDetail() && near) layout.graph.focused = near;
   }
-  const prior = aim || { z: zo, x: dx, y: dy };
-  const z = clamp(prior.z * mult, focus >= 0 ? 0.65 : 1, focus >= 0 ? 3 : domainView ? domainView.base * 3.8 : 40);
-  if (focus < 0) {
-    if (z <= 1) {
-      fitMap();
-      return;
-    }
-    if (domainView) {
-      if (z < domainView.base * 0.62) {
-        if (domainView.levels.length) focusGroup(domainView, domainView.levels.slice(0, -1));
-        else leaveDomain();
-        return;
-      }
-      if (z >= domainView.base * 1.58 && mult > 1) {
-        const near = domainView.visible
-          .slice()
-          .sort((a, b) => Math.hypot(x - a.sx, y - a.sy) - Math.hypot(x - b.sx, y - b.sy))[0];
-        if (near && Math.hypot(x - near.sx, y - near.sy) < near.r + 8) {
-          stopMotion();
-          const section = domainView.groups?.get(near.community);
-          if (section?.count > 1) focusGroup(domainView, [...domainView.levels, rows[near.i][0]]);
-          else page(near.i);
-          return;
+  g.level = clamp(g.level + Math.log2(mult), 0, g.max);
+  g.snap = false;
+  showLevel(Math.min(4, g.level), false);
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => {
+    g.snap = true;
+    advanceZoom(g);
+  }, 160);
+  advanceZoom(g);
+}
+async function advanceZoom(g) {
+  if (gesture !== g || g.busy) return;
+  g.busy = true;
+  try {
+    // Global, Cluster and Domains share a continuous camera. Only crossing
+    // into a site's pages or into a URL changes the underlying graph.
+    while (gesture === g) {
+      const { x, y } = g;
+      const v = domainView;
+      const next = Math.min(4, Math.round(g.level));
+      if (inDetail() && next < 4) {
+        const opts = new URLSearchParams({ zoom: hosts[focusDomain()] });
+        if (returnMap?.domainView.d === focusDomain()) {
+          const cluster = options(returnMap.hash).get("cluster");
+          if (cluster) opts.set("cluster", cluster);
+          for (const id of returnMap.domainView.levels) opts.append("urlcluster", id);
         }
-      }
-    } else if (z >= 6) {
-      if (prior.landing) return;
-      const dots = layout.graph?.visible || [];
-      const near = dots.slice().sort((a, b) => Math.hypot(x - a.sx, y - a.sy) - Math.hypot(x - b.sx, y - b.sy))[0];
-      if (near && mult > 1 && Math.hypot(x - near.sx, y - near.sy) < near.r + 12) {
-        select(near.host);
-        return;
+        if (focus >= 0) opts.set("selected", rows[focus][0]);
+        g.d = focusDomain();
+        g.i = focus >= 0 ? focus : null;
+        await crossfade(async () => {
+          await navigate(route() + "?" + opts, true);
+          if (!domainView) return;
+          const p = domainView.selected || domainView.root;
+          if (!Number.isFinite(p.sx)) return;
+          dx += x - p.sx;
+          dy += y - p.sy;
+          paint();
+        });
+        if (inDetail()) break;
+      } else if (v && next < 3) {
+        g.d = v.d;
+        g.i = null;
+        await crossfade(() => {
+          stopMotion();
+          domainView = null;
+          requestNumber++;
+          const p = mapPoint(v.d);
+          if (p) layout.graph.focused = layout.graph.nodes.get(v.d);
+          else g.level = 0;
+          zo = p ? (clusterIndex == null ? 4 : 2) : 1;
+          dx = p ? x - p.x * zo : 0;
+          dy = p ? y - p.y * zo : 0;
+          paint();
+          breadcrumbs();
+        });
+      } else if (!inDetail() && !v && next >= 3 && scope.byHost.has(g.d)) {
+        await zoomDomain(g.d, null, g);
+        if (!domainView) {
+          g.level = 2;
+          continue;
+        }
+      } else if (v && next === 4 && (g.i != null || Math.hypot(x - v.root.sx, y - v.root.sy) < 40)) {
+        const hash = g.i != null ? route(g.i) : domainRoute(v.d);
+        await crossfade(async () => {
+          await navigate(hash, true);
+          if (!layout) return;
+          dx = x - layout.w / 2;
+          dy = y - layout.h / 2;
+          paint();
+        });
+        if (!inDetail()) break;
+      } else if (!next && clusterIndex != null) {
+        await crossfade(() => navigate(route(), true));
+      } else {
+        const base = inDetail() ? 4 : v ? 3 : clusterIndex != null ? 1 : 0;
+        const limit = inDetail() ? 4 : v ? 3 : 2;
+        const target = g.snap ? Math.min(next, limit) : Math.min(g.level, limit + 0.49);
+        if (g.snap) {
+          gesture = null;
+          showLevel(target, true);
+        }
+        const z = (v?.base || 1) * 2 ** ((inDetail() && g.level > 4 ? g.level : target) - base);
+        const site = !v && !inDetail() && z > 1 ? mapPoint(g.d) : null;
+        if (site) fly(z, x - site.x * z, y - site.y * z, null, { x, y });
+        else scaleAt(Math.max(z, base === 0 ? 1 : 0.72), x, y);
+        break;
       }
     }
+  } catch (error) {
+    cancelZoom();
+    reportReadError(error);
+  } finally {
+    g.busy = false;
   }
+}
+function scaleAt(z, x, y) {
+  const prior = aim || { z: zo, x: dx, y: dy };
   const scale = z / prior.z;
   let tx = x - (x - prior.x) * scale,
     ty = y - (y - prior.y) * scale;
-  if (focus < 0 && z < prior.z && z < 1.35) {
+  if (!inDetail() && z < prior.z && z < 1.35) {
     tx *= Math.max(0, z - 1) / 0.35;
     ty *= Math.max(0, z - 1) / 0.35;
   }
@@ -1311,6 +1525,44 @@ function bindZoom() {
   initDrag();
   const plot = $("plot"),
     pointers = new Map();
+  const hint = el(plot, "span", "edgeLabel");
+  hint.hidden = true;
+  plot.onpointerleave = () => (hint.hidden = true);
+  plot.addEventListener("pointermove", (event) => {
+    hint.hidden = true;
+    const v = domainView || layout?.graph;
+    if (gesture || anim || dragging || !v?.strokes || event.target.closest("button")) return;
+    const rect = plot.getBoundingClientRect();
+    const x = event.clientX - rect.x,
+      y = event.clientY - rect.y;
+    let best,
+      distance = 5;
+    for (const e of v.strokes) {
+      const { a, b } = e,
+        u = b.sx - a.sx,
+        t = b.sy - a.sy;
+      const k = ((x - a.sx) * u + (y - a.sy) * t) / (u * u + t * t);
+      if (!(k > 0 && k < 1)) continue;
+      const delta = Math.hypot(x - a.sx - k * u, y - a.sy - k * t);
+      if (delta < distance) {
+        best = e;
+        distance = delta;
+      }
+    }
+    if (!best) return;
+    const label = (p) =>
+      p === v.root
+        ? v.detail
+          ? focusName()
+          : hosts[v.d]
+        : v.detail && p.host === v.d
+        ? "Same domain"
+        : hosts[p.host] || p.path || url(p.i);
+    hint.textContent = short(label(best.a), 34) + " → " + short(label(best.b), 34) + " · " + edgeLabel(v, best);
+    hint.hidden = false;
+    hint.style.left = clamp(x - hint.offsetWidth / 2, 4, rect.width - hint.offsetWidth - 4) + "px";
+    hint.style.top = (y > 38 ? y - 34 : y + 12) + "px";
+  });
   const more = btn($("zoom"), "More pages", async () => {
     const v = domainView;
     more.disabled = true;
@@ -1330,6 +1582,7 @@ function bindZoom() {
   $("minus").onclick = () => zoomAt(1 / 1.52);
   $("fit").onclick = fitMap;
   plot.onwheel = (e) => {
+    hint.hidden = true;
     e.preventDefault();
     const rect = plot.getBoundingClientRect();
     const delta = e.deltaY * (e.deltaMode ? 18 : 1);
@@ -1337,12 +1590,13 @@ function bindZoom() {
       pan(-e.deltaX, -delta);
       return;
     }
-    zoomAt(Math.exp(-clamp(delta * (e.ctrlKey ? 0.012 : 0.0024), -0.55, 0.55)), e.clientX - rect.x, e.clientY - rect.y);
+    zoomAt(Math.exp(-clamp(delta * (e.ctrlKey ? 0.012 : 0.004), -0.7, 0.7)), e.clientX - rect.x, e.clientY - rect.y);
   };
   const pan = (x, y) => {
+    cancelZoom();
     stopMotion();
     if (!layout) return;
-    if (layout.graph) layout.graph.hot = null;
+    if (layout.graph) layout.graph.hot = layout.graph.focused = null;
     if (domainView) {
       domainView.hot = null;
       domainView.px += x;
@@ -1360,9 +1614,10 @@ function bindZoom() {
   let skipClick = false,
     grab;
   plot.onpointerdown = (e) => {
+    cancelZoom();
     if (e.button || e.target.closest("#zoom,.share,.linkCounts")) return;
     if (!pointers.size) skipClick = dragging = false;
-    const b = e.target.closest(".site,.pageNode,.pt");
+    const b = e.target.closest(".site,.pageNode");
     grab = !pointers.size && b?.graphNode ? { p: b.graphNode, v: domainView || layout.graph } : null;
     if (grab) {
       // A fast click can arrive before the flight ends. Complete that
@@ -1409,20 +1664,6 @@ function bindZoom() {
           positions.set(q.key, [q.x, q.y]);
         }
         paint();
-      } else {
-        const point = layout.nodes.get(p.key);
-        if (!point) return;
-        const nx = point.x + (x - old.x) / zo,
-          ny = point.y + (y - old.y) / zo;
-        pins().set(p.key, [nx / layout.w, ny / layout.h]);
-        // Only move the incident paths. Re-running the ranked layout on
-        // every pointer move would discard focus and stall large pages.
-        point.x = nx;
-        point.y = ny;
-        point.b.style.left = nx + "px";
-        point.b.style.top = ny + "px";
-        for (const edge of layout.edges) if (edge.k === p.key || edge.l === p.key) positionEdge(edge);
-        $("resetNodes").hidden = false;
       }
     } else pan(x - old.x, y - old.y);
   };
