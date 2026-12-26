@@ -249,14 +249,10 @@ async function main() {
     });
     manifest.event_count = events.length;
     manifest.events = events.sort((a, b) => a.start.localeCompare(b.start));
-    await fs.promises.copyFile(
-      path.join(__dirname, "vendor/ical.cjs"),
-      path.join(output, "ical.js"),
-    );
-    await fs.promises.copyFile(
-      path.join(__dirname, "vendor/LICENSE"),
-      path.join(output, "ICAL-LICENSE.txt"),
-    );
+    // Copy the viewer bytes without libuv's ownership-preserving fchown.
+    for (const [source, target] of [["ical.cjs", "ical.js"], ["LICENSE", "ICAL-LICENSE.txt"]]) {
+      writeFileAtomic(path.join(output, target), await fs.promises.readFile(path.join(__dirname, "vendor", source)));
+    }
     writeFileAtomic(
       path.join(output, "downloads.json"),
       JSON.stringify(manifest, null, 2),

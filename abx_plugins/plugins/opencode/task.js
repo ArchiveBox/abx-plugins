@@ -38,9 +38,10 @@ async function runTask({
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "abx-opencode-"));
   const toolsDir = path.join(workspace, ".opencode", "tools");
   fs.mkdirSync(toolsDir, { recursive: true });
-  fs.copyFileSync(
-    path.join(__dirname, "done.js"),
+  // Only the tool source is needed. Node's copyFileSync also calls fchown.
+  fs.writeFileSync(
     path.join(toolsDir, "done.js"),
+    fs.readFileSync(path.join(__dirname, "done.js")),
   );
   Object.assign(config, {
     snapshot: false,

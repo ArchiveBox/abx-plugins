@@ -2658,23 +2658,27 @@ async function loadUnpackedExtensionsIntoBrowser(
           path.join(runtimeExtensionsDir, ".copy-")
         );
         try {
-          // Request CoW cloning where supported, with ordinary copying otherwise.
-          // Hardlinks/symlinks would let writes reach the cache or another browser.
-          // Exclude generated/signed-store metadata from the source without ever
-          // deleting it there. Chrome will build its own indexes in this copy.
-          // Filter only the root, so Node can copy each subtree natively.
-          // An async filter walks thousands of files through JS and can
-          // consume the whole Chrome startup budget on emulated CPUs.
-          for (const name of fs.readdirSync(sourcePath)) {
-            if (name === "_metadata") continue;
-            fs.cpSync(path.join(sourcePath, name), path.join(stagingPath, name), {
-              recursive: true,
-              dereference: true,
-              mode: fs.constants.COPYFILE_FICLONE,
-            });
+          // Node's cpSync can call fchown even for same-owner files, killing
+          // Chrome setup under systemd's @chown filter. Copy only the bytes
+          // into private, writable files, keeping browser writes off the cache.
+          function copyExtension(source, destination) {
+            for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+              // Chrome regenerates store metadata in the private copy.
+              if (source === sourcePath && entry.name === "_metadata") continue;
+              const src = path.join(source, entry.name);
+              const dst = path.join(destination, entry.name);
+              const type = entry.isSymbolicLink() ? fs.statSync(src) : entry;
+              if (type.isDirectory()) {
+                fs.mkdirSync(dst, { mode: 0o700 });
+                copyExtension(src, dst);
+              } else if (type.isFile()) {
+                fs.writeFileSync(dst, fs.readFileSync(src), { mode: 0o600 });
+              } else {
+                throw new Error(`Invalid extension file: ${src}`);
+              }
+            }
           }
-          // A read-only cache must still produce a writable private install.
-          await fs.promises.chmod(stagingPath, 0o700);
+          copyExtension(sourcePath, stagingPath);
           const manifestPath = path.join(stagingPath, "manifest.json");
           const manifest = JSON.parse(await fs.promises.readFile(manifestPath, "utf8"));
           if (!Object.hasOwn(manifest, "key")) {
@@ -2707,18 +2711,6 @@ async function loadUnpackedExtensionsIntoBrowser(
               });
             } finally {
               await session.detach();
-            }
-          }
-          // Writable subdirectories also let shutdown remove the private tree.
-          // Finish the private tree before loading extension workers. Yielding
-          // once per directory here lets the first busy worker starve setup
-          // of larger extensions on a single CPU.
-          for (const entry of fs.readdirSync(stagingPath, {
-            recursive: true,
-            withFileTypes: true,
-          })) {
-            if (entry.isDirectory()) {
-              fs.chmodSync(path.join(entry.parentPath, entry.name), 0o700);
             }
           }
           // Publish only a complete copy. Reinvocation must neither accept a
