@@ -6,6 +6,18 @@ A [Crawl](https://github.com/ArchiveBox/ArchiveBox/blob/dev/archivebox/crawls/mo
 
 In the ArchiveBox Python shell, use `snapshot.archiveresult_set` to inspect the results for a snapshot. A single plugin can run several hooks, so include `hook_name` when checking which one produced a file.
 
+<!-- Run the example in a real collection without installing Django in the plugin environment.
+```bash
+set -eu
+collection="$(mktemp -d)"
+trap 'rm -rf "$collection"' EXIT
+cd "$collection"
+app=(uv run --no-project --with 'archivebox>=0.9.80rc1' archivebox)
+"${app[@]}" init --quick
+"${app[@]}" manage shell <<'PYTHON'
+```
+-->
+<!--pytest-codeblocks:cont-->
 ```python
 from archivebox.core.models import Snapshot
 
@@ -16,6 +28,12 @@ if snapshot:
         for path, metadata in result.output_files.items():
             print(path, metadata)
 ```
+<!--pytest-codeblocks:cont-->
+<!--
+```bash
+PYTHON
+```
+-->
 
 `output_files` maps relative paths to file metadata. `output_json` holds structured data such as headers or redirects. In [templates](templates.md), use `snapshot_results` to load the file manifests for selected plugins.
 
