@@ -114,10 +114,10 @@ def capture(script, extract):
     navigation = read_source_navigation(args.url, root)
     parsed = urlsplit(navigation.get("finalUrl") or args.url)
     host = parsed.hostname or ""
-    if parsed.scheme != "https" or not any(
+    if parsed.scheme != gate["scheme"] or not any(
         host == d or host.endswith("." + d) for d in gate["domain"]
     ):
-        return emit_archive_result_record("noresults", gate["noresults"])
+        return emit_archive_result_record("skipped", gate["noresults"])
     api = PublicAPI(root / name, getattr(options, name.upper() + "_TIMEOUT"))
     try:
         entry = extract(parsed, api)

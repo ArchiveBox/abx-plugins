@@ -892,11 +892,12 @@ def capture(script, pattern, **fields):
     url = navigation.get("finalUrl") or args.url
     parsed = urlsplit(url)
     host = parsed.hostname or ""
-    if (
-        parsed.scheme != "https"
-        or not any(host == d or host.endswith("." + d) for d in gate["domain"])
-        or not re.match(pattern, parsed.path + "?" + parsed.query)
+    if parsed.scheme != gate["scheme"] or not any(
+        host == d or host.endswith("." + d) for d in gate["domain"]
     ):
+        return emit_archive_result_record("skipped", gate["noresults"])
+    # The configured domain can match even when the page isn't a post.
+    if not re.match(pattern, parsed.path + "?" + parsed.query):
         return emit_archive_result_record("noresults", gate["noresults"])
     items = []
     if name == "reddit" and host == "embed.reddit.com":

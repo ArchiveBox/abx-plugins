@@ -24,7 +24,7 @@ def check_url_hook(plugin, tmp_path, *, saved=False):
         (
             "https://news.ycombinator.com/item?id=1",
             "true",
-            "noresults",
+            "skipped",
             pattern["noresults"],
         ),
         (url, "false", "skipped", f"{name.upper()}_ENABLED=False"),
