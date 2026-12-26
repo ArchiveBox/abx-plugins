@@ -246,6 +246,35 @@ def test_real_scan_preserves_dfdu_sizes_and_isolates_paths(binary, tmp_path):
     assert destination.read_bytes() == old
 
 
+def test_scan_with_stricter_service_limit(binary, tmp_path):
+    config = {"DATA_DIR": str(ROOT / "templates"), "TMP_DIR": str(tmp_path)}
+    destination = scan.cache_dir(config) / "pending" / "scan.sqlite3"
+    # Lower the hard limit in a child so the rest of the suite can still
+    # create larger files. Workers cannot raise a service's hard limit.
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+from pathlib import Path
+import resource, sys
+from abx_plugins.plugins.storage.scan import scan
+resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 1024**2,) * 2)
+scan(*map(Path, sys.argv[1:]))
+""",
+            config["DATA_DIR"],
+            str(binary),
+            str(destination),
+        ],
+        check=True,
+    )
+    entries = {row["path"]: row for row in scan.browse(config)["entries"]}
+    assert (
+        entries["index.html"]["apparent"]
+        == (ROOT / "templates/index.html").stat().st_size
+    )
+
+
 def test_directory_paging_filter_and_background_refresh(tmp_path):
     collection = tmp_path / "collection"
     collection.mkdir()
