@@ -18,6 +18,8 @@ img{width:100%;display:block;border-radius:12px;object-fit:contain;max-height:70
 .split:has(>img){display:grid;gap:26px;grid-template-columns: minmax(0,var(--cover,32%)) minmax(0,1fr)}
 @media(max-width:600px){main{margin:10px auto}.split:has(>img){display:block}.split>img{max-height:310px;margin-bottom:18px}}
 @media(max-height:320px){body main.split:has(>img){display:grid;grid-template-columns:35% 1fr;gap:12px}main.split>img{max-height:85vh}main.split h1{font-size:22px}}
+/* Include the post's bottom margin when reporting its height to the snapshot. */
+body { display: flow-root; }
 </style>
 <header>{{ plugin_icon }}<strong>{{ title }}</strong><a id="json">View JSON</a></header>
 <main></main>
@@ -137,3 +139,4 @@ async function render(draw) {
   }
 }
 </script>
+{% include "includes/preview_height.html" %}

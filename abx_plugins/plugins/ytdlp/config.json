@@ -176,7 +176,7 @@
   "category": "media",
   "display_order": 40,
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "YouTube-DL",
+  "snapshot_display_name": "yt-dlp",
   "archive_result_aliases": [
     "yt-dlp",
     "youtube-dl"

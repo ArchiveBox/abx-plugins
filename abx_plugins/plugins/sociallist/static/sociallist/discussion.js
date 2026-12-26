@@ -40,6 +40,15 @@ const observer = new IntersectionObserver(async entries => {
 }, {rootMargin: '250px'});
 
 function select(card) {
+    // YouTube's thread is already attached to the saved player. Replace the
+    // history entry so Back doesn't reopen the same thread in a loop.
+    if (card?.dataset.pluginName === 'youtube' && !location.hash.includes('?')) {
+        const player = document.querySelector('.thumb-card[data-plugin-name="ytdlp"][data-output-path]');
+        if (player && outputs.has(player.dataset.outputPath)) {
+            location.replace('#' + player.dataset.outputPath.split('/').map(encodeURIComponent).join('/'));
+            return;
+        }
+    }
     footer.hidden = !outputs.has(card?.dataset.outputPath);
     if (footer.hidden || !header) return;
     // Move the original panel so switching outputs preserves expanded replies

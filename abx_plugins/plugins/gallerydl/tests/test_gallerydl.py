@@ -164,6 +164,28 @@ def test_handles_non_gallery_url():
         assert result_json["output_str"] == "No gallery found", result_json
 
 
+def test_staticfile_present_skips(
+    tmp_path, real_staticfile_output, local_staticfile_urls
+):
+    """A static file must not match a successful gallerydl search."""
+    url = local_staticfile_urls["json"]
+    snapshot = real_staticfile_output(tmp_path, url, "gallerydl-static")
+    output = snapshot / "gallerydl"
+    output.mkdir()
+    result = subprocess.run(
+        [str(GALLERYDL_HOOK), "--url", url],
+        cwd=output,
+        env={**os.environ, "SNAP_DIR": str(snapshot)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "noresults", record
+    assert record["output_str"] == "staticfile already handled"
+
+
 def test_config_save_gallery_dl_false_skips(tmp_path):
     """Report a skipped capture without installing gallery-dl."""
     lib = tmp_path / "lib"

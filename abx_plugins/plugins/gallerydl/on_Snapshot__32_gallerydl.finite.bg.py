@@ -310,7 +310,7 @@ def main(url: str):
                 "Skipping gallery-dl - staticfile extractor already downloaded this",
                 file=sys.stderr,
             )
-            emit_archive_result_record("succeeded", "staticfile already handled")
+            emit_archive_result_record("noresults", "staticfile already handled")
             sys.exit(0)
 
         cache = DownloadCache.for_media(OUTPUT_DIR, config, url)
