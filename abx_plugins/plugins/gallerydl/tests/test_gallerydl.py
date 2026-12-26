@@ -165,7 +165,9 @@ def test_handles_non_gallery_url():
 
 
 def test_staticfile_present_skips(
-    tmp_path, real_staticfile_output, local_staticfile_urls
+    tmp_path,
+    real_staticfile_output,
+    local_staticfile_urls,
 ):
     """A static file must not match a successful gallerydl search."""
     url = local_staticfile_urls["json"]
