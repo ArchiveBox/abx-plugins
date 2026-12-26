@@ -142,7 +142,25 @@ def has_response_trailers(url: str) -> bool:
     )
 
 
-def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
+def document_used_cookies(warc_path: Path) -> bool | None:
+    # Read just the first document request, before the response body or
+    # any page requisites. Cookies set by the response don't count.
+    from warcio.archiveiterator import ArchiveIterator
+    from warcio.exceptions import ArchiveLoadFailed
+
+    try:
+        with warc_path.open("rb") as stream:
+            for record in ArchiveIterator(stream):
+                if record.rec_type == "request" and record.http_headers:
+                    return bool(record.http_headers.get_header("Cookie"))
+                if record.rec_type == "response":
+                    break
+    except (OSError, EOFError, ValueError, ArchiveLoadFailed):
+        pass
+    return None
+
+
+def save_wget(url: str, binary: str, metadata: dict) -> tuple[bool, str | None, str]:
     """
     Archive URL using wget.
 
@@ -180,6 +198,7 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
     if user_agent:
         cmd.append(f"--user-agent={user_agent}")
 
+    warc_path = None
     if warc_enabled:
         warc_dir = Path("warc")
         warc_dir.mkdir(exist_ok=True)
@@ -230,6 +249,11 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
             log = (timed_out.stderr or b"").decode("utf-8", "replace")
             error = f"Timed out after {timeout} seconds"
         print(log, file=sys.stderr, end="")
+
+        if warc_path is not None:
+            sent = document_used_cookies(warc_path.with_suffix(".warc.gz"))
+            if sent is not None:
+                metadata["cookies_used"] = sent
 
         # A nonzero exit or timeout alone is not a failed capture: exit 8 means
         # *any* fetched URL got an HTTP error, including a 404 favicon or
@@ -297,16 +321,19 @@ def main(url: str):
         binary = config.WGET_BINARY
 
         # Run extraction
-        success, output, error = save_wget(url, binary)
+        metadata = {}
+        success, output, error = save_wget(url, binary, metadata)
 
         if success:
             status = "noresults" if output == "No files downloaded" else "succeeded"
             # Success - emit ArchiveResult
-            emit_archive_result_record(status, rel_output(output) or "")
+            emit_archive_result_record(
+                status, rel_output(output) or "", output_json=metadata
+            )
             sys.exit(0)
         else:
             print(f"ERROR: {error}", file=sys.stderr)
-            emit_archive_result_record("failed", error or "")
+            emit_archive_result_record("failed", error or "", output_json=metadata)
             sys.exit(1)
 
     except Exception as e:

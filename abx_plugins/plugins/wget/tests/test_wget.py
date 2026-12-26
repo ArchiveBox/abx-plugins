@@ -853,5 +853,38 @@ def test_config_user_agent(httpserver):
         assert (tmpdir / result_json["output_str"]).is_file(), result_json
 
 
+def test_wget_reports_only_sent_cookies(tmp_path, httpserver):
+    jar = tmp_path / "cookies.txt"
+    jar.write_text(
+        "# Netscape HTTP Cookie File\nlocalhost\tFALSE\t/members\tFALSE\t0\treader\tmember\n"
+    )
+    for path, sent in [("/public", False), ("/members", True)]:
+        httpserver.expect_request(path).respond_with_data(
+            "<title>Library</title>", content_type="text/html"
+        )
+        root = tmp_path / path[1:]
+        root.mkdir()
+        result = subprocess.run(
+            [str(WGET_HOOK), f"--url={httpserver.url_for(path)}"],
+            cwd=root,
+            env={**os.environ, "WGET_COOKIES_FILE": str(jar), "SNAP_DIR": str(root)},
+            text=True,
+            capture_output=True,
+            timeout=30,
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record is not None and record["status"] == "succeeded"
+        assert record["output_json"] == {"cookies_used": sent}
+        assert (
+            bool(
+                next(req for req, _ in httpserver.log if req.path == path).cookies.get(
+                    "reader"
+                )
+            )
+            is sent
+        )
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
