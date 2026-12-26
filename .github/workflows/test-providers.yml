@@ -338,6 +338,11 @@ jobs:
           # connections. The shared cache replays a 522 for Ghostarchive and
           # even a cold proxy returns 403 for the Reddit embed.
           case "$TEST_PATH" in
+            abx_plugins/plugins/github/tests/test_github_public.py)
+              # The public hook makes anonymous REST requests. Use Lime's
+              # egress instead of sharing a hosted runner's anonymous quota.
+              export no_proxy="${no_proxy//,api.github.com,/,}" NO_PROXY="${NO_PROXY//,api.github.com,/,}"
+              ;;
             abx_plugins/plugins/archiveimport/*) host=ghostarchive.org ;;
             abx_plugins/plugins/reddit/*) host=embed.reddit.com ;;
           esac
