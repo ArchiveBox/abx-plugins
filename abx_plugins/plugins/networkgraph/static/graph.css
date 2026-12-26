@@ -317,16 +317,6 @@
   }
 }
 
-#caption button.openOverlap {
-  color: #234f77;
-  font: 600 12px system-ui;
-  max-width: 48vw;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  white-space: nowrap;
-  padding: 1px 6px;
-  min-height: 23px;
-}
 :root {
   font: 14px/1.38 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   color: #1c3247;
@@ -1212,8 +1202,7 @@ dialog input {
   box-shadow: 0 2px 10px #1b375506;
   z-index: 4;
 }
-#explorer nav button,
-#layer {
+#explorer nav button {
   font-size: 13px;
   min-height: 34px;
 }
@@ -1258,16 +1247,6 @@ dialog input {
   font-weight: 700;
   color: #40617e;
   letter-spacing: 1px;
-}
-#layer {
-  border-radius: 5px;
-  border: 1px solid #d0dbe7;
-  color: #183c5e;
-  background: #fff;
-  padding: 4px 9px;
-  font-family: inherit;
-  font-weight: 550;
-  max-width: 205px;
 }
 #explorer #stage {
   border: 0;
@@ -1436,9 +1415,6 @@ dialog input {
   #explorer #metrics {
     margin: 0;
   }
-  #explorer #layer {
-    max-width: 165px;
-  }
 }
 @media (max-width: 850px) {
   #explorer #metrics {
@@ -1449,9 +1425,6 @@ dialog input {
   }
   #explorer nav:before {
     display: none;
-  }
-  #explorer #layer {
-    max-width: 125px;
   }
   #explorer #caption {
     gap: 5px 10px;
@@ -1482,17 +1455,10 @@ dialog input {
     gap: 4px;
     padding: 5px;
   }
-  #explorer nav button,
-  #explorer #layer {
+  #explorer nav button {
     font-size: 11px;
     min-height: 30px;
     padding: 4px 6px;
-  }
-  #explorer #layer {
-    max-width: 110px;
-    flex-shrink: 1;
-    min-width: 72px;
-    padding-right: 1px;
   }
   #explorer #back {
     min-width: 17px;
@@ -1567,35 +1533,6 @@ dialog input {
   }
 }
 
-#explorer #metrics .mixPicker {
-  color: #184b72;
-  padding: 2px 8px;
-  min-height: 30px;
-  max-width: 26vw;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 620;
-}
-
-@media (max-width: 620px) {
-  #explorer #layer {
-    max-width: 122px;
-  }
-}
-
-@media (min-width: 621px) and (max-width: 850px) {
-  #explorer #layer {
-    max-width: 152px;
-  }
-}
-@media (max-height: 500px) {
-  #explorer:has(#layer option[value="overlaps"]:checked) {
-    min-height: 320px;
-  }
-  #explorer:has(#layer option[value="overlaps"]:checked) #plot {
-    min-height: 0;
-  }
-}
 #explorer {
   min-height: 0;
 }
@@ -1655,6 +1592,7 @@ dialog input {
     max-width: 100%;
   }
 }
+#networkgraph-ui #metrics[hidden],
 #networkgraph-ui #scope:empty {
   display: none;
 }
@@ -1664,4 +1602,29 @@ dialog input {
 }
 #networkgraph-ui #plot {
   touch-action: none;
+}
+
+#networkgraph-ui #scope .domainFocus {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 10px;
+  background: #e7f2ff;
+  border-radius: 6px;
+  color: #124d84;
+  font-weight: 750;
+}
+#networkgraph-ui #scope .domainFocus small {
+  font-size: 12px;
+  font-weight: 500;
+  color: #365f83;
+}
+#plot[aria-busy="true"],
+#plot[aria-busy="true"] button {
+  cursor: progress;
+}
+@media (max-width: 740px) {
+  #networkgraph-ui #scope .domainFocus small {
+    display: none;
+  }
 }

@@ -117,7 +117,7 @@ function trackLink(node, e, key, title) {
 let branch = null;
 function zoomFromSnapshot() {
   if (parent.history.state?.networkgraph) return goBack();
-  navigate(route(-1, "domains") + "?zoom=" + encodeURIComponent(domain(focus)));
+  navigate(route() + "?zoom=" + encodeURIComponent(domain(focus)));
 }
 function focusLinks(next) {
   branch =
@@ -191,7 +191,7 @@ function detailGraph() {
     top = $("direct");
   if (!cachedLinks) {
     cachedLinks = directLinks(focus);
-    if (!options().has("relation") && !cachedLinks.some((e) => e.kind === "links")) {
+    if (!cachedLinks.some((e) => e.kind === "links" && !background(e.u))) {
       relation = cachedLinks.some((e) => e.kind === "crawl")
         ? "crawl"
         : cachedLinks.some((e) => e.kind === "other")
@@ -200,8 +200,10 @@ function detailGraph() {
       if (relation === "other") showAux = true;
     }
   }
-  const valid = (e) => showAux || !e.u || !background(e.u);
-  const direct = cachedLinks.filter((e) => e.kind === relation);
+  // Keep parent IDs as fallback evidence. Mixing them into extracted
+  // link counts would count a crawled hyperlink twice.
+  const valid = (e) => (e.kind === relation ? showAux || !e.u || !background(e.u) : showAux && e.kind !== "crawl");
+  const direct = cachedLinks.filter((e) => e.kind !== "crawl" || relation === "crawl");
   const visible = direct.filter(valid);
   const filtered = visible.filter((e) => linkFilter === "all" || e.status === linkFilter);
   const redirects = filtered.filter((e) => e.dir === "in" && redirected(e));
@@ -216,31 +218,9 @@ function detailGraph() {
   if (branch) $("back").disabled = false;
   const incoming = items.filter((e) => e.dir === "in"),
     outgoing = items.filter((e) => e.dir === "out");
-  $("filter").hidden = !direct.some((e) => !valid(e) || (e.u && background(e.u)));
+  $("filter").hidden = !showAux && !direct.some((e) => !valid(e) || (e.u && background(e.u)));
   $("filter").textContent = showAux ? "Hide noise" : "Show all URLs";
   top.replaceChildren();
-  const type = $("layer");
-  type.replaceChildren();
-  for (const [key, title] of [
-    ["links", "Page links"],
-    ["other", "Other references"],
-    ["crawl", "Crawl history"],
-  ]) {
-    const n = cachedLinks.filter(
-      (e) => e.kind === key && (key === relation ? valid(e) : key !== "links" || !background(e.u))
-    ).length;
-    const option = el(type, "option", "", title + " (" + num(n) + ")");
-    option.value = key;
-    option.selected = relation === key;
-    option.disabled = !cachedLinks.some((e) => e.kind === key) && key !== relation;
-  }
-  type.onchange = () => {
-    branch = null;
-    relation = type.value;
-    linkFilter = "all";
-    showAux = relation === "other";
-    rebuild();
-  };
   for (const key of ["archived", "record", "indexed"]) {
     const list = visible.filter(
       (e) =>
@@ -306,7 +286,6 @@ function detailGraph() {
         for (const e of directLinks(i)) {
           if (
             e.dir !== prior.dir ||
-            e.kind !== relation ||
             !valid(e) ||
             visited.has(e.other) ||
             (linkFilter !== "all" && e.status !== linkFilter)
@@ -376,7 +355,8 @@ function detailGraph() {
     const list = side ? outgoing : incoming;
     const direction = side ? "Outgoing" : "Incoming";
     let count = num(list.length) + " " + direction.toLowerCase();
-    const total = direct.filter((e) => e.dir === (side ? "out" : "in")).length;
+    if (relation === "crawl" && !showAux) count += " via crawl";
+    const total = direct.filter((e) => (showAux || e.kind === relation) && e.dir === (side ? "out" : "in")).length;
     if (relation === "links" && !branch && linkFilter === "all") {
       // A compact collection record verifies some destinations even if
       // the complete outgoing list cannot be read from archive storage.

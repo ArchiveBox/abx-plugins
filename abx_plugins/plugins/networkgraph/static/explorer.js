@@ -26,11 +26,10 @@ const rows = [],
   hosts = [],
   icons = [],
   saved = Object.create(null),
-  all = [],
-  communities = {};
+  all = [];
 let scope,
   focus,
-  view,
+  communities,
   depth,
   showAux,
   zo = 1,
@@ -243,7 +242,6 @@ function scopeOf() {
     }
   }
   // Combine crawl evidence and confirmed DOM links once per source URL.
-  // Keep the two original layers available for inspecting provenance.
   const combined = new Map();
   for (const [k, list] of crawl) combined.set(k, new Set(list.sources));
   for (const [k, list] of links) {
@@ -292,7 +290,17 @@ function domainSize(d) {
   return counts.get(d)?.count ?? scope?.byHost?.get(d)?.length ?? 0;
 }
 function scopeName() {
-  return filteredList ? "Matching snapshots" : "Entire collection";
+  // Sidebar selections already carry their display names alongside the
+  // filter. Sorting, pagination and opening a sidebar do not limit the set.
+  const labels = [];
+  let filtered = false;
+  for (const [key, value] of listParams) {
+    if (!value || ["view", "o", "p", "page", "sidebar", "sidebar_sort", "search_mode"].includes(key)) continue;
+    if (key.endsWith("_label")) {
+      if (listParams.has(key.slice(0, -6))) labels.push(value);
+    } else filtered = true;
+  }
+  return labels.join(" · ") || (filtered ? "Matching snapshots" : "Entire collection");
 }
 // The path follows committed navigation, never transient hover. Reuse the
 // same graph routes as node clicks so breadcrumbs retain the folder/query.
@@ -301,7 +309,7 @@ story.remove();
 function breadcrumbs() {
   const bar = $("scope"),
     opts = options(),
-    v = domainView;
+    v = openingDomain || domainView;
   bar.replaceChildren();
   bar.setAttribute("role", "navigation");
   bar.setAttribute("aria-label", "Breadcrumb");
@@ -340,10 +348,10 @@ function breadcrumbs() {
         v ? () => navigate(graphRoute().split("?")[0] + "?cluster=" + encodeURIComponent(cluster)) : null
       );
     if (v) {
-      add(
-        v.cluster ? v.cluster.caption || name(v.cluster.lead) : hosts[v.d],
-        v.levels.length || v.selected ? () => focusGroup(v, []) : null
-      );
+      const badge = add(hosts[v.d], v.levels.length || v.selected ? () => focusGroup(v, []) : null);
+      badge.classList.add("domainFocus");
+      badge.prepend(el(badge, "small", "", openingDomain ? "Opening" : "Focused on"));
+      el(badge, "small", "", num(domainSize(v.d)) + " snapshots");
       for (let j = 0; j < v.levels.length; j++) {
         const i = byID.get(v.levels[j]);
         add(
@@ -352,17 +360,14 @@ function breadcrumbs() {
         );
       }
       if (v.selected) add(v.selected.caption || name(v.selected.i), () => page(v.selected.i), url(v.selected.i));
-    } else if (view === "overlaps" && opts.has("site")) {
-      add(opts.get("site"), opts.has("group") ? () => navigate(overlapURL(hostIndex.get(opts.get("site")))) : null);
-      if (opts.has("group")) add(opts.get("group") + " cluster");
     } else if (opts.has("center")) add(opts.get("center"));
   }
   story.removeAttribute("aria-current");
   bar.lastElementChild.setAttribute("aria-current", "page");
   $("metrics").hidden = focus >= 0 || !!v;
 }
-function route(s = -1, v = "") {
-  return "#collection" + (s >= 0 ? "/snapshot/" + rows[s][0] : v ? "/" + v : "");
+function route(s = -1) {
+  return "#collection" + (s >= 0 ? "/snapshot/" + rows[s][0] : "");
 }
 // The viewer runs in a same-origin srcdoc. Its own hash is invisible in
 // the address bar. Keep the list query (including smart folders) intact.
@@ -392,7 +397,6 @@ function goBack() {
   if (focus >= 0 && branch) return focusLinks(null);
   if (parent.history.state?.networkgraph) return parent.history.back();
   if (domainView || (focus < 0 && zo > 1)) return fitMap();
-  if (layout?.graph?.single) return navigate(overlapURL(layout.graph.center));
   writeRoute(route());
   render();
 }
@@ -423,13 +427,6 @@ async function render() {
   }
   focus = byID.get(root) ?? -1;
   if (!scope.keep.has(focus)) focus = -1;
-  view = ["links", "crawl", "domains", "urls", "overlaps"].includes(parts.at(-1))
-    ? parts.at(-1)
-    : scope.combined.size
-    ? "combined"
-    : scope.links.size
-    ? "links"
-    : "domains";
   if (focus >= 0) {
     const i = focus;
     // ResizeObserver and late worker responses can otherwise render the
@@ -437,7 +434,7 @@ async function render() {
     reading = true;
     layout = null;
     cachedLinks = null;
-    $("find").disabled = $("layer").disabled = true;
+    $("find").disabled = true;
     $("scope").replaceChildren();
     $("metrics").hidden = true;
     resetZoom();
@@ -455,10 +452,9 @@ async function render() {
     if (id !== renderID || hash !== graphRoute()) return;
     reading = false;
   }
-  $("find").disabled = $("layer").disabled = false;
+  $("find").disabled = false;
   if (focus >= 0) {
-    view = "snapshot";
-    discovery = { done: finished, hadLinks: directLinks(focus).some((e) => e.kind === "links") };
+    discovery = { done: finished, hadLinks: directLinks(focus).some((e) => e.kind === "links" && !background(e.u)) };
   }
   depth = 1;
   targetDepth = [1, 2, 3].includes(+opts.get("hops")) ? +opts.get("hops") : 3;
@@ -489,39 +485,12 @@ async function render() {
       );
   $("views").hidden = $("hopLabel").hidden = focus < 0;
   $("metrics").hidden = focus >= 0;
-  $("layer").replaceChildren();
-  if (focus < 0)
-    for (const [v, label] of [
-      ["combined", "Connections"],
-      ["overlaps", "Cluster overlaps"],
-      ["crawl", "Crawl history"],
-      ["links", "Page links"],
-      ["domains", "Domain sizes"],
-      ["urls", "URL clusters"],
-    ]) {
-      const option = el($("layer"), "option", "", label);
-      option.value = v;
-      option.selected = view === v;
-      option.disabled =
-        ((v === "combined" || v === "overlaps") && !scope.combined.size) ||
-        (v === "crawl" && !scope.crawl.size) ||
-        (v === "links" && !scope.links.size);
-    }
-  $("layer").onchange = () => {
-    const d = domainView?.d;
-    navigate(
-      $("layer").value === "overlaps" && layout.groups.get(d)?.mix?.length > 1
-        ? overlapURL(d)
-        : route(-1, $("layer").value === "combined" ? "" : $("layer").value)
-    );
-  };
-  $("find").title = focus < 0 && view !== "urls" ? "Find a domain" : "Find a page or URL";
+  $("find").title = focus < 0 ? "Find a domain" : "Find a page or URL";
   $("prev").title = focus >= 0 ? "Previous snapshot" : "Previous folder";
   $("next").title = focus >= 0 ? "Next snapshot" : "Next folder";
   $("shuffle").title = focus >= 0 ? "Random snapshot" : "Random folder";
   document.title = (focus >= 0 ? short(name(focus), 56) : scopeName()) + " · ArchiveBox Graph";
   if (focus >= 0) {
-    if (["links", "crawl", "other"].includes(opts.get("relation"))) relation = opts.get("relation");
     if (Object.hasOwn(typeName, opts.get("status"))) linkFilter = opts.get("status");
     const dir = ["in", "out"].includes(opts.get("dir")) ? opts.get("dir") : undefined;
     const d = opts.has("host") ? hostId(opts.get("host")) : undefined;
@@ -537,7 +506,7 @@ async function render() {
 }
 function rebuild(sync = true) {
   if (sync && focus >= 0) {
-    const opts = new URLSearchParams({ relation });
+    const opts = new URLSearchParams();
     if (showAux) opts.set("all", "1");
     if (targetDepth !== 3) opts.set("hops", targetDepth);
     if (linkFilter !== "all") opts.set("status", linkFilter);
@@ -545,10 +514,10 @@ function rebuild(sync = true) {
     if (branch?.d != null) opts.set("host", hosts[branch.d]);
     if (branch?.redirect) opts.set("redirect", "1");
     if (branch?.offset) opts.set("offset", branch.offset);
-    writeRoute(route(focus) + "?" + opts);
+    writeRoute(route(focus) + (opts.size ? "?" + opts : ""));
   }
   if (reading) return;
-  if (view === "snapshot")
+  if (focus >= 0)
     Array.from($("views").children).forEach((b, i) => b.classList.toggle("active", i === targetDepth - 1));
   $("filter").textContent = showAux ? "Hide noise" : "Show all URLs";
   $("filter").classList.toggle("active", showAux);
@@ -647,7 +616,7 @@ function domainsMenu(specific = null, title = "Find domain") {
         p,
         hosts[d],
         n ? num(n) + " snapshots" : "Linked destination",
-        g?.urls?.length ? num(g.counts?.size ?? new Set(g.urls.map((v) => v.u[6] || v.u)).size) + " URLs" : "",
+        g?.links.length ? num(g.links.length) + " connections" : "",
         () => {
           dialog.close();
           if (focus < 0 && scope.byHost.has(d)) zoomDomain(d);
@@ -697,14 +666,9 @@ function summary() {
     a.rel = "noreferrer";
   } else {
     el(h, "strong", "", scopeName());
-    const line =
-      view === "combined" || view === "overlaps"
-        ? num(scope.combined.size) + " domain pairs from page links and crawl history"
-        : view === "links"
-        ? "Links indexed from " + num(scope.sourcePages.length) + " of " + num(scope.total) + " snapshots"
-        : view === "crawl"
-        ? num(scope.crawl.size) + " domain pairs from crawl history"
-        : num(scope.total) + " snapshots grouped by domain · Size represents snapshot count";
+    const line = scope.combined.size
+      ? num(scope.combined.size) + " domain pairs"
+      : num(scope.total) + " snapshots grouped by domain · Size represents snapshot count";
     el(h, "div", "sub", line).title = line;
     btn(l, "Browse all domains", () => domainsMenu(scope.domains));
   }
@@ -719,13 +683,6 @@ function select(d) {
     zoomDomain(d);
     return;
   }
-  if (view === "links") {
-    const sources = layout.groups.get(d)?.urls || [];
-    if (sources.length) {
-      page(sources[0].i);
-      return;
-    }
-  }
   highlight("d" + d);
 }
 const tone = { main: "#96264c", blue: "#295f9e", teal: "#10877d", gold: "#b8791a", gray: "#869bb3" };
@@ -737,11 +694,14 @@ function draw() {
     w = map.clientWidth,
     h = map.clientHeight;
   if (w < 10 || h < 10) return;
-  if (domainView && layout && (layout.w !== w || layout.h !== h)) {
+  if (domainView && layout) {
     // The iframe changes size when the library sidebars open or close.
     // Preserve the camera center in the new plot.
     dx += (w - layout.w) / 2;
     dy += (h - layout.h) / 2;
+    Object.assign(layout, { w, h, small: w < 740 });
+    paint();
+    return;
   }
   layout = { hash: graphRoute(), w, h, small: w < 740, nodes: new Map(), edges: [], groups: new Map(), taken: [] };
   $("points").replaceChildren();
@@ -765,7 +725,7 @@ function draw() {
       .then(() => {
         if (layout === scene) {
           if (scene.graph) $("empty").hidden = true;
-          if (!domainView) restorePosition(scene);
+          if (!domainView && !openingDomain) restorePosition(scene);
         }
       })
       .catch((e) => {
@@ -881,33 +841,13 @@ function* domainEdges(records) {
 }
 async function overview(refresh = false) {
   const scene = layout;
-  if (view === "urls" && scope.total) {
-    if (!catalogDone) await (connectedPages ??= loadConnected());
-    if (scene !== layout) return;
-    if (!scope.items.length) {
-      metrics([
-        [scope.total, "snapshots"],
-        [0, "connected pages"],
-      ]);
-      blank("No connected pages");
-      return;
-    }
-    return urlCommunities();
-  }
   // Keep the last complete graph interactive while the worker partitions
   // newly indexed links. Never mix two sets of community indices.
   const groups = refresh ? new Map() : scene.groups;
-  const records =
-    view === "combined" || view === "overlaps"
-      ? scope.combined
-      : view === "links"
-      ? scope.links
-      : view === "crawl"
-      ? scope.crawl
-      : new Map();
+  const records = scope.combined;
   const graphEdges = [];
   function ensure(d) {
-    if (!groups.has(d)) groups.set(d, { d, id: d, n: domainSize(d), links: [], out: 0, weight: 0, urls: [] });
+    if (!groups.has(d)) groups.set(d, { d, id: d, n: domainSize(d), links: [], out: 0, weight: 0 });
     return groups.get(d);
   }
   if (!scope.total) {
@@ -915,7 +855,7 @@ async function overview(refresh = false) {
     blank("No matching snapshots");
     return;
   }
-  if (view === "domains") for (const d of scope.domains) ensure(d);
+  if (!records.size) for (const d of scope.domains) ensure(d);
   for (const l of domainEdges(records)) {
     const { a, b } = l;
     graphEdges.push(l);
@@ -927,13 +867,6 @@ async function overview(refresh = false) {
     source.weight += Math.log2(1 + l.strength);
     target.weight += Math.log2(1 + l.strength);
   }
-  // Collect linked paths once per source, independent of its fan-out.
-  if (view === "links")
-    for (const i of scope.sourcePages)
-      for (const u of rowsFor(i)) {
-        if (u[0] !== rows[i][1] && !background(u) && domLink(u) && !scope.repeated(i, u) && groups.has(u[0]))
-          groups.get(u[0]).urls.push({ i, u });
-      }
   let partition = null;
   if (graphEdges.length) {
     // Recompute communities from the selected graph as the stream grows.
@@ -943,8 +876,8 @@ async function overview(refresh = false) {
     // overlap when one page supplies both a DOM link and a crawl parent.
     const observed = graphEdges.map((e) => {
       const k = pairKey(e.a, e.b);
-      const crawl = view === "links" ? 0 : scope.crawl.get(k)?.sources?.size ?? scope.crawl.get(k)?.length ?? 0;
-      const links = view === "crawl" ? 0 : scope.links.get(k)?.sources.size || 0;
+      const crawl = scope.crawl.get(k)?.sources?.size ?? scope.crawl.get(k)?.length ?? 0;
+      const links = scope.links.get(k)?.sources.size || 0;
       return [index.get(e.a), index.get(e.b), e.strength, e.sources, crawl, links];
     });
     const diversity = ids.map((d) => counts.get(d)?.hosts || 1);
@@ -979,10 +912,9 @@ async function overview(refresh = false) {
     for (const [i, d] of ids.entries()) {
       const g = groups.get(d);
       g.parent = order.get(g.parent);
-      g.mix = data.mix[i].map(([k, share, peers]) => ({
+      g.mix = data.mix[i].map(([k, share]) => ({
         k: order.get(k),
         share,
-        peers: peers.map(([j, w]) => [ids[j], w]),
       }));
     }
     // Resolve a bookmarked domain against the current scope after
@@ -996,14 +928,7 @@ async function overview(refresh = false) {
         $("back").disabled = false;
       }
     }
-    if (!refresh) communities[view] = partition;
-  }
-  if (view === "overlaps") {
-    if (!graphEdges.length) {
-      blank("No overlapping clusters in this selection");
-      return;
-    }
-    return overlapMap(groups, graphEdges, partition);
+    if (!refresh) communities = partition;
   }
   return mapDomains(groups, graphEdges, partition, refresh, records);
 }
@@ -1023,15 +948,9 @@ function bind() {
     rebuild();
   };
   $("find").onclick = () =>
-    view === "overlaps"
-      ? layout.graph?.single && !domainView
-        ? contributors()
-        : chooseOverlap()
-      : focus >= 0
+    focus >= 0
       ? linkList(cachedLinks, "All indexed connections")
-      : view === "urls"
-      ? stories()
-      : domainsMenu(clusterIndex != null ? communities[view][clusterIndex] : null);
+      : domainsMenu(clusterIndex != null ? communities[clusterIndex] : null);
 
   $("menu").addEventListener("click", (e) => {
     if (e.target.closest("button,a")) $("menu").hidePopover();
@@ -1047,10 +966,10 @@ function bind() {
   });
   $("how").onclick = () => {
     const lines = [
-      "Leiden groups domains by their link patterns. Cluster overlaps estimates how much of a domain’s weighted connection strength belongs to each group. Choose a percentage to see its contributing neighbors.",
+      "Leiden groups domains by their link patterns. Ring colors show the share of a domain’s weighted connections in each cluster.",
       "The overlap model uses connections between well-linked domains. It shows memberships with at least 2% of the modeled weight and two distinct neighbors. Gray represents background and smaller shares.",
       "The collection includes queued, paused and unfinished snapshots. Folders use ArchiveBox’s folder rules.",
-      "Crawl uses recorded parent and child IDs within the current scope. The domain view includes disconnected sites. Select a domain to inspect the snapshots and the direction of its connections.",
+      "Dotted arrows show pages discovered by following a link during a crawl.",
       "Page links include " +
         num(scope.sourcePages.length) +
         " indexed sources in this scope. A hollow node represents a linked destination without a snapshot in scope. Queries are removed for display.",

@@ -2,9 +2,7 @@
 // The enclosing viewer supplies the list URL, including the active folder and
 // search. Every page, file lookup and drill-down uses that same selection.
 const { searchUrl, snapshot } = $("networkgraph-ui").dataset;
-const filteredList =
-  searchUrl &&
-  [...new URL(searchUrl, document.baseURI).searchParams.keys()].some((k) => !["view", "p", "o"].includes(k));
+const listParams = new URL(searchUrl || document.baseURI, document.baseURI).searchParams;
 async function readGraph(scan, params = {}) {
   const url = new URL("data/", document.baseURI);
   url.searchParams.set("scan", scan);
@@ -252,25 +250,24 @@ function refreshGraph(refit = false) {
     )
       return;
     cachedLinks = next;
-    if (!options().has("relation") && !branch && !discovery?.hadLinks && cachedLinks.some((e) => e.kind === "links")) {
+    if (!branch && !discovery?.hadLinks && cachedLinks.some((e) => e.kind === "links" && !background(e.u))) {
       relation = "links";
       showAux = false;
       discovery.hadLinks = true;
     }
     draw();
-  } else if (domainView && !domainView.cluster && !anim) {
-    refreshDomain(domainView);
+  } else if (domainView && !openingDomain && !anim) {
+    refreshDomain(domainView).catch(reportReadError);
   } else if (canRefreshMap()) {
     const scene = layout;
     if (scene?.refreshing || scene?.arranging) return;
     if (scope.dirty) scope = scopeOf();
     // Page links can first become available after the initial crawl map.
-    $("layer").querySelector('[value="links"]').disabled = !scope.links.size;
-    if (scene?.graph && (view === "combined" || view === "links")) {
+    if (scene?.graph) {
       // Repartitioning even occasionally can move a pointer target across
       // the screen. Keep the fitted nodes and their hit boxes until Fit or
       // navigation. New evidence still updates arrows and incident counts.
-      const records = view === "combined" ? scope.combined : scope.links;
+      const records = scope.combined;
       const graph = scene.graph;
       if (refit && (graph.changed || records !== graph.records)) {
         // Fit explicitly opts into the latest partition. Keep the current
@@ -287,10 +284,7 @@ function refreshGraph(refit = false) {
       connectDomains(graph.nodes, domainEdges(records));
       graph.pairs = records.size;
       paintGraph(graph, true);
-    } else if (
-      !scene?.graph ||
-      (view === "domains" && !graphRoute().includes("/domains") && (scope.links.size || scope.combined.size))
-    ) {
+    } else if (scope.total) {
       render();
     }
   }
@@ -324,19 +318,6 @@ function morePages() {
       })
       .finally(() => (catalogRequest = null));
   return catalogRequest;
-}
-let connectedPages;
-async function loadConnected() {
-  // Keyset through connected endpoints only. A selection with a million
-  // independent captures needs no million-node partition or force simulation.
-  let after;
-  do {
-    const page = await readGraph("catalog", { connected: 1, after });
-    addRecords(page.records);
-    after = page.cursor;
-  } while (after);
-  indexCatalog();
-  scope = scopeOf();
 }
 function domainPage(d, more = false) {
   if (!counts.has(d) || (!more && domainCursors.has(d))) return;
@@ -375,7 +356,7 @@ async function expandDomain(d, ticket, selected) {
     await Promise.all(targets.slice(n, n + 2).map((i) => loadRoot(rows[i][0])));
     if (active()) await refreshDomain(domainView);
   }
-  if (view === "crawl" || !active()) return;
+  if (!active()) return;
   // One representative per URL first. Bound interactive reads even for
   // very large sites; the ongoing scan supplies the remaining references.
   const sources = new Set();
