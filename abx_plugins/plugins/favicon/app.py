@@ -7,7 +7,6 @@ from inspect import iscoroutinefunction
 from asgiref.sync import sync_to_async
 from django.apps import AppConfig as DjangoAppConfig
 from django.conf import settings
-from django.core.cache import cache
 from django.http import Http404, HttpResponse
 from django.urls import path, resolve, reverse
 from django.utils.decorators import sync_and_async_middleware
@@ -62,22 +61,13 @@ def domain_favicon_url(domain):
     return reverse("domain-favicon", args=[domain])
 
 
-def domain_favicon(host, domain):
-    # Look up only visible icons. Cache the bytes, including short-lived misses,
-    # so neither repeated posts nor different users reopen archive storage.
-    key = f"favicon:{domain}"
-    icon = cache.get(key)
-    if icon is None:
-        files = getattr(host, "domain_favicon_files", None)
-        icon = next(files(domain), b"") if files else b""
-        cache.set(key, icon, 300 if icon else 30)
-    return icon
-
-
 def favicon(request, domain, *, host):
     if not re.fullmatch(r"[a-zA-Z0-9._:\[\]-]{1,260}", domain):
         return HttpResponse(status=204)
-    icon = domain_favicon(host, domain.lower())
+    # This route runs before authentication. Only the host can check that a
+    # cached icon's source is still public. Older hosts cannot make that check.
+    public_icon = getattr(host, "public_domain_favicon", None)
+    icon = public_icon(domain.lower()) if public_icon else None
     if not icon:
         return HttpResponse(status=204, headers={"Cache-Control": "public, max-age=30"})
     data, content_type = icon
@@ -86,7 +76,7 @@ def favicon(request, domain, *, host):
         data,
         content_type=content_type,
         headers={
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": "public, max-age=0, must-revalidate",
             "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'",
             "X-Content-Type-Options": "nosniff",
         },
