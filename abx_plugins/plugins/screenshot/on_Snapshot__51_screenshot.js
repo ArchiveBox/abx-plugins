@@ -140,6 +140,7 @@ async function capturePages(page, viewport, maxPages, timeoutMs) {
       "Screenshot capture timed out"
     );
     await fs.promises.writeFile(tempPathFor(name), pixels);
+    return pixels;
   };
 
   // Keep the image-readiness error distinct from a compositor timeout.
@@ -148,7 +149,7 @@ async function capturePages(page, viewport, maxPages, timeoutMs) {
   const original = await measure();
   let bottom = 0;
   try {
-    await capture(OUTPUT_FILE);
+    const viewportPixels = await capture(OUTPUT_FILE);
     if (maxPages > 1 && original.height > viewport.height) {
       // Like the extension, keep the original viewport separate from the
       // top-to-bottom sequence. Reuse its pixels when already at the top.
@@ -158,7 +159,9 @@ async function capturePages(page, viewport, maxPages, timeoutMs) {
         let metrics = original;
         if (bottom === 0 && original.x === 0 && original.y === 0) {
           pending.add(name);
-          await fs.promises.copyFile(tempPathFor(OUTPUT_FILE), tempPathFor(name), fs.constants.COPYFILE_FICLONE);
+          // Node's copyFile tries to preserve ownership with fchown, which
+          // can kill the hook under systemd's @chown filter.
+          await fs.promises.writeFile(tempPathFor(name), viewportPixels);
         } else {
           await page.evaluate(async (top) => {
             window.scrollTo({ top, left: 0, behavior: "instant" });
