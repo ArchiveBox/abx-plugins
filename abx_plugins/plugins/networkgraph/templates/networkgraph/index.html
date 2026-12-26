@@ -3,9 +3,15 @@
 {% block breadcrumbs %}<div class="breadcrumbs"><a href="{{ admin_url }}">Home</a> &rsaquo; Graph Explorer</div>{% endblock %}
 {% block content_title %}{% endblock %}
 {% block content %}
+{# The admin header changes height as status panels open and wrap. Let the standalone viewer fill the remaining space. #}
+<style>
+  #content:has(> .networkgraph-viewer) { flex: 1; display: flex; flex-direction: column; padding-bottom: 0; }
+  #content > .networkgraph-viewer { flex: 1; min-height: 420px; }
+  #content > .networkgraph-viewer + br.clear { display: none; }
+</style>
 {% partialdef graph inline %}
 {# Replacing the list during a live search must also dispose of the previous workers and gesture handlers. #}
-<iframe class="networkgraph-viewer" title="Graph" style="width:100%;display:block;border:0;{% if not search_url %}height:calc(100dvh - 150px);min-height:420px{% endif %}"
+<iframe class="networkgraph-viewer" title="Graph" style="width:100%;display:block;border:0"
         srcdoc="{% filter force_escape %}<!doctype html>
 <html><head><meta charset="utf-8"><base href="{% url 'networkgraph-index' %}">
 <link rel="stylesheet" href="{% url 'networkgraph-asset' 'graph.css' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}">

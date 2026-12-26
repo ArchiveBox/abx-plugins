@@ -233,6 +233,7 @@ async function linkMap(scene, lanes, max, previous) {
           list: [],
           arcs: [],
           entry: e,
+          via: parent === root ? null : parent.key,
           count: 0,
           path: pages && e.other < 0 ? e.text : null,
           community: -1,
@@ -240,6 +241,7 @@ async function linkMap(scene, lanes, max, previous) {
         nodes.set(key, p);
         index.set(p, index.size);
       }
+      if (parent === root) p.via = null;
       p.count += count;
       p[side ? "out" : "in"] = count;
       via.set((side ? "o" : "i") + g.d, p);
@@ -297,8 +299,64 @@ async function linkMap(scene, lanes, max, previous) {
     if (data) p.group = { mix: data.mix[i].map(([k, share]) => ({ k, share })) };
   }
   if (data) links.forEach((edge, i) => (edge.weight = data.direct[i]));
+  const breadth =
+    previous?.breadth ?? (aggregate != null && !branch ? Infinity : Math.max(500, Math.sqrt(nodes.size) * 156));
   const tree = points.length ? await layoutGraph(points, links, [w, h]) : d3.quadtree();
   if (scene !== layout) return;
+  // The focus is deliberately absent from Leiden. Reserve it in the
+  // physical layout instead, and keep later hops near their actual parent.
+  const { forceSimulation, forceCollide, forceX, forceY } = await physics;
+  if (scene !== layout) return;
+  const width = Math.max(1, Math.min(w - 82, breadth * 1.4));
+  const height = Math.max(1, Math.min(h - 194, breadth));
+  const space = Math.min(width, height);
+  const radius = Math.max(21, Math.min(64, Math.sqrt((width * height) / Math.max(1, points.length)) * 0.27));
+  const positions = new Map();
+  const particles = [];
+  for (const p of points) {
+    const old = previous?.nodes.get(p.key);
+    let x = p.x * width,
+      y = p.y * height;
+    const via = positions.get(p.via);
+    if (via) {
+      // A late leaf belongs beside its hub even if that hub was pinned
+      // far from the positions in the worker's fresh solution.
+      const angle = Math.atan2(y - via.y, x - via.x);
+      x = via.x + 2 * radius * Math.cos(angle);
+      y = via.y + 2 * radius * Math.sin(angle);
+      if (p.degree === 1) p.community = via.p.community;
+    }
+    const node = { p, x, y, r: radius };
+    if (old) {
+      node.fx = node.x = old.x * width;
+      node.fy = node.y = old.y * height;
+    }
+    positions.set(p.key, node);
+    particles.push(node);
+  }
+  if (particles.some((n) => n.fx == null)) {
+    const center = { fx: 0, fy: 0, r: Math.max(45, Math.min(space * 0.22, 135)) };
+    const sim = forceSimulation([...particles, center])
+      .stop()
+      .force("x", forceX((n) => n.x).strength(0.18))
+      .force("y", forceY((n) => n.y).strength(0.18))
+      .force("collide", forceCollide((n) => n.r).iterations(3));
+    for (let tick = 0; tick < 32; tick++) {
+      sim.tick();
+      for (const n of particles)
+        if (n.fx == null) {
+          n.x = clamp(n.x, -width * 0.47, width * 0.47);
+          n.y = clamp(n.y, -height * 0.47, height * 0.47);
+        }
+    }
+    for (const { p, x, y, fx } of particles)
+      if (fx == null) {
+        tree.remove(p);
+        p.x = x / width;
+        p.y = y / height;
+        tree.add(p);
+      }
+  }
   // Community indices are local to each Leiden run. Carry colors across
   // batches by matching the members, not the worker's numeric labels.
   const colors = new Map();
@@ -344,8 +402,7 @@ async function linkMap(scene, lanes, max, previous) {
     x: w / 2,
     y: h / 2,
     base: 1,
-    breadth:
-      previous?.breadth ?? (aggregate != null && !branch ? Infinity : Math.max(500, Math.sqrt(nodes.size) * 156)),
+    breadth,
     px: 0,
     py: 0,
     total: nodes.size,
@@ -470,36 +527,22 @@ function detailGraph(previous) {
     if (branch?.dir && branch.dir !== (side ? "out" : "in")) continue;
     const list = side ? outgoing : incoming;
     const direction = side ? "Outgoing" : "Incoming";
-    let count = num(list.length) + " " + direction.toLowerCase();
+    // Match the active filters and count each referring URL once, even
+    // if several captures contain the same link.
+    const n = side ? list.length : new Set(list.map((e) => family(e.s))).size;
+    const noun = side ? "outlink" : "inlink";
+    const target = side ? "" : aggregate == null ? " to this URL" : " to this domain";
+    let count = num(n) + " " + noun + (n === 1 ? "" : "s") + target + " found";
     if (relation === "crawl" && !showAux) count += " via crawl";
-    const total = direct.filter((e) => (showAux || matches(e)) && e.dir === (side ? "out" : "in")).length;
-    if (relation === "links" && !branch && linkFilter === "all") {
-      // A compact collection record verifies some destinations even if
-      // the complete outgoing list cannot be read from archive storage.
-      const label = side
-        ? aggregate == null && linkCounts[focus] == null
-          ? "known outgoing"
-          : "outgoing"
-        : list.some((e) => e.kind === "crawl")
-        ? "incoming"
-        : "indexed incoming";
-      count = (total > list.length ? num(list.length) + " of " : "") + num(total) + " " + label;
+    if (!n && relation === "links" && !branch && linkFilter === "all") {
+      if (!side && !discovery?.done && !paused) count = "Checking inlinks…";
+      if (side && aggregate == null && linkCounts[focus] == null) count = "Outlinks unavailable";
     }
-    if (!list.length && relation === "links" && !branch && linkFilter === "all") {
-      if (!side)
-        count = total ? "Incoming hidden" : !discovery?.done && !paused ? "Checking incoming…" : "No indexed incoming";
-      else if (aggregate == null && linkCounts[focus] == null) count = "Outgoing unavailable";
-      else if (direct.some((e) => e.dir === "out")) count = "Outgoing hidden";
-    }
-    // A source URL can have multiple captures of the same link. Preserve
-    // each as evidence, but give the URL a single path in the overview.
-    const sources = !side ? new Set(list.map((e) => urlGroup[e.s])).size : 0;
-    if (!side && relation === "links" && sources < list.length && (branch || total === list.length))
-      count = num(sources) + " incoming · " + num(list.length) + (aggregate == null ? " captures" : " links");
     const title = btn($("points"), count, () => focusLinks(branch ? null : { dir: side ? "out" : "in" }), "laneTitle");
     title.disabled = !list.length;
     title.title =
       direction +
+      (n < list.length ? " · " + num(list.length) + (aggregate == null ? " captures" : " links") : "") +
       " · " +
       num(list.filter((e) => e.status === "archived").length) +
       " archived · " +

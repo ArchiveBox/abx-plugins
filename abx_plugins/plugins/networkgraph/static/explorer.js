@@ -153,6 +153,9 @@ const rowsFor = (i) => saved[i] || [];
 // Matching a script URL to an archived file does not make it an editorial link.
 const background = (u) =>
   u[4] ||
+  // Text extraction also sees embedded images (e.g. every equation
+  // in a paper). Keep actual anchors to those files as page links.
+  (u[5] === "parse_txt_urls" && /\.(?:png|jpe?g|gif|webp|avif|svg|ico)$/i.test(u[2])) ||
   /^(parse_html_urls|parse_jsonl_urls)$/.test(u[5]) ||
   /^(?:accounts?|ads|analytics|metrics|consent|cdn)\.|(?:^|\.)(ethyca|newrelic|onetrust|doubleclick|adobe|adobedtm)\.(com|net)$/i.test(
     u[1]

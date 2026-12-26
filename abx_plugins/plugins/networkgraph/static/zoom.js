@@ -26,7 +26,7 @@ function resetZoom(zooming = false) {
 // Pin coordinates in graph space, not screen pixels. Keep the scope
 // and level in the key so a domain and one of its pages cannot collide.
 const moved = new Map();
-function pins(v = domainView) {
+function pins(v = domainView || layout?.graph) {
   const id = [clusterIndex, aggregate, focus, relationKey(), v?.d, ...(v?.levels || [])].join("/");
   if (!moved.has(id)) moved.set(id, new Map());
   return moved.get(id);
@@ -48,7 +48,100 @@ function movePoint(v, p, x, y) {
   p.y = y;
   v.tree.add(p);
 }
+// Use the visible links in either direction. Membership spokes are visual
+// guides and reciprocal links should still count as a single neighbor.
+function dragWeights(v, start) {
+  const peers = new Map();
+  for (const { a, b, member } of v.strokes) {
+    if (member) continue;
+    if (!peers.has(a)) peers.set(a, new Set());
+    if (!peers.has(b)) peers.set(b, new Set());
+    peers.get(a).add(b);
+    peers.get(b).add(a);
+  }
+  const weights = new Map([[start, 1]]);
+  // Cutting the hub out of the graph reveals branches that can move
+  // intact, including chains and cycles. In a view without a fixed root,
+  // leave the large side anchored so pulling a leaf can't tow the map.
+  const seen = new Set([start]),
+    branches = [];
+  for (const neighbor of peers.get(start) || []) {
+    if (seen.has(neighbor)) continue;
+    const branch = new Set([neighbor]);
+    for (const p of branch) {
+      seen.add(p);
+      for (const q of peers.get(p)) if (!seen.has(q)) branch.add(q);
+    }
+    branches.push(branch);
+  }
+  const limit = seen.has(v.root) ? Infinity : Math.max(2, seen.size / 2);
+  for (const branch of branches) {
+    if (branch.has(v.root) || branch.size > limit) continue;
+    for (const p of branch) weights.set(p, 1);
+  }
+
+  // Along anchored paths, other links share the load and each further
+  // hop transmits less motion. Compute this once per drag.
+  let frontier = [start];
+  for (let hop = 0; hop < 3 && frontier.length; hop++) {
+    const next = new Map();
+    for (const p of frontier)
+      for (const q of peers.get(p) || []) {
+        if (q === v.root || weights.has(q)) continue;
+        inc(next, q, (weights.get(p) * (hop ? 0.55 : 1)) / peers.get(q).size);
+      }
+    for (const [q, w] of next) weights.set(q, w);
+    frontier = [...next.keys()];
+  }
+  return weights;
+}
+
+// Share the worker's D3 build. Keep simulation particles separate from
+// graph coordinates so a drop can never invalidate the zoom quadtree.
+const physics = import(new URL("vendor/layout.min.mjs", workerURL));
+let settling;
+async function settleDrop(v, members) {
+  const { forceSimulation, forceCollide } = await physics;
+  if (dragging || v !== (domainView || layout?.graph)) {
+    v.dragTargets = null;
+    return;
+  }
+  const particles = [...v.drawn].map((p) => ({
+    p,
+    x: p.sx,
+    y: p.sy,
+    r: Math.max(23, p.r + 6),
+    ...(members.has(p) ? {} : { fx: p.sx, fy: p.sy }),
+  }));
+  if (v.root) particles.push({ fx: v.root.sx, fy: v.root.sy, r: 54 });
+  // A short collision-only pass leaves distant nodes and the focus fixed.
+  // Don't wake the entire collection's layout on every pointer release.
+  const sim = forceSimulation(particles)
+    .velocityDecay(0.55)
+    .alphaDecay(0.32)
+    .force("collide", forceCollide((p) => p.r).iterations(3))
+    .on("tick", () => {
+      if (v !== (domainView || layout?.graph) || dragging) return stopSettling();
+      let changed = false;
+      for (const { p, x, y, fx } of particles) {
+        if (fx != null || Math.hypot(x - p.sx, y - p.sy) < 0.1) continue;
+        movePoint(v, p, p.x + (x - p.sx) / v.scaleX, p.y + (y - p.sy) / v.scaleY);
+        v.pins.set(p.key, [p.x, p.y]);
+        changed = true;
+      }
+      if (changed) paint();
+      else stopSettling();
+    })
+    .on("end", stopSettling);
+  function stopSettling() {
+    sim.stop();
+    v.dragTargets = null;
+    settling = null;
+  }
+  settling = stopSettling;
+}
 function resetNodes() {
+  settling?.();
   const v = domainView || layout.graph;
   const map = pins();
   if (v) {
@@ -490,7 +583,7 @@ function paintGraph(v, edgesOnly = false) {
     p.sy = cy + p.y * height;
     // Leave space for the domain without changing the community layout.
     // Scale the clearance with the pages to keep pointer zoom stationary.
-    if (!overview) {
+    if (!overview && !v.detail) {
       p.clearance ??= (p.y < 0 ? -42 : 65) * clamp(2 - Math.abs((p.x * width) / scale) / 112, 0, 1);
       p.sy += p.clearance * scale;
     }
@@ -506,7 +599,8 @@ function paintGraph(v, edgesOnly = false) {
         : overview && v.grouped && p.core
         ? p.r + 19
         : Math.max(p.r + (overview ? 18 : 11), (overview ? 49 : 31) / Math.sqrt(ratio));
-    if (!(p.original && (!v.grouped || p.core)) && used.find(p.sx, p.sy, separation)) continue;
+    // Keep the drop target visible until collision resolution has run.
+    if (!p.original && !v.dragTargets?.has(p) && used.find(p.sx, p.sy, separation)) continue;
     if (overview || (p.host == null && !p.path)) v.visible.push(p);
     if (!overview && ratio === 1) p.shown = true;
     visible.add(p);
@@ -901,12 +995,9 @@ function paintGraph(v, edgesOnly = false) {
     b.style.width = b.style.height = 2 * (r - inset) + "px";
     b.style.opacity = opacity;
     const label = b.lastChild;
-    const text =
-      v.detail && host === d
-        ? "Same domain"
-        : site
-        ? hosts[host]
-        : p.caption || p.path || rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
+    const text = site
+      ? hosts[host]
+      : p.caption || p.path || rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
     const n = v.detail ? p.count : site ? domainSize(host) : list.length;
     const title = v.detail
       ? (site ? hosts[host] : p.path || snapshotInfo(i)) + " · " + num(p.in || 0) + " in · " + num(p.out || 0) + " out"
@@ -1009,7 +1100,6 @@ function paintGraph(v, edgesOnly = false) {
     boxes.push([left - 1, top - 1, left + 103, top + 23]);
     badges--;
   }
-  if (!edgesOnly) v.labelBoxes = boxes.slice();
   const text = hot
     ? sprites.get("page" + d + "/" + hot.key).title
     : (overview ? "" : hosts[d] + " · ") +
@@ -1018,57 +1108,11 @@ function paintGraph(v, edgesOnly = false) {
       num(overview && clusterIndex == null ? scope.byHost.size : v.total) +
       (overview ? " domains" : " pages") +
       (shown ? " · " + num(shown) + (v.pairs ? " / " + num(v.pairs) : "") + " connections" : "");
-  // Labels only use remaining space. In crowded neighborhoods any line
-  // can still be inspected without moving a node or its hit target.
+  // Hit-test only rendered edges. A pointer over a node should never
+  // put text along every incident edge or move the surrounding labels.
   if (!overview && !v.detail) for (const b of v.visible) strokes.push({ a: v.root, b, member: true });
   v.strokes = strokes;
-  if (!anim && !dragging && !gesture) {
-    ctx.save();
-    if (edgesOnly) boxes.push(...v.labelBoxes);
-    ctx.font = "600 12px system-ui";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.setLineDash([]);
-    const repeats = new Map();
-    let remaining = small ? 5 : 18;
-    for (const e of strokes) {
-      if (!remaining) break;
-      if (hot && e.a !== hot && e.b !== hot) continue;
-      const { a, b } = e,
-        dist = Math.hypot(a.sx - b.sx, a.sy - b.sy);
-      if (dist < 100) continue;
-      const value = edgeLabel(v, e);
-      if (repeats.get(value) >= (e.member ? 1 : 3)) continue;
-      const rw = Math.ceil(ctx.measureText(value).width * 0.5) + 5;
-      const t = Math.min(0.74, 1 - (b.r + rw + 15) / dist);
-      if (t < 0.44) continue;
-      const x = Math.round(a.sx * (1 - t) + b.sx * t),
-        y = Math.round(a.sy * (1 - t) + b.sy * t);
-      const l = x - rw,
-        r = x + rw,
-        u = y - 10,
-        d = y + 10;
-      if (
-        l < 2 ||
-        r > w - 2 ||
-        u < 2 ||
-        d > h - 2 ||
-        boxes.some((box) => l < box[2] && r > box[0] && u < box[3] && d > box[1])
-      )
-        continue;
-      if (strokes.length < 40 && strokes.some((f) => f !== e && !(f.a === b && f.b === a) && overlap(f, l, u, r, d)))
-        continue;
-      ctx.globalAlpha = hot && a !== hot && b !== hot ? 0.24 : 1;
-      ctx.fillStyle = document.documentElement.style.colorScheme === "dark" ? "#181818" : "#f8fafd";
-      ctx.fillRect(l, u, rw * 2, 20);
-      ctx.fillStyle = document.documentElement.style.colorScheme === "dark" ? "#bcb8b0" : "#3f5871";
-      ctx.fillText(value, x, y);
-      inc(repeats, value);
-      remaining--;
-      boxes.push([l - 2, u - 2, r + 2, d + 2]);
-    }
-    ctx.restore();
-  }
+  v.drawn = visible;
   if (v.detail) {
     const info = $("caption").querySelector(".snapshotInfo");
     if (info) info.textContent = hot ? text : focusInfo();
@@ -1550,14 +1594,7 @@ function bindZoom() {
       }
     }
     if (!best) return;
-    const label = (p) =>
-      p === v.root
-        ? v.detail
-          ? focusName()
-          : hosts[v.d]
-        : v.detail && p.host === v.d
-        ? "Same domain"
-        : hosts[p.host] || p.path || url(p.i);
+    const label = (p) => (p === v.root ? (v.detail ? focusName() : hosts[v.d]) : hosts[p.host] || p.path || url(p.i));
     hint.textContent = short(label(best.a), 34) + " → " + short(label(best.b), 34) + " · " + edgeLabel(v, best);
     hint.hidden = false;
     hint.style.left = clamp(x - hint.offsetWidth / 2, 4, rect.width - hint.offsetWidth - 4) + "px";
@@ -1582,6 +1619,7 @@ function bindZoom() {
   $("minus").onclick = () => zoomAt(1 / 1.52);
   $("fit").onclick = fitMap;
   plot.onwheel = (e) => {
+    settling?.();
     hint.hidden = true;
     e.preventDefault();
     const rect = plot.getBoundingClientRect();
@@ -1614,6 +1652,8 @@ function bindZoom() {
   let skipClick = false,
     grab;
   plot.onpointerdown = (e) => {
+    settling?.();
+    hint.hidden = true;
     cancelZoom();
     if (e.button || e.target.closest("#zoom,.share,.linkCounts")) return;
     if (!pointers.size) skipClick = dragging = false;
@@ -1633,9 +1673,12 @@ function bindZoom() {
       // Move the entire community, including hidden members. Zooming in
       // later must still reveal its pages in the same relative positions.
       if (grab.v?.grouped && e.shiftKey) {
-        grab.members = grab.v.tree
-          .data()
-          .filter((q) => (grab.v.fine ? q.sub === grab.p.sub : q.community === grab.p.community));
+        grab.members = new Map(
+          grab.v.tree
+            .data()
+            .filter((q) => (grab.v.fine ? q.sub === grab.p.sub : q.community === grab.p.community))
+            .map((q) => [q, 1])
+        );
       }
     }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1658,10 +1701,11 @@ function bindZoom() {
       const { p, v } = grab;
       if (v) {
         v.hot = p;
-        const positions = pins();
-        for (const q of grab.members || [p]) {
-          movePoint(v, q, q.x + (x - old.x) / v.scaleX, q.y + (y - old.y) / v.scaleY);
-          positions.set(q.key, [q.x, q.y]);
+        v.dragTargets ??= v.drawn;
+        grab.members ??= dragWeights(v, p);
+        for (const [q, weight] of grab.members) {
+          movePoint(v, q, q.x + (weight * (x - old.x)) / v.scaleX, q.y + (weight * (y - old.y)) / v.scaleY);
+          v.pins.set(q.key, [q.x, q.y]);
         }
         paint();
       }
@@ -1672,6 +1716,7 @@ function bindZoom() {
     if (dragging && grab?.v) {
       grab.v.hot = null;
       paint();
+      if (grab.members) settleDrop(grab.v, grab.members);
     }
     grab = null;
     if (!pointers.size && dragging) {
