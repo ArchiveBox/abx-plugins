@@ -1,7 +1,7 @@
 {
   "url": "https://2captcha.com/demo/recaptcha-v2",
   "output_plugin": "screenshot",
-  "public_lane": "browser-automation",
+  "public_lane": "twocaptcha",
   "config_overrides": {
     "TWOCAPTCHA_ENABLED": true,
     "TWOCAPTCHA_AUTO_SUBMIT": false,
