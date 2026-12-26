@@ -44,7 +44,7 @@
     {
       "name": "abxbus",
       "binproviders": "env,pnpm",
-      "min_version": "2.5.109",
+      "min_version": "2.5.110",
       "min_release_age": 0,
       "overrides": {
         "env": {
@@ -56,11 +56,11 @@
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/abxbus",
           "min_release_age": 0,
           "install_args": [
-            "abxbus@2.5.109"
+            "abxbus@2.5.110"
           ],
           "postinstall_scripts": true,
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/abxbus/node_modules/abxbus/dist/cjs/index.js",
-          "version": "2.5.109"
+          "version": "2.5.110"
         }
       }
     },
