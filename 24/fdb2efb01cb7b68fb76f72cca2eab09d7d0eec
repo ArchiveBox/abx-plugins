@@ -1,0 +1,51 @@
+abx_plugins/plugins/citationgraph/views.py
+  s_99b6746b6c0d5b::t_5dc2d5f55b82d8 27,32-35,310-317,329
+abx_plugins/plugins/citationgraph/static/paper.js
+  s_99b6746b6c0d5b::t_5dc2d5f55b82d8 322-323,644
+abx_plugins/plugins/pdfgrid/templates/viewers/pdfgrid.html
+  s_99b6746b6c0d5b::t_c02dcf91935782 14
+  s_99b6746b6c0d5b::t_7978f9a7561671 2-3
+abx_plugins/plugins/pdfgrid/static/pdfgrid/pdfgrid.js
+  s_99b6746b6c0d5b::t_c02dcf91935782 34
+  s_99b6746b6c0d5b::t_aee67c1355d566 1-2,12-13,17,26,35-36,38-39,50,52-64,66
+abx_plugins/plugins/citationgraph/templates/previewers/citations.html
+  s_99b6746b6c0d5b::t_5dc2d5f55b82d8 99
+abx_plugins/plugins/citationgraph/__init__.py
+  s_99b6746b6c0d5b::t_553546e79a37b4 2,5,10-46,129-131
+abx_plugins/plugins/citationgraph/on_Snapshot__75_citationgraph.py
+  s_99b6746b6c0d5b::t_2752cb02729ed8 27,29,40,369-403,464-471
+abx_plugins/plugins/citationgraph/tests/test_citationgraph.py
+  s_99b6746b6c0d5b::t_cad6edf2c24a06 36
+abx_plugins/plugins/citationgraph/tests/test_citationgraph_public.py
+  s_99b6746b6c0d5b::t_6f366360fc2377 12-20,117
+abx_plugins/plugins/pdfgrid/config.json
+  s_99b6746b6c0d5b::t_b9952b16e0dd89 8-9
+abx_plugins/plugins/pdfgrid/screenshot.json
+  s_99b6746b6c0d5b::t_b6585194c799a2 14-15
+abx_plugins/plugins/sociallist/cards.py
+  s_99b6746b6c0d5b::t_933909f50868f0 35,116-124
+abx_plugins/plugins/sociallist/static/sociallist/posts.js
+  s_99b6746b6c0d5b::t_1f6c907f31b490 9,269-270,278,285-293
+abx_plugins/plugins/sociallist/templates/post_sources.html
+  s_99b6746b6c0d5b::t_8dbab464bef5e0 1
+abx_plugins/plugins/sociallist/templates/viewers/sociallist.html
+  s_99b6746b6c0d5b::t_2c2dda826f5628 5,38-39
+tests/test_snapshot_list_views.py
+  s_99b6746b6c0d5b::t_387fe6dfcec39a 72-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "24fdb2efb01cb7b68fb76f72cca2eab09d7d0eec",
+  "prompts": {},
+  "sessions": {
+    "s_99b6746b6c0d5b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a733-6650-7ac0-8504-4d09f6b9a2c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
