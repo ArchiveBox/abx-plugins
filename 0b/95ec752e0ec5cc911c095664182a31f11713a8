@@ -1,6 +1,7 @@
 abx_plugins/plugins/responses/tests/test_response_replay_paths.py
   s_aede334107d1c1::t_84ef6cb01eec29 48-55
   s_aede334107d1c1::t_df6fd517061531 57,62-63,83,86
+  s_5322c8a721b9a7::t_38a98e19ca4ad3 48-55,57,62-63,83,86
 abx_plugins/plugins/responses/presentation.py
   s_aede334107d1c1::t_fe5faa21533206 9,11,84-88,109,125-141,143-144,150-151,158,160-182,184
 ---
@@ -9,7 +10,20 @@ abx_plugins/plugins/responses/presentation.py
   "git_ai_version": "1.7.7",
   "base_commit_sha": "0b95ec752e0ec5cc911c095664182a31f11713a8",
   "prompts": {},
+  "humans": {
+    "h_923c208e183a7b": {
+      "author": "Nick Sweeting <git@sweeting.me>"
+    }
+  },
   "sessions": {
+    "s_5322c8a721b9a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b4b2-f7a1-7e02-b74c-0356f28aa81f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
     "s_aede334107d1c1": {
       "agent_id": {
         "tool": "codex",
