@@ -218,6 +218,7 @@ function list(title,items) {
   group.append(rows,more);
   group.ontoggle=()=>{if(group.open && !offset)expand();};
   $("lists").append(group);
+  return group;
 }
 // Every batch goes through the native Add page, where the user can choose
 // ownership, folder and plugins. Keep the entire query below proxy URL limits.
@@ -313,9 +314,7 @@ function showGraph(p,data) {
   const archived=connections.filter(x=>x.archived);
   if (archived.length) list("Already in your collection",archived);
   if(missing.length)$("lists").append(archiveLinks(missing));
-  groups.forEach((rows,i)=>{
-    if(rows.length)list(titles[i],rows);
-  });
+  const lists=groups.map((rows,i)=>rows.length && list(titles[i],rows));
   if (p.referenced_works?.length && p.references?.length) {
     list("OpenAlex references",p.referenced_works.map(url=>item(url,"OpenAlex reference")));
   }
@@ -404,14 +403,11 @@ function showGraph(p,data) {
       if(target)cite(point,target);
     }
   }
-  for(const k of [1,2,0]) {
-    const count=groups[k].length;
-    const label=k===2 ? ["Selected paper",year(p)].filter(Boolean).join(" · ") : titles[k]+" · "+count.toLocaleString();
-    const badge=make("span",label);
-    $("legend").append(badge);
-  }
-
+  const offsets=[0,0,0];
+  let clustered=false;
   function cluster(partition,colors) {
+    if(clustered)return;
+    clustered=true;
     // Run NetworkGraph's Leiden partition inside each citation direction.
     // Posting lists avoid pairwise scans of large bibliographies. Common
     // references and large institutions get less weight than repeat authors.
@@ -460,9 +456,11 @@ function showGraph(p,data) {
 
   function arrange(w,h) {
     const compact=w<650, width=compact ? Math.min(360,w-44) : Math.min(340,w*.265);
-    // Leave space around each leading paper for its neighbors. They have
-    // fixed map coordinates, so zoom reveals detail without re-clustering.
+    // Each card gets its own slot. Stacking cards at fractional offsets
+    // made the collision pass silently drop entire groups until zoomed in.
+    const shown=[];
     function position(node,x,y,bw,bh) {
+      shown.push(node);
       if(!node.original) {
         node.x=x/(w-82);
         node.y=y/(h-86);
@@ -471,28 +469,48 @@ function showGraph(p,data) {
       node.baseHeight=Math.round(bh);
       node.expandedHeight=node.baseHeight+(node===root?0:56);
     }
-    position(root,0,compact?-61:lanes[2].length?-h*.216:0,compact?width:w*.315,compact?155:206);
-    for(const [k,lane] of lanes.entries()) {
-      const other=k===2;
-      if(!lane.length)continue;
-      const rows=Math.min(lane.length,compact?1:other?2:4);
-      const step=compact?116:other?118:(h-62)/4;
+    const step=(h-62)/6;
+    position(root,0,compact?-61:lanes[2].length?-9-2*step:0,compact?width:w*.315,compact?155:206);
+    $("legend").replaceChildren();
+    for(const k of [1,2,0]) {
+      const other=k===2, lane=lanes[k];
+      const size=compact?1:other?4:6;
+      const start=offsets[k]=Math.floor(offsets[k]/size)*size;
+      const page=lane.slice(start,start+size);
       const x=compact||other?0:(k===0?1:-1)*w*.35;
-      const y=compact?[102,-225,236][k]:other?112:-9;
-      const per=Math.ceil(lane.length/rows);
-      const cols=Math.ceil(Math.sqrt(per));
-      for(const [i,node] of lane.entries()) {
-        const row=i%rows,n=Math.floor(i/rows);
-        // Alternate sides of each center, starting with the highest
-        // ranked work. The same order controls collision priority.
-        const offset=j=>j%2?(j+1)/2:-j/2;
-        const j=n%cols,t=Math.floor(n/cols);
-        node.priority=500-i;
+      for(const [i,node] of page.entries()) {
         node.section=other?(node.item.shared>1?"Other work together":node.item.shared?"Other work":"Related"):titles[k];
-        position(node,x+offset(j)*(width+14)/cols,
-          y+(row-(rows-1)/2)*step+offset(t)*step/cols,width,Math.min(106,step-12));
+        const y=compact?[102,-225,236][k]:-9+step*(other?i-.5:i-(page.length-1)/2);
+        position(node,x,y,width,compact?104:Math.min(106,step-12));
       }
+      const label=other?["Selected paper",year(p)].filter(Boolean).join(" · "):titles[k]+" · "+groups[k].length.toLocaleString();
+      const badge=make("span");
+      const showAll=()=>{
+        lists[k].open=true;
+        lists[k].scrollIntoView({block:"start"});
+      };
+      if(!other && groups[k].length) {
+        const total=action(label,showAll);
+        total.title="View all "+titles[k].toLowerCase();
+        badge.append(total);
+      } else badge.append(label);
+      // Count distinct cards after grouping versions. Identifiers without
+      // titles are still accessible in the saved list, never blank nodes.
+      function turn(text,delta) {
+        const button=action(text,()=>{
+          offsets[k]+=delta;
+          render();
+        });
+        button.setAttribute("aria-label",(delta<0?"Previous ":"More ")+titles[k].toLowerCase());
+        badge.append(button);
+      }
+      if(start)turn("← "+start,-size);
+      const remaining=lane.length-start-page.length;
+      if(remaining)turn("+"+remaining+(other?" related":" more"),size);
+      else if(other && groups[k].length>lane.length)badge.append(action("All related",showAll));
+      $("legend").append(badge);
     }
+    return shown;
   }
   let selected,highlight;
   function select(key) {
@@ -573,7 +591,11 @@ function showGraph(p,data) {
     }
   }
   draw ??= window.networkGraph($("map"));
-  highlight=draw(nodes,edges,activate,{cluster,arrange,card});
+  function render() {
+    highlight=draw(nodes,edges,activate,{cluster,arrange,card});
+    if(selected)highlight(selected.papers);
+  }
+  render();
 }
 const previewerParams = new URLSearchParams(location.search);
 function writeState(params, replace) {

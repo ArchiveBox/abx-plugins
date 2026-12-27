@@ -18,8 +18,8 @@ function resize() {
   layout.small = layout.w < 650;
   const v = layout.graph;
   if (v.arrange) {
-    v.arrange(layout.w, layout.h);
-    v.tree = d3.quadtree().x(p => p.x).y(p => p.y).addAll(v.points);
+    const points = v.arrange(layout.w, layout.h);
+    v.tree = d3.quadtree().x(p => p.x).y(p => p.y).addAll(points);
   }
   paint();
 }
@@ -47,7 +47,7 @@ return (nodes, edges, onActivate, { cluster, arrange, card } = {}) => {
     // and drag simulation, never the layout's similarity weights.
     for (const p of nodes) p.core = true;
     cluster(partition, clusterColors);
-    const graph = { overview: true, focused: nodes[0], points: nodes, grouped: true,
+    const graph = { overview: true, focused: nodes[0], grouped: true,
       groups: new Map(), pins: new Map(), arrange, card, onActivate };
     layout = { graph };
     resize();

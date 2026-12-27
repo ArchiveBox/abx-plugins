@@ -23,17 +23,17 @@
   <a class="pdf" href="{{ snapshot_details_url }}#papersdl" target="_top" title="Open archived PDF" aria-label="Open archived PDF">{% plugin_icon "papersdl" %} PDF</a>
 </template>
 <main>
+  <section id="paper">
+    <div id="publication"></div>
+    <h2>Loading paper…</h2>
+    <div id="actions"></div>
+    <div id="authors"></div>
+    <div id="abstract"></div>
+    <div id="topics"></div>
+    <div id="timeline"></div>
+  </section>
   <input id="search" type="search" placeholder="Find a paper, DOI, author or ORCID" aria-label="Search papers and authors">
   <div id="graph"><aside aria-label="Papers"></aside><article>
-    <section id="paper">
-      <div id="publication"></div>
-      <h2>Loading paper…</h2>
-      <div id="actions"></div>
-      <div id="authors"></div>
-      <div id="abstract"></div>
-      <div id="topics"></div>
-      <div id="timeline"></div>
-    </section>
     <section id="connections" hidden>
       <div id="legend"></div>
       <iframe id="map" title="Paper connections"></iframe>
