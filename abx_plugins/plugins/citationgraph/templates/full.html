@@ -58,7 +58,7 @@
   {{ neighbors|json_script:"saved-links" }}
 {% endif %}
 {% plugin_ui "networkgraph" "embed" %}
-<script>
+<script type="module">
 (() => {
   const paperIndex = {{ paper_index|default:0 }};
   let adminURL = null, collectionURL = null;

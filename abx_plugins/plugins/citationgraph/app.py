@@ -196,6 +196,19 @@ def neighbors(host, request, paper, pk):
                     title=work.get("title") or item["title"],
                     work=work.get("id"),
                     year=work.get("publication_year"),
+                    # Reuse the permission-scoped works already loaded for
+                    # matching, without sending affiliations or extra files.
+                    authorships=[
+                        {
+                            "author": {
+                                k: a["author"][k]
+                                for k in ("id", "display_name", "orcid")
+                                if a["author"].get(k)
+                            }
+                        }
+                        for a in work["authorships"][:32]
+                        if a["author"].get("display_name")
+                    ],
                 )
                 if shared:
                     item.update(match="author", authors=shared)

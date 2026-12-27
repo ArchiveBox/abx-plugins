@@ -46,7 +46,7 @@ with TemporaryDirectory(dir=".") as tmp:
         + "\n".join(path.read_text().removeprefix('"use strict";') for path in graph),
     )
     scripts = [str(combined)]
-    # The paper viewer includes two classic scripts in the renderer's
+    # The paper viewer includes two scripts in the renderer's
     # closure. Lint the fragments with their actual callers and bindings.
     paper = viewer.parent / "citationgraph/static/paper.js"
     embed = viewer / "static/embed.js"
@@ -92,6 +92,13 @@ with TemporaryDirectory(dir=".") as tmp:
                 "{{ quadtree|safe }}",
                 "const d3 = globalThis.d3;",
             )
+            # The solver is linted separately as a module. Import its
+            # exports here so it keeps its own scope and lint settings.
+            renderer = renderer.replace(
+                "{{ solver|safe }}",
+                'import { partition, layoutOverview, forceSimulation, forceCollide } from "./layout.mjs";',
+            )
+            renderer = renderer.replace("{{ polygon|safe }}", "")
             renderer = renderer.replace(
                 "{{ zoom|safe }}",
                 (viewer / "static/zoom.js").read_text(),

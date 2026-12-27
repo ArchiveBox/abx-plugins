@@ -248,30 +248,36 @@ function showGraph(p,data) {
     for (const url of [r.url,r.work]) if (url && (!records.get(id(url))?.archived || r.archived)) records.set(id(url),r);
   }
   const used = new Set([id(p.doi),id(p.id)]);
-  function item(url,reason,record) {
-    const key = id(url);
+  function item(url,reason,record,key=id(url)) {
     const local = pages.get(key);
     const paper = works[local];
     record ||= records.get(key);
     const title = paperTitle(paper?.title) || paperTitle(p.reference_titles?.[url]) || paperTitle(record?.title);
-    const date = year(paper||{}) || record?.year;
+    const date = paper ? year(paper) : record?.year;
     const label = title || "Untitled paper";
     if(record?.match==="author" && !reason.startsWith("By "))reason+=" · By "+record.authors.join(", ");
     return {url,local,record,caption:title,title:date ? label+" ("+date+")" : label,reason:reason+(record?.archived?" · Archived":""),archived:!!record?.archived};
   }
-  function collect(urls,reason) {
+  function collect(urls,reason,reverse) {
     const items=[];
     for (const url of urls || []) {
-      if (!url || used.has(id(url))) continue;
-      used.add(id(url));
-      items.push(item(url,reason));
+      const key=id(url);
+      if (!key)continue;
+      if (used.has(key)) {
+        // Deduplicate nodes, not directions. A cited paper may cite back.
+        const ref=reverse?.get(key);
+        if(ref)ref.reciprocal=true;
+        continue;
+      }
+      used.add(key);
+      items.push(item(url,reason,undefined,key));
     }
     return items;
   }
   // DOI and OpenAlex lists overlap. Prefer resolvable identifiers, and
   // replace OpenAlex IDs with the saved titles when a bibliography exists.
   const refs = collect(p.references?.length ? p.references : p.referenced_works,"Referenced");
-  const incoming = collect(p.citations,"Cites this paper");
+  const incoming = collect(p.citations,"Cites this paper",new Map(refs.map(r=>[id(r.url),r])));
   const related = [];
   for (const record of data.records || []) {
     const {url,work,match} = record;
@@ -283,13 +289,15 @@ function showGraph(p,data) {
     if(work)used.add(id(work));
   }
   const refIDs = new Set(p.referenced_works || []);
-  const by = new Set((p.authorships || []).map(a=>a.author?.id).filter(Boolean));
+  const identifiers = a=>[a.author?.id,a.author?.orcid||a.raw_orcid].filter(Boolean);
+  const by = new Set((p.authorships || []).flatMap(identifiers));
+  const sameAuthor = a=>identifiers(a).some(key=>by.has(key));
   for (const other of works) {
     if (p===other || used.has(id(other.doi || other.id)) || used.has(id(other.id))) continue;
     if (refIDs.has(other.id)) {
       refs.push(item(other.doi||other.id,"Referenced"));
     } else {
-      const same = other.authorships?.filter(a=>by.has(a.author?.id)) || [];
+      const same = other.authorships?.filter(sameAuthor) || [];
       const common = other.referenced_works?.filter(x=>refIDs.has(x)).length;
       if (!common && !same.length) continue;
       related.push(item(other.id,same.length ? "By "+same.map(name).join(", ") : common+" shared references"));
@@ -316,63 +324,112 @@ function showGraph(p,data) {
   // Keep the layout stable and bounded for widely cited works. The full
   // lists stay searchable and paginated regardless of the canvas budget.
   const caption=paperTitle(p.title)||"Untitled paper";
-  const root = {key:"root",x:0,y:0,caption,title:hover(p.doi||p.id,caption),radius:15,
+  const root = {key:"root",caption,title:hover(p.doi||p.id,caption),radius:15,
     color:palette[3],archived:true,priority:1000};
-  const nodes=[root],edges=[];
-  const width=$("map").clientWidth, small=width<600;
-  // Reserve the top row for the byline. Long collaborations keep the full
-  // author list above, with the first and last authors visible on the map.
-  const count=Math.min(authors.length,Math.max(2,Math.floor(width/170)));
-  const byline=authors.slice(0,count);
-  if(count<authors.length)byline[count-1]=authors.at(-1);
-  const authorColor="#1e65aa";
-  if(count){
-    const badge=make("span","Authors "+authors.length);
-    badge.style.setProperty("--color",authorColor);
-    $("legend").append(badge);
+  const nodes=[root],edges=[],papers=new Map(),writers=new Map(),citations=new Set();
+  const width=$("map").clientWidth, authorColor="#1e65aa";
+  const [counts,limit]=width<600 ? [[2,2,1],7] : width<950 ? [[4,3,2],13] : [[7,6,4],23];
+  const credits = entry => works[entry.local]?.authorships || entry.record?.authorships ||
+    p.reference_authors?.[entry.url]?.map(author=>({author})) || [];
+  function register(point,paper,byline) {
+    for(const url of [paper?.id,paper?.doi,point.item?.url,point.item?.record?.work])
+      if(url)papers.set(id(url),point);
+    // Names alone can conflate unrelated people. Reuse each identified
+    // author across papers, even when that closes a cycle.
+    return byline.map(a=>{
+      const ids=identifiers(a);
+      const writer=ids.map(key=>writers.get(key)).find(Boolean) || {author:a,papers:new Set()};
+      writer.papers.add(point);
+      for(const key of ids)writers.set(key,writer);
+      return writer;
+    });
   }
-  const authorNodes=byline.map((author,i)=>{
-    const caption=name(author);
-    const point={key:"author-"+i,x:((i+.5)/count-.5)*.9,y:-.46,caption,title:caption+" · Author",
-      priority:900-i,radius:9,color:authorColor,archived:true,item:{title:caption,reason:"Author",author}};
-    nodes.push(point);
-    edges.push({a:point,b:root,label:"author of",color:authorColor,weight:1});
-    return point;
-  });
+  const primary=register(root,p,authors), bylines=new Map();
+  function cite(a,b) {
+    const pair=a.key+">"+b.key;
+    if(a===b || citations.has(pair))return;
+    citations.add(pair);
+    // All neighbors connect to the central work by construction. Give
+    // bylines more weight so a shared author can pull papers together.
+    edges.push({a,b,label:"cites",weight:.35,color:a===root?b.color:a.color});
+  }
   groups.forEach((items,k)=>{
     if(!items.length)return;
     const badge=make("span",titles[k]+" "+items.length.toLocaleString());
     badge.style.setProperty("--color",palette[k]);
     $("legend").append(badge);
-    // Keep unresolvable links available in the lists without crowding out
-    // real titles on the canvas or treating an identifier as a paper name.
-    const ranked = items.filter(item=>item.caption).sort((a,b)=>Number(b.record?.match==="author")-Number(a.record?.match==="author") || Number(b.archived)-Number(a.archived) ||
-      Number(b.local!=null)-Number(a.local!=null) || Number(!!b.record)-Number(!!a.record));
-    const take = Math.min(ranked.length,k===2 ? (small?2:5) : (small?4:10));
-    const cols = k===2 ? take : take>6 ? 2 : 1;
-    const rows = Math.ceil(take/cols);
-    for (let j=0;j<take;j++) {
-      const record=ranked[j], col=j%cols, row=Math.floor(j/cols);
-      const x = k===2 ? ((j+.5)/take-.5)*.82 : (k===0?-1:1)*(cols===1?.32:col?.41:.22);
-      const y = k===2 ? .44 : ((row+.5)/rows-.5)*.76+col*.045;
-      const point={key:k+"-"+j,x,y,color:palette[k],radius:record.archived?10:8,priority:100-j,
+    // An unresolved ID stays in the list, never in the layout or its sort.
+    const ranked=items.filter(r=>r.caption);
+    for(const r of ranked) {
+      r.byline=credits(r).filter(name);
+      r.shared=r.byline.some(sameAuthor);
+    }
+    ranked.sort((a,b)=>Number(b.shared)-Number(a.shared) || Number(b.archived)-Number(a.archived) ||
+      Number(b.local!=null)-Number(a.local!=null) || Number(!!b.byline.length)-Number(!!a.byline.length));
+    for(const [j,record] of ranked.slice(0,counts[k]).entries()) {
+      // If an older export has only spokes, group them by relationship.
+      const point={key:k+"-"+j,community:k+1,color:palette[k],radius:record.archived?10:8,priority:100-j,
         caption:record.caption,title:hover(record.url,record.title,record.reason),archived:record.archived,item:record};
       nodes.push(point);
-      edges.push({a:k===1?point:root,b:k===1?root:point,color:point.color,weight:1,
-        label:k===2?record.reason:"cites",undirected:k===2});
-      for(const a of authorNodes){
-        const aid=a.item.author.author?.id;
-        if(record.record?.authors?.includes(a.caption) || (aid && works[record.local]?.authorships?.some(e=>e.author?.id===aid)))
-          edges.push({a,b:point,label:"author of",color:authorColor,weight:1});
-      }
+      bylines.set(point,register(point,works[record.local],record.byline));
+      if(k===0)cite(root,point);
+      if(k===1 || record.reciprocal)cite(point,root);
+      if(k===2)point.related=true;
     }
   });
+  // Include citations between visible papers, in either direction, without
+  // traversing the bibliography recursively or fetching additional works.
+  for(const point of nodes) {
+    const work=point===root?p:works[point.item.local];
+    for(const url of work?.referenced_works||[]) {
+      const target=papers.get(id(url));
+      if(target)cite(point,target);
+    }
+  }
+  // Budget places for bridges first, then distribute remaining places
+  // across papers so a long collaboration cannot crowd out other groups.
+  const chosen=new Set(primary.slice(0,width<600?1:5));
+  if(primary.length)chosen.add(primary.at(-1));
+  const shared=[...new Set(writers.values())].filter(w=>w.papers.size>1);
+  for(const w of shared.sort((a,b)=>b.papers.size-a.papers.size)) {
+    if(chosen.size===limit)break;
+    chosen.add(w);
+  }
+  for(const row of bylines.values()) {
+    if(chosen.size===limit)break;
+    if(row.length && !row.some(w=>chosen.has(w)))chosen.add(row[0]);
+  }
+  for(const row of [primary,...bylines.values()]) {
+    for(const w of row.slice(0,row===primary?limit:2)) {
+      if(chosen.size===limit)break;
+      chosen.add(w);
+    }
+  }
+  for(const [point,row] of bylines) {
+    // A shared author already explains the relationship. Keep a direct
+    // association only when the visible graph has no such path.
+    if(point.related && !row.some(w=>chosen.has(w) && w.papers.has(root)))
+      edges.push({a:root,b:point,color:point.color,weight:.2,label:point.item.reason,undirected:true});
+  }
+  for(const {author,papers} of chosen) {
+    const caption=name(author), reason=papers.size===1?"Author":"Author · "+papers.size+" papers";
+    const point={key:"author-"+nodes.length,caption,title:caption+" · "+reason,
+      priority:papers.has(root)?900:75+papers.size,radius:papers.size>1?10:7,color:authorColor,
+      archived:true,item:{title:caption,reason,author}};
+    nodes.push(point);
+    for(const b of papers)edges.push({a:point,b,label:"author of",color:authorColor,weight:1});
+  }
+  if(chosen.size) {
+    const badge=make("span","Authors "+chosen.size);
+    badge.style.setProperty("--color",authorColor);
+    $("legend").prepend(badge);
+  }
   for (const [text,color] of [["Archived","#526c85"],["Discovered","#526c85"]]) {
     const badge=make("span",text);
     badge.style.setProperty("--color",color);
     $("legend").append(badge);
   }
-  draw ??= networkGraph($("map"));
+  draw ??= window.networkGraph($("map"));
   draw(nodes,edges,point=>{
     if(point===root) return $("inspect").replaceChildren();
     const entry=point.item;
@@ -432,7 +489,8 @@ function search() {
     for (const entry of connections) {
       if(n===40)break;
       urls.delete(entry.url);
-      if(![entry.title,entry.url,entry.reason].join(" ").toLowerCase().includes(q))continue;
+      if(![entry.title,entry.url,entry.reason].join(" ").toLowerCase().includes(q) &&
+         !entry.byline?.some(a=>authorMatches(a,q)))continue;
       const button=action(entry.title,()=>{
         if(entry.local!=null)return choose(entry.local);
         inspect(entry);

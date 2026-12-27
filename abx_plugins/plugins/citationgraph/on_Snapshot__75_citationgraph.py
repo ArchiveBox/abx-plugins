@@ -180,18 +180,18 @@ def lookup(
     ids: list[str],
     deadline: float,
     *,
-    titles_only=False,
+    compact=False,
 ) -> list[dict]:
     # A paper already has a unique identifier. Avoid spending a list query
     # on every capture, but keep bibliographies batched in a single request.
     endpoint = "https://api.openalex.org/works"
-    params = {"select": "id,doi,title"}
-    if not titles_only:
-        params["select"] += ",authorships,referenced_works,publication_year"
+    params = {"select": "id,doi,title,authorships"}
+    if not compact:
+        params["select"] += ",referenced_works,publication_year"
     if len(ids) == 1:
         # A full paper replaces a second lookup in the viewer. Keep the
         # bibliography projection small even for a hundred references.
-        if not titles_only:
+        if not compact:
             params["select"] += (
                 ",publication_date,abstract_inverted_index,primary_location,locations,"
                 "topics,counts_by_year,cited_by_count,biblio,related_works"
@@ -358,17 +358,27 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
     return works
 
 
-def resolve_titles(works, deadline, include_references):
+def resolve_references(works, deadline, include_references):
     """Resolve a neighborhood in at most one batch per identifier type."""
     paper = works[0]
     titles = paper.setdefault("reference_titles", {})
+    authors = paper.setdefault("reference_authors", {})
 
     def remember(work):
+        # Keep only the identifiers and names needed to connect bylines.
+        # Large collaborations can have thousands of affiliations per paper.
+        byline = [
+            {k: a[k] for k in ("id", "display_name", "orcid") if a.get(k)}
+            for entry in (work.get("authorships") or [])[:32]
+            if (a := entry.get("author")) and a.get("display_name")
+        ]
         if title := work.get("title"):
             if key := work.get("id"):
                 titles[key] = title
+                authors[key] = byline
             if doi := work.get("doi"):
                 titles[doi.lower()] = title
+                authors[doi.lower()] = byline
 
     for work in works[1:]:
         remember(work)
@@ -382,14 +392,14 @@ def resolve_titles(works, deadline, include_references):
         for u in dict.fromkeys(urls)
         if re.fullmatch(r"https://openalex.org/W\d+", u)
         and u != paper.get("id")
-        and (u not in titles or include_references)
+        and (u not in authors or include_references)
     ][:MAX_WORKS]
     if ids:
         for work in lookup(
             "openalex",
             ids,
             deadline,
-            titles_only=not include_references,
+            compact=not include_references,
         ):
             remember(work)
             # Related works are labels, never new capture targets.
@@ -399,14 +409,14 @@ def resolve_titles(works, deadline, include_references):
     for urls in (paper.get("citations", []), paper.get("references", [])):
         for url in urls:
             doi = url.removeprefix("https://doi.org/")
-            if url not in titles and DOI.fullmatch(doi) and len(doi) <= 128:
+            if url not in authors and DOI.fullmatch(doi) and len(doi) <= 128:
                 missing.append(doi)
             if len(missing) == MAX_WORKS:
                 break
         if len(missing) == MAX_WORKS:
             break
     if missing:
-        for work in lookup("doi", missing, deadline, titles_only=True):
+        for work in lookup("doi", missing, deadline, compact=True):
             remember(work)
 
 
@@ -495,10 +505,10 @@ def main(url: str, depth: int):
                     if primary
                     else lookup("doi", dois, deadline)
                 )
-        if primary and works and (not cached or not works[0].get("reference_titles")):
+        if primary and works and (not cached or "reference_authors" not in works[0]):
             # Upgrade older cached metadata without repeating its provider
             # lookups or expanding the list of authors queued for capture.
-            resolve_titles(
+            resolve_references(
                 works,
                 deadline,
                 not cached and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES,

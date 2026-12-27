@@ -507,10 +507,14 @@ function hierarchy(data) {
 
 // At fit scale, expand a connected set inside each community. A ranked
 // list of individual nodes loses the very edges one is trying to see.
-function overview({ nodes, edges, terms = [], viewport: [width, height] }) {
+function layoutOverview({ nodes, edges, terms = [], viewport: [width, height], focus }) {
   // Reserve enough room for the icon and a short label. The viewport
   // collision pass can omit labels without discarding their endpoints.
-  const cap = Math.min(260, Math.max(11, Math.floor((width * height) / (width < 600 ? 12500 : 9500))));
+  // An embedded neighborhood already has a bounded selection. Omitting a
+  // bridge here would separate papers from their only shared author.
+  const cap = focus != null
+    ? nodes.length
+    : Math.min(260, Math.max(11, Math.floor((width * height) / (width < 600 ? 12500 : 9500))));
   const byGroup = new Map();
   const points = nodes.map(([size, k, score, sub, rank, side], i) => {
     if (!byGroup.has(k)) byGroup.set(k, { k, items: [], picked: [], front: new Set(), weight: 0 });
@@ -542,7 +546,7 @@ function overview({ nodes, edges, terms = [], viewport: [width, height] }) {
           .reduce((s, v) => s + v, 0);
     }
   const ranked = [...byGroup.values()].sort((a, b) => b.weight - a.weight);
-  const groups = ranked.slice(0, Math.max(2, Math.floor(cap / 4)));
+  const groups = focus != null ? ranked : ranked.slice(0, Math.max(2, Math.floor(cap / 4)));
   for (const c of groups) {
     c.items.sort(rank);
     c.available = c.items.filter((p) => !p.side).length;
@@ -589,6 +593,7 @@ function overview({ nodes, edges, terms = [], viewport: [width, height] }) {
   }
   const aspect = Math.max(0.3, Math.min(3, ((width - 85) / (height - 85)) * 0.7));
   for (const c of groups) c.r = 0.62 * Math.sqrt(c.picked.length) + 0.35;
+  if (focus != null) points[focus].c.fx = points[focus].c.fy = 0;
   forceSimulation(groups)
     .stop()
     .randomSource(randomLcg(11))
@@ -601,9 +606,10 @@ function overview({ nodes, edges, terms = [], viewport: [width, height] }) {
     .force("x", forceX(0).strength(0.13 / aspect))
     .force("y", forceY(0).strength(0.13 * aspect))
     .force("collide", forceCollide((c) => c.r).iterations(5))
-    .tick(180);
+    .tick(focus != null ? 65 : 180);
   const normal = core.map((p) => ({ i: p.i, group: p.c }));
   const id = new Map(normal.map((p) => [p.i, p]));
+  if (focus != null) id.get(focus).fx = id.get(focus).fy = 0;
   const arcs = links
     .filter((e) => e.source.core && e.target.core)
     .map(({ source: a, target: b, w }) => ({ source: id.get(a.i), target: id.get(b.i), w, local: a.c === b.c }));
@@ -619,8 +625,8 @@ function overview({ nodes, edges, terms = [], viewport: [width, height] }) {
         .distance(1.12)
         .strength((e) => (e.local ? 0.28 : 0.014))
     )
-    .force("collide", forceCollide(0.52).iterations(5));
-  sim.tick(245);
+    .force("collide", forceCollide((p) => p.i === focus ? 1.05 : 0.52).iterations(5));
+  sim.tick(focus != null ? 90 : 245);
   const xs = normal.map((p) => p.x),
     ys = normal.map((p) => p.y);
   // Dense regions need more label space. Blend linear projection with
@@ -629,6 +635,9 @@ function overview({ nodes, edges, terms = [], viewport: [width, height] }) {
   function axis(values) {
     const lo = Math.min(...values),
       hi = Math.max(...values);
+    // A pinned focus stays centered even in an asymmetric neighborhood.
+    // Leave tiny groups compact rather than stretching two points across the canvas.
+    if (focus != null) return (x) => x / (2 * Math.max(2, -lo, hi));
     const density = (x) => values.reduce((sum, v) => sum + Math.tanh((x - v) / 1.2), 0);
     const a = density(lo),
       b = density(hi);
@@ -758,13 +767,15 @@ function overview({ nodes, edges, terms = [], viewport: [width, height] }) {
   return coords;
 }
 
-self.onmessage = ({ data }) => {
+// Offline previews run the same solver in their own document.
+export { partition, layoutOverview, forceSimulation, forceCollide };
+if (typeof document === "undefined") self.onmessage = ({ data }) => {
   try {
     self.postMessage({
       points: data.hosts
         ? hierarchy(data)
         : data.viewport
-        ? overview(data)
+        ? layoutOverview(data)
         : data.count !== undefined
         ? partition(data)
         : compute(data),

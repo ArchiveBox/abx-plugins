@@ -1,4 +1,20 @@
 "use strict";
+const clusterColors = [
+  "#336cb4",
+  "#087f78",
+  "#985789",
+  "#915f16",
+  "#6650aa",
+  "#398341",
+  "#b94950",
+  "#067991",
+  "#676c36",
+  "#4e699d",
+  "#a24c75",
+  "#5a7349",
+  "#834424",
+];
+
 const $ = (id) => document.getElementById(id),
   el = (p, tag, cls = "", text = null) => {
     const n = document.createElement(tag);
@@ -101,10 +117,8 @@ function dragWeights(v, start) {
   return weights;
 }
 
-// Share the worker's D3 build. Keep simulation particles separate from
-// graph coordinates so a drop can never invalidate the zoom quadtree.
-// Embedded graphs can run offline without a worker or a module server.
-const physics = typeof workerURL === "undefined" ? null : import(new URL("vendor/layout.min.mjs", workerURL));
+// Keep simulation particles separate from graph coordinates so a drop
+// can never invalidate the zoom quadtree.
 let settling;
 async function settleDrop(v, members) {
   const { forceSimulation, forceCollide } = await physics;
@@ -1210,7 +1224,7 @@ function fitMap() {
   openingDomain = false;
   $("plot").removeAttribute("aria-busy");
   domainView = null;
-  if (layout?.graph) delete layout.graph.focused;
+  if (layout?.graph && !layout.graph.onActivate) delete layout.graph.focused;
   fly(1, 0, 0);
 }
 function stopMotion() {

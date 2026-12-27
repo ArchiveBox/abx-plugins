@@ -1,22 +1,7 @@
 "use strict";
-const clusterColors = [
-  "#336cb4",
-  "#087f78",
-  "#985789",
-  "#915f16",
-  "#6650aa",
-  "#398341",
-  "#b94950",
-  "#067991",
-  "#676c36",
-  "#4e699d",
-  "#a24c75",
-  "#5a7349",
-  "#834424",
-];
-
 // Layout runs outside the UI thread. Only numeric features reach the worker.
 const workerURL = new URL("assets/layout.mjs", document.baseURI);
+const physics = import(new URL("vendor/layout.min.mjs", workerURL));
 const geometry = new Map();
 function solve(input) {
   // Memoize small layouts across resize events. Avoid a second serialized
