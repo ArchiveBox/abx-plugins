@@ -1488,43 +1488,38 @@ def test_verify_chrome_available():
     )
 
 
-def test_chrome_launch_autodetects_sandbox_from_display():
-    """A Linux host without a display should launch with the sandbox disabled."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        crawl_dir = Path(tmpdir) / "crawl"
-        chrome_dir = crawl_dir / "chrome"
-        chrome_dir.mkdir(parents=True)
-
-        env = _isolated_test_env(
-            tmpdir,
-            CHROME_HEADLESS="true",
-            CHROME_SANDBOX="true",
-            DISPLAY="",
+@pytest.mark.parametrize(
+    ("in_docker", "sandbox", "enabled"),
+    [
+        ("false", None, True),
+        ("true", None, False),
+        ("true", "true", True),
+        ("false", "false", False),
+    ],
+)
+def test_chrome_launch_sandbox(tmp_path, in_docker, sandbox, enabled):
+    """Headless Chrome uses the Docker default unless explicitly configured."""
+    env = _isolated_test_env(
+        tmp_path, IN_DOCKER=in_docker, CHROME_HEADLESS="true", DISPLAY=""
+    )
+    if sandbox is None:
+        env.pop("CHROME_SANDBOX", None)
+    else:
+        env["CHROME_SANDBOX"] = sandbox
+    chrome_dir = Path(env["CRAWL_DIR"]) / "chrome"
+    chrome_dir.mkdir(exist_ok=True)
+    chrome_launch_process = None
+    try:
+        chrome_launch_process, _cdp_url = launch_chromium_session(
+            env, chrome_dir, "test-sandbox"
         )
-
-        chrome_launch_process = None
-
-        def assert_sandbox_args() -> None:
-            cmd_contents = (chrome_dir / "cmd.sh").read_text()
-            if sys.platform.startswith("linux"):
-                assert "--no-sandbox" in cmd_contents, cmd_contents
-                assert "--disable-setuid-sandbox" in cmd_contents, cmd_contents
-            else:
-                assert "--headless=new" in cmd_contents, cmd_contents
-
-        try:
-            chrome_launch_process, _cdp_url = launch_chromium_session(
-                env,
-                chrome_dir,
-                "test-sandbox-disabled",
-            )
-        except RuntimeError:
-            assert_sandbox_args()
-        else:
-            assert_sandbox_args()
-        finally:
-            if chrome_launch_process is not None:
-                kill_chromium_session(chrome_launch_process, chrome_dir)
+        cmd_contents = (chrome_dir / "cmd.sh").read_text()
+        assert "--headless=new" in cmd_contents, cmd_contents
+        assert ("--no-sandbox" in cmd_contents) is not enabled, cmd_contents
+        assert ("--disable-setuid-sandbox" in cmd_contents) is not enabled, cmd_contents
+    finally:
+        if chrome_launch_process is not None:
+            kill_chromium_session(chrome_launch_process, chrome_dir)
 
 
 def test_chrome_launch_configures_downloads_via_cdp_not_profile_prefs():

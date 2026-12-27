@@ -596,8 +596,6 @@ function getOption(options, key, fallback) {
 function resolveChromeLaunchOptions(options = {}) {
   const activePersona = getOption(options, "ACTIVE_PERSONA", getEnv("ACTIVE_PERSONA", "Default")) || "Default";
   const personaDir = path.join(getOption(options, "PERSONAS_DIR", getPersonasDir()), activePersona);
-  const linuxWithoutDisplay =
-    process.platform === "linux" && !String(process.env.DISPLAY || "").trim();
   return {
     CRAWL_DIR: path.resolve(getOption(options, "CRAWL_DIR", getCrawlDir())),
     CHROME_USER_DATA_DIR: path.resolve(getOption(options, "CHROME_USER_DATA_DIR", path.join(personaDir, "chrome_profile"))),
@@ -618,13 +616,11 @@ function resolveChromeLaunchOptions(options = {}) {
       "CHROME_HEADLESS",
       getEnvBool("CHROME_HEADLESS", getEnvBool("IN_DOCKER", false))
     ),
-    CHROME_SANDBOX:
-      !linuxWithoutDisplay &&
-      getOption(
-        options,
-        "CHROME_SANDBOX",
-        getEnvBool("CHROME_SANDBOX", !getEnvBool("IN_DOCKER", false))
-      ),
+    CHROME_SANDBOX: getOption(
+      options,
+      "CHROME_SANDBOX",
+      getEnvBool("CHROME_SANDBOX", !getEnvBool("IN_DOCKER", false))
+    ),
     CHROME_CHECK_SSL_VALIDITY: getOption(
       options,
       "CHROME_CHECK_SSL_VALIDITY",
@@ -1573,6 +1569,7 @@ async function launchChromium(options = {}) {
     let chromiumProcess = null;
     let chromePid = null;
     let recentStderr = "";
+    let sandboxUnavailable = false;
     let recentStdout = "";
     let releaseLaunchLock = null;
 
@@ -1612,6 +1609,14 @@ async function launchChromium(options = {}) {
         }
       });
       chromiumProcess.stderr.on("data", (data) => {
+        // Capture Chromium's specific startup failure before its crash dump
+        // pushes the first line out of the bounded stderr buffer. A signal
+        // alone cannot distinguish sandbox setup from unrelated crashes.
+        if (CHROME_SANDBOX && !sandboxUnavailable) {
+          sandboxUnavailable = /No usable sandbox!|The SUID sandbox helper binary was found, but is not configured correctly|Failed to move to new namespace:[^\n]*Operation not permitted/.test(
+            recentStderr.slice(-512) + String(data)
+          );
+        }
         recentStderr = `${recentStderr}${String(data)}`.slice(-4000);
         if (logSubprocessOutput) {
           process.stderr.write(`[chromium:stderr] ${data}`);
@@ -1733,6 +1738,7 @@ async function launchChromium(options = {}) {
       return {
         success: false,
         error: launchError,
+        sandboxUnavailable,
       };
     } finally {
       if (releaseLaunchLock) {
@@ -6140,6 +6146,8 @@ async function ensureChromeSession(options = {}) {
       onSpawn,
     });
     if (!result.success) {
+      // An explicit sandbox requirement must survive a failed launch.
+      if (result.sandboxUnavailable) throw startupValidationError("sandbox_unavailable");
       throw new Error(result.error || "Failed to launch Chromium");
     }
 

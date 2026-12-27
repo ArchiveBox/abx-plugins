@@ -396,6 +396,11 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
     if (fallback) choices.push(fallback);
     const key = choices.find((choice) => Object.hasOwn(process.env, choice));
     const raw = key === undefined ? undefined : process.env[key];
+    // The static schema default would otherwise look like an explicit true
+    // to direct Chrome hooks. A headless host can still use the sandbox.
+    if (name === "CHROME_SANDBOX" && raw === undefined) {
+      return [name, !parseConfigValue(process.env.IN_DOCKER, { type: "boolean" }), false];
+    }
     if (raw !== undefined) explicitConfigKeys.add(name);
     return [name, parseConfigValue(raw, prop), raw === undefined && fallback];
   });

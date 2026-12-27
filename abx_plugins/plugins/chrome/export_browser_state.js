@@ -122,9 +122,7 @@ async function openBrowser({reuseProfileSession = false} = {}) {
 
     // The ordinary archiving launcher uses a mock keychain. An import must
     // instead let the original signed browser decrypt its own profile cookies.
-    const sandboxDisabled = ['false', '0', 'no', 'off'].includes(
-        String(process.env.CHROME_SANDBOX || '').trim().toLowerCase(),
-    );
+    const { CHROME_SANDBOX } = chromeUtils.resolveChromeLaunchOptions();
     const browser = await puppeteer.launch({
         executablePath: binary,
         userDataDir,
@@ -135,7 +133,7 @@ async function openBrowser({reuseProfileSession = false} = {}) {
                    ...chromeUtils.getEnvArray('CHROME_ARGS_EXTRA', []),
                ] : []),
                '--no-first-run', '--disable-sync', '--disable-background-networking',
-               `--profile-directory=${process.env.CHROME_PROFILE_DIRECTORY || 'Default'}`, ...(process.platform === 'linux' && (process.getuid?.() === 0 || sandboxDisabled) ? ['--no-sandbox'] : [])],
+               `--profile-directory=${process.env.CHROME_PROFILE_DIRECTORY || 'Default'}`, ...(process.platform === 'linux' && !CHROME_SANDBOX ? ['--no-sandbox'] : [])],
     });
     return {
         browser,
