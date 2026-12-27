@@ -175,7 +175,7 @@ def test_ogv_is_primary_with_metadata(tmp_path, ytdlp_runtime_env):
                     "--write-info-json",
                     "--output",
                     "%(title)s.%(ext)s",
-                ]
+                ],
             ),
         },
         capture_output=True,

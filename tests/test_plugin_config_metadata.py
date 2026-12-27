@@ -789,12 +789,12 @@ def test_viewer_without_settings_inherits_only_base_settings() -> None:
 
     base, viewer = (
         load_config(
-            PLUGINS_ROOT / name / "config.json", environ={}, hydrate_binaries=False
+            PLUGINS_ROOT / name / "config.json", environ={}, hydrate_binaries=False,
         )
         for name in ("base", "vidgrid")
     )
     assert "properties" not in json.loads(
-        (PLUGINS_ROOT / "vidgrid/config.json").read_text()
+        (PLUGINS_ROOT / "vidgrid/config.json").read_text(),
     )
     assert type(viewer).model_fields.keys() == type(base).model_fields.keys()
 

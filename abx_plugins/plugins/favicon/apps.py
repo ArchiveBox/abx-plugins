@@ -13,5 +13,5 @@ class AppConfig(DjangoAppConfig):
             "django.middleware.security.SecurityMiddleware",
         )
         settings.MIDDLEWARE.insert(
-            index + 1, "abx_plugins.plugins.favicon.middleware.FaviconMiddleware"
+            index + 1, "abx_plugins.plugins.favicon.middleware.FaviconMiddleware",
         )

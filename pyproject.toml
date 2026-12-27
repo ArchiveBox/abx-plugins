@@ -56,6 +56,11 @@ dev = [
     "django-stubs>=6.0",
 ]
 typecheck = [
+    # The host imports these adapters after Django setup. Standalone discovery
+    # and hook execution do not require the API or telemetry packages.
+    "django-ninja>=1.7.3",
+    "opentelemetry-api==1.46.1",
+    "sentry-sdk==2.78.0",
     "yt-dlp==2026.12.12",
 ]
 

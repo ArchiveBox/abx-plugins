@@ -369,6 +369,7 @@ def register_hook_reporting(bus, config):
     """Consume the host bus's existing process streams, without rereading log files."""
     assert _sentry is not None
     sentry = _sentry
+    logger = import_module("sentry_sdk.logger")
     level = getattr(logging, config.SENTRY_LOG_LEVEL)
 
     def attributes(event):
@@ -395,7 +396,7 @@ def register_hook_reporting(bus, config):
 
     async def stdout(event):
         if config.SENTRY_ENABLE_LOGS and level <= logging.INFO:
-            sentry.logger.info(
+            logger.info(
                 event.line,
                 attributes={**attributes(event), "process.stream": "stdout"},
             )
@@ -403,7 +404,7 @@ def register_hook_reporting(bus, config):
     async def stderr(event):
         # stderr is also used for ordinary progress; it is not proof of an error.
         if config.SENTRY_ENABLE_LOGS and level <= logging.INFO:
-            sentry.logger.info(
+            logger.info(
                 event.line,
                 attributes={**attributes(event), "process.stream": "stderr"},
             )
@@ -435,7 +436,7 @@ def register_hook_reporting(bus, config):
                     level="error",
                 )
         if config.SENTRY_ENABLE_LOGS and level <= severity:
-            emit = sentry.logger.error if failed else sentry.logger.info
+            emit = logger.error if failed else logger.info
             emit(
                 "Hook {hook} finished: {status} (exit {exit_code})",
                 hook=event.hook_name,
@@ -504,6 +505,7 @@ def initialize(config):
             propagated_attributes = dict(baggage.get_all(inherited_context))
 
         sentry = import_module("sentry_sdk")
+        utils = import_module("sentry_sdk.utils")
         logs = import_module("sentry_sdk.integrations.logging")
         tracing = import_module("opentelemetry.sdk.trace")
         sampling = import_module("opentelemetry.sdk.trace.sampling")
@@ -608,7 +610,7 @@ def initialize(config):
                 else {}
             ),
         }
-        sentry.get_global_scope().set_attributes(process_attributes)
+        sentry.get_global_scope().set_attributes({**process_attributes})
         if config.SENTRY_PROFILE_SESSION_SAMPLE_RATE:
             sentry.profiler.start_profiler()
         # A private provider leaves the host's global OpenTelemetry provider alone.
@@ -628,7 +630,7 @@ def initialize(config):
                 },
             ),
         )
-        auth = sentry.utils.Dsn(config.SENTRY_DSN.strip()).to_auth(
+        auth = utils.Dsn(config.SENTRY_DSN.strip()).to_auth(
             f"sentry.python/{sentry.VERSION}",
         )
         _provider.add_span_processor(
