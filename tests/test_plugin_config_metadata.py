@@ -789,7 +789,9 @@ def test_viewer_without_settings_inherits_only_base_settings() -> None:
 
     base, viewer = (
         load_config(
-            PLUGINS_ROOT / name / "config.json", environ={}, hydrate_binaries=False,
+            PLUGINS_ROOT / name / "config.json",
+            environ={},
+            hydrate_binaries=False,
         )
         for name in ("base", "vidgrid")
     )

@@ -12,7 +12,6 @@ Tests verify:
 """
 
 import inspect
-import json
 import tempfile
 from pathlib import Path
 

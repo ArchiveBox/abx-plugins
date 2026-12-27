@@ -22,7 +22,7 @@ from abx_plugins.plugins.browserharness.runtime import capture_failure
 from abx_plugins.plugins.browserharness.runtime import ReplayFailure, replay
 
 importer = importlib.import_module(
-    "abx_plugins.plugins.importers_browser.commands.import"
+    "abx_plugins.plugins.importers_browser.commands.import",
 )
 
 PLUGIN = Path(__file__).parents[2] / "opencode"
@@ -460,8 +460,9 @@ if __name__ == '__main__':
     emit_collection(request, links,""",
             )
             (standalone_workspace / "importer.py").write_text(reader)
+            assert importer.__file__ is not None
             standalone = subprocess.run(
-                [sys.executable, str(Path(importer.__file__))],
+                [sys.executable, importer.__file__],
                 input=json.dumps(
                     {
                         **request,

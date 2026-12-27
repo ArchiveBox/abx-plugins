@@ -9,7 +9,7 @@ import pytest
 from abx_plugins.plugins.base.importers import item_id, read_records
 
 import_feed = import_module(
-    "abx_plugins.plugins.importer_rss.commands.import"
+    "abx_plugins.plugins.importer_rss.commands.import",
 ).import_feed
 
 ALERTS_URL = "https://www.google.com/alerts/feeds/synthetic-account/synthetic-alert"

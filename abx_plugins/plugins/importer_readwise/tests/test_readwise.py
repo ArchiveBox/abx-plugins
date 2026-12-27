@@ -19,7 +19,7 @@ import pytest
 from abx_plugins.plugins.base.importers import read_records
 
 document_item = import_module(
-    "abx_plugins.plugins.importer_readwise.commands.import"
+    "abx_plugins.plugins.importer_readwise.commands.import",
 ).document_item
 
 EXAMPLE = json.loads(

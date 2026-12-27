@@ -270,9 +270,7 @@ def test_config_timeout_ends_unresponsive_connection(tmp_path):
         listener.settimeout(1)
         with listener.accept()[0] as peer:
             peer.settimeout(1)
-            assert peer.recv(4096).startswith(b"GET /"), (
-                "forum-dl never requested HTTP"
-            )
+            assert peer.recv(4096).startswith(b"GET /"), "forum-dl never requested HTTP"
     assert result.returncode != 0, (result.stdout, result.stderr)
     assert 10 <= elapsed < 20, elapsed
     assert parse_jsonl_output(result.stdout) == {

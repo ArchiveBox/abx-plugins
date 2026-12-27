@@ -1628,7 +1628,8 @@ def matches_url(parsed, patterns: list[str]) -> bool | None:
         elif domain not in ("*", host):
             continue
         if suffix in ("", "*") or re.fullmatch(
-            re.escape("/" + suffix).replace(r"\*", ".*"), path
+            re.escape("/" + suffix).replace(r"\*", ".*"),
+            path,
         ):
             return True
     return not patterns
