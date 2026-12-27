@@ -49,7 +49,8 @@
   #plot .pageNode.indexed:hover{background:var(--color)}
   #plot .pageNode.centered{box-shadow:0 0 0 5px #95345328;border:3px solid white}
   #plot .pageNode.centered span{color:var(--burgundy);font-weight:750}
-  #plot #caption{pointer-events:none;max-width:60%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+  #plot #caption{pointer-events:none;max-width:calc(100% - 165px);white-space:normal;overflow-wrap:anywhere;line-height:1.4;background:var(--panel);z-index:4}
+  @media(max-width:860px){#plot #caption{max-width:calc(100% - 20px)}}
   </style>
 </template>
 {% if collection %}

@@ -32,6 +32,9 @@ function download(label, text, mime, filename) {
 }
 const doi = url => String(url || "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, "");
 const id = url => doi(url).toLowerCase();
+// Some providers use the resolver URL itself for an untitled work.
+const paperTitle = title => typeof title==="string" && !/^(?:https?:\/\/(?:(?:dx\.)?doi\.org\/|openalex\.org\/))?(?:10\.\d{4,9}\/|W\d+$)/i.test(title.trim()) ? title.trim() : "";
+const hover = (url,...parts) => [url && doi(url),...parts].filter(Boolean).join(" · ");
 const name = a => a.author?.display_name || a.raw_author_name || "";
 const year = p => p.publication_year || p.published?.["date-parts"]?.[0]?.[0];
 const saved = $("saved-papers");
@@ -92,14 +95,18 @@ function citation(p, venue, authors) {
 }
 function showMetadata(p,index) {
   for (const k of ["authors","actions","topics","abstract","timeline"]) $(k).replaceChildren();
-  document.querySelector("h2").textContent = p.title || p.doi || p.id;
+  document.querySelector("h2").textContent = paperTitle(p.title) || "Untitled paper";
   const venue = p["container-title"]?.[0] || p.event?.name || p.primary_location?.source?.display_name;
   const date = p.published?.["date-parts"]?.[0] || p.publication_date?.split("-") || [];
   const month = Number(date[1]);
   const published = month && date[0] ? new Date(Number(date[0]),month-1).toLocaleString("en",{month:"long",year:"numeric"}) : year(p);
   $("publication").textContent = [published,venue,p.event?.location,p.page && "pp. "+p.page].filter(Boolean).join(" · ");
   const actions = $("actions");
-  if (p.doi) actions.append(link(p.doi,doi(p.doi),"doi"));
+  if (p.doi) {
+    const resolver=link(p.doi,"DOI ↗");
+    resolver.title=doi(p.doi);
+    actions.append(resolver);
+  }
   if (index === 0) {
     actions.append($("pdf").content.cloneNode(true));
   }
@@ -140,14 +147,17 @@ function showAuthors(p) {
     if (!match && !authorMatches(a,q)) continue;
     const row = make("div","","author");
     row.append(make("strong",name(a)));
-    const aid = /^https:\/\/openalex.org\/(A\d+)$/.exec(a.author?.id);
-    if (aid) row.append(link("https://openalex.org/authors/"+aid[1],"OpenAlex"));
-    if (a.raw_orcid || a.author?.orcid) row.append(link(a.raw_orcid || a.author.orcid,"ORCID"));
-    if (adminURL && name(a)) row.append(link(authorQuery(a),"Other papers"));
+    authorLinks(row,a);
     const places = (a.institutions||[]).map(i=>i.display_name).filter(Boolean);
     if (places.length || a.raw_affiliation_strings?.length) row.append(make("small",places.join(" · ") || a.raw_affiliation_strings[0]));
     $("authors").append(row);
   }
+}
+function authorLinks(row,a) {
+  const aid = /^https:\/\/openalex\.org\/(A\d+)$/.exec(a.author?.id);
+  if (aid) row.append(link("https://openalex.org/authors/"+aid[1],"OpenAlex"));
+  if (a.raw_orcid || a.author?.orcid) row.append(link(a.raw_orcid || a.author.orcid,"ORCID"));
+  if (adminURL && name(a)) row.append(link(authorQuery(a),"Other papers"));
 }
 function authorMatches(a,q) {
   return [name(a),a.raw_orcid,a.author?.orcid,a.author?.id].join(" ").toLowerCase().includes(q);
@@ -172,12 +182,17 @@ function showTimeline(p) {
 }
 function rowActions(item) {
   const buttons = make("div","","buttons");
+  if(item.author)authorLinks(buttons,item.author);
   if (item.local != null) buttons.append(action("Explore",()=>choose(item.local)));
   if (item.record) {
     buttons.append(link(snapshot(item.record.id),"Open snapshot"));
     if (item.record.has_paper) buttons.append(link(explore(item.record.id),"Explore citations"));
   }
-  if (item.url) buttons.append(link(item.url,item.url.includes("doi.org/")?"DOI ↗":"OpenAlex ↗"));
+  if (item.url) {
+    const source=link(item.url,item.url.includes("doi.org/")?"DOI ↗":"OpenAlex ↗");
+    source.title=doi(item.url);
+    buttons.append(source);
+  }
   return buttons;
 }
 function inspect(item) {
@@ -191,6 +206,7 @@ function list(title,items) {
     for (const item of items.slice(offset,offset+40)) {
       const row = make("div","","row");
       const label = item.url ? link(item.url,item.title) : link(snapshot(item.record.id),item.title);
+      if(item.url)label.title=doi(item.url);
       row.append(label,make("small",item.reason),rowActions(item));
       rows.append(row);
       offset++;
@@ -237,11 +253,11 @@ function showGraph(p,data) {
     const local = pages.get(key);
     const paper = works[local];
     record ||= records.get(key);
-    const title = paper?.title || record?.title || p.reference_titles?.[url] || doi(url).replace("https://openalex.org/","");
+    const title = paperTitle(paper?.title) || paperTitle(p.reference_titles?.[url]) || paperTitle(record?.title);
     const date = year(paper||{}) || record?.year;
-    const label = date ? title+" ("+date+")" : title;
+    const label = title || "Untitled paper";
     if(record?.match==="author" && !reason.startsWith("By "))reason+=" · By "+record.authors.join(", ");
-    return {url,local,record,title:label,reason:reason+(record?.archived?" · Archived":""),archived:!!record?.archived};
+    return {url,local,record,caption:title,title:date ? label+" ("+date+")" : label,reason:reason+(record?.archived?" · Archived":""),archived:!!record?.archived};
   }
   function collect(urls,reason) {
     const items=[];
@@ -294,33 +310,61 @@ function showGraph(p,data) {
   if (p.referenced_works?.length && p.references?.length) {
     list("OpenAlex references",p.referenced_works.map(url=>item(url,"OpenAlex reference")));
   }
-  $("connections").hidden=!groups.some(g=>g.length);
+  const authors=(p.authorships||[]).filter(a=>name(a));
+  $("connections").hidden=!authors.length && !connections.length;
   if ($("connections").hidden) return;
   // Keep the layout stable and bounded for widely cited works. The full
   // lists stay searchable and paginated regardless of the canvas budget.
-  const root = {key:"root",x:0,y:0,caption:doi(p.doi)||p.title,title:p.title||p.id,radius:15,
+  const caption=paperTitle(p.title)||"Untitled paper";
+  const root = {key:"root",x:0,y:0,caption,title:hover(p.doi||p.id,caption),radius:15,
     color:palette[3],archived:true,priority:1000};
   const nodes=[root],edges=[];
-  const small=$("map").clientWidth<600;
+  const width=$("map").clientWidth, small=width<600;
+  // Reserve the top row for the byline. Long collaborations keep the full
+  // author list above, with the first and last authors visible on the map.
+  const count=Math.min(authors.length,Math.max(2,Math.floor(width/170)));
+  const byline=authors.slice(0,count);
+  if(count<authors.length)byline[count-1]=authors.at(-1);
+  const authorColor="#1e65aa";
+  if(count){
+    const badge=make("span","Authors "+authors.length);
+    badge.style.setProperty("--color",authorColor);
+    $("legend").append(badge);
+  }
+  const authorNodes=byline.map((author,i)=>{
+    const caption=name(author);
+    const point={key:"author-"+i,x:((i+.5)/count-.5)*.9,y:-.46,caption,title:caption+" · Author",
+      priority:900-i,radius:9,color:authorColor,archived:true,item:{title:caption,reason:"Author",author}};
+    nodes.push(point);
+    edges.push({a:point,b:root,label:"author of",color:authorColor,weight:1});
+    return point;
+  });
   groups.forEach((items,k)=>{
     if(!items.length)return;
     const badge=make("span",titles[k]+" "+items.length.toLocaleString());
     badge.style.setProperty("--color",palette[k]);
     $("legend").append(badge);
-    const ranked = items.slice().sort((a,b)=>Number(b.record?.match==="author")-Number(a.record?.match==="author") || Number(b.archived)-Number(a.archived) ||
+    // Keep unresolvable links available in the lists without crowding out
+    // real titles on the canvas or treating an identifier as a paper name.
+    const ranked = items.filter(item=>item.caption).sort((a,b)=>Number(b.record?.match==="author")-Number(a.record?.match==="author") || Number(b.archived)-Number(a.archived) ||
       Number(b.local!=null)-Number(a.local!=null) || Number(!!b.record)-Number(!!a.record));
-    const take = Math.min(items.length,k===2 ? (small?3:6) : (small?5:12));
+    const take = Math.min(ranked.length,k===2 ? (small?2:5) : (small?4:10));
     const cols = k===2 ? take : take>6 ? 2 : 1;
     const rows = Math.ceil(take/cols);
     for (let j=0;j<take;j++) {
       const record=ranked[j], col=j%cols, row=Math.floor(j/cols);
       const x = k===2 ? ((j+.5)/take-.5)*.82 : (k===0?-1:1)*(cols===1?.32:col?.41:.22);
-      const y = k===2 ? .44 : ((row+.5)/rows-.5)*.86-(related.length?.09:0)+col*.035;
+      const y = k===2 ? .44 : ((row+.5)/rows-.5)*.76+col*.045;
       const point={key:k+"-"+j,x,y,color:palette[k],radius:record.archived?10:8,priority:100-j,
-        caption:record.title,title:record.title+" · "+record.reason,archived:record.archived,item:record};
+        caption:record.caption,title:hover(record.url,record.title,record.reason),archived:record.archived,item:record};
       nodes.push(point);
       edges.push({a:k===1?point:root,b:k===1?root:point,color:point.color,weight:1,
         label:k===2?record.reason:"cites",undirected:k===2});
+      for(const a of authorNodes){
+        const aid=a.item.author.author?.id;
+        if(record.record?.authors?.includes(a.caption) || (aid && works[record.local]?.authorships?.some(e=>e.author?.id===aid)))
+          edges.push({a,b:point,label:"author of",color:authorColor,weight:1});
+      }
     }
   });
   for (const [text,color] of [["Archived","#526c85"],["Discovered","#526c85"]]) {
@@ -374,7 +418,8 @@ function search() {
     const text=[p.title,p.doi,p.id].join(" ").toLowerCase();
     if(!q || text.includes(q) || p.authorships?.some(a=>authorMatches(a,q))) {
       if(works.length===1)return;
-      const button=action(p.title||p.doi||p.id,()=>choose(i));
+      const button=action(paperTitle(p.title)||"Untitled paper",()=>choose(i));
+      button.title=hover(p.doi||p.id,p.title);
       button.value=i;
       if(i===current)button.setAttribute("aria-current","true");
       aside.append(button);
@@ -399,7 +444,9 @@ function search() {
     for(const url of urls){
       if(n===40)break;
       if(![url,p.reference_titles?.[url]].join(" ").toLowerCase().includes(q))continue;
-      aside.append(link(url,p.reference_titles?.[url]||doi(url)));
+      const source=link(url,paperTitle(p.reference_titles?.[url])||"Untitled paper");
+      source.title=doi(url);
+      aside.append(source);
       n++;
     }
     if(!aside.childElementCount && !$("authors").childElementCount && ![p.title,p.doi,p.id].join(" ").toLowerCase().includes(q))aside.append(make("p","No matching papers or authors"));

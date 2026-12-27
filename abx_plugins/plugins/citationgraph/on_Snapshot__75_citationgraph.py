@@ -173,18 +173,23 @@ def request_json(url: str, deadline: float, *, singleton: bool = True):
         raise
 
 
-def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
+def lookup(
+    field: str, ids: list[str], deadline: float, *, titles_only=False
+) -> list[dict]:
     # A paper already has a unique identifier. Avoid spending a list query
     # on every capture, but keep bibliographies batched in a single request.
     endpoint = "https://api.openalex.org/works"
-    params = {"select": "id,doi,title,authorships,referenced_works,publication_year"}
+    params = {"select": "id,doi,title"}
+    if not titles_only:
+        params["select"] += ",authorships,referenced_works,publication_year"
     if len(ids) == 1:
         # A full paper replaces a second lookup in the viewer. Keep the
         # bibliography projection small even for a hundred references.
-        params["select"] += (
-            ",publication_date,abstract_inverted_index,primary_location,locations,"
-            "topics,counts_by_year,cited_by_count,biblio,related_works"
-        )
+        if not titles_only:
+            params["select"] += (
+                ",publication_date,abstract_inverted_index,primary_location,locations,"
+                "topics,counts_by_year,cited_by_count,biblio,related_works"
+            )
         prefix = "https://doi.org/" if field == "doi" else ""
         endpoint += "/" + prefix + quote(ids[0])
     else:
@@ -248,13 +253,9 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
         ]
     if works:
         paper = works[0]
-        # Many proceedings deposit a short citation without an article title.
-        # Use that citation rather than fetching every referenced paper.
         paper["reference_titles"] = {}
         for ref in metadata.get("reference", []):
-            title = ref.get("article-title") or ", ".join(
-                str(ref[k]) for k in ("author", "year", "journal-title") if ref.get(k)
-            )
+            title = ref.get("article-title")
             if ref.get("DOI") and title:
                 paper["reference_titles"]["https://doi.org/" + ref["DOI"].lower()] = (
                     title
@@ -346,6 +347,55 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
     return works
 
 
+def resolve_titles(works, deadline, include_references):
+    """Resolve a neighborhood in at most one batch per identifier type."""
+    paper = works[0]
+    titles = paper.setdefault("reference_titles", {})
+
+    def remember(work):
+        if title := work.get("title"):
+            if key := work.get("id"):
+                titles[key] = title
+            if doi := work.get("doi"):
+                titles[doi.lower()] = title
+
+    for work in works[1:]:
+        remember(work)
+    # OpenAlex returns both identifiers. Resolve these first so the DOI
+    # batch only needs citing papers and gaps in the saved bibliography.
+    refs = paper.get("referenced_works") or []
+    related = paper.get("related_works") or []
+    urls = refs + related if include_references else related + refs
+    ids = [
+        u.rsplit("/", 1)[1]
+        for u in dict.fromkeys(urls)
+        if re.fullmatch(r"https://openalex.org/W\d+", u)
+        and u != paper.get("id")
+        and (u not in titles or include_references)
+    ][:MAX_WORKS]
+    if ids:
+        for work in lookup(
+            "openalex", ids, deadline, titles_only=not include_references
+        ):
+            remember(work)
+            # Related works are labels, never new capture targets.
+            if include_references and work.get("id") in refs:
+                works.append(work)
+    missing = []
+    for urls in (paper.get("citations", []), paper.get("references", [])):
+        for url in urls:
+            doi = url.removeprefix("https://doi.org/")
+            if url not in titles and DOI.fullmatch(doi) and len(doi) <= 128:
+                missing.append(doi)
+            if len(missing) == MAX_WORKS:
+                break
+        if len(missing) == MAX_WORKS:
+            break
+    if missing:
+        for work in lookup("doi", missing, deadline, titles_only=True):
+            remember(work)
+
+
 def profiles(works: list[dict], depth: int) -> list[dict]:
     records = {}
     for work in works:
@@ -431,15 +481,13 @@ def main(url: str, depth: int):
                     if primary
                     else lookup("doi", dois, deadline)
                 )
-        if not cached and primary and works and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES:
-            ids = [
-                ref.rsplit("/", 1)[-1]
-                for ref in works[0]["referenced_works"]
-                if re.fullmatch(r"https://openalex.org/W\d+", ref)
-                and ref != works[0]["id"]
-            ]
-            if ids:
-                works.extend(lookup("openalex", ids[:MAX_WORKS], deadline))
+        if primary and works and (not cached or not works[0].get("reference_titles")):
+            # Upgrade older cached metadata without repeating its provider
+            # lookups or expanding the list of authors queued for capture.
+            resolve_titles(
+                works, deadline, not cached and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES
+            )
+            cached = False
         records = profiles(works, depth)
         if not works:
             if OUTPUT_DIR.is_dir():

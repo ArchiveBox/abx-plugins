@@ -16,6 +16,8 @@ def test_crossref_references_and_opencitations_citing_papers(tmp_path):
     assert any(loc["pdf_url"] for loc in paper["locations"])
     assert "abstract_inverted_index" not in paper
     assert paper["references"] and paper["citations"]
+    for field in ("references", "citations", "related_works"):
+        assert any(paper["reference_titles"].get(url) for url in paper[field])
     for links in (paper["references"], paper["citations"]):
         assert len(links) == len(set(links))
         assert all(

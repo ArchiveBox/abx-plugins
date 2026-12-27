@@ -34,7 +34,6 @@ article {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
 section,#lists {border:1px solid var(--line);background:var(--paper);border-radius:10px;min-width:0}
 #paper {padding:18px 20px}
 #publication {font-size:13px;font-weight:600;color:var(--muted)}
-#actions .doi {margin-right:auto;font-size:13px}
 #authors {align-items:stretch;gap:14px 30px;margin-top:16px}
 .author {flex:1 1 230px;border-left:3px solid var(--line);padding-left:12px}
 .author strong {margin-right:5px}
