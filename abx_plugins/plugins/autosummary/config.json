@@ -8,7 +8,7 @@
     "opencode",
     "opencode_providers"
   ],
-  "wait_for_background_cleanup": true,
+  "hooks": {"autosummary": {"run": "all"}},
   "snapshot_output_group": "article_text",
   "output_mimetypes": [
     "text/markdown",

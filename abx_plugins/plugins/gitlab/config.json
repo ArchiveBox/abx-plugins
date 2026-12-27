@@ -4,27 +4,20 @@
   "description": "Save GitLab issues, merge requests and their discussions.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_gitlab": {
-      "scheme": "https",
-      "domain": [
-        "gitlab.com",
-        "gitlab.gnome.org",
-        "gitlab.freedesktop.org",
-        "gitlab.archlinux.org",
-        "gitlab.debian.org",
-        "salsa.debian.org",
-        "invent.kde.org",
-        "gitlab.alpinelinux.org",
-        "gitlab.wikimedia.org",
-        "gitlab.torproject.org",
-        "gitlab.xfce.org",
-        "gitlab.haskell.org"
-      ],
-      "noresults": "No matching gitlab URL",
-      "navigation_file": "chrome/navigation.json"
-    }
-  },
+  "urls": [
+    "https://*.gitlab.com/*",
+    "https://*.gitlab.gnome.org/*",
+    "https://*.gitlab.freedesktop.org/*",
+    "https://*.gitlab.archlinux.org/*",
+    "https://*.gitlab.debian.org/*",
+    "https://*.salsa.debian.org/*",
+    "https://*.invent.kde.org/*",
+    "https://*.gitlab.alpinelinux.org/*",
+    "https://*.gitlab.wikimedia.org/*",
+    "https://*.gitlab.torproject.org/*",
+    "https://*.gitlab.xfce.org/*",
+    "https://*.gitlab.haskell.org/*"
+  ],
   "output_mimetypes": [
     "application/ld+json",
     "application/json"

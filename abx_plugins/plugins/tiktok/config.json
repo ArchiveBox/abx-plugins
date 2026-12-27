@@ -4,16 +4,7 @@
   "description": "Save TikTok videos, photo posts and replies from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_tiktok": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "tiktok.com"
-      ],
-      "noresults": "No matching tiktok URL"
-    }
-  },
+  "urls": ["https://*.tiktok.com/*"],
   "required_plugins": [
     "dom",
     "seo"

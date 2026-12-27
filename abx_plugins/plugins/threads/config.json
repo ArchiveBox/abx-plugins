@@ -4,17 +4,10 @@
   "description": "Save Threads conversation threads and individual reply likes from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_threads": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "threads.com",
-        "threads.net"
-      ],
-      "noresults": "No matching threads URL"
-    }
-  },
+  "urls": [
+    "https://*.threads.com/*",
+    "https://*.threads.net/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

@@ -4,17 +4,10 @@
   "description": "Save Xiaohongshu notes, photos and comment threads from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_xiaohongshu": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "xiaohongshu.com",
-        "rednote.com"
-      ],
-      "noresults": "No matching xiaohongshu URL"
-    }
-  },
+  "urls": [
+    "https://*.xiaohongshu.com/*",
+    "https://*.rednote.com/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

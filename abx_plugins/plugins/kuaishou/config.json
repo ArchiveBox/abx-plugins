@@ -4,16 +4,7 @@
   "description": "Save Kuaishou short videos and comment likes from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_kuaishou": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "kuaishou.com"
-      ],
-      "noresults": "No matching kuaishou URL"
-    }
-  },
+  "urls": ["https://*.kuaishou.com/*"],
   "required_plugins": [
     "dom",
     "seo"

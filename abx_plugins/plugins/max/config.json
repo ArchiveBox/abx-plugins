@@ -4,16 +4,7 @@
   "description": "Save MAX public channel messages and responses from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_max": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "max.ru"
-      ],
-      "noresults": "No matching max URL"
-    }
-  },
+  "urls": ["https://*.max.ru/*"],
   "required_plugins": [
     "dom",
     "seo"

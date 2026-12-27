@@ -4,18 +4,11 @@
   "description": "Save LINE VOOM posts and LINE TODAY discussions from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_line": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "linevoom.line.me",
-        "timeline.line.me",
-        "today.line.me"
-      ],
-      "noresults": "No matching line URL"
-    }
-  },
+  "urls": [
+    "https://*.linevoom.line.me/*",
+    "https://*.timeline.line.me/*",
+    "https://*.today.line.me/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

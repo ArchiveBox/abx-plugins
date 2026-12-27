@@ -9,7 +9,7 @@
     "output_size": "47 KB",
     "error_rate": "0%"
   },
-  "wait_for_background_cleanup": true,
+  "hooks": {"defuddle": {"run": "all"}},
   "required_binaries": [
     {
       "name": "{DEFUDDLE_BINARY}",

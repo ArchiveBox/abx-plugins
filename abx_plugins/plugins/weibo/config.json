@@ -4,17 +4,10 @@
   "description": "Save Weibo posts, articles and replies from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_weibo": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "weibo.com",
-        "weibo.cn"
-      ],
-      "noresults": "No matching weibo URL"
-    }
-  },
+  "urls": [
+    "https://*.weibo.com/*",
+    "https://*.weibo.cn/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

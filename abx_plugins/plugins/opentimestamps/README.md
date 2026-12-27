@@ -52,7 +52,7 @@ those values. `--url` identifies the hook invocation; it is not sent to calendar
 `on_Snapshot__92_tlsnotary.js` → `on_Snapshot__93_hashes.py` →
 `on_Snapshot__99_opentimestamps.py`. All three are foreground hooks: the next one
 starts after the previous process exits.
-It declares `wait_for_background_cleanup` so supported runners flush and stop
+Hashes declares `"run": "all"` so supported runners flush and stop
 snapshot monitors after TLSNotary finishes and before the manifest is generated.
 
 TLSNotary writes `tlsnotary/receipt.json`, `response.http`, and `metadata.json`

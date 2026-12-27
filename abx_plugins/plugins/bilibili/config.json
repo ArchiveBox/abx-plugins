@@ -4,16 +4,7 @@
   "description": "Save Bilibili videos, articles and reply votes from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_bilibili": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "bilibili.com"
-      ],
-      "noresults": "No matching bilibili URL"
-    }
-  },
+  "urls": ["https://*.bilibili.com/*"],
   "required_plugins": [
     "dom",
     "seo"

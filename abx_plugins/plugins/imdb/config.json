@@ -4,19 +4,12 @@
   "description": "View movie and series ratings, credits and episodes from IMDb, Rotten Tomatoes, TheTVDB and Episode Calendar.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_imdb": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "imdb.com",
-        "rottentomatoes.com",
-        "thetvdb.com",
-        "episodecalendar.com"
-      ],
-      "noresults": "No matching imdb URL"
-    }
-  },
+  "urls": [
+    "https://*.imdb.com/*",
+    "https://*.rottentomatoes.com/*",
+    "https://*.thetvdb.com/*",
+    "https://*.episodecalendar.com/*"
+  ],
   "required_plugins": [
     "seo"
   ],

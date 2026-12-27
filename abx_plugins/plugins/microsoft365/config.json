@@ -4,17 +4,10 @@
   "description": "Save SharePoint preview files and original Office web-viewer documents.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_microsoft365": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "sharepoint.com",
-        "view.officeapps.live.com"
-      ],
-      "noresults": "Not a Microsoft365 document URL"
-    }
-  },
+  "urls": [
+    "https://*.sharepoint.com/*",
+    "https://*.view.officeapps.live.com/*"
+  ],
   "required_plugins": [
     "chrome"
   ],

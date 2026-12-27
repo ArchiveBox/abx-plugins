@@ -4,30 +4,23 @@
   "description": "View archived Pins with their images, creators, source links and comments.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_pinterest": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "pinterest.com",
-        "pinterest.ca",
-        "pinterest.fr",
-        "pinterest.de",
-        "pinterest.es",
-        "pinterest.it",
-        "pinterest.ch",
-        "pinterest.jp",
-        "pinterest.pt",
-        "pinterest.se",
-        "pinterest.at",
-        "pinterest.co.uk",
-        "pinterest.com.au",
-        "pinterest.com.mx",
-        "pinterest.com.br"
-      ],
-      "noresults": "No matching pinterest URL"
-    }
-  },
+  "urls": [
+    "https://*.pinterest.com/*",
+    "https://*.pinterest.ca/*",
+    "https://*.pinterest.fr/*",
+    "https://*.pinterest.de/*",
+    "https://*.pinterest.es/*",
+    "https://*.pinterest.it/*",
+    "https://*.pinterest.ch/*",
+    "https://*.pinterest.jp/*",
+    "https://*.pinterest.pt/*",
+    "https://*.pinterest.se/*",
+    "https://*.pinterest.at/*",
+    "https://*.pinterest.co.uk/*",
+    "https://*.pinterest.com.au/*",
+    "https://*.pinterest.com.mx/*",
+    "https://*.pinterest.com.br/*"
+  ],
   "required_plugins": [
     "seo"
   ],

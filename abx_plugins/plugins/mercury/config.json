@@ -9,7 +9,7 @@
     "output_size": "24 KB",
     "error_rate": "9.2%"
   },
-  "wait_for_background_cleanup": true,
+  "hooks": {"mercury": {"run": "all"}},
   "required_binaries": [
     {
       "name": "{NODE_BINARY}",

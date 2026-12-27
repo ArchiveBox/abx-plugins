@@ -146,5 +146,5 @@
   ],
   "x-auto-run": false,
   "hidden": true,
-  "wait_for_background_cleanup": true
+  "hooks": {"index_sonic": {"run": "all"}}
 }

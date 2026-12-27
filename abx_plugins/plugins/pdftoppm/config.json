@@ -23,7 +23,7 @@
       }
     }
   ],
-  "wait_for_background_cleanup": true,
+  "hooks": {"pdftoppm": {"run": "all"}},
   "output_mimetypes": [
     "image/png"
   ],

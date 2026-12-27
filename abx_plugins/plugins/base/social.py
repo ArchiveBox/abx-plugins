@@ -872,6 +872,7 @@ def capture(script, pattern, **fields):
     from abx_plugins.plugins.base.utils import (
         emit_archive_result_record,
         load_config,
+        matches_url,
         read_source_navigation,
         write_text_atomic,
     )
@@ -882,7 +883,7 @@ def capture(script, pattern, **fields):
     plugin = Path(script).parent
     name = plugin.name
     config = plugin / "config.json"
-    gate = json.loads(config.read_text())["input_url_patterns"][Path(script).stem]
+    urls = json.loads(config.read_text())["urls"]
     flag = f"{name.upper()}_ENABLED"
     options = load_config(config, hydrate_binaries=False, hydrate_user_agent=False)
     if not getattr(options, flag):
@@ -892,13 +893,11 @@ def capture(script, pattern, **fields):
     url = navigation.get("finalUrl") or args.url
     parsed = urlsplit(url)
     host = parsed.hostname or ""
-    if parsed.scheme != gate["scheme"] or not any(
-        host == d or host.endswith("." + d) for d in gate["domain"]
-    ):
-        return emit_archive_result_record("skipped", gate["noresults"])
+    if not matches_url(parsed, urls):
+        return emit_archive_result_record("skipped", f"No matching {name} URL")
     # The configured domain can match even when the page isn't a post.
     if not re.match(pattern, parsed.path + "?" + parsed.query):
-        return emit_archive_result_record("noresults", gate["noresults"])
+        return emit_archive_result_record("noresults", f"No matching {name} URL")
     items = []
     if name == "reddit" and host == "embed.reddit.com":
         # The browser and wget archive independently. Only inspect this

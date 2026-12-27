@@ -4,17 +4,10 @@
   "description": "Save X (Twitter) posts, reply chains and engagement from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_twitter": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "x.com",
-        "twitter.com"
-      ],
-      "noresults": "No matching twitter URL"
-    }
-  },
+  "urls": [
+    "https://*.x.com/*",
+    "https://*.twitter.com/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

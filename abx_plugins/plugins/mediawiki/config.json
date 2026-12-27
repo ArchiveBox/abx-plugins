@@ -4,25 +4,18 @@
   "description": "Save article text, wikitext, revision history, references and discussion pages.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_mediawiki": {
-      "scheme": "https",
-      "domain": [
-        "wikipedia.org",
-        "mediawiki.org",
-        "wikibooks.org",
-        "wiktionary.org",
-        "wikivoyage.org",
-        "wikiquote.org",
-        "wikisource.org",
-        "wikiversity.org",
-        "wikimedia.org",
-        "fandom.com"
-      ],
-      "noresults": "No matching mediawiki URL",
-      "navigation_file": "chrome/navigation.json"
-    }
-  },
+  "urls": [
+    "https://*.wikipedia.org/*",
+    "https://*.mediawiki.org/*",
+    "https://*.wikibooks.org/*",
+    "https://*.wiktionary.org/*",
+    "https://*.wikivoyage.org/*",
+    "https://*.wikiquote.org/*",
+    "https://*.wikisource.org/*",
+    "https://*.wikiversity.org/*",
+    "https://*.wikimedia.org/*",
+    "https://*.fandom.com/*"
+  ],
   "output_mimetypes": [
     "application/ld+json",
     "application/json",

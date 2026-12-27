@@ -4,17 +4,10 @@
   "description": "Save YouTube videos, Shorts and comment threads from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_youtube": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "youtube.com",
-        "youtu.be"
-      ],
-      "noresults": "No matching youtube URL"
-    }
-  },
+  "urls": [
+    "https://*.youtube.com/*",
+    "https://*.youtu.be/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

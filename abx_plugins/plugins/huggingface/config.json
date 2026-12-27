@@ -4,16 +4,7 @@
   "description": "Save model, dataset and Space cards, licenses, revision IDs and repository file inventories.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_huggingface": {
-      "scheme": "https",
-      "domain": [
-        "huggingface.co"
-      ],
-      "noresults": "No matching huggingface URL",
-      "navigation_file": "chrome/navigation.json"
-    }
-  },
+  "urls": ["https://*.huggingface.co/*"],
   "output_mimetypes": [
     "application/ld+json",
     "application/json",

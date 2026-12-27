@@ -4,12 +4,10 @@
   "description": "Archive pages and their requisites with wget, optionally writing WARC captures.",
   "type": "object",
   "additionalProperties": false,
+  "concurrency": 12,
   "performance_impacts": {
     "output_size": "810 KB",
     "error_rate": "10%"
-  },
-  "hook_output_groups": {
-    "on_Snapshot__35_wget.finite.bg": ["saved-documents"]
   },
   "required_binaries": [
     {

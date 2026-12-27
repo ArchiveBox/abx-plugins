@@ -4,18 +4,11 @@
   "description": "Save Discord message permalinks and community discussion threads from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_discord": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "discord.com",
-        "discordapp.com",
-        "answeroverflow.com"
-      ],
-      "noresults": "No matching discord URL"
-    }
-  },
+  "urls": [
+    "https://*.discord.com/*",
+    "https://*.discordapp.com/*",
+    "https://*.answeroverflow.com/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

@@ -7,7 +7,7 @@
   "required_plugins": [
     "dom"
   ],
-  "wait_for_background_cleanup": true,
+  "hooks": {"recipes": {"run": "all"}},
   "output_mimetypes": [
     "application/json"
   ],

@@ -8,7 +8,7 @@
     "opencode",
     "opencode_providers"
   ],
-  "wait_for_background_cleanup": true,
+  "hooks": {"autotag": {"run": "all"}},
   "snapshot_output_group": "metadata",
   "output_mimetypes": [
     "application/x-ndjson",

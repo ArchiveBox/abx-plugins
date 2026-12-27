@@ -4,17 +4,10 @@
   "description": "Save VK wall posts, videos and discussions from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_vk": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "vk.com",
-        "vk.ru"
-      ],
-      "noresults": "No matching vk URL"
-    }
-  },
+  "urls": [
+    "https://*.vk.com/*",
+    "https://*.vk.ru/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

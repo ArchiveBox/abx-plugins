@@ -721,8 +721,8 @@ if __name__ == "__main__":
 def test_dom_input_succeeds_with_responses_disabled(tmp_path):
     """Readability needs HTML, not an enabled network response recorder."""
     config = json.loads((PLUGIN_DIR / "config.json").read_text())
-    assert config["required_plugins"] == ["dom"]
-    assert config["wait_for_background_cleanup"] is True
+    assert "required_plugins" not in config
+    assert config["hooks"]["readability"]["run"] == "all"
     binary = require_readability_binary()
     source = create_example_html(tmp_path)
     dom = tmp_path / "dom"

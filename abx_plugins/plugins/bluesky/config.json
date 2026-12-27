@@ -4,16 +4,7 @@
   "description": "Save posts, nested replies, likes, reposts, quotes and attached images.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_bluesky": {
-      "scheme": "https",
-      "domain": [
-        "bsky.app"
-      ],
-      "noresults": "No matching bluesky URL",
-      "navigation_file": "chrome/navigation.json"
-    }
-  },
+  "urls": ["https://*.bsky.app/*"],
   "output_mimetypes": [
     "application/ld+json",
     "application/json",

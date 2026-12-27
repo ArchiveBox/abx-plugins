@@ -4,14 +4,7 @@
   "description": "Save Canva PDF and editable Office exports; template captures create an account copy.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_canva": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": "canva.com",
-      "noresults": "Not a Canva design"
-    }
-  },
+  "urls": ["https://*.canva.com/*"],
   "required_plugins": [
     "chrome"
   ],

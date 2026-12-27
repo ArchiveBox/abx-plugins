@@ -4,22 +4,15 @@
   "description": "Save questions, accepted answers, comments, scores, code and edit history.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_stackexchange": {
-      "scheme": "https",
-      "domain": [
-        "stackoverflow.com",
-        "stackexchange.com",
-        "superuser.com",
-        "serverfault.com",
-        "askubuntu.com",
-        "mathoverflow.net",
-        "stackapps.com"
-      ],
-      "noresults": "No matching stackexchange URL",
-      "navigation_file": "chrome/navigation.json"
-    }
-  },
+  "urls": [
+    "https://*.stackoverflow.com/*",
+    "https://*.stackexchange.com/*",
+    "https://*.superuser.com/*",
+    "https://*.serverfault.com/*",
+    "https://*.askubuntu.com/*",
+    "https://*.mathoverflow.net/*",
+    "https://*.stackapps.com/*"
+  ],
   "output_mimetypes": [
     "application/ld+json",
     "application/json"

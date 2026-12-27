@@ -4,6 +4,7 @@
   "description": "Save Git repositories as a ZIP containing the checkout and .git.",
   "type": "object",
   "additionalProperties": false,
+  "concurrency": 2,
   "performance_impacts": {
     "output_size": "15 MB",
     "error_rate": "3.3%"

@@ -4,17 +4,10 @@
   "description": "Save original files from public OneDrive Personal shares.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_onedrive": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "1drv.ms",
-        "onedrive.live.com"
-      ],
-      "noresults": "Not a shared OneDrive item"
-    }
-  },
+  "urls": [
+    "https://*.1drv.ms/*",
+    "https://*.onedrive.live.com/*"
+  ],
   "required_plugins": [
     "chrome"
   ],

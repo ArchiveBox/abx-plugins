@@ -4,18 +4,11 @@
   "description": "Read public Telegram posts, link previews and comments from archived pages.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_telegram": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "t.me",
-        "telegram.me",
-        "telegram.dog"
-      ],
-      "noresults": "No matching telegram URL"
-    }
-  },
+  "urls": [
+    "https://*.t.me/*",
+    "https://*.telegram.me/*",
+    "https://*.telegram.dog/*"
+  ],
   "required_plugins": [
     "seo"
   ],

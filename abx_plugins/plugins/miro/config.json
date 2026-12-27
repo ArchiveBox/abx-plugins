@@ -4,14 +4,7 @@
   "description": "Save Miro boards as PDF, with editable backups when permitted.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_miro": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": "miro.com",
-      "noresults": "Not a Miro board"
-    }
-  },
+  "urls": ["https://*.miro.com/*"],
   "required_plugins": [
     "chrome"
   ],

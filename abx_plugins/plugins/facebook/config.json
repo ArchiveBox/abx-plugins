@@ -4,17 +4,10 @@
   "description": "Save Facebook group posts, permalinks and reactions from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_facebook": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "facebook.com",
-        "fb.com"
-      ],
-      "noresults": "No matching facebook URL"
-    }
-  },
+  "urls": [
+    "https://*.facebook.com/*",
+    "https://*.fb.com/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

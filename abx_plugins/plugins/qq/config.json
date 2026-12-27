@@ -4,17 +4,10 @@
   "description": "Save QQ Qzone posts and Tencent News discussions from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_qq": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "qzone.qq.com",
-        "news.qq.com"
-      ],
-      "noresults": "No matching qq URL"
-    }
-  },
+  "urls": [
+    "https://*.qzone.qq.com/*",
+    "https://*.news.qq.com/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"

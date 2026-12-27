@@ -4,16 +4,7 @@
   "description": "Save WeChat public account articles and comments from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_wechat": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "mp.weixin.qq.com"
-      ],
-      "noresults": "No matching wechat URL"
-    }
-  },
+  "urls": ["https://*.mp.weixin.qq.com/*"],
   "required_plugins": [
     "dom",
     "seo"

@@ -15,6 +15,7 @@ from abx_plugins.plugins.base.utils import (
     build_request,
     emit_archive_result_record,
     load_config,
+    matches_url,
     read_source_navigation,
     write_text_atomic,
 )
@@ -105,7 +106,7 @@ def capture(script, extract):
     path = Path(script)
     name = path.parent.name
     config = path.with_name("config.json")
-    gate = json.loads(config.read_text())["input_url_patterns"][path.stem]
+    urls = json.loads(config.read_text())["urls"]
     options = load_config(config, hydrate_binaries=False, hydrate_user_agent=False)
     flag = name.upper() + "_ENABLED"
     if not getattr(options, flag):
@@ -113,16 +114,13 @@ def capture(script, extract):
     root = Path(options.SNAP_DIR or ".")
     navigation = read_source_navigation(args.url, root)
     parsed = urlsplit(navigation.get("finalUrl") or args.url)
-    host = parsed.hostname or ""
-    if parsed.scheme != gate["scheme"] or not any(
-        host == d or host.endswith("." + d) for d in gate["domain"]
-    ):
-        return emit_archive_result_record("skipped", gate["noresults"])
+    if not matches_url(parsed, urls):
+        return emit_archive_result_record("skipped", f"No matching {name} URL")
     api = PublicAPI(root / name, getattr(options, name.upper() + "_TIMEOUT"))
     try:
         entry = extract(parsed, api)
         if not entry:
-            return emit_archive_result_record("noresults", gate["noresults"])
+            return emit_archive_result_record("noresults", f"No matching {name} URL")
         api.save(name + ".json", {"@context": "https://schema.org", **entry})
     except (ValueError, OSError, HTTPException, EOFError, KeyError, TypeError) as error:
         if isinstance(error, HTTPError) and error.code in (404, 410):

@@ -10,6 +10,7 @@
     "error_rate": "0%"
   },
   "required_plugins": ["hashes"],
+  "hooks": {"opentimestamps": {"after": ["hashes/Snapshot/hashes"]}},
   "required_binaries": [
     {
       "name": "{OPENTIMESTAMPS_BINARY}",

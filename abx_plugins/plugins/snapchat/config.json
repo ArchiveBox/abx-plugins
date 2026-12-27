@@ -4,16 +4,7 @@
   "description": "Save Snapchat Spotlight posts, stories and engagement from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_snapchat": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "snapchat.com"
-      ],
-      "noresults": "No matching snapchat URL"
-    }
-  },
+  "urls": ["https://*.snapchat.com/*"],
   "required_plugins": [
     "dom",
     "seo"

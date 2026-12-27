@@ -4,24 +4,15 @@
   "description": "Save Reddit submissions, nested comments and scores from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_reddit": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "reddit.com",
-        "redd.it"
-      ],
-      "noresults": "No matching reddit URL"
-    }
-  },
+  "urls": [
+    "https://*.reddit.com/*",
+    "https://*.redd.it/*"
+  ],
   "required_plugins": [
     "dom",
     "seo"
   ],
-  "hook_wait_for_output_groups": {
-    "on_Snapshot__55_reddit": ["saved-documents"]
-  },
+  "hooks": {"reddit": {"inputs": ["wget/**"]}},
   "output_mimetypes": [
     "application/ld+json",
     "application/json"

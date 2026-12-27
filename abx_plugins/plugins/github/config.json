@@ -4,16 +4,7 @@
   "description": "Save GitHub issues, pull requests, review threads, patches, discussions and releases.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_github": {
-      "scheme": "https",
-      "domain": [
-        "github.com"
-      ],
-      "noresults": "No matching github URL",
-      "navigation_file": "chrome/navigation.json"
-    }
-  },
+  "urls": ["https://*.github.com/*"],
   "output_mimetypes": [
     "application/ld+json",
     "application/json",

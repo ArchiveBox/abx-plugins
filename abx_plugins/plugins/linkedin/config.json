@@ -4,16 +4,7 @@
   "description": "Save LinkedIn updates, articles and comment reactions from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_linkedin": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "linkedin.com"
-      ],
-      "noresults": "No matching linkedin URL"
-    }
-  },
+  "urls": ["https://*.linkedin.com/*"],
   "required_plugins": [
     "dom",
     "seo"

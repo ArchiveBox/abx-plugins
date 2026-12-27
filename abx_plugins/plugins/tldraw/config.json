@@ -4,14 +4,7 @@
   "description": "Save editable tldraw files and SVG previews of the current page.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_tldraw": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": "tldraw.com",
-      "noresults": "Not a tldraw board"
-    }
-  },
+  "urls": ["https://*.tldraw.com/*"],
   "required_plugins": [
     "chrome"
   ],

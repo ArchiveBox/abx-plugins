@@ -9,7 +9,7 @@
     "output_size": "34 KB",
     "error_rate": "77%"
   },
-  "wait_for_background_cleanup": true,
+  "hooks": {"readability": {"run": "all"}},
   "required_binaries": [
     {
       "name": "{READABILITY_BINARY}",

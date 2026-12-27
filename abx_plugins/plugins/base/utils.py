@@ -1603,6 +1603,30 @@ def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Pat
     )
 
 
+def matches_url(parsed, patterns: list[str]) -> bool | None:
+    """Match an HTTP(S) URL. A leading *. matches the root and subdomains."""
+    host = (parsed.hostname or "").lower().removesuffix(".")
+    path = parsed.path or "/"
+    for pattern in patterns:
+        scheme, sep, target = pattern.partition("://")
+        domain, _, suffix = target.partition("/")
+        domain = domain.lower()
+        if not sep or not domain or scheme not in ("http", "https", "*"):
+            return None
+        if scheme not in ("*", parsed.scheme):
+            continue
+        if domain.startswith("*."):
+            if host != domain[2:] and not host.endswith(domain[1:]):
+                continue
+        elif domain not in ("*", host):
+            continue
+        if suffix in ("", "*") or re.fullmatch(
+            re.escape("/" + suffix).replace(r"\*", ".*"), path
+        ):
+            return True
+    return not patterns
+
+
 def read_source_navigation(url: str, snap_dir: Path) -> dict:
     """Use Chrome's navigation result only for the exact requested source."""
     try:

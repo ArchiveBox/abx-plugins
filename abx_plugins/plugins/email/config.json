@@ -8,7 +8,7 @@
     "dom",
     "responses"
   ],
-  "wait_for_background_cleanup": true,
+  "hooks": {"email": {"run": "all"}},
   "output_mimetypes": [
     "application/json"
   ],

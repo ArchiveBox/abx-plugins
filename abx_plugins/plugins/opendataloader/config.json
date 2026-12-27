@@ -8,7 +8,7 @@
     "runtime": "2.5 s",
     "error_rate": "0%"
   },
-  "wait_for_background_cleanup": true,
+  "hooks": {"opendataloader": {"run": "all"}},
   "required_binaries": [
     {
       "name": "{OPENDATALOADER_BINARY}",

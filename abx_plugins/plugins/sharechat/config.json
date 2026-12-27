@@ -4,16 +4,7 @@
   "description": "Save ShareChat photo posts, videos and comments from archived pages as JSON-LD.",
   "type": "object",
   "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_sharechat": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "sharechat.com"
-      ],
-      "noresults": "No matching sharechat URL"
-    }
-  },
+  "urls": ["https://*.sharechat.com/*"],
   "required_plugins": [
     "dom",
     "seo"
