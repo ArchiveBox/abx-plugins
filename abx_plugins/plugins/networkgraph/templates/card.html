@@ -1,1 +1,21 @@
-{% load core_tags %}{% plugin_ui "networkgraph" "full" %}
+{% load core_tags %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Graph</title>
+<style>
+/* Snapshot cards are scaled down with their entire iframe. Size the labels
+   against the card itself so the five rows stay readable at every width. */
+body{margin:0;color-scheme:light dark;--paper:light-dark(#f6f9fc,#17202b);background:var(--paper);color:light-dark(#243950,#e0eaf5);font:550 min(5.1vw,9.6vh)/1.2 system-ui}
+#status{position:absolute;inset:40% 0;text-align:center;margin:0}
+#map{position:absolute;inset:0}
+svg{position:absolute;left:19%;width:24%;height:100%;stroke:light-dark(#9bb0c6,#718ba5);stroke-width:1.1vh;fill:none}
+strong{position:absolute;top:62%;left:1%;width:36%;font:650 min(4.35vw,8vh)/1.22 system-ui;text-align:center;text-wrap:balance;background:var(--paper);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#map::before,li::before{content:"";position:absolute;top:50%;border-radius:50%;transform:translate(-50%,-50%);z-index:1}
+#map::before{left:19%;width:12vh;height:12vh;background:#a32151;box-shadow:0 0 0 4vh light-dark(#f4dfe8,#542a40)}
+ol{position:absolute;inset:0 2% 0 calc(43% - 3vh);margin:0;padding:0;display:flex;flex-direction:column;justify-content:center;list-style:none}
+li{position:relative;height:18%;display:flex;align-items:center;padding-left:calc(4vw + 3vh)}
+li::before{left:3vh;width:6vh;height:6vh;background:light-dark(#18796f,#44c6b6)}
+span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style></head><body>
+<p id="status">Loading links…</p>
+<div id="map" hidden><strong></strong><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg><ol id="outlinks" aria-label="Outlinks"></ol></div>
+{% plugin_ui "networkgraph" "links" %}
+</body></html>
