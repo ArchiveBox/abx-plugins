@@ -33,15 +33,15 @@
     {
       "name": "{OPENCODE_BINARY}",
       "binproviders": "env,bash",
-      "min_version": "1.19.5",
+      "min_version": "1.19.6",
       "max_version": "1.999.999",
       "overrides": {
         "bash": {
           "install_root": "{ABXPKG_LIB_DIR}/bash/opencode",
           "abspath": "{ABXPKG_LIB_DIR}/bash/opencode/bin/opencode",
-          "install_args": ["opencode@1.19.5"],
+          "install_args": ["opencode@1.19.6"],
           "install": "\"$ABXPKG_PYTHON\" -m abx_plugins.plugins.opencode.install_native",
-          "docs_url": "https://github.com/anomalyco/opencode/releases/tag/v1.19.5"
+          "docs_url": "https://github.com/anomalyco/opencode/releases/tag/v1.19.6"
         }
       }
     }

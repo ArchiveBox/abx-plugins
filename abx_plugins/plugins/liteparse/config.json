@@ -83,8 +83,8 @@
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "--exclude-newer-package=sharepoint-to-text=2026-12-14T00:00:00Z",
-            "sharepoint-to-text==3.0.0"
+            "--exclude-newer-package=sharepoint-to-text=2026-12-27T00:00:00Z",
+            "sharepoint-to-text==4.0.0"
           ]
         }
       }

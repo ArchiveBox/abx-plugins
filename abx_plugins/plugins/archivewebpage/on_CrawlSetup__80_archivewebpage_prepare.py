@@ -33,8 +33,8 @@ personas = Path(os.environ["PERSONAS_DIR"])
 crawl = Path(os.environ["CRAWL_DIR"])
 source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
-if version != "0.17.4":
-    raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.4")
+if version != "0.17.5":
+    raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.5")
 destination = personas / ".archivewebpage" / f"{version}-service-workers10"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
@@ -48,7 +48,7 @@ with (source / "bg.js").open("rb") as worker:
 
 def prepare_extension() -> str:
     script = (source / "bg.js").read_text()
-    # ArchiveWeb.page 0.17.4 normalizes sha-256: to sha256: before looking
+    # ArchiveWeb.page 0.17.5 normalizes sha-256: to sha256: before looking
     # up deduplicated bodies in IndexedDB. Store them under that same key
     # or WACZ export silently drops responses larger than 1024 bytes.
     # The third argument sets the label while Web Crypto still uses SHA-256.

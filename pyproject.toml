@@ -25,7 +25,7 @@ dependencies = [
     "imagesize>=2.0.0",
     "psutil>=7.2.1,!=7.2.2",
     "rich-click>=1.9.7",
-    "uv>=0.13.5",
+    "uv>=0.14.0",
     "warcio>=1.8.2,<2",
 ]
 
@@ -59,8 +59,8 @@ typecheck = [
     # The host imports these adapters after Django setup. Standalone discovery
     # and hook execution do not require the API or telemetry packages.
     "django-ninja>=1.7.3",
-    "opentelemetry-api==1.46.1",
-    "sentry-sdk==2.78.0",
+    "opentelemetry-api==1.46.2",
+    "sentry-sdk==3.1.0",
     "yt-dlp==2026.12.12",
 ]
 
@@ -111,9 +111,7 @@ timeout_method = "thread"
 
 [tool.uv]
 exclude-newer = "5 days"
-# Security fixes for GHSA-6q48-6c7w-9gw2 and GHSA-hq85-5cpj-mr62
-# are newer than the default age window; allow only the published fixes.
-exclude-newer-package = { certifi = "2026-10-23T00:00:00Z", uv = "2026-10-23T00:00:00Z", abxpkg = "2100-01-01T00:00:00Z", abxbus = "1 second", abx-plugins = "2100-01-01T00:00:00Z" }
+exclude-newer-package = { abxpkg = "2100-01-01T00:00:00Z", abxbus = "1 second", abx-plugins = "2100-01-01T00:00:00Z" }
 
 [tool.pyright]
 include = [
@@ -149,7 +147,7 @@ executionEnvironments = [
 
 [[tool.ty.overrides]]
 include = ["abx_plugins/plugins/opencode/archivebox/**", "abx_plugins/plugins/importers_browser/archivebox/**", "abx_plugins/plugins/base/django.py", "abx_plugins/plugins/chrome/app.py", "abx_plugins/plugins/chrome_screencast/app.py", "abx_plugins/plugins/sentry/app.py", "abx_plugins/plugins/opencode/app.py", "abx_plugins/plugins/networkgraph/app.py", "abx_plugins/plugins/bandwidth/app.py", "abx_plugins/plugins/twocaptcha/app/**"]
-rules = { unresolved-import = "ignore" }
+rules = { import-not-found = "ignore" }
 
 [tool.codespell]
 # OT is oblivious transfer in the vendored TLSNotary cryptographic code.

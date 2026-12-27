@@ -67,16 +67,18 @@ _PLUGIN_DIR = Path(__file__).resolve().parent
 
 @lru_cache(maxsize=1)
 def _wacz_worker_body(body: bytes) -> bytes:
-    # The official 0.17.4 worker embeds Wombat's Storage proxy. Archived apps
+    # The official workers embed Wombat's Storage proxy. Archived apps
     # can remove Object.prototype.__proto__; use actual prototype lookup so
     # their hardening does not disable localStorage/sessionStorage in replay.
     # Fail visibly on a dependency change instead of editing an unknown bundle.
-    if (
-        hashlib.sha256(body).hexdigest()
-        != "47c5b047ad03953673230f8449e293a12797df32846ca708f5b2865560337ca7"
-    ):
+    # Replay can precede the next CrawlSetup, which upgrades the extension.
+    # Both released workers have the same redirect and Storage call sites.
+    if hashlib.sha256(body).hexdigest() not in {
+        "47c5b047ad03953673230f8449e293a12797df32846ca708f5b2865560337ca7",  # 0.17.4
+        "9df627537abb5cc6e4af55d38b963b6fa202729911b647a3d3ca830d8c72b166",  # 0.17.5
+    }:
         raise RuntimeError(
-            "ArchiveWeb.page replay storage fix requires the pinned 0.17.4 worker bundle",
+            "ArchiveWeb.page replay storage fix requires a pinned 0.17.4 or 0.17.5 worker bundle",
         )
     for before, after in (
         # Wabac redirects to the selected WACZ record after looking it up.

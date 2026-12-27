@@ -21,7 +21,7 @@ class RequestAttributesMiddleware(MiddlewareMixin):
             ):
                 if fields.get(field) is not None:
                     attributes[key] = str(fields[field])
-        if get_client().options["send_default_pii"]:
+        if get_client().options["data_collection"]["user_info"]:
             user = getattr(request, "user", None)
             if user is not None and user.is_authenticated:
                 attributes["user.id"] = str(user.pk)

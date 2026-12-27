@@ -27,6 +27,7 @@ import stat
 import sys
 import tempfile
 import time
+from types import GenericAlias
 from urllib.parse import quote, unquote, urldefrag, urljoin, urlparse, urlsplit
 from collections.abc import Iterator, Mapping, MutableMapping
 from contextlib import ExitStack
@@ -861,13 +862,13 @@ def _schema_fields(properties: Mapping[str, Any]):
             item_annotation = (
                 annotation_for(items) if isinstance(items, Mapping) else Any
             )
-            return list[item_annotation]
+            return GenericAlias(list, item_annotation)
         if type_name == "object":
             additional = prop.get("additionalProperties")
             value_annotation = (
                 annotation_for(additional) if isinstance(additional, Mapping) else Any
             )
-            return dict[str, value_annotation]
+            return GenericAlias(dict, (str, value_annotation))
         raise ValueError(f"Unsupported config schema type: {type_name!r}")
 
     fields: dict[str, tuple[Any, Any]] = {}

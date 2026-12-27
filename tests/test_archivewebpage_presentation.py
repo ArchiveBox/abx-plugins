@@ -242,6 +242,9 @@ def test_replay_storage_fix_preserves_installed_bundle_and_rejects_changes(tmp_p
     # second. The WACZ redirect must retain the exact record timestamp.
     assert b"r=(0,M.QH)(l.date.toISOString()),c=t,s=l" in transformed
     assert b"r=(0,M.ap)(l.date.toISOString()),c=t,s=l" not in transformed
+    assert b"var proto = Object.getPrototypeOf(target);" in transformed
+    assert b"var proto = target.__proto__;" not in transformed
+    assert b"if (target.__proto__.hasOwnProperty(prop))" not in transformed
     assert source.read_bytes() == original
     assert content_type == "application/javascript; charset=utf-8"
     assert headers["Service-Worker-Allowed"] == "/"
@@ -249,7 +252,10 @@ def test_replay_storage_fix_preserves_installed_bundle_and_rejects_changes(tmp_p
     indexed_result = staticfiles.serve_static_asset("_static/sw-index.js", config)
     assert indexed_result is not None
     assert indexed_result[0] == transformed
-    with pytest.raises(RuntimeError, match="requires the pinned 0.17.4 worker bundle"):
+    with pytest.raises(
+        RuntimeError,
+        match="requires a pinned 0.17.4 or 0.17.5 worker bundle",
+    ):
         staticfiles._wacz_worker_body(original + b"\n")
 
 

@@ -26,7 +26,8 @@
     {
       "name": "postal-mime",
       "binproviders": "env,pnpm",
-      "min_version": "4.2.1",
+      "min_version": "4.3.1",
+      "min_release_age": 0.5,
       "postinstall_scripts": false,
       "overrides": {
         "env": {
@@ -37,17 +38,19 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime",
           "install_args": [
-            "postal-mime@4.2.1"
+            "postal-mime@4.3.1"
           ],
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime/node_modules/postal-mime/dist/cjs/postal-mime.js",
-          "version": "4.2.1"
+          "version": "4.3.1",
+          "min_release_age": 0.5
         }
       }
     },
     {
       "name": "node-html-parser",
       "binproviders": "env,pnpm",
-      "min_version": "9.0.22",
+      "min_version": "9.0.23",
+      "min_release_age": 4,
       "postinstall_scripts": false,
       "overrides": {
         "env": {
@@ -58,10 +61,11 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser",
           "install_args": [
-            "node-html-parser@9.0.22"
+            "node-html-parser@9.0.23"
           ],
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser/node_modules/node-html-parser/dist/index.cjs",
-          "version": "9.0.22"
+          "version": "9.0.23",
+          "min_release_age": 4
         }
       }
     }

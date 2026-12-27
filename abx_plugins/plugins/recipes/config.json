@@ -25,7 +25,7 @@
     {
       "name": "recipe-scrapers",
       "binproviders": "env,uv",
-      "min_version": "15.14.0",
+      "min_version": "15.15.0",
       "postinstall_scripts": true,
       "overrides": {
         "env": {
@@ -35,9 +35,10 @@
         },
         "uv": {
           "postinstall_scripts": true,
-          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/recipe-scrapers-15.14.0",
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/recipe-scrapers-15.15.0",
           "install_args": [
-            "recipe-scrapers==15.14.0"
+            "--exclude-newer-package=recipe-scrapers=2026-12-27T20:00:00Z",
+            "recipe-scrapers==15.15.0"
           ]
         }
       }

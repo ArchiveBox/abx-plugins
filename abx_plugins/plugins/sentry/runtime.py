@@ -306,7 +306,7 @@ def shutdown():
 def enter_operation(name, *, attributes):
     """Keep worker SQL, logs and errors under the same completed operation."""
     assert _provider is not None and _sentry is not None
-    if not _sentry.get_client().options["send_default_pii"]:
+    if not _sentry.get_client().options["data_collection"]["user_info"]:
         attributes = {
             key: value
             for key, value in attributes.items()
@@ -522,9 +522,9 @@ def initialize(config):
         integrations = [
             otlp.OTLPIntegration(setup_otlp_traces_exporter=False),
             logs.LoggingIntegration(
-                level=level,
+                level=level if config.SENTRY_ENABLE_LOGS else None,
                 event_level=logging.ERROR,
-                sentry_logs_level=level,
+                breadcrumb_level=level,
             ),
         ]
         integration = import_module("sentry_sdk.integrations.django")
@@ -551,6 +551,8 @@ def initialize(config):
         def before_send_log(log, hint):
             # Uvicorn logs response delivery after Django has left its isolation
             # scope. The outer ASGI span still owns the request and its identity.
+            if not config.SENTRY_ENABLE_LOGS:
+                return None
             attributes = log.setdefault("attributes", {})
             for key, value in current_attributes().items():
                 attributes.setdefault(key, value)
@@ -587,18 +589,25 @@ def initialize(config):
             in_app_include=["archivebox", "abx_plugins", "abx_dl", "abxpkg", "abxbus"],
             integrations=integrations,
             auto_enabling_integrations=False,
-            send_default_pii=config.SENTRY_SEND_DEFAULT_PII,
-            include_local_variables=False,
+            # SDK 3 collects request data by default. Keep user details opt-in
+            # and keep request bodies and frame variables out of error reports.
+            data_collection={
+                "user_info": config.SENTRY_SEND_DEFAULT_PII,
+                "stack_frame_variables": False,
+                "http_bodies": [],
+                "cookies": {"mode": "off"},
+                "http_headers": {"request": {"mode": "off"}},
+                "url_query_params": {"mode": "off"},
+                "database_query_data": False,
+            },
             max_request_body_size="never",
             profile_session_sample_rate=config.SENTRY_PROFILE_SESSION_SAMPLE_RATE,
             profile_lifecycle="manual",
-            enable_logs=config.SENTRY_ENABLE_LOGS,
-            enable_metrics=config.SENTRY_ENABLE_METRICS,
+            before_send_metric=None
+            if config.SENTRY_ENABLE_METRICS
+            else lambda metric, hint: None,
             before_send_log=before_send_log,
             before_send=before_send,
-            # Native Django/SQL spans would otherwise shadow the OTel span ID
-            # on logs and metrics, even without a Sentry trace sampling rate.
-            instrumenter="otel",
         )
         process_attributes = {
             "process.pid": os.getpid(),
