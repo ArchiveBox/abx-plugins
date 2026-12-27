@@ -2,7 +2,6 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Google Docs",
   "description": "Export Google Docs, Sheets, Slides and Drawings using the existing Chrome session, without OAuth or API keys.",
-  "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
   "input_url_patterns": {
@@ -19,7 +18,6 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

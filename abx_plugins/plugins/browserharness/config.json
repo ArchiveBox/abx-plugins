@@ -72,6 +72,5 @@
   "display_order": 14,
   "snapshot_output_group": "embedded_media",
   "snapshot_display_name": "browser-harness",
-  "output_str_type": "text",
-  "screenshot": "screenshot.json"
+  "output_str_type": "text"
 }

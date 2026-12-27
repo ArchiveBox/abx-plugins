@@ -4,10 +4,6 @@
   "description": "Host an OpenAI-compatible inference API for archiving agents.",
   "type": "object",
   "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "properties": {},
   "hidden": true,
   "x-auto-run": false
 }

@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import ast
-import json
-import pytest
 from importlib.util import resolve_name
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGINS_ROOT = REPO_ROOT / "abx_plugins" / "plugins"
@@ -87,11 +87,16 @@ def plugin_dependency_violations():
         if path.is_dir()
     )
     app_modules = tuple(
-        config["app_module"]
-        for path in PLUGINS_ROOT.glob("*/config.json")
-        if (config := json.loads(path.read_text())).get("app_module")
+        f"abx_plugins.plugins.{folder.name}.app"
+        for folder in PLUGINS_ROOT.iterdir()
+        if (folder / "app.py").is_file() or (folder / "app/__init__.py").is_file()
     )
     integrations += (*app_modules, "abx_plugins.plugins.base.django")
+    integrations += tuple(
+        f"abx_plugins.plugins.{path.parent.name}.{path.stem}"
+        for path in PLUGINS_ROOT.glob("*/*.py")
+        if path.stem in {"apps", "admin", "middleware", "urls", "views", "api", "cards"}
+    )
     failures: list[str] = []
     for path in _iter_non_test_plugin_python_files():
         rel = path.relative_to(PLUGINS_ROOT)

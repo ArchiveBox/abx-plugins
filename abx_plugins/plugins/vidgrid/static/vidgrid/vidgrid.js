@@ -141,7 +141,12 @@ customElements.define('abx-vidgrid', class extends HTMLElement {
             if (!link) return;
             // Read the actual player at activation, including native seeks and loops.
             const video = active.get(link.parentElement);
-            link.href = link.href.split('#t=')[0] + '#t=' + (video?.currentTime || 0);
+            const detail = new URL(link.href);
+            const [path, query] = detail.hash.slice(1).split('?');
+            const params = new URLSearchParams(query);
+            params.set('card_time', video?.currentTime || 0);
+            detail.hash = path + '?' + params;
+            link.href = detail.href;
         };
         seek.oninput = () => seek.nextElementSibling.value = seek.value + '%';
         seek.onchange = () => {

@@ -63,7 +63,7 @@ const byId=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.
    const showArchive=()=>{
      const zip=new URL(repo.preview,document.baseURI);
      {% if not STATIC_EXPORT %}zip.searchParams.set('preview','1');zip.searchParams.set('raw','1');{% endif %}
-     zip.searchParams.set('zip_view',readme?'repository-card-tree':'repository-card');
+     zip.searchParams.set('browse_zip',readme?'repository-card-tree':'repository-card');
      if(readme){
        frame.title='Repository files';
        showExcerpt();

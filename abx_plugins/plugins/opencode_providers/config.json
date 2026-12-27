@@ -5,9 +5,6 @@
   "type": "object",
   "hidden": true,
   "x-auto-run": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
   "additionalProperties": false,
   "properties": {
     "OPENCODE_MODEL": {

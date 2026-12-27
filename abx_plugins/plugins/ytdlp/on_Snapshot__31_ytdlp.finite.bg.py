@@ -89,6 +89,7 @@ AUDIO_VIDEO_EXTENSIONS = (
     ".flv",
     ".wmv",
     ".m4v",
+    ".ogv",
     ".mp3",
     ".m4a",
     ".ogg",
@@ -103,6 +104,9 @@ MEDIA_EXTENSIONS = (
     ".jpg",
     ".png",
     ".webp",
+    ".avif",
+    ".gif",
+    ".heic",
     ".jpeg",
     ".vtt",
     ".srt",
@@ -170,24 +174,11 @@ def downloaded_files(output_dir: Path) -> list[Path]:
 def selected_output(downloads: list[Path]) -> str | None:
     if not downloads:
         return None
-    video_audio = [
-        f
-        for f in downloads
-        if f.suffix.lower()
-        in (
-            ".mp4",
-            ".webm",
-            ".mkv",
-            ".avi",
-            ".mov",
-            ".mp3",
-            ".m4a",
-            ".ogg",
-            ".wav",
-            ".flac",
-        )
-    ]
-    return str(video_audio[0] if video_audio else downloads[0])
+    primary = next(
+        (f for f in downloads if f.suffix.lower() in AUDIO_VIDEO_EXTENSIONS),
+        downloads[0],
+    )
+    return str(primary)
 
 
 def stop_active_process() -> None:

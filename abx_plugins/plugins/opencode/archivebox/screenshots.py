@@ -18,6 +18,6 @@ def gallery_entry(admin_base_url: str) -> str:
     return (
         f"AI agent|{admin_base_url}/admin/agent/|/admin/agent/|"
         "https://github.com/ArchiveBox/abx-plugins/blob/main/"
-        "abx_plugins/plugins/opencode/archivebox/views.py|"
+        "abx_plugins/plugins/opencode/views.py|"
         "wait-text:ArchiveBox AI Agent"
     )

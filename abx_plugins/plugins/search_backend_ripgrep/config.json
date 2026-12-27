@@ -6,7 +6,6 @@
   "description": "Bounded file search for collections without an enabled search index.",
   "type": "object",
   "additionalProperties": false,
-  "required_plugins": [],
   "required_binaries": [
     {
       "name": "{RIPGREP_BINARY}",
@@ -21,7 +20,6 @@
       }
     }
   ],
-  "output_mimetypes": [],
   "properties": {
     "SEARCH_BACKEND_RIPGREP_ENABLED": {
       "type": "boolean",

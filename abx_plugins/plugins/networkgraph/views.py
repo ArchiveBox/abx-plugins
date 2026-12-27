@@ -1,16 +1,17 @@
-"""Collection graph routes; capture and permission operations belong to the host."""
+"""Register Graph with the ArchiveBox admin and snapshot detail page."""
 
 import errno
+import json
+import os
+import re
+import stat
 from collections import Counter, defaultdict
 from html.parser import HTMLParser
 from inspect import signature
 from itertools import batched, groupby
-import json
-import os
 from pathlib import Path
-import re
-import stat
 from urllib.parse import urldefrag, urljoin, urlsplit
+from uuid import UUID
 
 METADATA_DOMAINS = frozenset(
     {
@@ -342,3 +343,156 @@ def graph_url(url):
     except ValueError:
         pass
     return None
+
+
+ROOT = Path(__file__).parent
+
+
+def view(request, *, host, data=False, asset=None):
+    from django.contrib.auth.views import redirect_to_login
+    from django.http import Http404, HttpResponseForbidden, HttpResponseNotAllowed
+
+    filtering = data and request.GET.get("scan") == "filter"
+    if request.method != ("POST" if filtering else "GET"):
+        return HttpResponseNotAllowed(["POST" if filtering else "GET"])
+    user = host.authenticate(request)
+    if not user or not user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    # Older hosts only support admin-wide collection reads. Never expose
+    # those reads to a member without the host's scoped viewer contract.
+    if not user.is_active or not (
+        host.can_view_snapshots(request)
+        if hasattr(host, "can_view_snapshots")
+        else user.is_superuser
+    ):
+        return HttpResponseForbidden()
+    config = host.request_config(request)
+    if not config.get("NETWORKGRAPH_ENABLED", True):
+        raise Http404
+    return graph_response(request, host=host, config=config, data=data, asset=asset)
+
+
+def graph_response(request, *, host, config, data, asset):
+    from django.core.exceptions import ValidationError
+    from django.http import Http404, JsonResponse
+    from django.shortcuts import render
+    from django.views.static import serve
+
+    if asset is not None:
+        if asset not in {
+            "vendor/d3-quadtree.min.js",
+            "vendor/d3-polygon.min.js",
+            "clusters.js",
+            "links.js",
+            "zoom.js",
+            "explorer.js",
+            "graph.mjs",
+            "graph.css",
+            "layout.mjs",
+            "vendor/layout.min.mjs",
+        }:
+            raise Http404
+        return serve(request, asset, document_root=str(ROOT / "static"))
+    if len(request.META.get("QUERY_STRING", "")) > 4096:
+        return JsonResponse({}, status=400)
+    snapshot = request.GET.get("snapshot")
+    if snapshot is not None:
+        try:
+            snapshot = UUID(snapshot).hex
+        except ValueError:
+            return JsonResponse({}, status=400)
+    if not data:
+        context = {
+            **host.admin_context(request),
+            "admin_url": host.route_urls(request)["admin"] + "/",
+            "graph_snapshot": snapshot,
+        }
+        return render(request, "networkgraph/index.html", context)
+    # Search membership can change between calls (streaming search, smart
+    # folder edits). Never reuse a collection-wide response for a list URL.
+    scan = request.GET.get("scan", "overview")
+    try:
+        if scan == "overview":
+            result = overview(host, request)
+            result["batch"] = min(
+                32,
+                max(1, int(config.get("NETWORKGRAPH_BATCH_SIZE", 8))),
+            )
+        elif scan == "filter":
+            ids = (
+                request.POST.get("ids", "").split(",")
+                if request.POST.get("ids")
+                else []
+            )
+            domains = (
+                request.POST.get("domains", "").split(",")
+                if request.POST.get("domains")
+                else []
+            )
+            query = request.POST.get("q", "").strip()
+            if (
+                not query
+                or len(ids) > 16384
+                or len(domains) > 512
+                or bool(ids) == bool(domains)
+            ):
+                raise ValueError
+            if not hasattr(host, "collection_matches"):
+                return JsonResponse({}, status=501)
+            result = {
+                "matches": host.collection_matches(
+                    request,
+                    query=query,
+                    ids=ids,
+                    domains=domains,
+                ),
+            }
+        elif scan == "search":
+            domain = request.GET.get("domain", "")
+            if not re.fullmatch(r"[\w.-]{1,253}", domain):
+                raise ValueError
+            # The link operator finds recorded parents. A word also finds
+            # indexed text on machines whose URL files are in remote storage.
+            # Only the saved URLs from these candidates become graph edges.
+            query = "linksto:" + json.dumps(domain)
+            word = re.search(r"[a-z0-9]{3,}", domain.split(".")[0])
+            if word and word[0] not in {"and", "not"}:
+                query = f"{word[0]} OR {query}"
+            if "query" not in signature(host.collection_records).parameters:
+                return JsonResponse({"records": [], "available": False})
+            result = catalog(host, request, query=query, limit=32)
+        elif scan == "catalog":
+            result = catalog(
+                host,
+                request,
+                after=request.GET.get("after"),
+                root=request.GET.get("root"),
+                domain=request.GET.get("domain"),
+                indexed=request.GET.get("indexed") == "1",
+                connected=request.GET.get("connected") == "1",
+            )
+        elif scan == "references":
+            ids = request.GET.getlist("id")
+            if not 1 <= len(ids) <= 32:
+                raise ValueError
+            result = page_references(
+                host,
+                request,
+                ids,
+                request.GET.get("resolve") == "1",
+                html=request.GET.get("html") == "1",
+            )
+        elif scan == "icons":
+            result = host.domain_favicons(
+                request,
+                request.GET.getlist("domain"),
+                # Normal badges share the cached domain icon with list views.
+                # Keep explicit replay candidates available to existing clients.
+                fallbacks=request.user.is_superuser
+                and request.GET.get("fallbacks") != "0",
+            )
+        else:
+            raise ValueError
+    except (ValueError, ValidationError):
+        return JsonResponse({}, status=400)
+    return JsonResponse(result, headers={"Cache-Control": "private, no-store"})

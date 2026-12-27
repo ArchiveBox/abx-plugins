@@ -1,6 +1,5 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
   "title": "MEGA",
   "description": "Request MEGA file/folder downloads through Chrome.",
   "type": "object",
@@ -16,7 +15,6 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/json",
     "application/octet-stream"

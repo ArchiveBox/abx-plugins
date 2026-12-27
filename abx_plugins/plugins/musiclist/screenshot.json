@@ -1,8 +1,8 @@
 {
   "view": "Music",
   "app_page": {
-    "path": "/admin/core/snapshot/?view=musiclist&q=filetype%3Amusic",
-    "source": "templates/snapshot_list/musiclist/index.html",
+    "path": "/admin/core/snapshot/?viewer=musiclist&q=filetype%3Amusic",
+    "source": "templates/viewers/musiclist.html",
     "wait_for_selector": "body:has(.music-album:nth-child(5) .music-cover img)",
     "plugins": [
       "ytdlp",

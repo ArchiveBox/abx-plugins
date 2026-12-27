@@ -281,7 +281,7 @@ function scopeName() {
   const labels = [];
   let filtered = false;
   for (const [key, value] of listParams) {
-    if (!value || ["view", "o", "p", "page", "sidebar", "sidebar_sort", "search_mode"].includes(key)) continue;
+    if (!value || ["viewer", "o", "p", "page", "sidebar", "sidebar_sort", "search_mode"].includes(key)) continue;
     if (key.endsWith("_label")) {
       if (listParams.has(key.slice(0, -6))) labels.push(value);
     } else filtered = true;
@@ -1013,7 +1013,7 @@ function prepareZoom() {
 function restorePosition(scene) {
   if (layout !== scene) return;
   const opts = options();
-  const host = opts.get("zoom") || opts.get("domain");
+  const host = opts.get("zoom");
   const d = hostIndex.get(host);
   if (!inDetail() && d != null && scope.byHost.has(d)) {
     return zoomDomain(d, opts);

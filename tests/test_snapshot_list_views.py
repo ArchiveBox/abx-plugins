@@ -1,6 +1,7 @@
-"""Collection templates use the native search results and detail viewer."""
+"""Collection templates use the native search results and snapshot detail page."""
 
 import json
+from importlib import import_module
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,27 +14,24 @@ PLUGINS = Path(__file__).parents[1] / "abx_plugins/plugins"
 
 @pytest.mark.parametrize(
     "mode",
-    sorted(PLUGINS.glob("*/templates/snapshot_list/*/index.html")),
-    ids=lambda p: p.parent.name,
+    sorted(PLUGINS.glob("*/templates/viewers/*.html")),
+    ids=lambda p: p.stem,
 )
 def test_library_view_has_marketplace_and_screenshot_metadata(mode):
     # Discover the views from their templates, as ArchiveBox does. Iterating
     # config.json alone would silently miss a plugin without a manifest.
-    plugin = mode.parents[3]
+    plugin = mode.parents[2]
+    viewer = import_module(f"abx_plugins.plugins.{plugin.name}.viewers").VIEWERS[
+        mode.stem
+    ]
     config = load_plugin_config(plugin)
     assert not config.get("hidden")
     assert config["x-auto-run"] is False
     assert config["description"].strip()
     assert (plugin / "README.md").read_text().strip()
-    assert (plugin / "templates/icon.html").read_text() == mode.with_name(
-        "icon.svg",
-    ).read_text()
-    recipe = json.loads((plugin / config["screenshot"]).read_text())
-    assert (
-        config["title"]
-        == recipe["view"]
-        == mode.with_name("title.txt").read_text().strip()
-    )
+    assert (plugin / "templates/icon.html").read_text().startswith("<svg")
+    recipe = json.loads((plugin / "screenshot.json").read_text())
+    assert config["title"] == recipe["view"] == viewer["title"]
     page = recipe["app_page"]
     assert plugin / page["source"] == mode
     assert page["wait_for_selector"]
@@ -45,11 +43,10 @@ def test_library_view_has_marketplace_and_screenshot_metadata(mode):
     assert url.path == "/admin/core/snapshot/"
     # The admin applies a default search only when the viewer supplies one.
     # Unfiltered viewers must open the whole selection without adding q.
-    expected = {"view": [mode.parent.name]}
-    query = mode.with_name("query.txt")
-    if query.is_file():
-        assert query.read_text().strip()
-        expected["q"] = [query.read_text().strip()]
+    expected = {"viewer": [mode.stem]}
+    if "query" in viewer:
+        assert viewer["query"].strip()
+        expected["q"] = [viewer["query"]]
     assert parse_qs(url.query, keep_blank_values=True) == expected
 
 
@@ -63,12 +60,13 @@ def test_library_view_has_marketplace_and_screenshot_metadata(mode):
 )
 def test_snapshot_list_view(name, title, kind):
     plugin = PLUGINS / name
-    mode = plugin / "templates/snapshot_list" / name
-    assert (mode / "title.txt").read_text().strip() == title
-    assert (mode / "icon.svg").read_text().startswith("<svg")
-    query = (mode / "query.txt").read_text().strip()
+    viewer = import_module(f"abx_plugins.plugins.{name}.viewers").VIEWERS[name]
+    mode = plugin / "templates/viewers" / f"{name}.html"
+    assert viewer["title"] == title
+    assert (plugin / "templates/icon.html").read_text().startswith("<svg")
+    query = viewer["query"]
     assert query == f"filetype:{kind}"
-    template = (mode / "index.html").read_text()
+    template = mode.read_text()
     assert f'snapshot_files page filetype="{kind}"' in template
     if kind == "paper":
         assert "paper.thumbnail" in template
@@ -85,7 +83,7 @@ def test_snapshot_list_view(name, title, kind):
         plugin = PLUGINS / "musiclist"
         template = (plugin / "templates/musiclist/tracks.html").read_text()
         assert "track.raw_url" in template
-        assert "{{ track.path|urlencode }}?preview=ytdlp" in template
+        assert "{{ track.path|urlencode }}?preview=1&amp;card=ytdlp" in template
     assert "?header=collapsed#" in template
     assert "data-snapshot-id" in template
     assert template.count('name="_selected_action"') == 1

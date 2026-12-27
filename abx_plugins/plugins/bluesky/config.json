@@ -2,7 +2,6 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Bluesky",
   "description": "Save posts, nested replies, likes, reposts, quotes and attached images.",
-  "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
   "input_url_patterns": {
@@ -15,7 +14,6 @@
       "navigation_file": "chrome/navigation.json"
     }
   },
-  "required_plugins": [],
   "output_mimetypes": [
     "application/ld+json",
     "application/json",
@@ -39,7 +37,6 @@
   },
   "category": "text",
   "display_order": 261,
-  "required_binaries": [],
   "snapshot_display_name": "Bluesky",
   "snapshot_output_group": "article_text",
   "default_output_path": "bluesky.json"

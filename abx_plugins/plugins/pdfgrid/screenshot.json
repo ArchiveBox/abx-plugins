@@ -1,8 +1,8 @@
 {
   "view": "PDFs",
   "app_page": {
-    "path": "/admin/core/snapshot/?view=pdfgrid&q=filetype%3Apaper",
-    "source": "templates/snapshot_list/pdfgrid/index.html",
+    "path": "/admin/core/snapshot/?viewer=pdfgrid&q=filetype%3Apaper",
+    "source": "templates/viewers/pdfgrid.html",
     "wait_for_selector": "body:has(.pdfgrid .card-thumbnail img):has(.paper-authors:not(:empty))",
     "plugins": [
       "title",

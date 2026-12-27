@@ -4,10 +4,6 @@
   "description": "Route worker traffic through the hub's Tailscale exit node.",
   "type": "object",
   "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "properties": {},
   "hidden": true,
   "x-auto-run": false
 }

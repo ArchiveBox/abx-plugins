@@ -10,7 +10,7 @@ from abx_plugins.plugins.base.testing import (
     run_hook,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
-from abx_plugins.plugins.sociallist.presentation import snapshot_preview_metadata
+from abx_plugins.plugins.sociallist.cards import snapshot_preview_metadata
 
 
 @pytest.mark.parametrize(

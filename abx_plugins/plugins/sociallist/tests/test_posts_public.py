@@ -8,12 +8,11 @@ import pytest
 
 from abx_plugins.plugins.base.testing import (
     get_hook_script,
-    load_plugin_config,
     parse_jsonl_output,
     run_hook,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
-from abx_plugins.plugins.sociallist.presentation import snapshot_preview_metadata
+from abx_plugins.plugins.sociallist.cards import snapshot_preview_metadata
 
 PLUGINS = Path(__file__).resolve().parents[2]
 
@@ -37,8 +36,7 @@ def test_post_and_reply_counts(
     body,
 ):
     plugin = PLUGINS / name
-    config = load_plugin_config(plugin)
-    recipe = json.loads((plugin / config["screenshot"]).read_text())
+    recipe = json.loads((plugin / "screenshot.json").read_text())
     url = recipe["url"]
     with chrome_session(
         tmp_path,

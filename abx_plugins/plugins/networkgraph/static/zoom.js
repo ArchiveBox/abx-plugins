@@ -1250,7 +1250,7 @@ function savePosition(push = false) {
     opts = options(hash),
     v = domainView;
   const { w, h } = layout;
-  for (const key of ["zoom", "domain", "selected", "map", "x", "y", "urlcluster", "center"]) opts.delete(key);
+  for (const key of ["zoom", "selected", "map", "x", "y", "urlcluster", "center"]) opts.delete(key);
   if (v) opts.set("zoom", hosts[v.d]);
   if (v && showAux) opts.set("all", "1");
   if (v) for (const id of v.levels) opts.append("urlcluster", id);

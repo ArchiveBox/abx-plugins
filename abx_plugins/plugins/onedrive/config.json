@@ -18,7 +18,6 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/json",
     "application/octet-stream"
@@ -40,6 +39,5 @@
   "category": "media",
   "display_order": 201,
   "snapshot_output_group": "embedded_media",
-  "default_output_path": "downloads.json",
-  "screenshot": "screenshot.json"
+  "default_output_path": "downloads.json"
 }

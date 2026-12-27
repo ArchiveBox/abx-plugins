@@ -4,10 +4,6 @@
   "description": "Share cached HTTP responses between archiving workers.",
   "type": "object",
   "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "properties": {},
   "hidden": true,
   "x-auto-run": false
 }

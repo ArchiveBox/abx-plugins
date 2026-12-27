@@ -4,14 +4,8 @@
   "description": "Explore clusters of domains and follow incoming and outgoing links between archived pages.",
   "type": "object",
   "additionalProperties": false,
-  "presentation_module": "abx_plugins.plugins.networkgraph.presentation",
-  "app_module": "abx_plugins.plugins.networkgraph.app",
-  "screenshot": "screenshot.json",
   "category": "utilities",
   "display_order": 1010,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
   "x-auto-run": false,
   "properties": {
     "NETWORKGRAPH_ENABLED": {

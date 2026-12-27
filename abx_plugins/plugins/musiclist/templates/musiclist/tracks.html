@@ -89,7 +89,7 @@
             <span class="music-time"></span>
           <span class="music-date" data-time="{{ track.snapshot.created_at|date:'U.u' }}">{{ track.snapshot.created_at|date:"Y-m-d" }}</span>
           </button>
-          <a href="{% snapshot_detail_url track.snapshot %}?header=collapsed#{{ track.path|urlencode }}?preview=ytdlp" title="{% translate 'Open snapshot' %}" aria-label="{% translate 'Open snapshot' %}">
+          <a href="{% snapshot_detail_url track.snapshot %}?header=collapsed#{{ track.path|urlencode }}?preview=1&amp;card=ytdlp" title="{% translate 'Open snapshot' %}" aria-label="{% translate 'Open snapshot' %}">
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M14 4h6v6m0-6L10 14M10 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/>
             </svg>

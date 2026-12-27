@@ -3,14 +3,12 @@
 from pathlib import Path
 from xml.etree import ElementTree
 
-from abx_plugins.plugins.sociallist.presentation import snapshot_preview_metadata
+from abx_plugins.plugins.sociallist.cards import snapshot_preview_metadata
 
 
 def test_social_post_icons():
     plugins = Path(__file__).resolve().parents[2]
-    view = (
-        plugins / "sociallist/templates/snapshot_list/sociallist/index.html"
-    ).read_text()
+    view = (plugins / "sociallist/templates/viewers/sociallist.html").read_text()
     drawings = set()
     for path in snapshot_preview_metadata:
         name = path.split("/")[0]

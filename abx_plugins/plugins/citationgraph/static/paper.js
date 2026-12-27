@@ -44,7 +44,8 @@ const palette = ["#087f78","#ae5b17","#6352aa","#92254e"];
 let works, current, draw, connections=[];
 function explore(pk, index = 0) {
   const url = new URL(pk ? "/admin/citationgraph/"+pk+"/" : collectionURL, adminURL);
-  if (index) url.searchParams.set("paper", index);
+  url.searchParams.set("previewer_paper", index);
+  if (!pk && $("search").value) url.searchParams.set("previewer_filter", $("search").value);
   return url;
 }
 function snapshot(pk) {
@@ -574,7 +575,18 @@ function showGraph(p,data) {
   draw ??= window.networkGraph($("map"));
   highlight=draw(nodes,edges,activate,{cluster,arrange,card});
 }
+const previewerParams = new URLSearchParams(location.search);
+function writeState(params, replace) {
+  const url = new URL(location.href);
+  for (const [name,value] of Object.entries(params)) {
+    if(value==null) url.searchParams.delete("previewer_"+name);
+    else url.searchParams.set("previewer_"+name,value);
+  }
+  if (location.protocol !== "file:") history.replaceState(null,"",url);
+  if(parent!==window) parent.postMessage({type:"archivebox-previewer-state",params,replace},"*");
+}
 async function choose(index) {
+  if (current != null && current !== index) writeState({paper:String(index)},false);
   current=index;
   connections=[];
   const paper=works[index];
@@ -585,14 +597,11 @@ async function choose(index) {
     if (+button.value===index) button.setAttribute("aria-current","true");
     else button.removeAttribute("aria-current");
   }
-  if (saved) {
+  if (saved && !lookups.has(index)) {
     const url = new URL(location.href);
-    url.searchParams.set("paper",index);
-    if(index!==paperIndex || url.href!==location.href) history.replaceState(null,"",url);
-    if (!lookups.has(index)) {
-      url.searchParams.set("neighbors","1");
-      lookups.set(index,fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.json();}));
-    }
+    url.searchParams.set("previewer_paper",index);
+    url.searchParams.set("neighbors","1");
+    lookups.set(index,fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.json();}));
   }
   let data={};
   try {data=await lookups.get(index)||{};}
@@ -652,18 +661,28 @@ async function start() {
     lookups.set(paperIndex,JSON.parse($("saved-links").textContent));
     $("download").href=URL.createObjectURL(new Blob([saved.textContent],{type:"application/json"}));
   }else{
-    const file=new URL("works.json",output);
+    const file=new URL(output);
     $("files").href=new URL("./",output).href+directory;
-    $("raw").href=file.href+"?preview=1&raw=1";
+    const source = new URL(file);
+    source.searchParams.set("preview","1");
+    source.searchParams.set("raw","1");
+    source.searchParams.set("previewer","source");
+    $("raw").href=source.href;
     $("download").href=file.href;
     const response=await fetch(file);
     if(!response.ok)throw Error(response.status);
     works=await response.json();
   }
   works.forEach((p,i)=>{for(const k of [p.doi,p.id])if(k)pages.set(id(k),i);});
-  $("search").oninput=search;
+  $("search").oninput=()=>{
+    writeState({filter:$("search").value || null},true);
+    search();
+  };
+  const requested = Number(previewerParams.get("previewer_paper"));
+  const index = Number.isInteger(requested) && works[requested] ? requested : paperIndex;
+  $("search").value=previewerParams.get("previewer_filter") || "";
+  await choose(index);
   search();
-  await choose(paperIndex);
 }
 start().catch(error=>{
   console.error(error);

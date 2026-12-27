@@ -43,8 +43,8 @@
         // The file browser can switch documents without changing its parent card.
         const [folder, query] = location.hash.slice(1).split('?');
         const params = new URLSearchParams(query);
-        const path = params.has('file') ? folder + params.get('file') : card?.dataset.outputPath;
-        header.hidden = params.get('view') === 'source' || ['list', 'grid'].includes(params.get('layout')) || !outputs.has(path);
+        const path = params.has('browse_focus') ? folder + params.get('browse_focus') : card?.dataset.outputPath;
+        header.hidden = params.get('previewer') === 'source' || ['list', 'grid'].includes(params.get('browse_mode')) || !outputs.has(path);
         if (header.hidden || header.childElementCount) return;
         let image;
         {% if article.image %}

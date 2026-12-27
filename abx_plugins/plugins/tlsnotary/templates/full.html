@@ -56,7 +56,7 @@
     byId('key').value = '{{ tlsnotary_trusted_key|escapejs }}';
     const keyDetails = byId('verifier-key'), contentDetails = byId('content'), captureMetadata = byId('capture-metadata');
     const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = String(text); if (cls) node.className = cls; return node; };
-    function savedLink(text, url) { const a = el('a', text), target = new URL(url); target.search = '?preview=1&raw=1'; a.href = target.href; return a; }
+    function savedLink(text, url) { const a = el('a', text), target = new URL(url); target.search = '?preview=1&raw=1&previewer=source'; a.href = target.href; return a; }
     function leaf(label, value, url) { const li = el('li'); li.append(el('code', label)); const content = el('code', null, 'value'); content.append(url ? savedLink(value, url) : document.createTextNode(String(value))); li.append(content); return li; }
     function branch(label, children, open = true) { const li = el('li'), details = el('details'); details.open = open; details.append(el('summary', label, 'operation')); const list = el('ul'); list.append(...children); details.append(list); li.append(details); return li; }
     function fact(label, value, url) { const card = el('dl', null, 'fact-row'); card.append(el('dt', label)); const dd = el('dd'); dd.append(url ? savedLink(value, url) : document.createTextNode(String(value))); card.append(dd); return card; }
@@ -100,7 +100,7 @@
       const attestation = el('details', null, 'evidence-details'); attestation.open = true; attestation.append(el('summary', 'Signed receipt'), receiptFacts, captureMetadata); signed.append(attestation);
       captured.append(contentDetails); verified.append(keyDetails);
       panel.replaceChildren(flow, el('h2', 'Capture and verification'), timeline);
-      const metadataURL = new URL('metadata.json?preview=1&raw=1', output);
+      const metadataURL = new URL('metadata.json?preview=1&raw=1&previewer=source', output);
       if (metadata.verifier_url && metadata.receipt_id) {
         captureMetadata.replaceChildren(fact('Verifier server', metadata.verifier_url, metadataURL), fact('Receipt ID', metadata.receipt_id, metadataURL));
       }

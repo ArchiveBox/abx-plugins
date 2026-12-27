@@ -2,7 +2,6 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Reddit",
   "description": "Save Reddit submissions, nested comments and scores from archived pages as JSON-LD.",
-  "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
   "input_url_patterns": {
@@ -36,7 +35,6 @@
   },
   "category": "text",
   "display_order": 250,
-  "required_binaries": [],
   "snapshot_display_name": "Reddit",
   "snapshot_output_group": "article_text",
   "default_output_path": "reddit.json"

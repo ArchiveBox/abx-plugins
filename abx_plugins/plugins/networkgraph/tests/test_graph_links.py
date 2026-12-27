@@ -33,7 +33,7 @@ def test_graph_ignores_shared_assets_and_widget_links():
 
 
 def test_thumbnail_includes_saved_links_without_crawl_children():
-    from abx_plugins.plugins.networkgraph.app import graph_thumbnail
+    from abx_plugins.plugins.networkgraph.cards import graph_thumbnail
 
     neighbors = {
         "root": {"url": "https://archivebox.io/"},

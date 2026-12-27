@@ -16,7 +16,7 @@ def check_url_hook(plugin, tmp_path, *, saved=False):
     name = plugin.name
     hook = get_hook_script(plugin, f"on_Snapshot__*_{name}.py")
     assert hook and hook.is_file()
-    url = json.loads((plugin / config["screenshot"]).read_text())["url"]
+    url = json.loads((plugin / "screenshot.json").read_text())["url"]
     pattern = config["input_url_patterns"][hook.stem]
     assert pattern["navigation_file"] == "chrome/navigation.json"
     assert config["default_output_path"] == f"{name}.json"
@@ -58,7 +58,7 @@ def check_social_hook(plugin, tmp_path):
 def capture_public(plugin, tmp_path, url=None):
     """Exercise the same public URL used by the screenshot gallery."""
     config = load_plugin_config(plugin)
-    recipe = json.loads((plugin / config["screenshot"]).read_text())
+    recipe = json.loads((plugin / "screenshot.json").read_text())
     hook = get_hook_script(plugin, f"on_Snapshot__*_{plugin.name}.py")
     assert hook
     code, stdout, stderr = run_hook(

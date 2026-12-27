@@ -4,10 +4,6 @@
   "description": "Monitor the availability of ArchiveBox hub services.",
   "type": "object",
   "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "properties": {},
   "hidden": true,
   "x-auto-run": false
 }

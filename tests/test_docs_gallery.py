@@ -29,8 +29,8 @@ def test_every_visible_plugin_has_an_explicit_screenshot_recipe() -> None:
         name = config_path.parent.name
         assert (name in visible) is not bool(config.get("hidden")), name
         if name in visible:
-            assert config.get("screenshot"), name
-            recipe = json.loads((config_path.parent / config["screenshot"]).read_text())
+            assert (config_path.parent / "screenshot.json").is_file(), name
+            recipe = json.loads((config_path.parent / "screenshot.json").read_text())
             assert recipe, name
 
 
@@ -58,8 +58,8 @@ def test_gallery_cards_include_screenshots_without_a_plugin_allowlist(
         if config.get("hidden"):
             continue
         recipe = (
-            json.loads((plugin_dir / config["screenshot"]).read_text())
-            if config.get("screenshot")
+            json.loads((plugin_dir / "screenshot.json").read_text())
+            if (plugin_dir / "screenshot.json").is_file()
             else {}
         )
         if not recipe and not (

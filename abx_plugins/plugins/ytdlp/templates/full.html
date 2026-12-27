@@ -56,7 +56,8 @@ const formatSize = (value) => {
     const root = new URL(output), boundary = root.pathname.lastIndexOf('/ytdlp/');
     root.pathname = boundary >= 0 ? root.pathname.slice(0, boundary + 1) : new URL('../', output).pathname;
     const raw = url => {const u = new URL(url); u.searchParams.set('raw', '1'); return u.href;};
-    const gridVideo = new URLSearchParams(location.search).get('preview') === 'ytdlp';
+    const cardParams = new URLSearchParams(location.search);
+    const gridVideo = cardParams.get('card') === 'ytdlp';
     // A grid video from another extractor lives outside the yt-dlp playlist directory.
     const standalone = gridVideo && boundary < 0;
     $('files').href = standalone ? new URL('./{{ directory_query|default:"?files=1" }}', output).href : new URL('ytdlp/{{ directory_query|default:"?files=1" }}', root).href;
@@ -200,8 +201,8 @@ const formatSize = (value) => {
         }
         if (entry.file) {
             player = el(audio ? 'audio' : 'video');player.controls = true;player.preload = 'metadata';player.src = raw(entry.file.url);
-            // The fragment belongs only to the video opened from the grid, never the next track.
-            const start = Number(new URLSearchParams(location.hash.slice(1)).get('t'));
+            // Apply a shared start time only to the track in the link.
+            const start = Number(cardParams.get('card_time'));
             if (current === 1 && start > 0 && Number.isFinite(start)) {
                 player.addEventListener('loadedmetadata', function () {this.currentTime = start;}, {once:true});
             }

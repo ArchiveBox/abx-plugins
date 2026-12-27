@@ -39,8 +39,8 @@ PYTHON
 
 ## Register a Django app
 
-ArchiveBox [imports each plugin's app_module](https://github.com/ArchiveBox/ArchiveBox/blob/dev/archivebox/plugins/discovery.py) from `config.json` and adds its `AppConfig` to [INSTALLED_APPS](https://github.com/ArchiveBox/ArchiveBox/blob/dev/archivebox/core/settings.py) at startup. Give the app a unique label. Keep module imports independent of Django setup so standalone hooks can run outside ArchiveBox.
+Define an AppConfig with a unique label in `apps.py`. ArchiveBox loads it at Django startup. Keep standalone capture scripts independent of Django.
 
-The [2Captcha app](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/twocaptcha/app/__init__.py) uses the label `abx_twocaptcha`. Its [data migration](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/twocaptcha/app/migrations/0001_default_rules.py) looks up the historical `Rule` model with `apps.get_model("api", "Rule")` to install default rules once per collection.
+The [2Captcha app](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/twocaptcha/apps.py) uses the label `abx_twocaptcha`. Its [data migration](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/twocaptcha/app/migrations/0001_default_rules.py) looks up the historical `Rule` model with `apps.get_model("api", "Rule")` to install default rules once per collection.
 
 App registration is independent of hook enable flags. The [Sentry app](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/sentry/app.py) reads `settings.CONFIG` in `ready()` and checks `SENTRY_ENABLED` before loading its runtime.

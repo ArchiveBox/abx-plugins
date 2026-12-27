@@ -1,8 +1,8 @@
 {
   "view": "Graph",
   "app_page": {
-    "path": "/admin/core/snapshot/?view=graph",
-    "source": "templates/snapshot_list/graph/index.html",
+    "path": "/admin/core/snapshot/?viewer=graph",
+    "source": "templates/viewers/graph.html",
     "wait_for_selector": "iframe.networkgraph-viewer",
     "plugins": ["title", "favicon", "parse_dom_outlinks"],
     "urls": [

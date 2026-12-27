@@ -8,11 +8,10 @@ from pathlib import Path
 from abx_plugins.plugins.base.testing import (
     get_hook_script,
     install_required_binary_from_config,
-    load_plugin_config,
     parse_jsonl_output,
     run_hook,
 )
-from abx_plugins.plugins.sociallist.presentation import (
+from abx_plugins.plugins.sociallist.cards import (
     snapshot_preview_metadata,
     static_records,
 )
@@ -21,8 +20,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 
 
 def test_nested_forum_posts(tmp_path):
-    config = load_plugin_config(PLUGIN)
-    page = json.loads((PLUGIN / config["screenshot"]).read_text())["app_page"]
+    page = json.loads((PLUGIN / "screenshot.json").read_text())["app_page"]
     url = next(url for url in page["urls"] if url.endswith("/item?id=1"))
     forum = PLUGIN.parent / "forumdl"
     hook = get_hook_script(forum, "on_Snapshot__*_forumdl.*")

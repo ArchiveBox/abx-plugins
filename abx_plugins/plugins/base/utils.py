@@ -736,7 +736,7 @@ def _load_required_binary_path(
 
 
 def _schema_properties(schema: Mapping[str, Any]) -> dict[str, Any]:
-    properties = schema["properties"] if "properties" in schema else schema
+    properties = schema.get("properties", {})
     return dict(properties) if isinstance(properties, Mapping) else {}
 
 

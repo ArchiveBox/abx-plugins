@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -26,7 +26,7 @@ const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
 // Capture only extensions that the shared file browser can preview.
-const ASSET_EXTENSIONS = require("./config.json").file_preview_extensions.map(
+const ASSET_EXTENSIONS = require("./config.json").previewers.model.map(
   (extension) => extension.slice(1),
 );
 

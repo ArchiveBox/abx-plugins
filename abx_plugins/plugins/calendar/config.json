@@ -5,7 +5,6 @@
   "type": "object",
   "additionalProperties": false,
   "required_plugins": ["chrome"],
-  "required_binaries": [],
   "output_mimetypes": ["text/calendar", "application/json", "text/html"],
   "properties": {
     "CALENDAR_ENABLED": {
@@ -24,6 +23,5 @@
   "category": "text",
   "display_order": 225,
   "snapshot_output_group": "embedded_media",
-  "default_output_path": "downloads.json",
-  "screenshot": "screenshot.json"
+  "default_output_path": "downloads.json"
 }

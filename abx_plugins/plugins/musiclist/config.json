@@ -1,16 +1,10 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "app_module": "abx_plugins.plugins.musiclist.app",
   "title": "Music",
   "description": "Play archived tracks and browse albums with shared artwork.",
   "type": "object",
   "additionalProperties": false,
-  "screenshot": "screenshot.json",
   "category": "utilities",
   "display_order": 1050,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "x-auto-run": false,
-  "properties": {}
+  "x-auto-run": false
 }

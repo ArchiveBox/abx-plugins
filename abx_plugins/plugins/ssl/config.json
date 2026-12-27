@@ -4,10 +4,6 @@
   "description": "Utility plugin namespace reserved for SSL-related integration points and metadata.",
   "type": "object",
   "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "properties": {},
   "hidden": true,
   "snapshot_output_group": "metadata"
 }

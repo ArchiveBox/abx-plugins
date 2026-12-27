@@ -140,6 +140,55 @@ def ytdlp_runtime_env(installed_ytdlp_runtime_env) -> dict[str, str]:
     return installed_ytdlp_runtime_env.copy()
 
 
+def test_ogv_is_primary_with_metadata(tmp_path, ytdlp_runtime_env):
+    source = tmp_path / "clip.ogv"
+    subprocess.run(
+        [
+            ytdlp_runtime_env["FFMPEG_BINARY"],
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=128x96:rate=10",
+            "-t",
+            "1",
+            "-c:v",
+            "libvpx",
+            "-f",
+            "ogg",
+            str(source),
+        ],
+        check=True,
+    )
+    result = subprocess.run(
+        [str(YTDLP_HOOK), f"--url={source.as_uri()}"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            **ytdlp_runtime_env,
+            "SNAP_DIR": str(tmp_path),
+            "YTDLP_ARGS": json.dumps(
+                [
+                    "--ignore-config",
+                    "--enable-file-urls",
+                    "--write-info-json",
+                    "--output",
+                    "%(title)s.%(ext)s",
+                ]
+            ),
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded", result.stderr
+    assert record["output_str"] == "ytdlp/clip.ogv"
+    assert (tmp_path / record["output_str"]).read_bytes() == source.read_bytes()
+    assert json.loads((tmp_path / "ytdlp/clip.info.json").read_text())["ext"] == "ogv"
+
+
 def test_hook_script_exists():
     """Verify on_Snapshot hook exists."""
     assert YTDLP_HOOK.exists(), f"Hook not found: {YTDLP_HOOK}"

@@ -1,4 +1,4 @@
-from abx_plugins.plugins.seo.presentation import template_context
+from abx_plugins.plugins.seo.cards import template_context
 
 
 def test_thumbnail_uses_saved_metadata(tmp_path):

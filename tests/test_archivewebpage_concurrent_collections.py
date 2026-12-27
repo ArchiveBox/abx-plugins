@@ -2315,7 +2315,7 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
 
     from jinja2 import Environment
 
-    from abx_plugins.plugins.archivewebpage.presentation import serve_replay_asset
+    from abx_plugins.plugins.archivewebpage.staticfiles import serve_static_asset
 
     env, _crawl_chrome_dir, tab_processes = archivewebpage_crawl
     # Use ArchiveBox's actual replay viewer to capture Webrecorder's published
@@ -2325,10 +2325,10 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
     config = SimpleNamespace(
         ABXPKG_LIB_DIR=Path(env["CHROMEWEBSTORE_EXTENSIONS_DIR"]).parent.parent,
     )
-    replay_base = "/replay/"
+    static_base = "/_static/"
     for file in ("ui.js", "sw-index.js", "replay.html"):
-        path = f"{replay_base}{file}"
-        asset = serve_replay_asset(path.lstrip("/"), config)
+        path = f"{static_base}{file}"
+        asset = serve_static_asset(path.lstrip("/"), config)
         assert asset is not None, path
         body, mime_type, headers = asset
         httpserver_ipv4.expect_request(path).respond_with_data(
@@ -2345,8 +2345,8 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
             output_path=source,
             output_path_raw="Webrecorder's tweet archive",
             archived_url="page:0",
-            replay_base=replay_base,
-            replay_index={},
+            static_base=static_base,
+            wacz_index={},
         )
     )
     httpserver_ipv4.expect_request("/viewer/").respond_with_data(
@@ -2404,7 +2404,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     puppeteer,
   });
   try {
-    const shellPath = "/replay/replay.html";
+    const shellPath = "/_static/replay.html";
     const replayResponses = [];
     // buffer() waits for Puppeteer's completion event before sending its
     // separately bounded CDP body command. Keep both event streams so a hang
@@ -2519,7 +2519,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     // replay frames attached after scrolling, inside the existing probe budget.
     await page.waitForFrame(async (frame) => {
       try {
-        if (!new URL(frame.url()).pathname.startsWith("/replay/w/")) return false;
+        if (!new URL(frame.url()).pathname.startsWith("/_static/w/")) return false;
         const ready = await frame.waitForFunction(() =>
           document.readyState === "complete" &&
           new TextEncoder().encode(document.body?.innerText || "").length > 1000 &&
@@ -2546,9 +2546,9 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
           url: frame.url(),
           pathKind: parsed.pathname === shellPath
             ? "replay-shell"
-            : parsed.pathname.startsWith("/replay/w/")
+            : parsed.pathname.startsWith("/_static/w/")
               ? "archived-replay"
-              : parsed.pathname.startsWith("/replay/")
+              : parsed.pathname.startsWith("/_static/")
                 ? "replay-resource"
                 : "other",
           state,
@@ -2629,7 +2629,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     assert observed["navigation"]["code"] == 0, observed
     assert observed["infiniscroll"]["code"] == 0, observed
     assert observed["worker"] is not None, (
-        "ReplayWeb.page's /replay/ application was not served by its service "
+        "ReplayWeb.page's /_static/ application was not served by its service "
         f"worker with response bytes: {observed}"
     )
     assert "error" not in observed["worker"], observed
@@ -2685,15 +2685,15 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         if fields.get("WARC-Type") == "response":
             target = urlsplit(fields.get("WARC-Target-URI", ""))
             http_header_end = payload.find(b"\r\n\r\n")
-            if target.path.startswith("/replay/") and http_header_end >= 0:
+            if target.path.startswith("/_static/") and http_header_end >= 0:
                 status_line = payload[:http_header_end].split(b"\r\n", 1)[0]
                 response_headers = payload[:http_header_end].lower()
                 response_body = payload[http_header_end + 4 :]
                 if status_line.startswith(b"HTTP/") and b" 200 " in status_line:
-                    if target.path == "/replay/replay.html":
+                    if target.path == "/_static/replay.html":
                         replay_shell_bodies.append(response_body)
                     elif (
-                        target.path.startswith("/replay/w/")
+                        target.path.startswith("/_static/w/")
                         and b"content-type: text/html" in response_headers
                     ):
                         archived_page_bodies.append(response_body)
@@ -2701,7 +2701,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         while warc_bytes[offset : offset + 4] == b"\r\n\r\n":
             offset += 4
     assert any(body for body in replay_shell_bodies), (
-        "WACZ has no non-empty HTTP 200 body for the service-worker /replay/ page"
+        "WACZ has no non-empty HTTP 200 body for the service-worker /_static/ page"
     )
     assert any(body for body in archived_page_bodies), (
         "WACZ has no non-empty HTTP 200 HTML body for the embedded archived page"

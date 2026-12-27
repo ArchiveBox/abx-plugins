@@ -1,8 +1,8 @@
 {
   "view": "Articles",
   "app_page": {
-    "path": "/admin/core/snapshot/?view=articlegrid&q=filetype%3Aarticle",
-    "source": "templates/snapshot_list/articlegrid/index.html",
+    "path": "/admin/core/snapshot/?viewer=articlegrid&q=filetype%3Aarticle",
+    "source": "templates/viewers/articlegrid.html",
     "wait_for_selector": "body:has(.articlegrid .card-thumbnail iframe):has(.article-cover):has(abx-article-author:not(:empty))",
     "plugins": [
       "title",

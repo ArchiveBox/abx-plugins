@@ -458,7 +458,7 @@ def template_badges(plugin_dir: Path) -> list[str]:
         badges.append("Embed")
     if (templates_dir / "full.html").exists():
         badges.append("Fullscreen")
-    if any((templates_dir / "snapshot_list").glob("*/index.html")):
+    if any((templates_dir / "viewers").glob("*.html")):
         badges.append("Viewer")
     return badges
 
@@ -476,9 +476,8 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     template_labels = template_badges(plugin_dir)
     display_title = str(config_schema.get("title") or plugin_dir.name)
     description = str(config_schema.get("description") or "").strip()
-    screenshot = {}
-    if config_schema.get("screenshot"):
-        screenshot = json.loads((plugin_dir / config_schema["screenshot"]).read_text())
+    recipe = plugin_dir / "screenshot.json"
+    screenshot = json.loads(recipe.read_text()) if recipe.is_file() else {}
     # Use the same real input as the plugin's published preview, especially for
     # downloaders that only accept their provider's share links or a file format.
     commands = build_commands(

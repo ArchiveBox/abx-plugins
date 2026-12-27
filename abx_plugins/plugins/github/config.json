@@ -1,9 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "app_module": "abx_plugins.plugins.github.app",
   "title": "GitHub",
   "description": "Save GitHub issues, pull requests, review threads, patches, discussions and releases.",
-  "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
   "input_url_patterns": {
@@ -16,7 +14,6 @@
       "navigation_file": "chrome/navigation.json"
     }
   },
-  "required_plugins": [],
   "output_mimetypes": [
     "application/ld+json",
     "application/json",
@@ -38,7 +35,6 @@
   },
   "category": "text",
   "display_order": 260,
-  "required_binaries": [],
   "snapshot_display_name": "GitHub",
   "snapshot_output_group": "embedded_media",
   "default_output_path": "github.json"

@@ -337,14 +337,15 @@
               const path = fileUrl(pdf);
               folder = new URL("index.html", path);
               folder.hash = new URLSearchParams({
-                layout: "preview", file: decodeURIComponent(path.pathname.split("/").pop())
+                browse_mode: "preview", browse_focus: decodeURIComponent(path.pathname.split("/").pop()), previewer: "pdf"
               });
               {% else %}
               {% snapshot_files_url snapshot as browser_url %}
               folder = new URL("{{ browser_url|escapejs }}", document.baseURI);
-              folder.searchParams.set("card", "downloads");
-              folder.searchParams.set("layout", "preview");
-              folder.searchParams.set("file", "{{ plugin|escapejs }}/" + pdf.path);
+              folder.searchParams.set("browse_selection", "downloads");
+              folder.searchParams.set("browse_mode", "preview");
+              folder.searchParams.set("browse_focus", "{{ plugin|escapejs }}/" + pdf.path);
+              folder.searchParams.set("previewer", "pdf");
               {% endif %}
               location.replace(folder.href);
               return;

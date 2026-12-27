@@ -1,16 +1,13 @@
 {
-  "presentation_module": "abx_plugins.plugins.git.presentation",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Git",
   "description": "Save Git repositories as a ZIP containing the checkout and .git.",
-  "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
   "performance_impacts": {
     "output_size": "15 MB",
     "error_rate": "3.3%"
   },
-  "required_plugins": [],
   "required_binaries": [
     {
       "name": "{GIT_BINARY}",
@@ -86,7 +83,6 @@
       "description": "Extra arguments to append to git command"
     }
   },
-  "app_module": "abx_plugins.plugins.git.app",
   "category": "media",
   "display_order": 60,
   "snapshot_output_group": "embedded_media",

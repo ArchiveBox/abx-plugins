@@ -4,9 +4,14 @@
   "description": "Provide shared utilities, helpers, and test support used by other plugins.",
   "type": "object",
   "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
+  "previewers": {
+    "article": [".html", ".htm", ".md", ".markdown", "text/html", "text/markdown"],
+    "image": ["image"],
+    "audio": ["audio"],
+    "video": ["video"],
+    "pdf": ["application/pdf", ".pdf"],
+    "source": ["*"]
+  },
   "properties": {
     "ABX_RUNTIME": {
       "type": "string",

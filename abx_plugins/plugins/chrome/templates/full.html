@@ -13,7 +13,7 @@
 <script>
 (() => {
   const output=new URL('{{ output_path|escapejs }}',location.href);output.searchParams.delete('preview');output.searchParams.delete('titlebar');output.hash='';const folder=new URL('./',output);
-  document.getElementById('files').href=folder.href+'{{ directory_query|default:"?files=1" }}';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+(output.search?'&':'?')+'preview=1&raw=1';
+  document.getElementById('files').href=folder.href+'{{ directory_query|default:"?files=1" }}';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+(output.search?'&':'?')+'preview=1&raw=1&previewer=source';
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);if(cls)n.className=cls;return n};const content=document.getElementById('content');
   const safeLink=(value,label)=>{const a=el('a',label||value);try{const u=new URL(value);if(['https:','http:'].includes(u.protocol)){a.href=u.href;a.target='_blank';a.rel='noopener noreferrer'}}catch{}return a};
   // Older extension caches omit the name segment required by Chrome Web Store.

@@ -5,12 +5,17 @@ ArchiveBox renders a plugin's Django templates from `abx_plugins/plugins/<name>/
 | Template | Where it appears |
 | --- | --- |
 | [icon.html](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/mastodon/templates/icon.html) | Icon for a saved output |
-| [card.html](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/mastodon/templates/card.html) | Compact preview of the output |
-| [full.html](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/mastodon/templates/full.html) | Full snapshot viewer |
+| [card.html](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/mastodon/templates/card.html) | Thumbnail card on the snapshot detail page |
+| [full.html](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/mastodon/templates/full.html) | Full card for related outputs of one snapshot |
+| `previewers/<name>.html` | Previewer for one file matching `previewers.<name>` in `config.json` |
+| `snapshot_files/<name>/filetypes.txt` | Selection in the file browser |
+| `viewers/<name>.html` | Viewer for an authorized queryset of snapshots |
+
+The file browser opens a directory or a selection of files. It handles navigation, layout and downloads. Most thumbnail cards open it with a file selected. Supply a full card when the files belong together, as in a media playlist or Git repository.
 
 ## Reuse a template
 
-The Mastodon plugin passes its title to the [shared social viewer](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/base/templates/social.html) in `full.html`.
+The Mastodon plugin passes its title to the [shared social full card](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/base/templates/social.html) in `full.html`.
 
 ```django
 {% load core_tags %}
@@ -32,4 +37,4 @@ Reuse `captures` in each loop. The tag uses prefetched [archive results](django-
 
 ## Add template context
 
-Set `presentation_module` in `config.json` to the Python module that defines `template_context(slot, context)`. ArchiveBox merges the returned dictionary into the current template context. [SocialList](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/sociallist/presentation.py) uses this function to supply saved discussion threads for static exports.
+Define `template_context(slot, context)` in `cards.py`. ArchiveBox merges the returned dictionary into the current template context. [SocialList](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/sociallist/cards.py) uses this function to supply saved discussion threads for static exports.

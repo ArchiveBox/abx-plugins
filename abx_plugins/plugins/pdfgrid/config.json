@@ -1,18 +1,13 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "app_module": "abx_plugins.plugins.pdfgrid.app",
   "title": "PDFs",
   "description": "Browse saved PDFs by title, author and DOI with first-page previews.",
   "type": "object",
   "additionalProperties": false,
-  "screenshot": "screenshot.json",
   "category": "utilities",
   "display_order": 1070,
   "required_plugins": [
     "articlegrid"
   ],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "x-auto-run": false,
-  "properties": {}
+  "x-auto-run": false
 }

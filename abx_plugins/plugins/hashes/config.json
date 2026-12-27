@@ -1,6 +1,5 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
   "title": "Hashes",
   "description": "Generate a hash manifest for files produced in the snapshot directory.",
   "type": "object",
@@ -10,8 +9,6 @@
     "output_size": "43 KB",
     "error_rate": "0%"
   },
-  "required_plugins": [],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/json"
   ],
@@ -38,7 +35,6 @@
   "wait_for_background_cleanup": true,
   "snapshot_files": true,
   "snapshot_output_group": "metadata",
-  "app_module": "abx_plugins.plugins.hashes.app",
   "snapshot_file_inventory": true,
   "commands": {
     "deduplicate": [

@@ -23,7 +23,7 @@
  const browseZip=packaged&&fileURL('git/repository.zip');
  if(browseZip){
    {% if not STATIC_EXPORT %}browseZip.searchParams.set('preview','1');browseZip.searchParams.set('raw','1');{% endif %}
-   browseZip.searchParams.set('zip_view',files.some(f=>f.path==='README.md')?'repository-tree':'repository');
+   browseZip.searchParams.set('browse_zip',files.some(f=>f.path==='README.md')?'repository-tree':'repository');
  }
  // Both current ZIPs and older unpacked repositories use the native
  // browser. Keep repository metadata and README rendering outside it.
@@ -74,7 +74,7 @@
    const readme=files.filter(f=>/^(readme(?:\.(md|markdown|rst|txt))?)$/i.test(f.path)).sort((a,b)=>Number(!/\.md$/i.test(a.path))-Number(!/\.md$/i.test(b.path)))[0];
    if(!readme)return;
    const url=fileURL('git/'+readme.path),frame=el('iframe');
-   {% if not STATIC_EXPORT %}if(!/\.(md|markdown)$/i.test(readme.path)){url.searchParams.set('preview','1');url.searchParams.set('raw','1')}{% endif %}
+   {% if not STATIC_EXPORT %}if(!/\.(md|markdown)$/i.test(readme.path)){url.searchParams.set('preview','1');url.searchParams.set('raw','1');url.searchParams.set('previewer','source')}{% endif %}
    byId('readme').hidden=false;
    byId('readme-link').textContent=readme.path;
    byId('readme-link').href=url.href;
