@@ -1,16 +1,16 @@
 abx_plugins/plugins/opencode/task.js
-  s_4d6a7b300b69d1::t_b6cc84f3761e06 22-23,58-60
+  s_cbdca2b452bda0::t_7f38b707717a70 22-23,58-60
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "81070d6ae177fc159b78ac016174fb9f9b4d8d32",
   "prompts": {},
   "sessions": {
-    "s_4d6a7b300b69d1": {
+    "s_cbdca2b452bda0": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a272ef-37d3-79b0-b2d4-1ce6e405f186",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
         "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
