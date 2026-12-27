@@ -1,69 +1,77 @@
-abx_plugins/plugins/dropbox/tests/test_dropbox.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-.github/ci_test_matrix.py
-  s_39f9777abf7410::t_d17890d66d363d 148-154
-tests/test_provider_noresults_public.py
-  s_e992494a266dfb::t_96fc8f5dce6b8a 1-141
-tests/test_provider_noresults.py
-  s_e992494a266dfb::t_96fc8f5dce6b8a 1,10-11,34
-abx_plugins/plugins/protondocs/tests/test_protondocs.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-abx_plugins/plugins/wetransfer/tests/test_wetransfer_public.py
-  s_39f9777abf7410::t_d17890d66d363d 1-374
-abx_plugins/plugins/notion/tests/test_notion.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-abx_plugins/plugins/iclouddrive/tests/test_iclouddrive.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-abx_plugins/plugins/nextcloud/tests/test_nextcloud.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-abx_plugins/plugins/tldraw/tests/test_tldraw.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-abx_plugins/plugins/notion/tests/test_notion_public.py
-  s_39f9777abf7410::t_d17890d66d363d 1-278
-abx_plugins/plugins/miro/tests/test_miro.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-abx_plugins/plugins/excalidraw/tests/test_excalidraw_public.py
-  s_39f9777abf7410::t_d17890d66d363d 1-219
 abx_plugins/plugins/wetransfer/tests/test_wetransfer.py
-  s_39f9777abf7410::t_d17890d66d363d 1
+  s_e992494a266dfb::t_9a4f5e0a039f2c 1
 tests/test_fixtures.py
-  s_e992494a266dfb::t_82100a065d323c 224-251
-  s_39f9777abf7410::t_d17890d66d363d 144-168
-abx_plugins/plugins/figma/tests/test_figma_public.py
-  s_e992494a266dfb::t_96fc8f5dce6b8a 1-85
-abx_plugins/plugins/drawio/tests/test_drawio_public.py
-  s_39f9777abf7410::t_d17890d66d363d 1-231
-abx_plugins/plugins/figma/tests/test_figma.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-abx_plugins/plugins/canva/tests/test_canva_public.py
-  s_39f9777abf7410::t_d17890d66d363d 1-122
-abx_plugins/plugins/googledrive/tests/test_googledrive.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-abx_plugins/plugins/googledocs/tests/test_googledocs_live.py
-  s_39f9777abf7410::t_d17890d66d363d 1
-.github/workflows/test-providers.yml
-  s_39f9777abf7410::t_d17890d66d363d 7-8,22-23
-  s_e992494a266dfb::t_c577b8f2557070 262,267-274
-abx_plugins/plugins/canva/tests/test_canva.py
-  s_e992494a266dfb::t_96fc8f5dce6b8a 1,9
-abx_plugins/plugins/box/tests/test_box.py
-  s_39f9777abf7410::t_d17890d66d363d 1
+  s_e992494a266dfb::t_cac860baabf4aa 144-168
+  s_cbdca2b452bda0::t_6379d15acc7693 224-251
 abx_plugins/plugins/box/tests/test_box_public.py
-  s_39f9777abf7410::t_d17890d66d363d 1-90
+  s_e992494a266dfb::t_9a4f5e0a039f2c 1-90
+abx_plugins/plugins/figma/tests/test_figma_public.py
+  s_e992494a266dfb::t_011359dba44127 1-85
+abx_plugins/plugins/iclouddrive/tests/test_iclouddrive.py
+  s_e992494a266dfb::t_ba163ebace82da 1
+abx_plugins/plugins/miro/tests/test_miro.py
+  s_e992494a266dfb::t_ba163ebace82da 1
+abx_plugins/plugins/tldraw/tests/test_tldraw.py
+  s_e992494a266dfb::t_ba163ebace82da 1
+abx_plugins/plugins/googledocs/tests/test_googledocs_live.py
+  s_e992494a266dfb::t_ba163ebace82da 1
+abx_plugins/plugins/excalidraw/tests/test_excalidraw_public.py
+  s_e992494a266dfb::t_9a4f5e0a039f2c 1-219
+abx_plugins/plugins/dropbox/tests/test_dropbox.py
+  s_e992494a266dfb::t_ba163ebace82da 1
+abx_plugins/plugins/notion/tests/test_notion_public.py
+  s_e992494a266dfb::t_9a4f5e0a039f2c 1-278
+abx_plugins/plugins/figma/tests/test_figma.py
+  s_e992494a266dfb::t_011359dba44127 1
 abx_plugins/plugins/protondrive/tests/test_protondrive.py
-  s_39f9777abf7410::t_d17890d66d363d 1
+  s_e992494a266dfb::t_ba163ebace82da 1
+abx_plugins/plugins/notion/tests/test_notion.py
+  s_e992494a266dfb::t_9a4f5e0a039f2c 1
+abx_plugins/plugins/canva/tests/test_canva_public.py
+  s_e992494a266dfb::t_011359dba44127 1-122
+abx_plugins/plugins/wetransfer/tests/test_wetransfer_public.py
+  s_e992494a266dfb::t_9a4f5e0a039f2c 1-374
+abx_plugins/plugins/canva/tests/test_canva.py
+  s_e992494a266dfb::t_011359dba44127 1,9
+abx_plugins/plugins/googledrive/tests/test_googledrive.py
+  s_e992494a266dfb::t_ba163ebace82da 1
+.github/workflows/test-providers.yml
+  s_e992494a266dfb::t_b130b44ca07a27 7-8,22-23
+  s_ccad7ae14bae63::t_7e3cd5755c1449 262,267-274
+abx_plugins/plugins/drawio/tests/test_drawio_public.py
+  s_e992494a266dfb::t_9a4f5e0a039f2c 1-231
+tests/test_provider_noresults_public.py
+  s_e992494a266dfb::t_011359dba44127 1-141
+abx_plugins/plugins/box/tests/test_box.py
+  s_e992494a266dfb::t_9a4f5e0a039f2c 1
+.github/ci_test_matrix.py
+  s_e992494a266dfb::t_b130b44ca07a27 148-154
+abx_plugins/plugins/protondocs/tests/test_protondocs.py
+  s_e992494a266dfb::t_ba163ebace82da 1
+tests/test_provider_noresults.py
+  s_e992494a266dfb::t_011359dba44127 1,10-11,34
+abx_plugins/plugins/nextcloud/tests/test_nextcloud.py
+  s_e992494a266dfb::t_ba163ebace82da 1
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "150be42b044f1f1d67fc6436785fe4f5238c562c",
   "prompts": {},
   "sessions": {
-    "s_39f9777abf7410": {
+    "s_cbdca2b452bda0": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a23db8-da46-70e0-b8a5-f0145c7e097f",
-        "model": "gpt-6-astra"
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_ccad7ae14bae63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a3ec-2531-7812-843e-598e2dae0462",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
     },
