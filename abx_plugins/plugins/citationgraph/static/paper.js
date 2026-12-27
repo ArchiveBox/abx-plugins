@@ -607,7 +607,14 @@ async function choose(index) {
   try {data=await lookups.get(index)||{};}
   catch {lookups.delete(index);}
   if (index===current) {
-    showGraph(paper,data);
+    // The paper and bibliography are still usable if the graph fails.
+    // Keep its error local instead of replacing an already rendered title.
+    try {
+      showGraph(paper,data);
+    } catch (error) {
+      console.error(error);
+      $("connections").hidden=true;
+    }
     if($("search").value)search();
   }
 }
