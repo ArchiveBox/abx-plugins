@@ -1,0 +1,23 @@
+.github/pages/verify.py
+  s_557010352b5004::t_77f1108a1039d1 260
+.github/workflows/pages.yml
+  s_557010352b5004::t_c30bfefc3806f9 85,89
+.github/workflows/tlsnotary-beta1-artifacts.yml
+  s_557010352b5004::t_1a84ed7ed1df7c 169-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "895f131781fed32710a69897906abc1dffbaf126",
+  "prompts": {},
+  "sessions": {
+    "s_557010352b5004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272de-befb-7641-b94a-9064172da766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
