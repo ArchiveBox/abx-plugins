@@ -3,7 +3,13 @@ from pathlib import Path
 import pytest
 from abxpkg import BinaryLoadError
 
-from abx_plugins.plugins.base.utils import load_required_binary
+from abx_plugins.plugins.base.utils import (
+    PLUGINS_DIR,
+    get_hydrated_required_binary,
+    load_config,
+    load_required_binary,
+    load_required_binary_path,
+)
 
 
 @pytest.mark.parametrize("absolute_path", [False, True])
@@ -65,7 +71,6 @@ def test_git_binary_preserves_configured_launcher(tmp_path: Path) -> None:
     import shutil
 
     from abx_plugins.plugins.base.utils import (
-        PLUGINS_DIR,
         load_required_binary_from_config,
     )
 
@@ -101,12 +106,17 @@ def test_hook_reuses_binary_service_projection(tmp_path: Path) -> None:
     assert path is not None
     env = {**os.environ, "ABXPKG_LIB_DIR": str(lib), "UV_BINARY": "uv"}
 
+    git_config = PLUGINS_DIR / "git/config.json"
+    env.pop("GIT_BINARY", None)
+
     async def prepare_image() -> None:
         bus = abxbus.EventBus(name="prepare_image")
         BinaryService(bus, auto_install=False, lib_dir=lib)
         await bus.emit(
             BinaryRequestEvent(name="uv", binproviders="env", base_env=env),
         ).now()
+        spec = get_hydrated_required_binary("git", git_config, environ=env)
+        await bus.emit(BinaryRequestEvent(**spec, base_env=env)).now()
         await bus.wait_until_idle()
         await bus.destroy(clear=False)
 
@@ -126,6 +136,15 @@ def test_hook_reuses_binary_service_projection(tmp_path: Path) -> None:
     previous = sys.getprofile()
     sys.setprofile(trace)
     try:
+        # Loading the real config must reuse the request prepared without
+        # GIT_BINARY set, even though the schema supplies a default of git.
+        cfg = load_config(git_config, environ=env, hydrate_user_agent=False)
+        assert Path(cfg.GIT_BINARY).is_file()
+        resolved = load_required_binary_path(
+            {"name": "uv", "binproviders": "env"},
+            environ=env,
+        )
+        assert not probes
         loaded = load_required_binary(
             {"name": "{UV_BINARY}", "binproviders": "env"},
             environ={**env, "UV_BINARY": str(path)},
@@ -133,7 +152,20 @@ def test_hook_reuses_binary_service_projection(tmp_path: Path) -> None:
     finally:
         sys.setprofile(previous)
 
+    assert resolved == path
     assert loaded.loaded_abspath == path
     assert loaded.loaded_version == installed.loaded_version
     assert loaded.loaded_sha256 == installed.loaded_sha256
     assert not probes
+
+    # A forced refresh must reach the provider even for a valid projection.
+    sys.setprofile(trace)
+    try:
+        refreshed = load_required_binary_path(
+            {"name": "uv", "binproviders": "env"},
+            environ={**env, "ABXPKG_NO_CACHE": "true"},
+        )
+    finally:
+        sys.setprofile(previous)
+    assert refreshed.is_file()
+    assert probes

@@ -26,6 +26,7 @@ import os
 import stat
 import sys
 import tempfile
+import time
 from urllib.parse import quote, unquote, urldefrag, urljoin, urlparse, urlsplit
 from collections.abc import Iterator, Mapping, MutableMapping
 from contextlib import ExitStack
@@ -638,6 +639,12 @@ def hydrate_required_binary(
     return cast(dict[str, Any], _hydrate_value(dict(record), config))
 
 
+def _skip_binary_cache(record: Mapping[str, Any], env: Mapping[str, Any]) -> bool:
+    return bool(record.get("no_cache")) or str(
+        env.get("ABXPKG_NO_CACHE", ""),
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def load_required_binary(
     record: Mapping[str, Any],
     *,
@@ -690,7 +697,8 @@ def load_required_binary(
     # original request against the exact executable and this hook's runtime.
     lib_dir = payload.get("ABXPKG_LIB_DIR")
     names = [provider.name for provider in providers]
-    if lib_dir and Path(name).is_absolute() and not hydrated_record.get("no_cache"):
+    no_cache = _skip_binary_cache(hydrated_record, payload)
+    if lib_dir and Path(name).is_absolute() and not no_cache:
         from abxpkg.config import _load_cached_request_projection
 
         cached = _load_cached_request_projection(
@@ -719,20 +727,50 @@ def load_required_binary(
                     mtime=cast(int | None, entry.get("mtime")),
                     euid=cast(int | None, entry.get("loaded_euid")),
                 )
-    return binary.install() if install else binary.load()
+    return (
+        binary.install(no_cache=no_cache) if install else binary.load(no_cache=no_cache)
+    )
 
 
-def _load_required_binary_path(
+def load_required_binary_path(
     record: Mapping[str, Any],
-    payload: Mapping[str, Any],
-) -> str | None:
+    *,
+    environ: Mapping[str, str] | None = None,
+    for_exec: bool = False,
+) -> Path:
+    """Resolve a hydrated request without installing or importing providers on a hit."""
+    env = os.environ if environ is None else environ
+    started = time.monotonic()
+    phase = "cache validation"
     try:
-        loaded = load_required_binary(record, config=payload)
-    except Exception:
-        return None
-    if loaded.loaded_abspath:
-        return str(loaded.loaded_abspath)
-    return None
+        lib = env.get("ABXPKG_LIB_DIR")
+        if lib and not _skip_binary_cache(record, env):
+            from abxpkg.config import _load_cached_request_projection
+
+            cached = _load_cached_request_projection(
+                lib,
+                dict(record),
+                _provider_names(record.get("binproviders")),
+                base_env=env,
+            )
+            if cached:
+                # Config must preserve the launcher. Direct consumers such as
+                # Word2Vec need the actual file to locate adjacent model data.
+                entry, _, target, _ = cached
+                return Path(target if for_exec else str(entry["abspath"]))
+        phase = "provider lookup"
+        return Path(load_required_binary(record, environ=env).loaded_abspath)
+    finally:
+        elapsed = time.monotonic() - started
+        if elapsed > 1:
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "%s %s took %.3fs",
+                record.get("name"),
+                phase,
+                elapsed,
+            )
 
 
 def _schema_properties(schema: Mapping[str, Any]) -> dict[str, Any]:
@@ -771,9 +809,26 @@ def _hydrate_config_payload(
                 continue
         if payload.get(key) and Path(str(payload[key])).expanduser().exists():
             continue
-        loaded_path = _load_required_binary_path(record, payload)
-        if loaded_path:
-            payload[key] = loaded_path
+        try:
+            # Provider validation compares the caller's environment. Injecting
+            # schema defaults like GIT_BINARY=git invalidates a prepared request.
+            resolved = dict(env)
+            resolved.update(
+                {
+                    k: str(v)
+                    for k, v in payload.items()
+                    if k == "PATH" or k.startswith("ABXPKG_")
+                },
+            )
+            payload[key] = str(
+                load_required_binary_path(
+                    hydrate_required_binary(record, payload),
+                    environ=resolved,
+                ),
+            )
+        except Exception:
+            # Optional binaries are reported by the hook that needs them.
+            continue
 
 
 def _schema_fields(properties: Mapping[str, Any]):

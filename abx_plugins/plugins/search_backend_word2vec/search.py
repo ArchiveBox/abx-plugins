@@ -10,7 +10,6 @@ import base64
 import fcntl
 import hashlib
 import json
-import logging
 import math
 import os
 import re
@@ -32,9 +31,9 @@ from abx_plugins.plugins.base.search_candidates import (
 )
 from abx_plugins.plugins.base.search_command import run_search_command
 from abx_plugins.plugins.base.utils import (
-    _provider_names,
     get_hydrated_required_binary,
     load_required_binary,
+    load_required_binary_path,
 )
 
 PLUGIN_DIR = Path(__file__).resolve().parent
@@ -85,43 +84,15 @@ def index_dir(environ=os.environ) -> Path:
 def binary_path(name: str, environ=os.environ) -> Path:
     # Search can run in the host process without a hook's projected PATH.
     # A lookup must never install dependencies while serving a query.
-    started = time.monotonic()
-    phase = "cache validation"
     try:
-        from abxpkg.config import _load_cached_request_projection
-
-        # BinaryService already verified these requests at install time.
-        # Validate the exact manifest, environment and file fingerprints
-        # before importing providers or running version probes in a new host.
         record = get_hydrated_required_binary(
             name,
             PLUGIN_DIR / "config.json",
             environ=environ,
         )
-        lib = environ.get("ABXPKG_LIB_DIR")
-        if lib and not environ.get("ABXPKG_NO_CACHE") and not record.get("no_cache"):
-            cached = _load_cached_request_projection(
-                lib,
-                record,
-                _provider_names(record.get("binproviders")),
-                base_env=environ,
-            )
-            if cached:
-                return Path(cached[2])
-        phase = "provider lookup"
-        binary = load_required_binary(record, environ=environ, install=False)
-        return Path(binary.loaded_abspath)
+        return load_required_binary_path(record, environ=environ, for_exec=True)
     except Exception as exc:
         raise RuntimeUnavailable(f"Cannot load {name}: {exc}") from exc
-    finally:
-        elapsed = time.monotonic() - started
-        if elapsed > 1:
-            logging.getLogger(__name__).warning(
-                "Word2Vec %s %s took %.3fs",
-                name,
-                phase,
-                elapsed,
-            )
 
 
 def model_root(environ=os.environ, *, install=False) -> Path:
