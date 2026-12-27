@@ -1,21 +1,21 @@
 .github/workflows/claude.yml
-  s_1cccbdc93e7585::t_554856ec13ffbd 39-42
+  s_1cccbdc93e7585::t_a7303e363b852c 39-42
 .github/workflows/docs.yml
-  s_1cccbdc93e7585::t_d45327b19b00a8 26-29,56-59,314-317
+  s_cbdca2b452bda0::t_1c54bc4fb9fbb3 26-29,56-59,314-317
 .github/workflows/pages.yml
-  s_1cccbdc93e7585::t_e0ad0da3582ef8 31-34,94-97
+  s_4d6a7b300b69d1::t_444448a09d4f1a 31-34,94-97
 .github/workflows/release.yml
-  s_1cccbdc93e7585::t_1705bfbc57aeea 31-34,89-92,209-212
+  s_4d6a7b300b69d1::t_49e84c8823be6f 31-34,89-92,209-212
 .github/workflows/test-parallel.yml
-  s_1cccbdc93e7585::t_ca36f0184c7fc4 53-56,138-141,175-178,242-245,462-465,539-542,770-773
+  s_cbdca2b452bda0::t_7ca04b2d349d5d 53-56,138-141,175-178,242-245,462-465,539-542,770-773
 .github/workflows/test-providers.yml
-  s_1cccbdc93e7585::t_87f31e5d4e2d45 37-40,77-80,219-222
+  s_ccad7ae14bae63::t_01e3e047941a8e 37-40,77-80,219-222
 .github/workflows/tlsnotary-beta1-artifacts.yml
-  s_1cccbdc93e7585::t_645e2f60a899d8 25-28,66-69,120-123
+  s_4d6a7b300b69d1::t_17d0ee6c222a8e 25-28,66-69,120-123
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "28864df38c33498765e40faac509e6d2c1f0b72b",
   "prompts": {},
   "sessions": {
@@ -24,6 +24,30 @@
         "tool": "codex",
         "id": "01a22c67-b0ab-77c1-addc-8c01d1cdde40",
         "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_4d6a7b300b69d1": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272ef-37d3-79b0-b2d4-1ce6e405f186",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_ccad7ae14bae63": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a3ec-2531-7812-843e-598e2dae0462",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
     }
