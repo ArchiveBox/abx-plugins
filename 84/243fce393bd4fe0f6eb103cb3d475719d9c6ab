@@ -1,19 +1,27 @@
 abx_plugins/plugins/sentry/config.json
-  s_d49f6a1e470656::t_d804e996128035 108
+  s_5322c8a721b9a7::t_4e889f9f18c2bf 108
 abx_plugins/plugins/sentry/runtime.py
-  s_d49f6a1e470656::t_d804e996128035 685-687
+  s_8e36546bbe8b4a::t_bb067b5a57844b 685-687
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "84243fce393bd4fe0f6eb103cb3d475719d9c6ab",
   "prompts": {},
   "sessions": {
-    "s_d49f6a1e470656": {
+    "s_5322c8a721b9a7": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a22b26-a38f-7033-8011-94b00e87fe19",
-        "model": "gpt-6-astra"
+        "id": "01a2b4b2-f7a1-7e02-b74c-0356f28aa81f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_8e36546bbe8b4a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272eb-850c-7f13-a6c4-6ee8531c7ac4",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
     }
