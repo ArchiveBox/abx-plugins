@@ -169,7 +169,7 @@ def test_rss_importer_fetches_non_ascii_feed_url(tmp_path, httpserver):
         "settings": {"IMPORTER_RSS_URL": httpserver.url_for("/flux/über.xml")},
     }
     result = subprocess.run(
-        [str(PLUGINS_DIR / "importer_rss" / "importer.py")],
+        [str(PLUGINS_DIR / "importer_rss" / "commands" / "import.py")],
         input=json.dumps(request),
         cwd=tmp_path,
         env=os.environ.copy(),
@@ -312,7 +312,7 @@ def test_rss_importer_sends_url_credentials(tmp_path, httpserver, credentials):
         },
     }
     result = subprocess.run(
-        [str(PLUGINS_DIR / "importer_rss" / "importer.py")],
+        [str(PLUGINS_DIR / "importer_rss" / "commands" / "import.py")],
         input=json.dumps(request),
         cwd=tmp_path,
         env=os.environ.copy(),

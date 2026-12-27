@@ -4,10 +4,12 @@
 import json
 import subprocess
 import time
+from urllib.parse import urlsplit
 
 import pytest
 
 from abx_plugins.plugins.base.testing import parse_jsonl_output
+from abx_plugins.plugins.base.utils import matches_url, read_source_navigation
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_NAVIGATE_HOOK,
     chrome_session,
@@ -19,6 +21,26 @@ from tests.test_provider_noresults import (
     run_provider_without_browser,
 )
 
+
+# Provider hooks own these messages. The URL rules only decide whether to run.
+NORESULTS = {
+    "onedrive": "Not a shared OneDrive item",
+    "microsoft365": "Not a Microsoft365 document URL",
+    "notion": "Not a Notion document page",
+    "figma": "Not a Figma document",
+    "tldraw": "Not a tldraw board",
+    "excalidraw": "Not an Excalidraw shared scene",
+    "drawio": "Not a shared draw.io diagram",
+    "miro": "Not a Miro board",
+    "canva": "Not a Canva design",
+    "box": "Not a Box share",
+    "wetransfer": "Not a WeTransfer download",
+    "mega": "Not a MEGA public file or folder share",
+    "protondrive": "Not a Proton Drive public share",
+    "protondocs": "Not a Proton document",
+    "iclouddrive": "Not an iCloud Drive public share",
+    "iwork": "Not a public iWork document",
+}
 
 UNRELATED_URLS = (
     "https://example.com",
@@ -105,11 +127,17 @@ def test_provider_noresults(provider, unrelated_page):
         assert result.returncode == 0, result.stderr
         assert record["status"] == "noresults", result.stdout
     if provider not in {"calendar", "nextcloud"}:
-        # Hook-free results must preserve the same message as direct execution.
+        # Only the provider homepages in this set match the host rules.
+        # Direct execution must still reject those pages as non-documents.
         config = json.loads((PLUGINS / provider / "config.json").read_text())
-        pattern = config["input_url_patterns"][hooks[0].stem]
-        assert pattern["navigation_file"] == "chrome/navigation.json"
-        assert pattern["noresults"] == record["output_str"]
+        homepage = {
+            "https://www.figma.com/": "figma",
+            "https://www.canva.com/": "canva",
+            "https://miro.com/": "miro",
+        }.get(url)
+        assert matches_url(urlsplit(url), config["urls"]) is (provider == homepage)
+        assert read_source_navigation(url, snapshot) == navigation
+        assert record["output_str"] == NORESULTS[provider]
     assert result.stderr.strip() == record["output_str"]
     assert "\n" not in record["output_str"] and len(record["output_str"]) <= 70
     assert not output.exists(), f"{provider}: irrelevant page created output"
