@@ -1,19 +1,27 @@
 abx_plugins/plugins/storage/scan.py
-  s_e992494a266dfb::t_d87e21773d99e1 176-177
+  s_cbdca2b452bda0::t_ca774a0ae3b50c 176-177
 abx_plugins/plugins/storage/worker.py
-  s_e992494a266dfb::t_d87e21773d99e1 462-464
+  s_133c3f58e380f3::t_f03b1ea28b552d 462-464
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "976c12f9b002f0ac02ea7271fa14a64d6b89e0fa",
   "prompts": {},
   "sessions": {
-    "s_e992494a266dfb": {
+    "s_133c3f58e380f3": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a21b00-614e-76e3-8c96-eb0b6a9dc69d",
+        "id": "01a23d2e-7f7a-79a1-b667-48fb3f10f9c3",
         "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
     }
