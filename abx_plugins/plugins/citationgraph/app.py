@@ -204,7 +204,7 @@ def neighbors(host, request, paper, pk):
                                 k: a["author"][k]
                                 for k in ("id", "display_name", "orcid")
                                 if a["author"].get(k)
-                            }
+                            },
                         }
                         for a in work["authorships"][:32]
                         if a["author"].get("display_name")
