@@ -1,0 +1,37 @@
+abx_plugins/plugins/networkgraph/static/zoom.js
+  s_99b6746b6c0d5b::t_967fbd722315a7 601-603,1707-1709
+  s_99b6746b6c0d5b::t_efa781b1f593d3 635-637,1749
+  s_99b6746b6c0d5b::t_8b4720347c41e7 812,814-827,839,843-846,854
+abx_plugins/plugins/citationgraph/static/paper.js
+  s_99b6746b6c0d5b::t_967fbd722315a7 504-505,507,510-518,520-522,524-527,529-530,532-533,535-537,539,542-549,551,553-554,621,658-659,672,706
+  s_99b6746b6c0d5b::t_fa87758a155d7e 244,366-367,378-407,438-454,482-485,506,508-509,519,540-541,550,555-577,580-583,624-655,669,682,685,701-705,707-712
+  s_99b6746b6c0d5b::t_6e4691a1468dd8 523,605
+abx_plugins/plugins/citationgraph/views.py
+  s_99b6746b6c0d5b::t_7b2ceff8ac81a6 5-7,22-27,220-281
+  s_99b6746b6c0d5b::t_eab85af47fb774 282-286,322-323
+abx_plugins/plugins/citationgraph/templates/previewers/citations.html
+  s_99b6746b6c0d5b::t_967fbd722315a7 73-77,88
+  s_99b6746b6c0d5b::t_efa781b1f593d3 78-87
+abx_plugins/plugins/citationgraph/__init__.py
+  s_99b6746b6c0d5b::t_f0da1e5d751ba1 1-10,18-103
+abx_plugins/plugins/citationgraph/on_Snapshot__75_citationgraph.py
+  s_99b6746b6c0d5b::t_026c7413f6d037 15,26-31,155,157,162,168,304,332,350-356,443
+abx_plugins/plugins/citationgraph/static/paper.css
+  s_99b6746b6c0d5b::t_a702a434857823 18,54-55,57,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "47e4331f0dd122467162b91c138d4750cea713db",
+  "prompts": {},
+  "sessions": {
+    "s_99b6746b6c0d5b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a733-6650-7ac0-8504-4d09f6b9a2c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
