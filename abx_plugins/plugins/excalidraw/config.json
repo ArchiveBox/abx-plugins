@@ -1,4 +1,5 @@
 {
+  "name": "excalidraw",
   "title": "Excalidraw",
   "description": "Save editable Excalidraw scenes and SVG previews with embedded scene data.",
   "urls": ["https://*.excalidraw.com/*"],

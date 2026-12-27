@@ -1,4 +1,5 @@
 {
+  "name": "opentimestamps",
   "title": "OpenTimestamps",
   "description": "Timestamp the completed archive manifest, including any saved TLS certificates and TLSNotary proofs, using OpenTimestamps and Bitcoin.",
   "performance_impacts": {

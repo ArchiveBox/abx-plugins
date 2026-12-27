@@ -1,4 +1,5 @@
 {
+  "name": "pdf",
   "title": "PDF",
   "description": "Render the current page to PDF using the shared Chrome session.",
   "performance_impacts": {

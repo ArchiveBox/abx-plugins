@@ -1,4 +1,5 @@
 {
+  "name": "miro",
   "title": "Miro",
   "description": "Save Miro boards as PDF, with editable backups when permitted.",
   "urls": ["https://*.miro.com/*"],

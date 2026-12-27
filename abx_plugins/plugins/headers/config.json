@@ -1,4 +1,5 @@
 {
+  "name": "headers",
   "title": "Headers",
   "description": "Capture HTTP headers for the main document response.",
   "performance_impacts": {

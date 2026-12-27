@@ -1,4 +1,5 @@
 {
+  "name": "htmltotext",
   "title": "HTML to Text",
   "description": "Convert archived HTML from other extractors into plain text for indexing and analysis.",
   "performance_impacts": {

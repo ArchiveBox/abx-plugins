@@ -1,4 +1,5 @@
 {
+  "name": "email",
   "title": "Email",
   "description": "Read saved email messages, .eml exports and expanded Gmail conversations.",
   "required_plugins": [
@@ -64,6 +65,5 @@
         }
       }
     }
-  ],
-  "snapshot_display_name": "Email"
+  ]
 }

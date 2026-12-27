@@ -1,4 +1,5 @@
 {
+  "name": "protondocs",
   "title": "Proton Docs",
   "description": "Save Proton Docs as Markdown, HTML and Word documents.",
   "urls": ["https://*.docs.proton.me/*"],

@@ -1,4 +1,5 @@
 {
+  "name": "opencode_providers",
   "title": "LLM Provider API Keys",
   "description": "Save a provider key and default model in System Settings to use them in OpenCode Agent, browser importers and capture plugins.",
   "hidden": true,

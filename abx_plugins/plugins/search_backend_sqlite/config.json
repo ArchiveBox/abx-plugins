@@ -1,4 +1,5 @@
 {
+  "name": "search_backend_sqlite",
   "search_order": 200,
   "title": "SQLite Search",
   "description": "Index archived snapshot content into a SQLite FTS database for local search.",

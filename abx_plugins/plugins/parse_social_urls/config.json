@@ -1,4 +1,5 @@
 {
+  "name": "parse_social_urls",
   "title": "Social Media Links",
   "description": "Discover social media links in saved HTML/text inputs and emit them as JSONL snapshot records.",
   "output_mimetypes": [

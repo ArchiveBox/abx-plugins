@@ -1,5 +1,6 @@
 {
-  "title": "DOM",
+  "name": "dom",
+  "title": "Chrome DOM",
   "description": "Save the fully rendered DOM HTML from the live page.",
   "performance_impacts": {
     "runtime": "1.5 s",

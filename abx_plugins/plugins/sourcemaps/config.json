@@ -1,4 +1,5 @@
 {
+  "name": "sourcemaps",
   "title": "Source Maps",
   "description": "Save source maps for JavaScript loaded by the page.",
   "required_plugins": ["responses"],

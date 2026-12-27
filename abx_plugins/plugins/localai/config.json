@@ -1,4 +1,5 @@
 {
+  "name": "localai",
   "title": "LocalAI",
   "description": "Host an OpenAI-compatible inference API for archiving agents.",
   "hidden": true,

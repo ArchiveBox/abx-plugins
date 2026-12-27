@@ -1,4 +1,5 @@
 {
+  "name": "papersdl",
   "title": "papers-dl",
   "description": "Download academic papers from paper URLs and DOI/arXiv citations linked or mentioned in articles.",
   "performance_impacts": {

@@ -1,4 +1,5 @@
 {
+  "name": "tlsnotary",
   "title": "TLSNotary",
   "description": "Save a web response with a TLSNotary receipt so others can verify which website served it.",
   "performance_impacts": {

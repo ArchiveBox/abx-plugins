@@ -1,4 +1,5 @@
 {
+  "name": "title",
   "title": "Title",
   "description": "Capture the title from sharing metadata or the rendered page.",
   "performance_impacts": {

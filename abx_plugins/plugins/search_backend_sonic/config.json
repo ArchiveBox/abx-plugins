@@ -1,4 +1,5 @@
 {
+  "name": "search_backend_sonic",
   "search_order": 100,
   "search_fallback": true,
   "title": "Sonic Search",

@@ -1,4 +1,5 @@
 {
+  "name": "box",
   "title": "Box",
   "description": "Save original files and unpack shared folders from Box.",
   "urls": ["https://*.box.com/*"],

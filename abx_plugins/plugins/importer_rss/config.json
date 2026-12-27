@@ -1,4 +1,5 @@
 {
+  "name": "importer_rss",
   "title": "RSS & Atom",
   "description": "Import new article links from an RSS or Atom feed.",
   "category": "importers",

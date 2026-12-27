@@ -1,4 +1,5 @@
 {
+  "name": "browserharness",
   "title": "browser-harness",
   "description": "Prepare the existing snapshot tab with browser-harness before capture.",
   "required_plugins": [
@@ -68,6 +69,5 @@
   "category": "page_setup",
   "display_order": 14,
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "browser-harness",
   "output_str_type": "text"
 }

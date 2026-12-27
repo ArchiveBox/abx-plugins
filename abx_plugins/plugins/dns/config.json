@@ -1,4 +1,5 @@
 {
+  "name": "dns",
   "title": "DNS",
   "description": "Record DNS activity observed while loading the page in Chrome.",
   "performance_impacts": {

@@ -1,4 +1,5 @@
 {
+  "name": "ublock",
   "title": "uBlock Origin Lite",
   "description": "Install the uBlock Origin Lite extension to block ads, trackers, and other page clutter during archiving.",
   "performance_impacts": {

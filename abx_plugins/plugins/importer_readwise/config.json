@@ -1,4 +1,5 @@
 {
+  "name": "importer_readwise",
   "title": "Readwise Reader",
   "description": "Import saved Reader documents with their original URLs, titles, dates, and tags.",
   "category": "importers",

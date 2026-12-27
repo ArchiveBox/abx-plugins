@@ -1,4 +1,5 @@
 {
+  "name": "calendar",
   "title": "Calendar",
   "description": "Save calendar feeds and ICS invitations with an offline calendar and event viewer.",
   "required_plugins": ["chrome"],

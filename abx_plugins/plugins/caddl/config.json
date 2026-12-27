@@ -1,4 +1,5 @@
 {
+  "name": "caddl",
   "title": "CAD/3D Downloader",
   "description": "Download linked and embedded CAD, 3D, and geospatial assets without processing them.",
   "static_assets": {
@@ -58,6 +59,5 @@
   "display_order": 45,
   "default_output_path": "downloads.json",
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "CAD / 3D",
   "snapshot_output_order": 45
 }

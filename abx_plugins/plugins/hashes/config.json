@@ -1,4 +1,5 @@
 {
+  "name": "hashes",
   "title": "Hashes",
   "description": "Generate a hash manifest for files produced in the snapshot directory.",
   "performance_impacts": {

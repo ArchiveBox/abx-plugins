@@ -1,5 +1,6 @@
 {
-  "title": "wget",
+  "name": "wget",
+  "title": "Wget",
   "description": "Archive pages and their requisites with wget, optionally writing WARC captures.",
   "concurrency": 12,
   "performance_impacts": {

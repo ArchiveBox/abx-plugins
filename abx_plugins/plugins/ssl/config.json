@@ -1,4 +1,5 @@
 {
+  "name": "ssl",
   "title": "SSL",
   "description": "Utility plugin namespace reserved for SSL-related integration points and metadata.",
   "hidden": true,

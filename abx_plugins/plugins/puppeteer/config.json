@@ -1,4 +1,5 @@
 {
+  "name": "puppeteer",
   "title": "Puppeteer",
   "required_plugins": [
     "chrome"
@@ -30,6 +31,5 @@
     }
   },
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Puppeteer",
   "output_str_type": "text"
 }

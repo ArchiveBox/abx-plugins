@@ -1,4 +1,5 @@
 {
+  "name": "accessibility",
   "title": "Accessibility",
   "description": "Capture the browser accessibility tree for the archived page.",
   "performance_impacts": {

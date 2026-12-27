@@ -1,4 +1,5 @@
 {
+  "name": "search_backend_word2vec",
   "title": "Word2Vec Search",
   "description": "Find snapshots with similar meaning using local text embeddings.",
   "required_binaries": [

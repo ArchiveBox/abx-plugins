@@ -1,4 +1,5 @@
 {
+  "name": "podcast_archiver",
   "title": "Podcast Archiver",
   "description": "Download podcast episodes and their metadata from RSS or Atom feeds, including paged feeds.",
   "required_binaries": [
@@ -11,7 +12,6 @@
   ],
   "category": "media",
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Podcast",
   "x-auto-run": false,
   "output_mimetypes": ["audio/", "video/", "application/json", "image/"],
   "properties": {

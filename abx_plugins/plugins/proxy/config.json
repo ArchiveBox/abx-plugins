@@ -1,4 +1,5 @@
 {
+  "name": "proxy",
   "title": "ArchiveBox Proxy",
   "description": "Share cached HTTP responses between archiving workers.",
   "hidden": true,

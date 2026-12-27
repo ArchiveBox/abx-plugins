@@ -1,4 +1,5 @@
 {
+  "name": "tailscale",
   "title": "Tailscale",
   "description": "Route worker traffic through the hub's Tailscale exit node.",
   "hidden": true,

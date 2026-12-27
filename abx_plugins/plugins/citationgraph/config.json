@@ -1,4 +1,5 @@
 {
+  "name": "citationgraph",
   "title": "Citation Graph",
   "description": "Find author profiles and citations with OpenAlex, Crossref and OpenCitations.",
   "previewers": {

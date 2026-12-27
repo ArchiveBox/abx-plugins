@@ -1,4 +1,5 @@
 {
+  "name": "mercury",
   "title": "Mercury",
   "description": "Extract article HTML, text, and metadata using the maintained Mercury parser.",
   "performance_impacts": {

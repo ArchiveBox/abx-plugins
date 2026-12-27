@@ -1,4 +1,5 @@
 {
+  "name": "recipes",
   "title": "Recipes",
   "description": "Extract ingredients, cooking times and instructions from saved pages with recipe-scrapers.",
   "required_plugins": [
@@ -41,6 +42,5 @@
         }
       }
     }
-  ],
-  "snapshot_display_name": "Recipes"
+  ]
 }

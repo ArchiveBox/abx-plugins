@@ -1,4 +1,5 @@
 {
+  "name": "stagehand",
   "title": "Stagehand",
   "description": "Prepare the existing snapshot tab with stagehand before capture.",
   "required_plugins": [
@@ -91,6 +92,5 @@
   "category": "page_setup",
   "display_order": 13,
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Stagehand",
   "output_str_type": "text"
 }

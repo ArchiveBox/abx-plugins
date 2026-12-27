@@ -1,4 +1,5 @@
 {
+  "name": "parse_html_urls",
   "title": "Parse HTML URLs",
   "description": "Parse HTML documents and emit discovered links as JSONL snapshot records.",
   "performance_impacts": {

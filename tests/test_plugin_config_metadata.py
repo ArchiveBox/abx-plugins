@@ -15,7 +15,7 @@ from abx_plugins.plugins.base.testing import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGINS_ROOT = REPO_ROOT / "abx_plugins" / "plugins"
-REQUIRED_METADATA_FIELDS = ("title", "description")
+REQUIRED_METADATA_FIELDS = ("name", "title", "description")
 
 
 def _iter_plugin_dirs() -> list[Path]:
@@ -69,6 +69,10 @@ def test_every_plugin_has_config_json_with_required_metadata() -> None:
             if field not in config:
                 failures.append(f"{plugin_name}: missing top-level field {field!r}")
 
+        if config.get("name") != plugin_name:
+            failures.append(f"{plugin_name}: 'name' must match the plugin directory")
+        if "snapshot_display_name" in config:
+            failures.append(f"{plugin_name}: use 'title' for the card label")
         title = config.get("title")
         if not _is_non_empty_string(title):
             failures.append(f"{plugin_name}: 'title' must be a non-empty string")
@@ -178,7 +182,7 @@ def test_plugin_settings_categories() -> None:
 def test_liteparse_display_name() -> None:
     plugin = PLUGINS_ROOT / "liteparse"
     config = json.loads((plugin / "config.json").read_text())
-    assert config["title"] == config["snapshot_display_name"] == "Liteparse OCR"
+    assert config["title"] == "Liteparse OCR"
     icon = (plugin / "templates/icon.html").read_text()
     assert 'title="Liteparse OCR"' in icon
     assert 'aria-label="Liteparse OCR"' in icon

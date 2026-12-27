@@ -1,4 +1,5 @@
 {
+  "name": "seo",
   "title": "SEO",
   "description": "Capture SEO-related metadata such as meta tags and Open Graph fields.",
   "performance_impacts": {

@@ -1,4 +1,5 @@
 {
+  "name": "iclouddrive",
   "title": "iCloud Drive",
   "description": "Save original files from public iCloud Drive shares.",
   "urls": ["https://*.icloud.com/*"],

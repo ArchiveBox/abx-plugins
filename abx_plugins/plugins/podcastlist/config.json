@@ -1,4 +1,5 @@
 {
+  "name": "podcastlist",
   "title": "Podcasts",
   "description": "Play saved podcast episodes and browse them by show.",
   "category": "utilities",

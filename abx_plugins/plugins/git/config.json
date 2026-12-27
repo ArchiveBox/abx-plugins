@@ -1,4 +1,5 @@
 {
+  "name": "git",
   "title": "Git",
   "description": "Save Git repositories as a ZIP containing the checkout and .git.",
   "concurrency": 2,
@@ -83,6 +84,5 @@
   },
   "category": "media",
   "display_order": 60,
-  "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Git"
+  "snapshot_output_group": "embedded_media"
 }

@@ -1,4 +1,5 @@
 {
+  "name": "readability",
   "title": "Readability",
   "description": "Extract article HTML, text, and metadata using Mozilla Readability.",
   "performance_impacts": {
@@ -83,7 +84,6 @@
   "snapshot_files": true,
   "snapshot_output_group": "article_text",
   "snapshot_output_order": 0,
-  "snapshot_display_name": "Readability",
   "default_output_path": "content.html",
   "snapshot_canonical_html_order": 4
 }

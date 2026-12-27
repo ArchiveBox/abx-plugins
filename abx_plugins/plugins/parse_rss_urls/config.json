@@ -1,4 +1,5 @@
 {
+  "name": "parse_rss_urls",
   "title": "Parse RSS URLs",
   "description": "Parse RSS and Atom feeds and emit discovered entry URLs as JSONL snapshot records.",
   "performance_impacts": {

@@ -1,4 +1,5 @@
 {
+  "name": "screenshot",
   "title": "Screenshot",
   "description": "Capture PNG screenshots of the rendered page.",
   "performance_impacts": {

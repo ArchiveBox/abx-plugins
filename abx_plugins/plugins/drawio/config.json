@@ -1,4 +1,5 @@
 {
+  "name": "drawio",
   "title": "draw.io",
   "description": "Save draw.io / diagrams.net diagrams as editable SVG files.",
   "urls": [

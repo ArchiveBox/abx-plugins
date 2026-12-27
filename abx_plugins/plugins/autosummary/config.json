@@ -1,4 +1,5 @@
 {
+  "name": "autosummary",
   "title": "Automatic summaries",
   "description": "Generate a summary from saved capture text using the configured OpenCode provider.",
   "required_plugins": [

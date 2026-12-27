@@ -1,5 +1,6 @@
 {
-  "title": "pdftoppm",
+  "name": "pdftoppm",
+  "title": "PDF Preview",
   "description": "Render first-page previews from saved PDFs.",
   "required_binaries": [
     {

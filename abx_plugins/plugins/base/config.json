@@ -1,4 +1,5 @@
 {
+  "name": "base",
   "title": "Base",
   "description": "Provide shared utilities, helpers, and test support used by other plugins.",
   "previewers": {

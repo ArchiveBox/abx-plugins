@@ -1,4 +1,5 @@
 {
+  "name": "max",
   "title": "MAX",
   "description": "Save MAX public channel messages and responses from archived pages as JSON-LD.",
   "urls": ["https://*.max.ru/*"],
@@ -19,7 +20,6 @@
   },
   "category": "text",
   "display_order": 258,
-  "snapshot_display_name": "MAX",
   "snapshot_output_group": "article_text",
   "default_output_path": "max.json"
 }

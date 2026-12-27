@@ -1,4 +1,5 @@
 {
+  "name": "gatus",
   "title": "Gatus",
   "description": "Monitor the availability of ArchiveBox hub services.",
   "hidden": true,

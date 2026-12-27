@@ -1,4 +1,5 @@
 {
+  "name": "claudecode",
   "title": "Claude Code",
   "description": "Run Claude Code AI agent on snapshots to extract, analyze, or transform archived content.",
   "required_binaries": [

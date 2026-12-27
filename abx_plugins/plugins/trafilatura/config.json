@@ -1,4 +1,5 @@
 {
+  "name": "trafilatura",
   "title": "Trafilatura",
   "description": "Extract article content from archived HTML into text, markdown, HTML, CSV, JSON, and XML formats.",
   "performance_impacts": {

@@ -1,4 +1,5 @@
 {
+  "name": "iwork",
   "title": "iWork",
   "description": "Save public Keynote, Pages and Numbers documents as PDF.",
   "urls": ["https://*.icloud.com/*"],

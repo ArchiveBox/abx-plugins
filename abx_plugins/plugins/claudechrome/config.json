@@ -1,4 +1,5 @@
 {
+  "name": "claudechrome",
   "title": "Claude Chrome",
   "description": "Use Claude computer-use to interact with pages in Chrome via CDP screenshots and the Anthropic API.",
   "required_plugins": [

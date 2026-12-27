@@ -1,4 +1,5 @@
 {
+  "name": "protondrive",
   "title": "Proton Drive",
   "description": "Save decrypted Proton Drive files and unpack shared folders.",
   "urls": ["https://*.drive.proton.me/*"],

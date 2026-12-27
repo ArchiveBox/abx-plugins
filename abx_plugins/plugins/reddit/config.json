@@ -1,4 +1,5 @@
 {
+  "name": "reddit",
   "title": "Reddit",
   "description": "Save Reddit submissions, nested comments and scores from archived pages as JSON-LD.",
   "urls": [
@@ -23,7 +24,6 @@
   },
   "category": "text",
   "display_order": 250,
-  "snapshot_display_name": "Reddit",
   "snapshot_output_group": "article_text",
   "default_output_path": "reddit.json"
 }

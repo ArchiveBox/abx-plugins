@@ -1,4 +1,5 @@
 {
+  "name": "articlegrid",
   "title": "Articles",
   "description": "Read saved articles with author bylines, cover images and publication dates.",
   "category": "utilities",

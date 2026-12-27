@@ -1,4 +1,5 @@
 {
+  "name": "notion",
   "title": "Notion",
   "description": "Save rendered public Notion pages as HTML.",
   "urls": [

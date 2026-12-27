@@ -1,9 +1,9 @@
 {
+  "name": "responses_html",
   "title": "Responses HTML",
   "description": "Preview the HTML saved with the HTTP responses.",
   "category": "main",
   "inputs": ["responses/*.html", "responses/*.htm", "responses/*.xhtml"],
-  "snapshot_display_name": "Responses HTML",
   "snapshot_output_group": "html",
   "snapshot_output_order": 1000
 }

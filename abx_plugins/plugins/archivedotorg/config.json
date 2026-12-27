@@ -1,4 +1,5 @@
 {
+  "name": "archivedotorg",
   "title": "Archive.org",
   "description": "Submit URLs to the Internet Archive Wayback Machine and save the resulting archive link.",
   "performance_impacts": {

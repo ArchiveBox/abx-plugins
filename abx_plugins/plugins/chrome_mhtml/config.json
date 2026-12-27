@@ -1,4 +1,5 @@
 {
+  "name": "chrome_mhtml",
   "title": "Chrome MHTML",
   "description": "Save a browser-generated MHTML snapshot of the rendered page.",
   "performance_impacts": {

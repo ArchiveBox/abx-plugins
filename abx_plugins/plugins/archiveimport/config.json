@@ -1,4 +1,5 @@
 {
+  "name": "archiveimport",
   "title": "Archive Import",
   "description": "Download Internet Archive items and available original WARC or WACZ exports from archive services.",
   "output_mimetypes": ["application/json", "application/warc", "application/zip", "application/octet-stream"],
@@ -6,7 +7,6 @@
   "display_order": 66,
   "snapshot_files": true,
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Archive Import",
   "default_output_path": "metadata.json",
   "properties": {
     "ARCHIVEIMPORT_ENABLED": {"type": "boolean", "default": true, "description": "Download supported archive items and exports"},

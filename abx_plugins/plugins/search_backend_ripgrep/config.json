@@ -1,4 +1,5 @@
 {
+  "name": "search_backend_ripgrep",
   "search_order": 1000,
   "search_scan": true,
   "title": "ripgrep Search",

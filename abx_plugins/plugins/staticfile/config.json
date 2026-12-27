@@ -1,4 +1,5 @@
 {
+  "name": "staticfile",
   "title": "Static File",
   "description": "Download static-file responses when a URL resolves to a non-HTML asset (e.g. direct PDF, image, mp4, etc. URLs).",
   "performance_impacts": {

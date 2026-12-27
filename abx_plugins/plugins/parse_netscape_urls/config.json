@@ -1,4 +1,5 @@
 {
+  "name": "parse_netscape_urls",
   "title": "Parse Netscape URLs",
   "description": "Parse Netscape bookmark HTML exports and emit discovered URLs as JSONL snapshot records.",
   "performance_impacts": {

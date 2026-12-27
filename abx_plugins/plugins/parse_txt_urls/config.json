@@ -1,4 +1,5 @@
 {
+  "name": "parse_txt_urls",
   "title": "Parse Text URLs",
   "description": "Discover URLs in saved text, CSV, Markdown and Office documents from any plugin, including embedded hyperlinks, and emit JSONL snapshot records.",
   "performance_impacts": {

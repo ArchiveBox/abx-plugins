@@ -1,4 +1,5 @@
 {
+  "name": "archivewebpage",
   "title": "ArchiveWeb.page",
   "description": "Record a high-fidelity WACZ web archive of the page using the Webrecorder ArchiveWeb.page Chrome extension.",
   "performance_impacts": {
@@ -78,7 +79,6 @@
   "display_order": 80,
   "snapshot_output_group": "html",
   "snapshot_output_order": 0,
-  "snapshot_display_name": "ArchiveWebpage",
   "static_assets": {
     "wacz": ["_static/ui.js", "_static/sw.js", "_static/sw-index.js", "_static/replay.html"]
   }

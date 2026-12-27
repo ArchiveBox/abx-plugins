@@ -1,4 +1,5 @@
 {
+  "name": "autotag",
   "title": "Automatic tags",
   "description": "Generate tags from saved capture text using the configured OpenCode provider.",
   "required_plugins": [

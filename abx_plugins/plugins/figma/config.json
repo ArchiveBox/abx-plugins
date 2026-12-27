@@ -1,4 +1,5 @@
 {
+  "name": "figma",
   "title": "Figma",
   "description": "Save Figma Design as native FIG and PDF using an authorized Chrome session.",
   "urls": ["https://*.figma.com/*"],

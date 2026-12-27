@@ -1,4 +1,5 @@
 {
+  "name": "nextcloud",
   "title": "Nextcloud / ownCloud",
   "description": "Save original files and unpack public Nextcloud / ownCloud folders.",
   "required_plugins": [

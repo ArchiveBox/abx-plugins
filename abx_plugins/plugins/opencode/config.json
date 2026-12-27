@@ -1,4 +1,5 @@
 {
+  "name": "opencode",
   "title": "OpenCode Agent",
   "description": "Expose an admin-only embedded OpenCode web agent UI for ArchiveBox.",
   "required_binaries": [

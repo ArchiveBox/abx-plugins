@@ -1,4 +1,5 @@
 {
+  "name": "consolelog",
   "title": "Console Log",
   "description": "Capture browser console messages emitted while the page loads.",
   "performance_impacts": {

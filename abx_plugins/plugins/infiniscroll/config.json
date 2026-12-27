@@ -1,4 +1,5 @@
 {
+  "name": "infiniscroll",
   "title": "Infinite Scroll",
   "description": "Expand infinite-scroll pages and load additional content before downstream capture plugins run.",
   "performance_impacts": {

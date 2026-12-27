@@ -1,4 +1,5 @@
 {
+  "name": "chrome",
   "title": "Chrome",
   "description": "Needed by many other plugins to save high-fidelity archives within a real browser (does not save anything itself).",
   "concurrency": 2,

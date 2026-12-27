@@ -1,4 +1,5 @@
 {
+  "name": "parse_dom_outlinks",
   "title": "Parse DOM Outlinks",
   "description": "Extract crawlable links from the rendered DOM and emit them as JSONL records.",
   "performance_impacts": {

@@ -1,4 +1,5 @@
 {
+  "name": "responses",
   "title": "Responses",
   "description": "Capture HTTP response metadata for requests made during page load.",
   "performance_impacts": {

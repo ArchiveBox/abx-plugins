@@ -1,4 +1,5 @@
 {
+  "name": "googledrive",
   "title": "Google Drive",
   "description": "Save Google Drive shared folders with the built-in ZIP download using the existing Chrome session.",
   "urls": ["https://*.drive.google.com/*"],

@@ -1,4 +1,5 @@
 {
+  "name": "qq",
   "title": "QQ",
   "description": "Save QQ Qzone posts and Tencent News discussions from archived pages as JSON-LD.",
   "urls": [
@@ -22,7 +23,6 @@
   },
   "category": "text",
   "display_order": 249,
-  "snapshot_display_name": "QQ",
   "snapshot_output_group": "article_text",
   "default_output_path": "qq.json"
 }

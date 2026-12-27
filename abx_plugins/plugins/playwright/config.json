@@ -1,4 +1,5 @@
 {
+  "name": "playwright",
   "title": "Playwright",
   "required_binaries": [
     {
@@ -48,6 +49,5 @@
     }
   },
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Playwright",
   "output_str_type": "text"
 }

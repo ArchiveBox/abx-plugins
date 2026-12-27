@@ -1,4 +1,5 @@
 {
+  "name": "favicon",
   "title": "Favicon",
   "description": "Fetch and save the site favicon or touch icon.",
   "performance_impacts": {

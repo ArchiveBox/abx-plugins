@@ -1,4 +1,5 @@
 {
+  "name": "claudecodecleanup",
   "title": "Claude Code Cleanup",
   "description": "Use Claude Code to deduplicate and clean up redundant snapshot extractor outputs.",
   "required_plugins": [

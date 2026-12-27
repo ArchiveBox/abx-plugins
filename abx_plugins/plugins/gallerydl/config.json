@@ -1,4 +1,5 @@
 {
+  "name": "gallerydl",
   "title": "gallery-dl",
   "description": "Download image and media galleries along with metadata sidecars from supported sites.",
   "performance_impacts": {
@@ -98,6 +99,5 @@
   },
   "category": "media",
   "display_order": 50,
-  "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Gallery-DL"
+  "snapshot_output_group": "embedded_media"
 }

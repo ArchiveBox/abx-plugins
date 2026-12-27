@@ -1,4 +1,5 @@
 {
+  "name": "pinterest",
   "title": "Pinterest",
   "description": "View archived Pins with their images, creators, source links and comments.",
   "urls": [
@@ -34,7 +35,6 @@
   },
   "category": "text",
   "display_order": 232,
-  "snapshot_display_name": "Pinterest",
   "snapshot_output_group": "images",
   "default_output_path": "pinterest.json"
 }

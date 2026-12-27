@@ -1,4 +1,5 @@
 {
+  "name": "tldraw",
   "title": "tldraw",
   "description": "Save editable tldraw files and SVG previews of the current page.",
   "urls": ["https://*.tldraw.com/*"],

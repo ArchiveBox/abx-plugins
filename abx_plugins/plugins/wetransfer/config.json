@@ -1,4 +1,5 @@
 {
+  "name": "wetransfer",
   "title": "WeTransfer",
   "description": "Save files or delivery ZIPs from WeTransfer download links.",
   "urls": [

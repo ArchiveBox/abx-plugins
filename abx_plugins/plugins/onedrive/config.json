@@ -1,4 +1,5 @@
 {
+  "name": "onedrive",
   "title": "OneDrive",
   "description": "Save original files from public OneDrive Personal shares.",
   "urls": [

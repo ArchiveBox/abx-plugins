@@ -1,4 +1,5 @@
 {
+  "name": "sentry",
   "title": "Sentry",
   "description": "Opt-in errors, traces, logs, metrics and browser monitoring for your own Sentry project.",
   "category": "monitoring",

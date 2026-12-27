@@ -1,4 +1,5 @@
 {
+  "name": "sslcerts",
   "title": "SSL Certificates",
   "description": "Capture TLS certificate and connection metadata for the loaded page.",
   "performance_impacts": {

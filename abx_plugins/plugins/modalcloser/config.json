@@ -1,4 +1,5 @@
 {
+  "name": "modalcloser",
   "title": "Modal Closer",
   "description": "Automatically dismiss dialogs, cookie banners, and framework modals while the page is being archived.",
   "performance_impacts": {

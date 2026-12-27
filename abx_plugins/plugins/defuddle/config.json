@@ -1,4 +1,5 @@
 {
+  "name": "defuddle",
   "title": "Defuddle",
   "description": "Extract cleaned article HTML, text, and metadata from archived HTML using Defuddle.",
   "performance_impacts": {

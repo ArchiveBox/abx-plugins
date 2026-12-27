@@ -1,4 +1,5 @@
 {
+  "name": "redirects",
   "title": "Redirects",
   "description": "Capture the redirect chain encountered while loading the page.",
   "performance_impacts": {

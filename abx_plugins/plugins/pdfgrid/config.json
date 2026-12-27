@@ -1,4 +1,5 @@
 {
+  "name": "pdfgrid",
   "title": "PDFs",
   "description": "Browse saved PDFs by title, author and DOI with first-page previews.",
   "category": "utilities",
