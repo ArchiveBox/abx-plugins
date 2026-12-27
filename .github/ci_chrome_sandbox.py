@@ -76,8 +76,17 @@ if __name__ == "__main__":
         with TemporaryDirectory() as profile:
             subprocess.run(
                 [
+                    # Hosted workers lack a desktop session. Give the probe a
+                    # private bus and keep first-run services off the critical
+                    # path for rendering the blank page with the real sandbox.
+                    "dbus-run-session",
+                    "--",
                     browser,
                     "--headless",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--disable-background-networking",
+                    "--disable-component-update",
                     f"--user-data-dir={profile}",
                     "--dump-dom",
                     "about:blank",
