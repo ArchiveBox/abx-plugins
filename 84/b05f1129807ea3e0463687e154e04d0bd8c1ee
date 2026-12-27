@@ -1,0 +1,75 @@
+.github/workflows/claude.yml
+  s_99b6746b6c0d5b::t_92eebe221edcd6 51
+.github/workflows/docs.yml
+  s_99b6746b6c0d5b::t_a4fc431a760f5a 78
+.github/workflows/pages.yml
+  s_99b6746b6c0d5b::t_90937b8aaccf29 71
+.github/workflows/release.yml
+  s_99b6746b6c0d5b::t_c1b9492631d1c0 96
+.github/workflows/test-parallel.yml
+  s_99b6746b6c0d5b::t_477488a1ac297d 101,147,177,253
+.github/workflows/test-providers.yml
+  s_99b6746b6c0d5b::t_49ff95e44744a9 122,262
+.github/workflows/tlsnotary-beta1-artifacts.yml
+  s_99b6746b6c0d5b::t_15a7e13cc424fe 133
+README.md
+  s_99b6746b6c0d5b::t_8b1d8903a4bca5 36
+abx_plugins/plugins/archivewebpage/config.json
+  s_99b6746b6c0d5b::t_3babceabb364fd 16-17,23-24
+abx_plugins/plugins/archivewebpage/on_CrawlSetup__80_archivewebpage_prepare.py
+  s_99b6746b6c0d5b::t_7f2e85651039ad 36-37,51
+abx_plugins/plugins/archivewebpage/screenshot.json
+  s_99b6746b6c0d5b::t_c2fe8d3f2b7b06 2
+abx_plugins/plugins/archivewebpage/staticfiles.py
+  s_99b6746b6c0d5b::t_150a7ccdfd7462 70,74-79,81
+abx_plugins/plugins/base/utils.py
+  s_99b6746b6c0d5b::t_da2ce7ea33cf26 30,865,871
+abx_plugins/plugins/email/config.json
+  s_99b6746b6c0d5b::t_28de11b8343130 29-30,41,44-45,52-53,64,67-68
+abx_plugins/plugins/forumdl/forum-dl-patches/sitecustomize.py
+  s_99b6746b6c0d5b::t_93b20e6b202327 13-15
+abx_plugins/plugins/liteparse/config.json
+  s_99b6746b6c0d5b::t_5a1a561a2d48de 86-87
+abx_plugins/plugins/opencode/config.json
+  s_99b6746b6c0d5b::t_875b516a604a54 36,42,44
+abx_plugins/plugins/opencode/install_native.py
+  s_99b6746b6c0d5b::t_0f9a4151382d6e 17,20-28
+abx_plugins/plugins/papersdl/config.json
+  s_99b6746b6c0d5b::t_32cb2e9ae7117c 58-59
+abx_plugins/plugins/recipes/config.json
+  s_99b6746b6c0d5b::t_dbb2d676a8a9e4 28,38,40-41
+abx_plugins/plugins/sentry/config.json
+  s_99b6746b6c0d5b::t_7902b9511512c4 15,20,22-28
+abx_plugins/plugins/sentry/middleware.py
+  s_99b6746b6c0d5b::t_ee48e33802ebd7 24
+abx_plugins/plugins/sentry/runtime.py
+  s_99b6746b6c0d5b::t_3754909342f4a9 309,525,527,554-555,592-602,606-608
+abx_plugins/plugins/sentry/tests/test_config.py
+  s_99b6746b6c0d5b::t_4dbacca06f1e88 45,54-60
+abx_plugins/plugins/tlsnotary/hub/package.json
+  s_99b6746b6c0d5b::t_8f9c83f0032ee3 5
+abx_plugins/plugins/tlsnotary/hub/pnpm-lock.yaml
+  s_99b6746b6c0d5b::t_033a060c609f32 12-13,17-18,31
+pyproject.toml
+  s_99b6746b6c0d5b::t_00ebda29c08c8e 28,62-63,114,150
+tests/test_archivewebpage_presentation.py
+  s_99b6746b6c0d5b::t_0b52ad790dfe78 245-247,255-258
+uv.lock
+  s_99b6746b6c0d5b::t_b733b6d0179877 76,107-108,154,160,162,167,169,171,176,178,180,185-279,284,286,288,302,309,311,329,337,339,344,350,352,378,380,382,456,464,466,471,473,475,510,515,517,609,611,613,618,623,625,630,632,634,639,641,643,648,653,655-662,676,678,680-689,722,730,732,737,742-811,816,824,826,831,833,835,880,885,887,892,897,899,929,933,936,938,994-1014,1019,1025,1027,1059,1061,1063,1068-1088,1093,1095,1097,1111,1116,1118,1132,1134,1136,1150-1171,1188-1278
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "84b05f1129807ea3e0463687e154e04d0bd8c1ee",
+  "prompts": {},
+  "sessions": {
+    "s_99b6746b6c0d5b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a733-6650-7ac0-8504-4d09f6b9a2c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
