@@ -230,11 +230,11 @@ server.serve_forever()
                         stdout, stderr = listener.communicate(timeout=30)
                     assert listener.returncode == 0, stderr
                     assert "Unhandled 'error' event" not in stderr
-                    ready, *results = [
+                    ready, *results = (
                         json.loads(line)
                         for line in stdout.splitlines()
                         if line.startswith("{")
-                    ]
+                    )
                     assert ready == {
                         "type": "Process",
                         "status": "ready",
@@ -301,9 +301,9 @@ server.serve_forever()
 
             assert listener.returncode == 0, stderr
             assert ssl_output.read_text() == ""
-            ready, *records = [
+            ready, *records = (
                 json.loads(line) for line in stdout.splitlines() if line.startswith("{")
-            ]
+            )
             assert ready == {
                 "type": "Process",
                 "status": "ready",

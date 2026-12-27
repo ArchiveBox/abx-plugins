@@ -186,9 +186,9 @@ const {connectToPage}=require(process.argv[1]);
             binary_saved = [row for row in rows if row["url"] == binary_url]
             if mislabeled_binary:
                 assert binary_saved, (stdout, stderr)
-            ready, *results = [
+            ready, *results = (
                 json.loads(line) for line in stdout.splitlines() if line.startswith("{")
-            ]
+            )
             assert ready == {
                 "type": "Process",
                 "status": "ready",

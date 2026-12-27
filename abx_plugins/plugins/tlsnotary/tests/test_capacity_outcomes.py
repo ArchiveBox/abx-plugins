@@ -171,11 +171,11 @@ def test_real_hook_reports_expected_verifier_absence(
             check=False,
         )
         print(result.stdout, result.stderr)
-        ready, *records = [
+        ready, *records = (
             json.loads(line)
             for line in result.stdout.splitlines()
             if line.startswith("{")
-        ]
+        )
         assert ready == {
             "type": "Process",
             "status": "ready",
@@ -273,11 +273,11 @@ def test_real_hook_reports_explicit_transcript_size_limit(
             check=False,
         )
         print(result.stdout, result.stderr)
-        ready, *records = [
+        ready, *records = (
             json.loads(line)
             for line in result.stdout.splitlines()
             if line.startswith("{")
-        ]
+        )
         assert ready == {
             "type": "Process",
             "status": "ready",
@@ -341,11 +341,11 @@ def test_real_hook_rejects_a_receipt_signed_by_an_untrusted_key(tmp_path, verifi
                 check=False,
             )
             print(result.stdout, result.stderr)
-            ready, *records = [
+            ready, *records = (
                 json.loads(line)
                 for line in result.stdout.splitlines()
                 if line.startswith("{")
-            ]
+            )
             assert ready == {
                 "type": "Process",
                 "status": "ready",
@@ -474,11 +474,11 @@ def _check_proof_memory(tmp_path, verifier, url, *, timeout=90):
             finished.set()
             sampler.join()
         print(result.stdout, result.stderr, f"growth={peak - baseline}", reserves)
-        ready, *records = [
+        ready, *records = (
             json.loads(line)
             for line in result.stdout.splitlines()
             if line.startswith("{")
-        ]
+        )
         assert ready == {
             "type": "Process",
             "status": "ready",
@@ -618,11 +618,11 @@ const chrome = require(process.argv[1]);
             other_snapshot.kill()
             other_snapshot.communicate(timeout=10)
         print(result.stdout, result.stderr)
-        ready, *records = [
+        ready, *records = (
             json.loads(line)
             for line in result.stdout.splitlines()
             if line.startswith("{")
-        ]
+        )
         assert ready == {
             "type": "Process",
             "status": "ready",

@@ -1018,9 +1018,9 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
         timeout=150,
     )
     assert result.returncode == 0, result.stderr
-    ready, *records = [
+    ready, *records = (
         json.loads(line) for line in result.stdout.split("\n") if line.startswith("{")
-    ]
+    )
     assert ready == {
         "type": "Process",
         "status": "ready",
