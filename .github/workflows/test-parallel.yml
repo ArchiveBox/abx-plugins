@@ -682,8 +682,14 @@ jobs:
       # Ubuntu restricts unprivileged user namespaces. Use the sandbox
       # distributed with the test browser, as in the provider workflow.
       - name: Install the matching Chrome sandbox helper
-        if: runner.environment == 'github-hosted' && matrix.test.shared_chrome_runtime && !inputs.replay_tests
-        run: uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
+        # The sandbox test owns the standalone browser launch. Other jobs
+        # exercise Chrome with their own test profiles immediately after setup.
+        if: >-
+          runner.environment == 'github-hosted' && !inputs.replay_tests &&
+          (matrix.test.shared_chrome_runtime || contains(matrix.test.paths, 'tests/test_ci_chrome_sandbox.py'))
+        run: >-
+          uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
+          ${{ contains(matrix.test.paths, 'tests/test_ci_chrome_sandbox.py') && '--check-launch' || '' }}
 
       # Browser installation can require privileged APT dependencies. Resolve
       # those before the test namespace disables privilege escalation; the

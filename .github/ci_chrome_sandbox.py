@@ -31,6 +31,7 @@ def sandbox_for_browser(browser: Path) -> Path:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", action="store_true")
+    parser.add_argument("--check-launch", action="store_true")
     args = parser.parse_args()
     config = Path(abx_plugins.__file__).parent / "plugins/chrome/config.json"
     env = json.loads(
@@ -49,7 +50,7 @@ if __name__ == "__main__":
     browser = Path(env["CHROME_BINARY"])
     helper = sandbox_for_browser(browser)
     print(helper)
-    if args.install:
+    if args.install or args.check_launch:
         # Chromium only honors CHROME_DEVEL_SANDBOX when the current user owns
         # the executable. The runner image's system Chromium looks beside the
         # executable for chrome-sandbox (with a hyphen) before checking the env.
@@ -71,14 +72,22 @@ if __name__ == "__main__":
             ],
             check=True,
         )
-        # Exercise the real sandbox before loading a persona or visiting a
-        # provider so that native startup errors are visible in the setup log.
+        # Each job still needs its own matching root-owned setuid helper.
+        assert target.stat().st_uid == 0 and target.stat().st_mode & 0o4000, target
+        api = subprocess.check_output([target, "--get-api"], timeout=10)
+        assert int(api.strip()) > 0, api
+        with Path(os.environ["GITHUB_ENV"]).open("a") as output:
+            print(f"CHROME_DEVEL_SANDBOX={target}", file=output)
+
+    if args.check_launch:
+        # Verify the sandbox inside the renderer. A successful blank page
+        # alone does not rule out an unsandboxed launch.
         with TemporaryDirectory() as profile:
-            subprocess.run(
+            result = subprocess.run(
                 [
                     # Hosted workers lack a desktop session. Give the probe a
                     # private bus and keep first-run services off the critical
-                    # path for rendering the blank page with the real sandbox.
+                    # path for loading the sandbox status page.
                     "dbus-run-session",
                     "--",
                     browser,
@@ -88,12 +97,14 @@ if __name__ == "__main__":
                     "--disable-background-networking",
                     "--disable-component-update",
                     f"--user-data-dir={profile}",
+                    "--allow-chrome-scheme-url",
                     "--dump-dom",
-                    "about:blank",
+                    "chrome://sandbox",
                 ],
                 env={**os.environ, "CHROME_DEVEL_SANDBOX": str(target)},
+                stdout=subprocess.PIPE,
+                text=True,
                 timeout=30,
                 check=True,
             )
-        with Path(os.environ["GITHUB_ENV"]).open("a") as output:
-            print(f"CHROME_DEVEL_SANDBOX={target}", file=output)
+            assert "You are adequately sandboxed." in result.stdout, result.stdout
