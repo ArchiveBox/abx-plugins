@@ -15,7 +15,7 @@ main p{display:block;font-size:15px;padding:0 16px;margin:12px 0}
 nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:14px}
 main code{background:#eff1f3;border-radius:4px;padding:2px 5px}
 </style></head><body>
-{% with title="GitHub" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+{% with title="GitHub" %}{% plugin_ui "jsonld" "document" %}{% endwith %}
 {% snapshot_results snapshot 'git' as repositories %}
 {% for repo in repositories %}{% if repo.status == 'succeeded' and forloop.first %}<a id="repo" href="{% snapshot_detail_url snapshot repo %}" target="_top">Repository files</a>{% endif %}{% endfor %}
 <script>

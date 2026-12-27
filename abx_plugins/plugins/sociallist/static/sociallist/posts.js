@@ -183,15 +183,14 @@ function youtubeId(value) {
 
 export async function loadPosts(files, signal, source) {
     const paths = Object.keys(files);
-    const host = new URL(source).hostname.replace(/^www\./, '');
-    const channel = paths.find(path => /^(?!seo\/|gallerydl\/|ytdlp\/)([a-z0-9_]+)\/\1\.json$/.test(path));
+    const channel = paths.find(path => path.endsWith('/thread.jsonld')) || paths.find(path => path.endsWith('/papers.jsonld'));
     // Native post files contain their own metadata. Only older captures
-    // and providers that save pointers need the SEO graph as well.
+    // and providers that save pointers need the page graph as well.
     const [records, entry] = await Promise.all(['forumdl/forum.jsonl', channel].map(path => read(files[path], signal)));
     const pointers = typeof entry?.isBasedOn === 'string' || channel?.startsWith('whatsapp/');
     const [graph, meta] = !records?.length && (!entry || pointers)
-        ? await Promise.all(['seo/jsonld.json', 'seo/seo.json'].map(path => read(files[path], signal)))
-        : channel === 'comments/comments.json' && !entry?.articleBody ? [null, await read(files['seo/seo.json'], signal)] : [];
+        ? await Promise.all(['jsonld/page.jsonld', 'seo/seo.json'].map(path => read(files[path], signal)))
+        : channel === 'comments/thread.jsonld' && !entry?.articleBody ? [null, await read(files['seo/seo.json'], signal)] : [];
     const seo = key => first(meta?.[key]);
     // Generic forum exports flatten inline reviews and lose emoji counts.
     const conversation = /^(github|gitlab|gitea|mastodon|bluesky|comments)\//.test(channel);
@@ -199,7 +198,7 @@ export async function loadPosts(files, signal, source) {
     if (!rows.length && entry) {
         // Resolve only local graph pointers emitted by the capture hooks.
         const ref = entry.isBasedOn;
-        const source = typeof ref === 'string' && /^\.\.\/seo\/jsonld\.json#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)
+        const source = typeof ref === 'string' && /^\.\.\/jsonld\/page\.jsonld#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)
             ? ref.split('#/')[1].split('/').reduce((obj, key) => obj?.[key], graph) : null;
         rows = objects(entry.itemListElement || [{...source, ...entry}]).map(item => {
             const row = post(item.item || item);
@@ -210,7 +209,7 @@ export async function loadPosts(files, signal, source) {
         });
     }
     const sidecars = paths.filter(p => /^(?:gallerydl\/.+\.json|ytdlp\/.+\.info\.json)$/i.test(p));
-    const video = channel === 'youtube/youtube.json' && youtubeId(source);
+    const video = channel === 'youtube/thread.jsonld' && youtubeId(source);
     if (channel && rows.length === 1 && (video || !rows[0].replies.length) && sidecars.length === 1) {
         // Media downloads can finish after the post hook. Only attach a
         // download's comments to the exact post they were captured from.
@@ -226,17 +225,6 @@ export async function loadPosts(files, signal, source) {
     if (!rows.length) {
         rows = await downloads(files, sidecars, signal);
         const data = structured(graph);
-        // Only ask the host to project page data for platforms with a DOM
-        // reader. Never download raw page scripts into the admin document.
-        if (files['dom/output.html'] && /(^|\.)(facebook|instagram|reddit|x|twitter|tiktok|threads)\.(com|net)$/.test(host)) {
-            const saved = structured(await read(files['dom/output.html'], signal));
-            // A single SEO block often describes the page or a video while
-            // the page itself holds the replies or a whole feed of posts.
-            if (saved.length && (!data.length || saved.length > 1 || saved.some(row => row.replies.length) && !data.some(row => row.replies.length))) {
-                if (saved.length === 1 && data.length === 1) saved[0].title ||= data[0].title;
-                data.splice(0, data.length, ...saved);
-            }
-        }
         if (!rows.length) rows = data;
         else if (data.length === 1 && rows.length === 1) {
             const row = rows[0];
@@ -247,7 +235,7 @@ export async function loadPosts(files, signal, source) {
         }
     }
     if (!rows.length) rows.push({replies: []});
-    const media = paths.filter(p => !/\.(jsonl?|html)$/i.test(p));
+    const media = paths.filter(p => !/\.(jsonl?d?|html)$/i.test(p));
     const cover = media.find(p => p.startsWith('seo/featured-image.'));
     if (rows.length === 1) {
         // A permalink may point to a reply. Its date, preview and media

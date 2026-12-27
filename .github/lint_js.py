@@ -76,9 +76,9 @@ with TemporaryDirectory(dir=".") as tmp:
         # The Graph card inserts pageLinks in the same module as its caller.
         if path == viewer / "templates/links.html":
             source = source.replace("{{ links|safe }}", card.read_text())
-        if '{% plugin_ui "base" "jsonld" %}' in page:
+        if '{% plugin_ui "jsonld" "document" %}' in page:
             source += inline_scripts(
-                Path("abx_plugins/plugins/base/templates/jsonld.html").read_text(),
+                Path("abx_plugins/plugins/jsonld/templates/document.html").read_text(),
             )
         if '{% plugin_ui "seo" "link_preview" %}' in source:
             source += Path(

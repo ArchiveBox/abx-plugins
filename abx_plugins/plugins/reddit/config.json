@@ -7,8 +7,7 @@
     "https://*.redd.it/*"
   ],
   "required_plugins": [
-    "dom",
-    "seo"
+    "dom"
   ],
   "hooks": {"reddit": {"inputs": ["wget/**"]}},
   "output_mimetypes": [
@@ -25,5 +24,5 @@
   "category": "text",
   "display_order": 250,
   "snapshot_output_group": "article_text",
-  "default_output_path": "reddit.json"
+  "default_output_path": "thread.jsonld"
 }

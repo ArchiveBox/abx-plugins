@@ -118,7 +118,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
         .then(r => r.ok ? r.json() : []).catch(() => []);
       return Array.isArray(items) ? items.filter(item => item && typeof item === "object") : [];
     };
-    const [graphs, embeds] = await Promise.all([readList("jsonld.json"), readList("embeds.json")]);
+    const embeds = await readList("embeds.json");
     const panel = (label, open = false) => {
       const section = el('details', null, 'metadata');
       section.open = open;
@@ -136,13 +136,6 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
       if (!fields.childElementCount) continue;
       const section = panel(label + " · " + fields.childElementCount / 2, label === "Open Graph");
       section.append(fields);
-      content.append(section);
-    }
-    if (graphs.length) {
-      const section = panel("JSON-LD · " + graphs.length);
-      for (const node of graphs) {
-        section.append(el("strong", node["@type"] || "JSON-LD"), el("pre", JSON.stringify(node,null,2)));
-      }
       content.append(section);
     }
     if (embeds.length) {

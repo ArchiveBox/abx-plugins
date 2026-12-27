@@ -15,11 +15,11 @@ The file browser opens a directory or a selection of files. It handles navigatio
 
 ## Reuse a template
 
-The Mastodon plugin passes its title to the [shared social full card](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/base/templates/social.html) in `full.html`.
+The Mastodon plugin passes its title to the [shared social full card](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/jsonld/templates/social.html) in `full.html`.
 
 ```django
 {% load core_tags %}
-{% with title="Mastodon" %}{% plugin_ui "base" "social" %}{% endwith %}
+{% with title="Mastodon" %}{% plugin_ui "jsonld" "social" %}{% endwith %}
 ```
 
 With two arguments, [plugin_ui](https://github.com/ArchiveBox/ArchiveBox/blob/dev/archivebox/core/templatetags/core_tags.py) selects one plugin and one slot. With one argument, it renders every plugin's contribution to that slot. The [navigation bar](https://github.com/ArchiveBox/ArchiveBox/blob/dev/archivebox/templates/core/navigation.html) uses `{% plugin_ui "navigation" %}` to collect links from plugins.

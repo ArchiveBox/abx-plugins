@@ -20,7 +20,7 @@
     "https://*.pinterest.com.br/*"
   ],
   "required_plugins": [
-    "seo"
+    "chrome"
   ],
   "output_mimetypes": [
     "application/ld+json",
@@ -36,5 +36,5 @@
   "category": "text",
   "display_order": 232,
   "snapshot_output_group": "images",
-  "default_output_path": "pinterest.json"
+  "default_output_path": "thread.jsonld"
 }

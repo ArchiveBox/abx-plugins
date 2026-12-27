@@ -20,7 +20,7 @@ def test_pinterest_capture(tmp_path, ensure_chrome_test_prereqs, redirect):
     # against the final page even when the submitted URL differs.
     url = canonical.replace("://www.", "://") if redirect else canonical
     with chrome_session(tmp_path, test_url=url, timeout=60) as (_, _, chrome, env):
-        for plugin in ("seo", "pinterest"):
+        for plugin in ("seo", "jsonld", "pinterest"):
             hook = get_hook_script(
                 PLUGIN.parent / plugin,
                 f"on_Snapshot__*_{plugin}.js",
@@ -39,14 +39,14 @@ def test_pinterest_capture(tmp_path, ensure_chrome_test_prereqs, redirect):
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record and record["status"] == "succeeded", result.stdout
-        assert record["output_str"] == "pinterest/pinterest.json"
+        assert record["output_str"] == "pinterest/thread.jsonld"
         data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert (
             json.loads((chrome.parent / "seo/seo.json").read_text())["url"] == canonical
         )
         assert data["@type"] == "SocialMediaPosting"
-        assert data["isBasedOn"].startswith("../seo/jsonld.json#/")
-        source = json.loads((chrome.parent / "seo/jsonld.json").read_text())
+        assert data["isBasedOn"].startswith("../jsonld/page.jsonld#/")
+        source = json.loads((chrome.parent / "jsonld/page.jsonld").read_text())
         for key in data["isBasedOn"].split("#/")[1].split("/"):
             source = source[int(key)] if key.isdigit() else source[key]
         assert source["headline"].startswith("Next stop: Pinterest!")

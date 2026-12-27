@@ -29,7 +29,7 @@ def test_reddit_embed(tmp_path):
         record = parse_jsonl_output(out)
         assert record and record["status"] == "succeeded", out
         assert (tmp_path / record["output_str"]).is_file()
-    post = json.loads((tmp_path / "reddit/reddit.json").read_bytes())
+    post = json.loads((tmp_path / "reddit/thread.jsonld").read_bytes())
     assert post["@type"] == "SocialMediaPosting"
     assert post["author"]["name"] == "PresidentObama"
     assert (

@@ -2,7 +2,7 @@
 // /// script
 // ///
 const { loadConfig, emitArchiveResultRecord } = require("../base/utils.js");
-const { capture } = require("../base/jsonld.js");
+const { capture } = require("../jsonld/social.js");
 
 const matches = (url) =>
   ["www.whatsapp.com", "whatsapp.com"].includes(url.hostname) &&

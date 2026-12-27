@@ -4,7 +4,7 @@
 # ///
 """Read saved Kuaishou short videos and comment likes."""
 
-from abx_plugins.plugins.base.social import capture
+from abx_plugins.plugins.jsonld.social import capture
 
 capture(
     __file__,

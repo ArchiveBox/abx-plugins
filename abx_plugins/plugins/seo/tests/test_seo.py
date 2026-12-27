@@ -182,7 +182,27 @@ class TestSEOWithChrome:
             seo_data = json.loads(seo_output.read_text())
             assert seo_data["og:image"] == ["/featured.png", "/second.png"]
             assert not (seo_dir / "social.json").exists()
-            graphs = json.loads((seo_dir / "jsonld.json").read_text())
+            assert not (seo_dir / "jsonld.json").exists()
+            hook = get_hook_script(
+                PLUGIN_DIR.parent / "jsonld",
+                "on_Snapshot__*_jsonld.js",
+            )
+            assert hook
+            directory = seo_dir.parent / "jsonld"
+            directory.mkdir(exist_ok=True)
+            capture = subprocess.run(
+                [str(hook), f"--url={test_url}", f"--snapshot-id={snapshot_id}"],
+                cwd=directory,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env={**env, "SEO_ENABLED": "false"},
+            )
+            assert capture.returncode == 0, capture.stderr
+            graph_result = parse_jsonl_output(capture.stdout)
+            assert graph_result and graph_result["status"] == "succeeded"
+            assert graph_result["output_str"] == "jsonld/page.jsonld"
+            graphs = json.loads((directory / "page.jsonld").read_text())
             assert graphs == [
                 {"@type": "WebPage"},
                 {"@type": "Article", "headline": "Testing"},

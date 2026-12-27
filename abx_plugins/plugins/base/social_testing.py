@@ -13,7 +13,7 @@ from abx_plugins.plugins.base.testing import (
 )
 
 
-def check_url_hook(plugin, tmp_path, *, saved=False):
+def check_url_hook(plugin, tmp_path, *, saved=False, filename="thread.jsonld"):
     config = load_plugin_config(plugin)
     name = plugin.name
     hook = get_hook_script(plugin, f"on_Snapshot__*_{name}.py")
@@ -21,7 +21,7 @@ def check_url_hook(plugin, tmp_path, *, saved=False):
     url = json.loads((plugin / "screenshot.json").read_text())["url"]
 
     assert matches_url(urlsplit(url), config["urls"])
-    assert config["default_output_path"] == f"{name}.json"
+    assert config["default_output_path"] == filename
     cases = [
         (
             "https://news.ycombinator.com/item?id=1",

@@ -1,13 +1,14 @@
 """Only expose the post metadata and saved media used by the library."""
 
 import json
+from collections.abc import Callable
+from typing import Any
 from base64 import b64encode
 from functools import cache
 from itertools import islice
 from pathlib import Path
 
 from abx_plugins.plugins.base.filesystem import resolve_contained_file
-from abx_plugins.plugins.base.social import saved_posts
 
 
 def forum_records(data, url):
@@ -27,46 +28,18 @@ def saved_json(data, url):
     return json.loads(data)
 
 
-snapshot_preview_metadata = {
+# The producer declares the path. Only designated thread files participate
+# in social views, even if a download contains arbitrary JSON-LD.
+threads = {
+    f"{path.parent.name}/thread.jsonld": saved_json
+    for path in Path(__file__).parents[1].glob("*/config.json")
+    if json.loads(path.read_bytes()).get("default_output_path") == "thread.jsonld"
+}
+snapshot_preview_metadata: dict[str, Callable[[bytes, str], Any]] = {
     "forumdl/forum.jsonl": forum_records,
-    **{
-        f"{name}/{name}.json": saved_json
-        for name in (
-            "citationgraph",
-            "github",
-            "comments",
-            "gitlab",
-            "gitea",
-            "mastodon",
-            "bluesky",
-            "stackexchange",
-            "facebook",
-            "instagram",
-            "youtube",
-            "tiktok",
-            "wechat",
-            "linkedin",
-            "snapchat",
-            "weibo",
-            "qq",
-            "reddit",
-            "threads",
-            "twitter",
-            "xiaohongshu",
-            "bilibili",
-            "discord",
-            "line",
-            "sharechat",
-            "max",
-            "vk",
-            "kuaishou",
-            "whatsapp",
-            "telegram",
-            "pinterest",
-        )
-    },
+    **threads,
+    "citationgraph/papers.jsonld": saved_json,
     "gallerydl/*.json": saved_json,
-    "dom/output.html": saved_posts,
 }
 
 
@@ -114,14 +87,12 @@ def static_records(directory, paths, url):
 
 def template_context(slot, context):
     if slot == "post_sources":
-        # Request the same approved <plugin>/<plugin>.json files in both
-        # lists. Keep heavier sources like the saved DOM out of the PDF grid.
-        sources = []
-        for path in snapshot_preview_metadata:
-            plugin, filename = path.split("/", 1)
-            if filename == f"{plugin}.json":
-                sources.append(plugin)
-        return {"post_sources": ",".join(sources)}
+        sources = [
+            path.split("/")[0]
+            for path in snapshot_preview_metadata
+            if path.endswith(".jsonld")
+        ]
+        return {"post_sources": ",".join([*sources, "jsonld"])}
     if slot == "static_threads" and context.get("STATIC_EXPORT"):
         path = context.get("output_path_raw")
         if path:
@@ -129,7 +100,7 @@ def template_context(slot, context):
             if path != "forumdl/forum.jsonl":
                 paths.extend(
                     p
-                    for p in ("seo/seo.json", "seo/jsonld.json")
+                    for p in ("seo/seo.json", "jsonld/page.jsonld")
                     if p in context["output_files"]
                 )
             records = static_records(context["output_dir"], paths, context["url"])
@@ -156,19 +127,15 @@ def template_context(slot, context):
     # One footer follows the content, including new plugins. A thread
     # viewer already renders its own replies and must not get a second copy.
     files = context["output_files"]
-    threads = snapshot_preview_metadata.keys() - {"dom/output.html"}
     outputs = [
         item["path"]
         for item in context["archiveresults"]
-        if item.get("output_group") != "metadata" and item["path"] not in threads
+        if item.get("output_group") != "metadata"
+        and item["path"] not in snapshot_preview_metadata
     ]
     if not outputs:
         return {}
-    sources = [
-        path
-        for path in snapshot_preview_metadata
-        if path in files and path != "dom/output.html"
-    ]
+    sources = [path for path in snapshot_preview_metadata if path in files]
     # A collection of independent downloads is not one discussion. Only
     # attach a standalone sidecar when its owner is unambiguous.
     for plugin, suffix in (("ytdlp/", ".info.json"), ("gallerydl/", ".json")):
@@ -180,8 +147,8 @@ def template_context(slot, context):
         candidates = list(islice(sidecars, 2))
         if len(candidates) == 1:
             sources.extend(candidates)
-    if "seo/jsonld.json" in files:
-        sources.append("seo/jsonld.json")
+    if "jsonld/page.jsonld" in files:
+        sources.append("jsonld/page.jsonld")
     if not sources:
         return {}
     values: dict[str, object] = {

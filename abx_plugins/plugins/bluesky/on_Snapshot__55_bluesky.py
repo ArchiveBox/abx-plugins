@@ -7,7 +7,7 @@
 import re
 from urllib.parse import urlencode, urlsplit
 from abx_plugins.plugins.base.public_api import capture
-from abx_plugins.plugins.base.social import _counter, _post
+from abx_plugins.plugins.jsonld.social import _counter, _post
 
 
 def extract(url, api):

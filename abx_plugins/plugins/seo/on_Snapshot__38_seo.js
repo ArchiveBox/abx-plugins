@@ -11,7 +11,7 @@
  * - Any other meta tags
  *
  * Usage: on_Snapshot__38_seo.js --url=<url>
- * Output: seo/seo.json plus jsonld.json and embeds.json when present.
+ * Output: seo/seo.json plus optional embeds.json and article post.jsonld.
  *
  * Environment variables:
  *     SAVE_SEO: Enable SEO extraction (default: true)
@@ -71,7 +71,7 @@ async function extractSeo() {
     console.log("extracting seo metadata...");
 
     // Extract all meta tags
-    const { seoData, jsonld, embeds } = await page.evaluate(() => {
+    const { seoData, embeds } = await page.evaluate(() => {
       const metaTags = Array.from(document.querySelectorAll("meta"));
       const seo = {
         url: window.location.href,
@@ -110,22 +110,6 @@ async function extractSeo() {
         seo.language = htmlLang;
       }
 
-      // A JSON-LD document can be an array of node objects. Join top-level
-      // arrays only, preserving the context and named graphs of each object.
-      const jsonld = [];
-      let remaining = 2_000_000;
-      for (const node of document.querySelectorAll('script[type="application/ld+json" i]')) {
-        const text = node.textContent.trim();
-        if (!text || text.length > remaining) continue;
-        try {
-          const parsed = JSON.parse(text);
-          for (const item of Array.isArray(parsed) ? parsed : [parsed]) {
-            if (item && typeof item === "object" && !Array.isArray(item)) jsonld.push(item);
-          }
-          remaining -= text.length;
-        } catch { /* One malformed block must not hide the following graphs. */ }
-      }
-
       // A discovery link describes a remote resource. Preserve the advertised
       // media type without contacting the provider or executing its embed.
       const embeds = [];
@@ -139,7 +123,7 @@ async function extractSeo() {
         embeds.push({url, title: element.title.slice(0, 512), type: element.type || element.localName});
         if (embeds.length >= 100) break;
       }
-      return {seoData: seo, jsonld, embeds};
+      return {seoData: seo, embeds};
     });
 
     // Archive the social preview image even when it is not displayed in the page.
@@ -166,12 +150,23 @@ async function extractSeo() {
 
     // On recapture, remove absent optional outputs so the next hook cannot
     // read stale data from an earlier version of this page.
-    for (const [name, entries] of [["jsonld.json", jsonld], ["embeds.json", embeds]]) {
-      const file = path.join(OUTPUT_DIR, name);
-      if (entries.length) writeFileAtomic(file, JSON.stringify(entries, null, 2));
-      else fs.rmSync(file, {force: true});
-    }
-    fs.rmSync(path.join(OUTPUT_DIR, "social.json"), {force: true});
+    const embedFile = path.join(OUTPUT_DIR, "embeds.json");
+    if (embeds.length) writeFileAtomic(embedFile, JSON.stringify(embeds, null, 2));
+    else fs.rmSync(embedFile, {force: true});
+
+    const postFile = path.join(OUTPUT_DIR, "post.jsonld");
+    const first = key => [seoData[key]].flat()[0];
+    if (first("og:type") === "article" && first("og:title")) {
+      const author = first("author") || first("article:author");
+      writeFileAtomic(postFile, JSON.stringify({
+        "@context": "https://schema.org", "@type": "Article",
+        url: first("og:url") || seoData.url, headline: first("og:title"),
+        description: first("og:description") || first("description"),
+        datePublished: first("article:published_time"),
+        author: author ? {"@type": "Person", name: author} : undefined,
+        image: first("og:image"),
+      }));
+    } else fs.rmSync(postFile, {force: true});
     writeFileAtomic(outputPath, JSON.stringify(seoData, null, 2));
 
     return { success: true, output: OUTPUT_PATH_STR, seoData };

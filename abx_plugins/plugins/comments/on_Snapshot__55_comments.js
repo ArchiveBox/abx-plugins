@@ -2,7 +2,7 @@
 // /// script
 // ///
 const { loadConfig, emitArchiveResultRecord } = require("../base/utils.js");
-const { capture } = require("../base/jsonld.js");
+const { capture } = require("../jsonld/social.js");
 
 // Disqus renders only part of the initial page. Its bootstrap data includes
 // the rest of that page and the parent IDs even when a reply is collapsed.

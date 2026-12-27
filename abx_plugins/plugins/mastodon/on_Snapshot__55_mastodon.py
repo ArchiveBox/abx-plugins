@@ -7,7 +7,7 @@
 import re
 from html import unescape
 from abx_plugins.plugins.base.public_api import capture
-from abx_plugins.plugins.base.social import _post, _counter
+from abx_plugins.plugins.jsonld.social import _post, _counter
 
 
 def message(data):

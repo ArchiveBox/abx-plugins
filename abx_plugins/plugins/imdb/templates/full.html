@@ -6,7 +6,7 @@ body{--bg:#f3f1ed;--accent:#885800}
 .pill{display:inline-block;border-radius:18px;background:#f1f3f6;padding:3px 11px;margin:0 6px 12px 0;font-size:13px}
 main small:first-child{display:block;margin-bottom:8px;font-weight:600}
 </style></head><body>
-{% with title="IMDb" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+{% with title="IMDb" %}{% plugin_ui "jsonld" "document" %}{% endwith %}
 <script>
 render((entry, data, image) => {
     // IMDb sometimes entity-encodes plain text inside JSON-LD.

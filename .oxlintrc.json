@@ -103,8 +103,9 @@
     },
     {
       "files": [
-        "**/base/templates/jsonld.html.js",
-        "**/base/templates/social.html.js",
+        "**/jsonld/templates/document.html.js",
+        "**/jsonld/templates/previewers/jsonld.html.js",
+        "**/jsonld/templates/social.html.js",
         "**/{github,huggingface,imdb,mediawiki,pinterest,stackexchange,telegram,whatsapp}/templates/full.html.js"
       ],
       "rules": {

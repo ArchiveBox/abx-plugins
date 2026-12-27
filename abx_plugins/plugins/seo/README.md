@@ -1,6 +1,6 @@
 # SEO
 
-The capture hook saves page metadata in `seo.json`.
+The capture hook saves page metadata in `seo.json`, advertised embeds in `embeds.json` and an Article in `post.jsonld` when Open Graph identifies an article with a title. The independent JSON-LD hook captures embedded scripts.
 
 ## Snapshot sharing previews
 

@@ -2,7 +2,7 @@
 // /// script
 // ///
 const { loadConfig, emitArchiveResultRecord } = require("../base/utils.js");
-const { capture } = require("../base/jsonld.js");
+const { capture } = require("../jsonld/social.js");
 
 const matches = (url) =>
   /^(?:[\w-]+\.)*pinterest\.(com|ca|fr|de|es|it|ch|jp|pt|se|at|co\.uk|com\.au|com\.mx|com\.br)$/.test(

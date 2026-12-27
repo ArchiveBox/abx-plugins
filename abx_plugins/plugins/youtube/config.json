@@ -7,8 +7,7 @@
     "https://*.youtu.be/*"
   ],
   "required_plugins": [
-    "dom",
-    "seo"
+    "dom"
   ],
   "output_mimetypes": [
     "application/ld+json",
@@ -24,5 +23,5 @@
   "category": "text",
   "display_order": 242,
   "snapshot_output_group": "article_text",
-  "default_output_path": "youtube.json"
+  "default_output_path": "thread.jsonld"
 }

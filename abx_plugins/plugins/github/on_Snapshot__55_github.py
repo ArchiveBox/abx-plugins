@@ -9,7 +9,7 @@ from html.parser import HTMLParser
 from urllib.parse import quote, unquote
 
 from abx_plugins.plugins.base.public_api import capture
-from abx_plugins.plugins.base.social import _counter, _post
+from abx_plugins.plugins.jsonld.social import _counter, _post
 
 
 def reaction(emoji, count):

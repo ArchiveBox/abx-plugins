@@ -11,7 +11,8 @@
     "chrome"
   ],
   "output_mimetypes": [
-    "application/json"
+    "application/json",
+    "application/ld+json"
   ],
   "properties": {
     "SEO_ENABLED": {

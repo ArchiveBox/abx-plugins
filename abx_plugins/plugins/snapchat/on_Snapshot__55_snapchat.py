@@ -4,7 +4,7 @@
 # ///
 """Read saved Snapchat Spotlight posts, stories and engagement."""
 
-from abx_plugins.plugins.base.social import capture
+from abx_plugins.plugins.jsonld.social import capture
 
 capture(
     __file__,

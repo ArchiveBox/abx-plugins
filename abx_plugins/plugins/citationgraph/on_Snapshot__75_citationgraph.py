@@ -37,7 +37,7 @@ CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / "citationgraph"
 WORKS_FILE = OUTPUT_DIR / "works.json"
-POST_FILE = OUTPUT_DIR / "citationgraph.json"
+POST_FILE = OUTPUT_DIR / "papers.jsonld"
 URLS_FILE = OUTPUT_DIR / "urls.jsonl"
 
 

@@ -8,7 +8,7 @@ import re
 from urllib.parse import quote, unquote
 
 from abx_plugins.plugins.base.public_api import capture
-from abx_plugins.plugins.base.social import _post
+from abx_plugins.plugins.jsonld.social import _post
 
 
 def extract(url, api):

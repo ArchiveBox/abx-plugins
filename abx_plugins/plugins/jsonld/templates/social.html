@@ -8,7 +8,7 @@ article>strong{display:block;font-size:18px}article>small{display:block;margin:3
 main article h1{font-size:23px}main p{margin:10px 0;unicode-bidi:plaintext}
 main img{margin:14px auto;max-height:44vh}
 </style></head><body>
-{% plugin_ui "base" "jsonld" %}
+{% plugin_ui "jsonld" "document" %}
 <script>
 render((entry, data, image) => {
   const posts = entry.itemListElement || [entry];

@@ -9,7 +9,7 @@
     "https://*.episodecalendar.com/*"
   ],
   "required_plugins": [
-    "seo"
+    "chrome"
   ],
   "output_mimetypes": [
     "application/ld+json",
@@ -25,5 +25,5 @@
   "category": "text",
   "display_order": 230,
   "snapshot_output_group": "article_text",
-  "default_output_path": "imdb.json"
+  "default_output_path": "movie.jsonld"
 }

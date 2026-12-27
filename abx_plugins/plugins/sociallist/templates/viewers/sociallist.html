@@ -36,7 +36,7 @@
   <div class="results">
 {% endif %}
 {% plugin_ui "sociallist" "post_sources" as posts %}
-{% snapshot_related_files page "forumdl,seo,gallerydl,ytdlp,media,staticfile,dom,pdftoppm,"|add:posts as sources %}
+{% snapshot_related_files page "forumdl,seo,gallerydl,ytdlp,media,staticfile,pdftoppm,"|add:posts as sources %}
 <div data-snapshot-rows class="abx-posts">
   {% for source in sources %}
     {% with snapshot=source.snapshot %}

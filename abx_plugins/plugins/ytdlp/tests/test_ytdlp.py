@@ -192,6 +192,10 @@ def test_ogv_is_primary_with_metadata(tmp_path, ytdlp_runtime_env):
     assert record["output_str"] == "ytdlp/clip.ogv"
     assert (tmp_path / record["output_str"]).read_bytes() == source.read_bytes()
     assert json.loads((tmp_path / "ytdlp/clip.info.json").read_text())["ext"] == "ogv"
+    [medium] = json.loads((tmp_path / "ytdlp/media.jsonld").read_text())
+    assert medium["@type"] == "VideoObject"
+    assert medium["name"] == "clip"
+    assert "formats" not in medium and "http_headers" not in medium
 
 
 def test_hook_script_exists():

@@ -1,0 +1,19 @@
+{
+  "name": "jsonld",
+  "title": "JSON-LD",
+  "description": "Save structured data embedded in a page and preview JSON-LD from any capture.",
+  "category": "metadata",
+  "display_order": 89,
+  "required_plugins": ["chrome"],
+  "output_mimetypes": ["application/ld+json"],
+  "default_output_path": "page.jsonld",
+  "snapshot_output_group": "metadata",
+  "previewers": {"jsonld": [".jsonld", "application/ld+json"]},
+  "properties": {
+    "JSONLD_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Capture embedded JSON-LD from the navigated page."
+    }
+  }
+}

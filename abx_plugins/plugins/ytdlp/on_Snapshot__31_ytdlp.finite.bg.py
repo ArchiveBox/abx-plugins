@@ -59,6 +59,7 @@ from abx_plugins.plugins.base.utils import (
     has_staticfile_output,
     load_config,
     read_source_navigation,
+    write_text_atomic,
 )
 
 import rich_click as click
@@ -160,6 +161,60 @@ def rel_output(path_str: str | None) -> str | None:
         return str(resolved.relative_to(SNAP_DIR.resolve()))
     except Exception:
         return path.name or path_str
+
+
+def save_media_graph():
+    """Project public fields only, including when media came from the download cache."""
+    records = []
+    graph = OUTPUT_DIR / "media.jsonld"
+    for source in sorted(OUTPUT_DIR.glob("*.info.json")):
+        try:
+            if source.is_symlink() or source.stat().st_size > 8 * 1024 * 1024:
+                continue
+            info = json.loads(source.read_bytes())
+        except (OSError, ValueError, RecursionError):
+            continue
+        if (
+            not isinstance(info, dict)
+            or info.get("_type") == "playlist"
+            or not info.get("title")
+        ):
+            continue
+        kind = "VideoObject"
+        if info.get("track") and info.get("artist"):
+            kind = "MusicRecording"
+        elif info.get("vcodec") == "none" or info.get("ext") in {
+            "mp3",
+            "m4a",
+            "opus",
+            "flac",
+            "ogg",
+            "wav",
+        }:
+            kind = "AudioObject"
+        node = {
+            "@context": "https://schema.org",
+            "@type": kind,
+            "name": info.get("track") or info["title"],
+            "url": info.get("webpage_url"),
+            "description": info.get("description"),
+            "creator": info.get("uploader") or info.get("channel"),
+            "byArtist": info.get("artist"),
+            "inAlbum": info.get("album"),
+            "thumbnailUrl": info.get("thumbnail"),
+        }
+        if (
+            isinstance(seconds := info.get("duration"), (float, int))
+            and 0 <= seconds < 1e9
+        ):
+            node["duration"] = f"PT{seconds}S"
+        if re.fullmatch(r"[0-9]{8}", date := str(info.get("upload_date"))):
+            node["uploadDate"] = f"{date[:4]}-{date[4:6]}-{date[6:]}"
+        records.append({k: v for k, v in node.items() if isinstance(v, str) and v})
+    if records:
+        write_text_atomic(graph, json.dumps(records, ensure_ascii=False))
+    else:
+        graph.unlink(missing_ok=True)
 
 
 def downloaded_files(output_dir: Path) -> list[Path]:
@@ -489,6 +544,7 @@ def main(url: str):
 
         cache = DownloadCache.for_media(OUTPUT_DIR, config, url, config.YTDLP_MAX_SIZE)
         if reused := cache.restore():
+            save_media_graph()
             emit_archive_result_record(
                 "succeeded",
                 str(reused[0].relative_to(SNAP_DIR)),
@@ -512,7 +568,7 @@ def main(url: str):
                     status, output = "succeeded", str(previous[0])
             else:
                 cache.remember(downloads)
-            # Success - emit ArchiveResult
+            save_media_graph()
             emit_archive_result_record(status, rel_output(output) or "")
             sys.exit(0)
         else:

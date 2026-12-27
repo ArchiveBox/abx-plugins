@@ -5,7 +5,7 @@
 {% else %}
 <link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
 {% endif %}
-{% snapshot_results snapshot 'seo' as captures %}
+{% if not standalone %}{% snapshot_results snapshot 'seo' as captures %}{% endif %}
 <style>
 *{box-sizing:border-box}body{margin:0;color:#1c2837;background:var(--bg,#f3f5f8);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
 header{display:flex;align-items:center;gap:8px;padding:10px 18px;background:white;border-bottom:1px solid #dfe5ed;font-size:14px}
@@ -111,6 +111,7 @@ async function render(draw) {
   };
   try {
     const result = await read(output, "{{ output_path_raw|escapejs }}");
+    if (Array.isArray(result) || !result || typeof result !== "object") return draw(result, {});
     const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
     const data = files.includes("seo.json") ? await read(new URL("../seo/seo.json?raw=1",output),"seo/seo.json").catch(()=>({})) : {};
     for (const [key,value] of Object.entries(data)) {
@@ -119,11 +120,11 @@ async function render(draw) {
     // Resolve only the JSON pointers emitted by the capture hooks. A page's
     // own isBasedOn property must never trigger a network request.
     let source;
-    const ref = result.isBasedOn;
-    if (typeof ref === "string" && /^\.\.\/seo\/jsonld\.json#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
-      const graph = await read(new URL("../seo/jsonld.json?raw=1",output),"seo/jsonld.json");
+    const ref = result?.isBasedOn;
+    if (typeof ref === "string" && /^\.\.\/jsonld\/page\.jsonld#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
+      const graph = await read(new URL("../jsonld/page.jsonld?raw=1",output),"jsonld/page.jsonld").catch(()=>null);
       source = ref.split("#/")[1].split("/").reduce((item,key)=>item?.[key],graph);
-      if (!source) throw new Error("Missing JSON-LD");
+
     }
     const featured = files.find(file=>/^featured-image\.[a-z0-9]+$/i.test(file));
     let image;

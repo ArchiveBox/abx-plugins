@@ -4,7 +4,7 @@
 # ///
 """Read saved QQ Qzone posts and Tencent News discussions."""
 
-from abx_plugins.plugins.base.social import capture
+from abx_plugins.plugins.jsonld.social import capture
 
 capture(
     __file__,

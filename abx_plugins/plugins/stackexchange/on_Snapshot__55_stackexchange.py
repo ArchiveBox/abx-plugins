@@ -10,7 +10,7 @@ import re
 from urllib.parse import urlencode
 
 from abx_plugins.plugins.base.public_api import capture
-from abx_plugins.plugins.base.social import _counter
+from abx_plugins.plugins.jsonld.social import _counter
 
 # Default Stack Exchange filter plus body, body_markdown, answers and
 # comments at both levels. One response keeps comments with their answers.

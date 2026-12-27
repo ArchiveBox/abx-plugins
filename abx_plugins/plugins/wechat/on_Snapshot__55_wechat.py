@@ -4,7 +4,7 @@
 # ///
 """Read saved WeChat public account articles and comments."""
 
-from abx_plugins.plugins.base.social import capture
+from abx_plugins.plugins.jsonld.social import capture
 
 capture(
     __file__,

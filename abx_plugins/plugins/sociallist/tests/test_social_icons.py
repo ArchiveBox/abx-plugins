@@ -12,7 +12,7 @@ def test_social_post_icons():
     drawings = set()
     for path in snapshot_preview_metadata:
         name = path.split("/")[0]
-        if path != f"{name}/{name}.json":
+        if not path.endswith(".jsonld"):
             continue
         assert f'{{% plugin_icon "{name}" %}}' in view
         wrapper = ElementTree.fromstring(

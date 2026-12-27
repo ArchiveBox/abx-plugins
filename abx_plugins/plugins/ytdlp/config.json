@@ -48,6 +48,7 @@
     "application/x-subrip",
     "text/vtt",
     "application/json",
+    "application/ld+json",
     "text/plain"
   ],
   "properties": {

@@ -106,7 +106,9 @@ def capture(script, extract):
     path = Path(script)
     name = path.parent.name
     config = path.with_name("config.json")
-    urls = json.loads(config.read_text())["urls"]
+    manifest = json.loads(config.read_text())
+    urls = manifest["urls"]
+    filename = manifest["default_output_path"]
     options = load_config(config, hydrate_binaries=False, hydrate_user_agent=False)
     flag = name.upper() + "_ENABLED"
     if not getattr(options, flag):
@@ -121,10 +123,10 @@ def capture(script, extract):
         entry = extract(parsed, api)
         if not entry:
             return emit_archive_result_record("noresults", f"No matching {name} URL")
-        api.save(name + ".json", {"@context": "https://schema.org", **entry})
+        api.save(filename, {"@context": "https://schema.org", **entry})
     except (ValueError, OSError, HTTPException, EOFError, KeyError, TypeError) as error:
         if isinstance(error, HTTPError) and error.code in (404, 410):
             return emit_archive_result_record("noresults", str(error))
         emit_archive_result_record("failed", str(error))
         raise SystemExit(1) from error
-    emit_archive_result_record("succeeded", f"{name}/{name}.json")
+    emit_archive_result_record("succeeded", f"{name}/{filename}")

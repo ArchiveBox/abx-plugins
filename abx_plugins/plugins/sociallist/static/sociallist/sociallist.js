@@ -214,7 +214,7 @@ function render(template, row, files, multiple, root) {
     if (row.url) site.href = link(row.url, original)?.href || original;
     site.title = site.href;
     // Keep the logo or initial until an archived image actually loads.
-    const threadIcon = row.path === 'comments/comments.json' && document.querySelector('template[data-social-comments]');
+    const threadIcon = row.path === 'comments/thread.jsonld' && document.querySelector('template[data-social-comments]');
     const fallback = threadIcon?.content?.firstElementChild?.cloneNode(true) || siteIcon(host);
     header.prepend(fallback);
     if (header.dataset.favicon) {

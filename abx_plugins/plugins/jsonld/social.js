@@ -1,12 +1,10 @@
-// Provider hooks share Chrome's settled page and reference existing JSON-LD
-// blocks instead of storing a second copy in each result.
 const fs = require("fs");
 const path = require("path");
 const {
   parseArgs,
   emitArchiveResultRecord,
   writeFileAtomic,
-} = require("./utils.js");
+} = require("../base/utils.js");
 const {
   connectToPage,
   readNavigatedUrls,
@@ -15,31 +13,34 @@ const {
 
 function readJSON(file) {
   try {
+    const stat = fs.lstatSync(file);
+    if (!stat.isFile() || stat.size > 8 * 1024 * 1024) return null;
     return JSON.parse(fs.readFileSync(file, "utf8"));
   } catch (error) {
-    if (error.code === "ENOENT" || error instanceof SyntaxError) return null;
+    if (error.code || error instanceof SyntaxError) return null;
     throw error;
   }
 }
 
 function structuredData(root) {
-  const blocks = readJSON(path.join(root, "seo/jsonld.json"));
+  const blocks = readJSON(path.join(root, "jsonld/page.jsonld"));
   if (!Array.isArray(blocks)) return [];
   const entries = [];
-  function collect(node, pointer) {
+  function collect(node, pointer, depth = 0) {
+    if (depth > 32) return;
     if (Array.isArray(node)) {
-      node.forEach((item, i) => collect(item, pointer + "/" + i));
+      node.forEach((item, i) => collect(item, pointer + "/" + i, depth + 1));
     } else if (node && typeof node === "object") {
       entries.push({ node, pointer });
-      if (node["@graph"]) collect(node["@graph"], pointer + "/@graph");
+      if (node["@graph"]) collect(node["@graph"], pointer + "/@graph", depth + 1);
     }
   }
-  collect(blocks, "../seo/jsonld.json#");
+  collect(blocks, "../jsonld/page.jsonld#");
   return entries;
 }
 
 // Keep channel, pin and conversation records interchangeable outside the UI.
-// Leave pointers into the SEO graph intact instead of duplicating its contents.
+// Leave pointers into the page graph intact instead of duplicating its contents.
 function normalizePosting(item, url) {
   if (item["@type"] === "ItemList") {
     item.url ??= url;
@@ -103,7 +104,7 @@ async function capture(name, config, matches, extract) {
           extract(
             page,
             new URL(page.url()),
-            saved ? structuredData(root) : [],
+            urls.includes(page.url()) ? structuredData(root) : [],
             saved,
           ),
         Math.max(1, deadline - performance.now()),
@@ -117,7 +118,7 @@ async function capture(name, config, matches, extract) {
     normalizePosting(result, page.url());
     const folder = path.join(root, name);
     fs.mkdirSync(folder, { recursive: true });
-    const file = name + ".json";
+    const file = readJSON(path.join(__dirname, "..", name, "config.json")).default_output_path;
     writeFileAtomic(
       path.join(folder, file),
       JSON.stringify({ "@context": "https://schema.org", ...result }, null, 2),
