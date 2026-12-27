@@ -326,6 +326,7 @@ jobs:
           OPENAI_API_KEY: ${{ matrix.test.api && !contains(matrix.test.path, '/twocaptcha/') && secrets.OPENAI_API_KEY || '' }}
           ANTHROPIC_API_KEY: ${{ matrix.test.api && !contains(matrix.test.path, '/twocaptcha/') && secrets.ANTHROPIC_API_KEY || '' }}
           TWOCAPTCHA_API_KEY: ${{ matrix.test.api && contains(matrix.test.path, '/twocaptcha/') && secrets.TWOCAPTCHA_API_KEY || '' }}
+          CITATIONGRAPH_OPENALEX_API_KEY: ${{ github.ref == 'refs/heads/main' && matrix.test.path == 'abx_plugins/plugins/citationgraph/tests/test_citationgraph_public.py' && secrets.CITATIONGRAPH_OPENALEX_API_KEY || '' }}
           TEST_PATH: ${{ matrix.test.path }}
           CHROME_HEADLESS: ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' && 'true' || 'false' }}
           PYTEST_ADDOPTS: ${{ matrix.test.path == 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' && '-rP' || '' }}

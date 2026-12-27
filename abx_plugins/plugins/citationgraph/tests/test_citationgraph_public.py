@@ -4,6 +4,20 @@ import json
 from abx_plugins.plugins.citationgraph.tests.test_citationgraph import NIST, capture
 
 
+def test_crossref_references_and_opencitations_citing_papers(tmp_path):
+    doi = "https://doi.org/10.1109/focs.2017.78"
+    records = capture(tmp_path, doi)
+    assert records[-1]["status"] == "succeeded"
+    (paper,) = json.loads((tmp_path / "citationgraph/works.json").read_text())
+    assert paper["doi"].lower() == doi
+    assert paper["references"] and paper["citations"]
+    for links in (paper["references"], paper["citations"]):
+        assert len(links) == len(set(links))
+        assert all(
+            url.startswith("https://doi.org/10.") and url != doi for url in links
+        )
+
+
 def test_doi_profiles_and_citation_edges(tmp_path):
     records = capture(tmp_path, NIST, CITATIONGRAPH_INCLUDE_REFERENCES="true")
     assert records[-1]["status"] == "succeeded"

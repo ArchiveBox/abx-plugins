@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Save OpenAlex works and emit their authors' profile URLs as Snapshots."""
+"""Save paper metadata and citations and emit authors' profile URLs as Snapshots."""
 
 import json
 import re
@@ -150,9 +150,30 @@ def discover(url: str) -> tuple[list[str], bool]:
     return [], False
 
 
-def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
+def request_json(url: str, deadline: float, *, singleton: bool = True):
     from urllib.request import urlopen
 
+    req = build_request(
+        url, headers={"User-Agent": resolve_user_agent(CONFIG.model_dump())}
+    )
+    # The other metadata providers must never receive the OpenAlex key.
+    if (
+        urlsplit(url).hostname == "api.openalex.org"
+        and CONFIG.CITATIONGRAPH_OPENALEX_API_KEY
+    ):
+        req.add_unredirected_header(
+            "Authorization", "Bearer " + CONFIG.CITATIONGRAPH_OPENALEX_API_KEY
+        )
+    try:
+        with urlopen(req, timeout=remaining(deadline)) as response:
+            return json.load(response)
+    except HTTPError as error:
+        if singleton and error.code == 404:
+            return None
+        raise
+
+
+def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
     # A paper already has a unique identifier. Avoid spending a list query
     # on every capture, but keep bibliographies batched in a single request.
     endpoint = "https://api.openalex.org/works"
@@ -162,26 +183,88 @@ def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
         endpoint += "/" + prefix + quote(ids[0])
     else:
         params.update(filter=field + ":" + "|".join(ids), per_page=str(MAX_WORKS))
-    req = build_request(
-        endpoint + "?" + urlencode(params),
-        headers={"User-Agent": resolve_user_agent(CONFIG.model_dump())},
+    payload = request_json(
+        endpoint + "?" + urlencode(params), deadline, singleton=len(ids) == 1
     )
-    if CONFIG.CITATIONGRAPH_OPENALEX_API_KEY:
-        req.add_unredirected_header(
-            "Authorization",
-            "Bearer " + CONFIG.CITATIONGRAPH_OPENALEX_API_KEY,
-        )
-    try:
-        with urlopen(req, timeout=remaining(deadline)) as response:
-            payload = json.load(response)
-    except HTTPError as error:
-        # A singleton miss is the equivalent of an empty filter result.
-        if len(ids) == 1 and error.code == 404:
-            return []
-        raise
+    if payload is None:
+        return []
     works = [payload] if len(ids) == 1 else payload["results"]
     if not isinstance(works, list):
         raise ValueError("Invalid OpenAlex results")
+    return works
+
+
+def paper_works(doi: str, deadline: float) -> list[dict]:
+    from concurrent.futures import ThreadPoolExecutor
+
+    # One request per provider, only for the primary paper. A bibliography
+    # still uses one batched lookup, never three calls per cited paper.
+    path = quote(doi)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        alex = pool.submit(lookup, "doi", [doi], deadline)
+        crossref = pool.submit(
+            request_json, "https://api.crossref.org/works/" + path, deadline
+        )
+        incoming = pool.submit(
+            request_json,
+            "https://api.opencitations.net/index/v2/citations/doi:" + path,
+            deadline,
+        )
+        works = alex.result()
+        metadata = (crossref.result() or {}).get("message", {})
+        citations = incoming.result() or []
+
+    # Keep the existing work/author representation even when only Crossref
+    # knows this DOI. Missing identifiers must never be inferred from names.
+    if not works and metadata.get("DOI"):
+        identifier = "https://doi.org/" + doi
+        works = [
+            {
+                "id": identifier,
+                "doi": identifier,
+                "title": (metadata.get("title") or [doi])[0],
+                "authorships": [
+                    {
+                        "author": {
+                            "display_name": author.get("name")
+                            or " ".join(
+                                filter(
+                                    None, [author.get("given"), author.get("family")]
+                                )
+                            )
+                        },
+                        "raw_orcid": author.get("ORCID"),
+                    }
+                    for author in metadata.get("author", [])
+                ],
+                "referenced_works": [],
+            }
+        ]
+    if works:
+        # Keep resolvable DOIs separate from OpenAlex IDs: the two sources
+        # overlap, so summing their counts would double-count papers.
+        for field, values in (
+            (
+                "references",
+                (ref.get("DOI", "") for ref in metadata.get("reference", [])),
+            ),
+            (
+                "citations",
+                (
+                    pid[4:]
+                    for row in citations
+                    for pid in row["citing"].split()
+                    if pid.startswith("doi:")
+                ),
+            ),
+        ):
+            works[0][field] = list(
+                dict.fromkeys(
+                    "https://doi.org/" + value.lower()
+                    for value in values
+                    if value and DOI.fullmatch(value) and value.lower() != doi.lower()
+                )
+            )
     return works
 
 
@@ -232,8 +315,45 @@ def main(url: str, depth: int):
     deadline = time.monotonic() + min(CONFIG.TIMEOUT, CONFIG.CITATIONGRAPH_TIMEOUT)
     try:
         dois, primary = discover(url)
-        works = lookup("doi", dois, deadline) if dois else []
-        if primary and works and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES:
+        works = []
+        cache = None
+        cached = False
+        if dois:
+            from abx_plugins.plugins.base.download_cache import DownloadCache
+
+            OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            # The host supplies owner/persona/visibility-checked candidates.
+            # A moving page can point at a different DOI on its next capture.
+            options = [CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES]
+            if not paper_doi(url):
+                options.extend((dois, primary))
+            cache = DownloadCache(
+                OUTPUT_DIR,
+                CONFIG.CITATIONGRAPH_CACHE_TTL,
+                url,
+                *options,
+            )
+            if WORKS_FILE in cache.restore():
+                try:
+                    works = json.loads(WORKS_FILE.read_bytes())
+                    cached = (
+                        isinstance(works, list)
+                        and bool(works)
+                        and all(
+                            isinstance(work, dict)
+                            and isinstance(work.get("authorships"), list)
+                            for work in works
+                        )
+                    )
+                except (OSError, ValueError):
+                    pass
+            if not cached:
+                works = (
+                    paper_works(dois[0], deadline)
+                    if primary
+                    else lookup("doi", dois, deadline)
+                )
+        if not cached and primary and works and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES:
             ids = [
                 ref.rsplit("/", 1)[-1]
                 for ref in works[0]["referenced_works"]
@@ -249,8 +369,10 @@ def main(url: str, depth: int):
                 URLS_FILE.unlink(missing_ok=True)
             emit_archive_result_record("noresults", "No matching papers")
             return
-        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(WORKS_FILE, json.dumps(works, ensure_ascii=False) + "\n")
+        if cache and not cached:
+            write_text_atomic(WORKS_FILE, json.dumps(works, ensure_ascii=False) + "\n")
+            cache.remember([WORKS_FILE])
+        # Discovery depth belongs to this crawl, even on a cache hit.
         write_text_atomic(URLS_FILE, "".join(json.dumps(row) + "\n" for row in records))
         for record in records:
             emit_snapshot_record(record)
@@ -281,11 +403,11 @@ def main(url: str, depth: int):
                 details["reason"] = reason
         emit_archive_result_record(
             "failed",
-            f"HTTP {error.code}: OpenAlex {details.get('reason', error.reason)}",
+            f"HTTP {error.code}: {urlsplit(error.url).hostname} {details.get('reason', error.reason)}",
             output_json=details,
         )
         sys.exit(1)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, HTTPException) as error:
         emit_archive_result_record("failed", f"{type(error).__name__}: {error}")
         sys.exit(1)
 

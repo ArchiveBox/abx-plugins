@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Citation Graph",
-  "description": "Find OpenAlex and ORCID profiles for authors of research papers.",
+  "description": "Find author profiles and citations with OpenAlex, Crossref and OpenCitations.",
   "screenshot": "screenshot.json",
   "type": "object",
   "additionalProperties": false,
@@ -28,6 +28,12 @@
       "default": false,
       "description": "Include authors of cited papers"
     },
+    "CITATIONGRAPH_CACHE_TTL": {
+      "type": "integer",
+      "minimum": -1,
+      "default": 7776000,
+      "description": "Per-user cache lifetime in seconds for paper metadata and citations. Set 0 to disable reuse or -1 to keep indefinitely."
+    },
     "CITATIONGRAPH_TIMEOUT": {
       "type": "integer",
       "minimum": 1,
@@ -42,6 +48,7 @@
       ],
       "format": "password",
       "x-sensitive": true,
+      "x-scope": "crawl_execution",
       "description": "OpenAlex API key"
     }
   },

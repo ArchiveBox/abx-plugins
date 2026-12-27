@@ -29,7 +29,7 @@ def cached_snapshot_dirs(config, url: str):
     from abx_plugins.plugins.git import normalize_git_url
     from abx_plugins.plugins.papersdl import direct_paper_identifier
 
-    for plugin in ("gallerydl", "ytdlp", "git", "papersdl"):
+    for plugin in ("gallerydl", "ytdlp", "git", "papersdl", "citationgraph"):
         prefix = plugin.upper()
         if not config.get(f"{prefix}_ENABLED") or not config.get(f"{prefix}_CACHE_TTL"):
             continue
@@ -37,6 +37,8 @@ def cached_snapshot_dirs(config, url: str):
         options = []
         if plugin == "git":
             identifier = normalize_git_url(url, config["GIT_DOMAINS"])
+        elif plugin == "citationgraph":
+            options = [bool(config.get("CITATIONGRAPH_INCLUDE_REFERENCES"))]
         elif plugin == "papersdl":
             identifier = direct_paper_identifier(url)
             options = [config["PAPERSDL_ARGS"], config["PAPERSDL_ARGS_EXTRA"]]
@@ -75,6 +77,7 @@ def shared_file_metadata(path: Path, env: Mapping[str, str]):
     try:
         plugin = path.parent.name
         if plugin not in {
+            "citationgraph",
             "gallerydl",
             "git",
             "papersdl",
