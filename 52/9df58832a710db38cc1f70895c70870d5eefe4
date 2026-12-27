@@ -1,12 +1,11 @@
-abx_plugins/plugins/chrome/tests/test_navigation_failure_diagnostics.py
-  s_1cccbdc93e7585::t_3fd291296d3fdf 29-39,41-42
-  s_1cccbdc93e7585::t_6db50903cb5050 40
 abx_plugins/plugins/chrome/tests/chrome_test_helpers.py
-  s_1cccbdc93e7585::t_28102e570ffdb4 1879-1899,2071,2077-2083
+  s_5446a011afc18e::t_6f0e85daf25469 1879-1899,2071,2077-2083
+abx_plugins/plugins/chrome/tests/test_navigation_failure_diagnostics.py
+  s_1cccbdc93e7585::t_f5bff3250686a0 29-42
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "529df58832a710db38cc1f70895c70870d5eefe4",
   "prompts": {},
   "sessions": {
@@ -15,6 +14,14 @@ abx_plugins/plugins/chrome/tests/chrome_test_helpers.py
         "tool": "codex",
         "id": "01a22c67-b0ab-77c1-addc-8c01d1cdde40",
         "model": "gpt-6.2-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_5446a011afc18e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2abfe-bb6f-72f1-b42a-583ecb273c90",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
     }
