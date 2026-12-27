@@ -246,7 +246,9 @@ models and `request` when supplied by the view.
 
 ### Candidate-scoped search
 
-A search provider registers `search` and `flush` in `config.json > commands`.
+A search provider supplies `search` and `flush`. Executables in `commands/`
+register by filename stem. Use `config.json` entries under `commands` for
+aliases with fixed arguments, such as `"search": ["search.py", "search"]`.
 It can also register `"search_candidates": ["search.py", "search_candidates"]`
 to evaluate content predicates against an authorized page of snapshot IDs.
 For indexed providers ArchiveBox sends snapshot IDs. A provider declaring

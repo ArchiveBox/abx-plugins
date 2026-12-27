@@ -24,11 +24,6 @@
       }
     }
   ],
-  "commands": {
-    "import": [
-      "importer.py"
-    ]
-  },
   "importers": {
     "feed": {
       "title": "Feed articles",

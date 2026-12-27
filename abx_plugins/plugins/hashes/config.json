@@ -32,10 +32,5 @@
   "hooks": {"hashes": {"run": "all"}},
   "snapshot_files": true,
   "snapshot_output_group": "metadata",
-  "snapshot_file_inventory": true,
-  "commands": {
-    "deduplicate": [
-      "deduplicate.py"
-    ]
-  }
+  "snapshot_file_inventory": true
 }

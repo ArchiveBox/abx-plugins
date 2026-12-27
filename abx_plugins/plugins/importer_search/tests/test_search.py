@@ -11,16 +11,14 @@ from contextlib import redirect_stdout
 import os
 import subprocess
 import sys
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 
 from abx_plugins.plugins.base.importers import NeedsLogin, emit_collection, read_records
-from abx_plugins.plugins.importer_search.importer import (
-    fetch_results,
-    parse_results,
-    result_item,
-)
+
+search = import_module("abx_plugins.plugins.importer_search.commands.import")
 
 
 def execute(feed, endpoint, *, action="import", checkpoint=None, limit=1):
@@ -32,7 +30,7 @@ def execute(feed, endpoint, *, action="import", checkpoint=None, limit=1):
         "settings": {"SEARCH_QUERY": "ArchiveBox"},
         "checkpoint": checkpoint or {},
     }
-    records = fetch_results(feed, "ArchiveBox", "local-protocol-token", endpoint)
+    records = search.fetch_results(feed, "ArchiveBox", "local-protocol-token", endpoint)
     output = io.StringIO()
     with redirect_stdout(output):
         emit_collection(request, records, message="Search results.")
@@ -122,7 +120,7 @@ def test_http_errors_do_not_advance_or_leak(httpserver, status, expected):
     )
     error_type = NeedsLogin if expected == "needs_login" else ValueError
     with pytest.raises(error_type) as error:
-        fetch_results(
+        search.fetch_results(
             "brave",
             "ArchiveBox",
             "local-protocol-token",
@@ -143,13 +141,13 @@ def test_http_errors_do_not_advance_or_leak(httpserver, status, expected):
 )
 def test_interstitial_is_not_empty_success(page):
     with pytest.raises(ValueError, match="recognized"):
-        parse_results("duckduckgo", page)
+        search.parse_results("duckduckgo", page)
 
 
 def test_url_identity_and_invalid_api_shape():
-    one = result_item("https://example.org/a?q=1#one", "A")
-    two = result_item("https://example.org/a?q=1#two", "A")
-    other = result_item("https://example.org/a?q=2", "A")
+    one = search.result_item("https://example.org/a?q=1#one", "A")
+    two = search.result_item("https://example.org/a?q=1#two", "A")
+    other = search.result_item("https://example.org/a?q=2", "A")
     assert one is not None and two is not None and other is not None
     assert one["id"] == two["id"]
     assert one["id"] != other["id"]
@@ -158,9 +156,9 @@ def test_url_identity_and_invalid_api_shape():
         "https://user:pass@example.org/",
         "file:///tmp/a",
     ]:
-        assert result_item(url, "A") is None
+        assert search.result_item(url, "A") is None
     with pytest.raises(ValueError, match="invalid results"):
-        parse_results("kagi", b'{"data": []}')
+        search.parse_results("kagi", b'{"data": []}')
 
 
 def test_catalog_secret_fields_are_not_schedule_requirements():
@@ -206,7 +204,7 @@ def test_cli_missing_key_cannot_use_source_endpoint(httpserver):
     }
     env = {**os.environ, "BRAVE_SEARCH_API_KEY": ""}
     result = subprocess.run(
-        [sys.executable, "-m", "abx_plugins.plugins.importer_search.importer"],
+        [sys.executable, "-m", "abx_plugins.plugins.importer_search.commands.import"],
         input=json.dumps(request),
         text=True,
         capture_output=True,
@@ -249,7 +247,7 @@ def test_kagi_auth_error_distinguishes_credentials_and_allowed_ip(
         headers={"X-Request-ID": "private-provider-header"},
     )
     with pytest.raises(NeedsLogin) as error:
-        fetch_results(
+        search.fetch_results(
             "kagi",
             "ArchiveBox",
             "local-protocol-token",

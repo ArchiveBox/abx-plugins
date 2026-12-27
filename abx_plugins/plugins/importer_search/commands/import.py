@@ -207,7 +207,7 @@ def main(request):
     key = ""
     if feed != "duckduckgo":
         config = load_config(
-            Path(__file__).with_name("config.json"),
+            Path(__file__).parents[1] / "config.json",
             hydrate_binaries=False,
         )
         key = getattr(config, feed.upper() + "_SEARCH_API_KEY", "").strip()

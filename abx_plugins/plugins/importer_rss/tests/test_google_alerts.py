@@ -1,12 +1,16 @@
 """Synthetic Google Alerts Atom input through the real feed importer pipeline."""
 
 from html import escape
+from importlib import import_module
 from urllib.parse import urlencode
 
 import pytest
 
 from abx_plugins.plugins.base.importers import item_id, read_records
-from abx_plugins.plugins.importer_rss.importer import import_feed
+
+import_feed = import_module(
+    "abx_plugins.plugins.importer_rss.commands.import"
+).import_feed
 
 ALERTS_URL = "https://www.google.com/alerts/feeds/synthetic-account/synthetic-alert"
 PUBLISHER_URL = "https://example.org/story?part=1&lang=en#section"

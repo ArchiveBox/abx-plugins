@@ -96,10 +96,5 @@
     }
   },
   "x-auto-run": false,
-  "hidden": true,
-  "commands": {
-    "configure-gallery": [
-      "runtime.py"
-    ]
-  }
+  "hidden": true
 }

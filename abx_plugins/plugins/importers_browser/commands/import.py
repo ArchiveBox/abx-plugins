@@ -25,7 +25,7 @@ from abx_plugins.plugins.browserharness.runtime import (
     task_tab,
 )
 
-PLUGIN = Path(__file__).parent
+PLUGIN = Path(__file__).parents[1]
 
 
 @contextmanager

@@ -7,11 +7,6 @@
   "required_plugins": [
     "base"
   ],
-  "commands": {
-    "import": [
-      "importer.py"
-    ]
-  },
   "importers": {
     "kagi": {
       "title": "Kagi Search Results",

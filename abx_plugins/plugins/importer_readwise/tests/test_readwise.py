@@ -11,12 +11,16 @@ https://dev.to/duncanlew/a-guide-to-parsing-csv-files-in-go-4lp7.
 import json
 import subprocess
 import sys
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 
 from abx_plugins.plugins.base.importers import read_records
-from abx_plugins.plugins.importer_readwise.importer import document_item
+
+document_item = import_module(
+    "abx_plugins.plugins.importer_readwise.commands.import"
+).document_item
 
 EXAMPLE = json.loads(
     (Path(__file__).parents[1] / "examples/reader-list.json").read_text(),
@@ -40,7 +44,11 @@ def test_public_reader_csv_batches_and_dates(httpserver):
     imported = []
     for has_more, count in ((True, 2), (False, 2), (False, 0)):
         result = subprocess.run(
-            [sys.executable, "-m", "abx_plugins.plugins.importer_readwise.importer"],
+            [
+                sys.executable,
+                "-m",
+                "abx_plugins.plugins.importer_readwise.commands.import",
+            ],
             input=json.dumps(request),
             capture_output=True,
             text=True,
@@ -77,7 +85,7 @@ def execute(httpserver, *, action="import", checkpoint=None):
         "checkpoint": checkpoint or {},
     }
     result = subprocess.run(
-        [sys.executable, "-m", "abx_plugins.plugins.importer_readwise.importer"],
+        [sys.executable, "-m", "abx_plugins.plugins.importer_readwise.commands.import"],
         input=json.dumps(request),
         capture_output=True,
         text=True,

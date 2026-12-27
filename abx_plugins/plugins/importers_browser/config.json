@@ -11,11 +11,6 @@
     "browserharness",
     "stagehand"
   ],
-  "commands": {
-    "import": [
-      "importer.py"
-    ]
-  },
   "importers": {
     "x_posts": {
       "provider": "X",

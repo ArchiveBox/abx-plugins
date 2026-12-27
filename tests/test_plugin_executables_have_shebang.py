@@ -12,7 +12,7 @@ SCRIPT_SUFFIXES = {".py", ".js", ".sh"}
 
 
 def _iter_plugin_entrypoints() -> list[Path]:
-    """Return hooks and manifest commands users can launch through abx-dl."""
+    """Return hooks and commands users can launch through abx-dl."""
     entrypoints = {
         path
         for path in PLUGINS_ROOT.rglob("on_*.*")
@@ -20,6 +20,11 @@ def _iter_plugin_entrypoints() -> list[Path]:
         and path.suffix in SCRIPT_SUFFIXES
         and "tests" not in path.parts
     }
+    entrypoints.update(
+        path
+        for path in PLUGINS_ROOT.glob("*/commands/*")
+        if path.is_file() and path.suffix in SCRIPT_SUFFIXES
+    )
     for config_path in PLUGINS_ROOT.glob("*/config.json"):
         config = json.loads(config_path.read_text(encoding="utf-8"))
         for command in config.get("commands", {}).values():
