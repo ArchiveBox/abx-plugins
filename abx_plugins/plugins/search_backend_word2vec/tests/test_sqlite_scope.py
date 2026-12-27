@@ -1,12 +1,17 @@
+import asyncio
 import json
 import os
 import sqlite3
 import subprocess
 import sys
 from contextlib import closing
+from pathlib import Path
 from uuid import uuid4
 
-from abx_plugins.plugins.base.testing import install_required_binary_from_config
+from abxbus import EventBus
+from abxpkg.binary_service import BinaryEvent, BinaryRequestEvent, BinaryService
+
+from abx_plugins.plugins.base.testing import get_hydrated_required_binary
 from abx_plugins.plugins.search_backend_word2vec import search
 from abx_plugins.plugins.search_backend_word2vec.app import search_scope_sqlite
 
@@ -20,11 +25,27 @@ def test_sqlite_scope_ranks_only_matching_embeddings(tmp_path):
         "SEARCH_BACKEND_WORD2VEC_ENABLED": "true",
         "SEARCH_BACKEND_WORD2VEC_MODEL": "BrowserVec built-in",
     }
-    install_required_binary_from_config(
-        search.PLUGIN_DIR,
-        "archivebox-word2vec-runtime",
-        env,
-    )
+
+    async def prepare():
+        # A restored runner skips its install script, so Node must be an
+        # explicit dependency. Prepare both using the host's normal cache.
+        bus = EventBus()
+        BinaryService(bus, lib_dir=Path(env["ABXPKG_LIB_DIR"]), base_env=env)
+        try:
+            for name in ("node", "archivebox-word2vec-runtime"):
+                spec = get_hydrated_required_binary(search.PLUGIN_DIR, name, env)
+                request = await bus.emit(BinaryRequestEvent(**spec)).now()
+                assert await bus.find(
+                    BinaryEvent,
+                    child_of=request,
+                    past=True,
+                    future=False,
+                )
+        finally:
+            await bus.wait_until_idle()
+            await bus.destroy(clear=False)
+
+    asyncio.run(prepare())
     # Exercise the installed browservec runtime and indexer through their
     # normal environment, without changing the test runner's configuration.
     good, other, outside = (uuid4().hex for _ in range(3))
@@ -40,7 +61,9 @@ def test_sqlite_scope_ranks_only_matching_embeddings(tmp_path):
             "-c",
             "import json,sys; from abx_plugins.plugins.search_backend_word2vec.search import index_text, rank"
             "\nfor key, text in json.loads(sys.argv[1]).items(): index_text(key, text)"
-            "\nprint(json.dumps(rank(sys.argv[2], sys.argv[3:], 1)))",
+            "\nprint(json.dumps(rank(sys.argv[2], sys.argv[3:], 1)))"
+            # A validated request should never start provider discovery.
+            "\nassert 'abxpkg.binary' not in sys.modules",
             json.dumps(texts),
             query,
             good,
