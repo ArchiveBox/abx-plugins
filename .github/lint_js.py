@@ -46,6 +46,11 @@ with TemporaryDirectory(dir=".") as tmp:
         + "\n".join(path.read_text().removeprefix('"use strict";') for path in graph),
     )
     scripts = [str(combined)]
+    # The paper viewer includes two classic scripts in the renderer's
+    # closure. Lint the fragments with their actual callers and bindings.
+    paper = viewer.parent / "citationgraph/static/paper.js"
+    embed = viewer / "static/embed.js"
+    renderer_template = viewer / "templates/embed.html"
     paths = subprocess.check_output(["git", "ls-files", "-z"], text=True).split("\0")
     for name in paths:
         path = Path(name)
@@ -58,7 +63,7 @@ with TemporaryDirectory(dir=".") as tmp:
             "abx_plugins/plugins/caddl/static/model-viewer/three.bundle.js",
         }:
             continue
-        if path in graph:
+        if path in graph or path in (paper, embed, renderer_template):
             continue
         if re.search(r"\.[cm]?[jt]sx?$", name):
             scripts.append(name)
@@ -77,6 +82,22 @@ with TemporaryDirectory(dir=".") as tmp:
             ).read_text()
         if '{% include "hub/web/verify.mjs" %}' in source:
             source += (path.parent.parent / "hub/web/verify.mjs").read_text()
+        if '{% include "static/paper.js" %}' in source:
+            source = source.replace(
+                '{% include "static/paper.js" %}',
+                paper.read_text(),
+            )
+            renderer = inline_scripts(renderer_template.read_text())
+            renderer = renderer.replace(
+                "{{ quadtree|safe }}",
+                "const d3 = globalThis.d3;",
+            )
+            renderer = renderer.replace(
+                "{{ zoom|safe }}",
+                (viewer / "static/zoom.js").read_text(),
+            )
+            renderer = renderer.replace("{{ embed|safe }}", embed.read_text())
+            source = combined.read_text() + "\n" + renderer + "\n" + source
         if source:
             # Django's context is only available at render time. Keep the
             # surrounding JS expressions and block bodies visible to Oxlint.

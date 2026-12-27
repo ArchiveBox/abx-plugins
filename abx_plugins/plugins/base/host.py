@@ -58,7 +58,14 @@ class Host(Protocol):
 
     def can_view_snapshots(self, request: Any) -> bool: ...
 
-    def collection_matches(self, request: Any, *, query: str, ids: list[str], domains: list[str]) -> list[str]: ...
+    def collection_matches(
+        self,
+        request: Any,
+        *,
+        query: str,
+        ids: list[str],
+        domains: list[str],
+    ) -> list[str]: ...
 
     def outlink_records(
         self,

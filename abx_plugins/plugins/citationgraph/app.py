@@ -47,7 +47,9 @@ def identifier(url):
             return "https://doi.org/" + normalize_identifier(doi).lower()
         if arxiv := extract_arxiv_id_from_url(url):
             return "https://doi.org/10.48550/arxiv." + re.sub(
-                r"v\d+$", "", arxiv.lower()
+                r"v\d+$",
+                "",
+                arxiv.lower(),
             )
         if re.fullmatch(r"https?://openalex\.org/W\d+", url, re.I):
             return "https://openalex.org/" + url.rsplit("/", 1)[1].upper()
@@ -123,7 +125,10 @@ def neighbors(host, request, paper, pk):
     hits = []
     if query:
         for row in host.collection_records(
-            request, query=query, outputs=("citationgraph",), limit=32
+            request,
+            query=query,
+            outputs=("citationgraph",),
+            limit=32,
         )["records"]:
             key = str(row["id"])
             if key.replace("-", "") != pk and (
@@ -140,7 +145,9 @@ def neighbors(host, request, paper, pk):
     ids = [key for key in ids if "citationgraph" in rows[key]["outputs"]]
     files = (
         host.snapshot_output_files(
-            request, ids=ids[:8], paths=["citationgraph/works.json"]
+            request,
+            ids=ids[:8],
+            paths=["citationgraph/works.json"],
         )
         if ids
         else {}
@@ -161,7 +168,8 @@ def neighbors(host, request, paper, pk):
             try:
                 work = json.loads(files[key][1])[0]
                 if not isinstance(work, dict) or not isinstance(
-                    work.get("authorships"), list
+                    work.get("authorships"),
+                    list,
                 ):
                     raise ValueError("Invalid saved work")
                 # A saved bibliography alone doesn't identify its containing article.
@@ -182,7 +190,7 @@ def neighbors(host, request, paper, pk):
                     or (a.get("raw_orcid") or a["author"].get("orcid")) in orcids
                 ]
                 shared_refs = len(
-                    references.intersection(work.get("referenced_works", []))
+                    references.intersection(work.get("referenced_works", [])),
                 )
                 item.update(
                     title=work.get("title") or item["title"],
@@ -220,7 +228,9 @@ def view(request, pk, *, host):
     # Never grant a snapshot origin access to a signed-in viewer's library.
     # Read only the fixed output under the current user's collection scope.
     files = host.snapshot_output_files(
-        request, ids=[pk], paths=["citationgraph/works.json"]
+        request,
+        ids=[pk],
+        paths=["citationgraph/works.json"],
     )
     if not files:
         raise Http404
@@ -239,7 +249,8 @@ def view(request, pk, *, host):
         return JsonResponse(neighbors(host, request, works[index], pk))
     engine = Engine.get_default()
     template = Engine(
-        dirs=[str(Path(__file__).parent), *engine.dirs], libraries=engine.libraries
+        dirs=[str(Path(__file__).parent), *engine.dirs],
+        libraries=engine.libraries,
     ).get_template("templates/full.html")
     return HttpResponse(
         template.render(
@@ -251,7 +262,7 @@ def view(request, pk, *, host):
                     "paper_index": index,
                     "neighbors": neighbors(host, request, works[index], pk),
                     "snapshot_details_url": reverse("Snapshot", args=[pk]),
-                }
-            )
-        )
+                },
+            ),
+        ),
     )

@@ -1500,7 +1500,10 @@ def test_verify_chrome_available():
 def test_chrome_launch_sandbox(tmp_path, in_docker, sandbox, enabled):
     """Headless Chrome uses the Docker default unless explicitly configured."""
     env = _isolated_test_env(
-        tmp_path, IN_DOCKER=in_docker, CHROME_HEADLESS="true", DISPLAY=""
+        tmp_path,
+        IN_DOCKER=in_docker,
+        CHROME_HEADLESS="true",
+        DISPLAY="",
     )
     if sandbox is None:
         env.pop("CHROME_SANDBOX", None)
@@ -1511,7 +1514,9 @@ def test_chrome_launch_sandbox(tmp_path, in_docker, sandbox, enabled):
     chrome_launch_process = None
     try:
         chrome_launch_process, _cdp_url = launch_chromium_session(
-            env, chrome_dir, "test-sandbox"
+            env,
+            chrome_dir,
+            "test-sandbox",
         )
         cmd_contents = (chrome_dir / "cmd.sh").read_text()
         assert "--headless=new" in cmd_contents, cmd_contents

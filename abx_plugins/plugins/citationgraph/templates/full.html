@@ -1,4 +1,4 @@
-{% load core_tags networkgraph %}<!doctype html>
+{% load core_tags %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -43,7 +43,7 @@
   </article></div>
 </main>
 <template id="networkgraph-styles">
-  <style>{% networkgraph_styles %}
+  <style>
   html{color-scheme:light dark}
   #plot .pageNode.indexed{border-radius:50%}
   #plot .pageNode.indexed:hover{background:var(--color)}
@@ -57,18 +57,16 @@
   {{ works|json_script:"saved-papers" }}
   {{ neighbors|json_script:"saved-links" }}
 {% endif %}
-<script>
-{% networkgraph_script %}
-</script>
+{% plugin_ui "networkgraph" "embed" %}
 <script>
 (() => {
   const paperIndex = {{ paper_index|default:0 }};
+  let adminURL = null, collectionURL = null;
   {% if not STATIC_EXPORT %}
   {% admin_base_url as admin %}
-  const adminURL = new URL('{{ admin|escapejs }}' || '/', location.href);
-  const collectionURL = new URL('{% url "citationgraph-paper" snapshot.pk as href %}{{ href|escapejs }}' || location.pathname, adminURL);
-  {% else %}
-  const adminURL = null, collectionURL = null;
+  adminURL = new URL('{{ admin|escapejs }}' || '/', location.href);
+  {% url "citationgraph-paper" snapshot.pk as href %}
+  collectionURL = new URL('{{ href|escapejs }}' || location.pathname, adminURL);
   {% endif %}
   const output = new URL('{{ output_path|default:"works.json"|escapejs }}', location.href);
   const directory = '{{ directory_query|default:"?files=1"|escapejs }}';

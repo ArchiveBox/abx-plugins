@@ -3,6 +3,7 @@
 const window = frame.contentWindow, document = frame.contentDocument;
 const measure = document.createElement("canvas").getContext("2d"), clusterIndex = null;
 let layout, zo = 1, dx = 0, dy = 0;
+document.head.append(frame.ownerDocument.getElementById("networkgraph-css").content.cloneNode(true));
 document.head.append(frame.ownerDocument.getElementById("networkgraph-styles").content.cloneNode(true));
 document.body.innerHTML = '<div id="plot" style="height:100vh"><div id="detail"></div><div id="zoom"><button id="plus" aria-label="Zoom in">+</button><button id="minus" aria-label="Zoom out">−</button><button id="fit">Fit</button></div><div id="caption"></div></div>';
 bindZoom();

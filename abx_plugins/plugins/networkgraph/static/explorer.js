@@ -981,3 +981,50 @@ function bind() {
     }
   }).observe($("plot"));
 }
+
+// Only the collection explorer has routes and domain navigation. Keep these
+// actions out of the zoom code embedded in standalone paper previews.
+function resetZoom(zooming = false) {
+  if (!zooming) cancelZoom();
+  requestNumber++;
+  openingDomain = false;
+  $("plot").removeAttribute("aria-busy");
+  clearTimeout(panTimer);
+  stopMotion();
+  domainView = null;
+  zo = 1;
+  dx = dy = 0;
+  $("detail").replaceChildren();
+  sprites.clear();
+  $("morePages").hidden = true;
+  $("detail").hidden = true;
+  $("plot").classList.remove("closeup");
+}
+function prepareZoom() {
+  initDrag();
+  $("resetNodes").hidden = !pins().size;
+  if (inDetail()) {
+    paint();
+    return;
+  }
+  layout.back = $("back").disabled;
+  paint();
+}
+function restorePosition(scene) {
+  if (layout !== scene) return;
+  const opts = options();
+  const host = opts.get("zoom") || opts.get("domain");
+  const d = hostIndex.get(host);
+  if (!inDetail() && d != null && scope.byHost.has(d)) {
+    return zoomDomain(d, opts);
+  }
+  if (opts.has("center") || opts.has("map") || opts.has("x") || opts.has("y")) {
+    zo = clamp(Number(opts.get("map")) || 1, inDetail() ? 0.65 : 1, inDetail() ? 3 : 40);
+    const center = hostIndex.get(opts.get("center"));
+    const anchor = inDetail() ? null : mapPoint(center);
+    if (anchor && scene.graph) scene.graph.focused = scene.graph.nodes.get(center);
+    dx = scene.w * (0.5 + clamp(Number(opts.get("x")) || 0, -zo / 2, zo / 2)) - (anchor?.x ?? scene.w / 2) * zo;
+    dy = scene.h * (0.5 + clamp(Number(opts.get("y")) || 0, -zo / 2, zo / 2)) - (anchor?.y ?? scene.h / 2) * zo;
+    paint();
+  }
+}

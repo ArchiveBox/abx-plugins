@@ -154,7 +154,8 @@ def request_json(url: str, deadline: float, *, singleton: bool = True):
     from urllib.request import urlopen
 
     req = build_request(
-        url, headers={"User-Agent": resolve_user_agent(CONFIG.model_dump())}
+        url,
+        headers={"User-Agent": resolve_user_agent(CONFIG.model_dump())},
     )
     # The other metadata providers must never receive the OpenAlex key.
     if (
@@ -162,7 +163,8 @@ def request_json(url: str, deadline: float, *, singleton: bool = True):
         and CONFIG.CITATIONGRAPH_OPENALEX_API_KEY
     ):
         req.add_unredirected_header(
-            "Authorization", "Bearer " + CONFIG.CITATIONGRAPH_OPENALEX_API_KEY
+            "Authorization",
+            "Bearer " + CONFIG.CITATIONGRAPH_OPENALEX_API_KEY,
         )
     try:
         with urlopen(req, timeout=remaining(deadline)) as response:
@@ -174,7 +176,11 @@ def request_json(url: str, deadline: float, *, singleton: bool = True):
 
 
 def lookup(
-    field: str, ids: list[str], deadline: float, *, titles_only=False
+    field: str,
+    ids: list[str],
+    deadline: float,
+    *,
+    titles_only=False,
 ) -> list[dict]:
     # A paper already has a unique identifier. Avoid spending a list query
     # on every capture, but keep bibliographies batched in a single request.
@@ -195,7 +201,9 @@ def lookup(
     else:
         params.update(filter=field + ":" + "|".join(ids), per_page=str(MAX_WORKS))
     payload = request_json(
-        endpoint + "?" + urlencode(params), deadline, singleton=len(ids) == 1
+        endpoint + "?" + urlencode(params),
+        deadline,
+        singleton=len(ids) == 1,
     )
     if payload is None:
         return []
@@ -214,14 +222,16 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
     with ThreadPoolExecutor(max_workers=3) as pool:
         alex = pool.submit(lookup, "doi", [doi], deadline)
         crossref = pool.submit(
-            request_json, "https://api.crossref.org/works/" + path, deadline
+            request_json,
+            "https://api.crossref.org/works/" + path,
+            deadline,
         )
         incoming = pool.submit(
             request_json,
             "https://api.opencitations.net/index/v2/citations/doi:" + path,
             deadline,
         )
-        works = alex.result()
+        works: list[dict] = alex.result()
         metadata = (crossref.result() or {}).get("message", {})
         citations = incoming.result() or []
 
@@ -240,16 +250,17 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
                             "display_name": author.get("name")
                             or " ".join(
                                 filter(
-                                    None, [author.get("given"), author.get("family")]
-                                )
-                            )
+                                    None,
+                                    [author.get("given"), author.get("family")],
+                                ),
+                            ),
                         },
                         "raw_orcid": author.get("ORCID"),
                     }
                     for author in metadata.get("author", [])
                 ],
                 "referenced_works": [],
-            }
+            },
         ]
     if works:
         paper = works[0]
@@ -288,7 +299,7 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
             from html import unescape
 
             paper["abstract"] = unescape(
-                re.sub(r"<[^>]+>", " ", metadata["abstract"])
+                re.sub(r"<[^>]+>", " ", metadata["abstract"]),
             ).strip()
         # Source objects include institution trees and full license records.
         # Store just the links and names needed to find alternative copies.
@@ -307,7 +318,7 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
             # Do not associate an ORCID by author order alone.
             if (
                 name := " ".join(
-                    filter(None, (author.get("given"), author.get("family")))
+                    filter(None, (author.get("given"), author.get("family"))),
                 )
             ) and name.casefold() == (
                 authorship["author"].get("display_name") or ""
@@ -342,7 +353,7 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
                     "https://doi.org/" + value.lower()
                     for value in values
                     if value and DOI.fullmatch(value) and value.lower() != doi.lower()
-                )
+                ),
             )
     return works
 
@@ -375,7 +386,10 @@ def resolve_titles(works, deadline, include_references):
     ][:MAX_WORKS]
     if ids:
         for work in lookup(
-            "openalex", ids, deadline, titles_only=not include_references
+            "openalex",
+            ids,
+            deadline,
+            titles_only=not include_references,
         ):
             remember(work)
             # Related works are labels, never new capture targets.
@@ -485,7 +499,9 @@ def main(url: str, depth: int):
             # Upgrade older cached metadata without repeating its provider
             # lookups or expanding the list of authors queued for capture.
             resolve_titles(
-                works, deadline, not cached and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES
+                works,
+                deadline,
+                not cached and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES,
             )
             cached = False
         records = profiles(works, depth)

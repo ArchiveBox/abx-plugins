@@ -679,6 +679,12 @@ jobs:
           fi
 
 
+      # Ubuntu restricts unprivileged user namespaces. Use the sandbox
+      # distributed with the test browser, as in the provider workflow.
+      - name: Install the matching Chrome sandbox helper
+        if: runner.environment == 'github-hosted' && matrix.test.shared_chrome_runtime && !inputs.replay_tests
+        run: uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
+
       # Browser installation can require privileged APT dependencies. Resolve
       # those before the test namespace disables privilege escalation; the
       # browser tests themselves still use only the offline proxy.
@@ -705,6 +711,9 @@ jobs:
       - name: Run ${{ matrix.test.path }}
         env:
           CHROME_HEADLESS: "True"
+          # The NAS workers are containers. Replay also disallows setuid
+          # helpers inside its offline namespace.
+          CHROME_SANDBOX: ${{ (runner.environment == 'self-hosted' || inputs.replay_tests) && 'false' || 'true' }}
           TEST_PATHS: ${{ join(matrix.test.paths, ' ') }}
           CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           REPLAY_TESTS: ${{ inputs.replay_tests }}

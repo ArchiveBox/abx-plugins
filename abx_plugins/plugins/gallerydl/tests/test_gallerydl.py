@@ -322,7 +322,8 @@ def test_real_gallery_url(httpserver):
         b"\xff\xda\x00\x08\x01\x01\x00\x00?\x00\x2a\xcf\xff\xd9"
     )
     httpserver.expect_request(
-        image_path, headers={"Cookie": "color=blue"}
+        image_path,
+        headers={"Cookie": "color=blue"},
     ).respond_with_data(
         image_bytes,
         content_type="image/jpeg",

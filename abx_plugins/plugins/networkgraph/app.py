@@ -239,8 +239,11 @@ def graph_response(request, *, host, config, data, asset):
                 return JsonResponse({}, status=501)
             result = {
                 "matches": host.collection_matches(
-                    request, query=query, ids=ids, domains=domains
-                )
+                    request,
+                    query=query,
+                    ids=ids,
+                    domains=domains,
+                ),
             }
         elif scan == "search":
             domain = request.GET.get("domain", "")
