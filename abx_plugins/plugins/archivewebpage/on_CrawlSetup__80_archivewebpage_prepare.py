@@ -35,7 +35,7 @@ source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
 if version != "0.17.5":
     raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.5")
-destination = personas / ".archivewebpage" / f"{version}-service-workers10"
+destination = personas / ".archivewebpage" / f"{version}-service-workers11"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
 # rebuilding the multi-megabyte script. Keep the full patch checks for
@@ -51,13 +51,18 @@ def prepare_extension() -> str:
     # ArchiveWeb.page 0.17.5 normalizes sha-256: to sha256: before looking
     # up deduplicated bodies in IndexedDB. Store them under that same key
     # or WACZ export silently drops responses larger than 1024 bytes.
-    # The third argument sets the label while Web Crypto still uses SHA-256.
-    old_digest = '(0,vt.Yl)(e.payload,"sha-256")'
+    # Inline responses otherwise get a different CDX label (sha-256:) at
+    # export than their WARC-Payload-Digest (sha256:). Set the digest here
+    # without changing the later size check for separate payload storage.
+    old_digest = 'e.payload&&e.payload.length>this.minDedupSize&&(e.digest||(e.digest=await(0,vt.Yl)(e.payload,"sha-256")))'
     if script.count(old_digest) != 1:
         raise RuntimeError(
             "ArchiveWeb.page payload digest patch does not match pinned release",
         )
-    script = script.replace(old_digest, '(0,vt.Yl)(e.payload,"sha-256","sha256")')
+    script = script.replace(
+        old_digest,
+        'e.payload&&(e.digest||(e.digest=await(0,vt.Yl)(e.payload,"sha-256","sha256")))',
+    )
     # V8's crawl seed deliberately repeats Math.random() after a worker restart.
     # AWP uses that RNG for persistent collection IDs: a restarted worker can
     # overwrite an existing collection instead of creating a new one. Storage
@@ -265,7 +270,7 @@ if pinned:
         prepare_extension()
     with (destination / "bg.js").open("rb") as worker:
         matches = hashlib.file_digest(worker, "sha256").hexdigest() == (
-            "e6e6672d7ecf0d9d968f85d3db0cfc8009adabd86836f959ad3ff32fa0e318fc"
+            "982b2ee6924328cc2028c942419d138965539748f7e884ef04d989bdff6b4a40"
         )
 else:
     expected = prepare_extension()

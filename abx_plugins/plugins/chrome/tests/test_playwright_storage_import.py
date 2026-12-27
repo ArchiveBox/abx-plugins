@@ -48,16 +48,19 @@ def test_native_playwright_indexeddb_merge_preserves_existing_records(
                 const db = await new Promise((resolve,reject) => {request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
                 await new Promise((resolve,reject) => {
                     const tx = db.transaction('records','readwrite');
-                    tx.objectStore('records').put({id:1, name:'incoming', date:new Date('2024-01-01'), bytes:new Uint8Array([1,2,3]), nested:{ok:true}});
+                    const nested = {ok:true};
+                    tx.objectStore('records').put({
+                        id:1, name:'incoming', date:new Date('2024-01-01'), bytes:new Uint8Array([1,2,3]), nested,
+                        groups: new Map([[nested, new Set(['saved'])]]), items: [nested],
+                    });
                     tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
                 });db.close();
             }""")
             auth = tmp_path / "playwright-state.json"
             context.storage_state(path=auth, indexed_db=True)
             state = json.loads(auth.read_text())
-            assert state["origins"][0]["indexedDB"][0]["stores"][0]["records"][0][
-                "valueEncoded"
-            ]
+            incoming = state["origins"][0]["indexedDB"][0]["stores"][0]["records"][0]
+            assert incoming["valueEncoded"]
             page.evaluate("""async () => {
                 localStorage.setItem('keep', 'existing');
                 const request=indexedDB.open('native-playwright');
@@ -98,11 +101,20 @@ finally{browser.disconnect();}})().catch(error=>{console.error(error);process.ex
                 timeout=60,
             )
             assert result.returncode == 0, result.stderr
+            # Compare the full native export, including references and the Map
+            # and Set entries preserved by newer Playwright versions.
+            exported = tmp_path / "restored-state.json"
+            context.storage_state(path=exported, indexed_db=True)
+            restored = json.loads(exported.read_text())
+            assert (
+                restored["origins"][0]["indexedDB"][0]["stores"][0]["records"][0]
+                == incoming
+            )
             actual = page.evaluate("""async () => {
                 const request=indexedDB.open('native-playwright');
                 const db=await new Promise(resolve=>request.onsuccess=()=>resolve(request.result));
                 const records=await new Promise(resolve=>db.transaction('records').objectStore('records').getAll().onsuccess=e=>resolve(e.target.result));db.close();
-                return {records:records.map(record=>({...record,date:record.date?.toISOString(),bytes:record.bytes?Array.from(record.bytes):undefined})),keep:localStorage.getItem('keep'),login:localStorage.getItem('login')};
+                return {records:records.map(({groups, items, ...record})=>({...record,date:record.date?.toISOString(),bytes:record.bytes?Array.from(record.bytes):undefined})),keep:localStorage.getItem('keep'),login:localStorage.getItem('login')};
             }""")
             assert actual["records"] == [
                 {

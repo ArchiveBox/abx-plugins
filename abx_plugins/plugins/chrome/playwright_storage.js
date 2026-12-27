@@ -4,6 +4,26 @@
 async function restorePlaywrightStorage(databases) {
   function decode(value, refs = new Map()) {
     if (!value || typeof value !== 'object') return value;
+    // New Playwright exports encode containers as tagged arrays. References
+    // are one-based in traversal order, so register each container before its
+    // children. Older storageState files carry explicit IDs on object wrappers.
+    if (Array.isArray(value)) {
+      const tag = value[0];
+      const pairs = tag === 'o' || tag === 'm';
+      if ((!pairs && tag !== 'a' && tag !== 's') || (pairs && value.length % 2 !== 1))
+        throw new Error('Invalid encoded IndexedDB container');
+      const result = tag === 'a' ? [] : tag === 'm' ? new Map() : tag === 's' ? new Set() : {};
+      refs.set(refs.size + 1, result);
+      for (let i = 1; i < value.length; i += pairs ? 2 : 1) {
+        if (tag === 'a') result.push(decode(value[i], refs));
+        else if (tag === 's') result.add(decode(value[i], refs));
+        else if (tag === 'm') result.set(decode(value[i], refs), decode(value[i + 1], refs));
+        else Object.defineProperty(result, value[i], {
+          value: decode(value[i + 1], refs), enumerable: true, writable: true, configurable: true,
+        });
+      }
+      return result;
+    }
     if ('ref' in value) return refs.get(value.ref);
     if ('v' in value) return {undefined: undefined, null: null, NaN, Infinity, '-Infinity': -Infinity, '-0': -0}[value.v];
     if ('d' in value) return new Date(value.d);
