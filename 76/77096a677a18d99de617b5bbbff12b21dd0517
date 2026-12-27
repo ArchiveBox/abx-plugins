@@ -1,23 +1,21 @@
-tests/test_plugin_config_metadata.py
-  s_4d6a7b300b69d1::t_a75318b8701fce 170-192
 abx_plugins/plugins/autosummary/config.json
-  s_4d6a7b300b69d1::t_93413abe94fdf6 65
+  s_5322c8a721b9a7::t_917738fb2ae229 65
 abx_plugins/plugins/autotag/config.json
-  s_4d6a7b300b69d1::t_fd1f41d4a8879d 78
+  s_5322c8a721b9a7::t_909c405fd3463a 78
 abx_plugins/plugins/liteparse/config.json
-  s_4d6a7b300b69d1::t_168855ff80b118 3,248
-abx_plugins/plugins/liteparse/templates/full.html
-  s_4d6a7b300b69d1::t_2946a70125dcc0 4,9
+  s_5322c8a721b9a7::t_3114759d9a0144 3,248
 abx_plugins/plugins/liteparse/templates/icon.html
-  s_4d6a7b300b69d1::t_8662ea85879007 4
+  s_4d6a7b300b69d1::t_5c9c0fa699c436 4
 abx_plugins/plugins/opentimestamps/config.json
-  s_4d6a7b300b69d1::t_d38088524104d8 28
+  s_5322c8a721b9a7::t_820b3c484fd03d 28
 abx_plugins/plugins/pdftoppm/config.json
-  s_4d6a7b300b69d1::t_18fcdc0a248671 52-53
+  s_5322c8a721b9a7::t_f19a0ad925329d 52-53
+tests/test_plugin_config_metadata.py
+  s_5322c8a721b9a7::t_79c3b4c3772f05 170-192
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "7677096a677a18d99de617b5bbbff12b21dd0517",
   "prompts": {},
   "sessions": {
@@ -25,6 +23,14 @@ abx_plugins/plugins/pdftoppm/config.json
       "agent_id": {
         "tool": "codex",
         "id": "01a272ef-37d3-79b0-b2d4-1ce6e405f186",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_5322c8a721b9a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b4b2-f7a1-7e02-b74c-0356f28aa81f",
         "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
