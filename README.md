@@ -90,7 +90,7 @@ not import or require `archivebox` or `abx-dl`.
 | `snapshot_thumbnail_cards` | List of `{archive_result_name, order}` entries selecting existing card templates for list/grid previews. |
 | `icon_hidden`, `card_hidden`, `card_interactive` | Hide icons, hide cards, or allow interactive cards respectively; booleans default to `false`. |
 | `output_extension_preference` | Ordered lists of equivalent file extensions, e.g. `[[".html", ".htm"], [".txt"]]`. |
-| `snapshot_<role>` / `snapshot_<role>_order` | Boolean participation and integer priority (default `0`, lower first, then plugin name). Roles include `list_icon`, `primary_preview`, `title_source`, `html_page`, `live_preview`, `file_inventory`. |
+| `snapshot_<role>` / `snapshot_<role>_order` | Boolean participation and integer priority (lower first, then plugin name). Setting `snapshot_canonical_html_order` selects HTML for the original URL and HTML export. Setting `snapshot_initial_preview_order` selects the first preview on the snapshot detail page. Other roles include `list_icon`, `primary_preview`, `title_source`, `live_preview`, `files`. |
 | `snapshot_live_preview_route` | Registered Django URL name accepting `snapshot_id`. |
 | `static_assets` | Format → relative asset paths; an export uses one provider's complete bundle. |
 | `document_patterns` | MIME type → snapshot-relative path globs handled by `rewrite_document`. |
@@ -106,6 +106,7 @@ Presentation functions are optional:
 - `serve_static_asset_response(path, config, response_factory) -> response | None`.
 - `render_full_response(filename, output_path, *, source_path=None, static_base, fallback_url="", last_modified="", etag="", cache_control="", content_encoding="") -> (body, content_type, headers) | None`. A source `etag` enables persistent replay payload caching and reuse of parsed WACZ metadata; changing it invalidates both. It must not be returned as the generated viewer HTML's ETag.
 - `rewrite_document(text, *, snapshot_root, rel_path, content_type, page_url=None, document_url=None, source_text=None) -> (text, replacement_count)`.
+- `documents.py` can define `get_snapshot_canonical_html(*, snapshot_root, url, output_str, output_files)` to yield saved paths in preference order. By default ArchiveBox tries the result’s `output_str`, then `default_output_path`. Only include files representing the original URL.
 - `saved_page_roots(snapshot_root, url) -> list[str] | tuple[str, ...]`: relative directories inside the snapshot.
 - `saved_resource_path(snapshot_root, rel_path) -> str | None` returns the snapshot-relative path of a saved asset when a browser requests a missing sibling of a replayed file.
 

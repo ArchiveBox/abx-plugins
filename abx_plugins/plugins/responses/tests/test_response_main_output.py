@@ -10,6 +10,7 @@ from abx_plugins.plugins.base.testing import (
     wait_for_file,
 )
 from abx_plugins.plugins.base.utils import captured_document_path
+from abx_plugins.plugins.responses.documents import get_snapshot_canonical_html
 from abx_plugins.plugins.responses.tests.test_responses import (
     CHROME_NAVIGATE_HOOK,
     RESPONSES_HOOK,
@@ -97,6 +98,20 @@ def test_main_output_is_saved_document_with_larger_child_frame(
         )
         assert selected == output / main_record["path"]
         assert selected.read_bytes() == main
+        for output_str in (result["output_str"], "", "2 responses"):
+            paths = get_snapshot_canonical_html(
+                snapshot_root=output.parent,
+                url=url,
+                output_str=output_str,
+            )
+            assert output.parent / next(paths) == selected
+        assert not list(
+            get_snapshot_canonical_html(
+                snapshot_root=output.parent,
+                url=url + "?other=1",
+                output_str="",
+            ),
+        )
 
 
 def test_source_parsers_use_first_main_document_after_reload(tmp_path, httpserver):

@@ -47,10 +47,11 @@
   },
   "category": "main",
   "display_order": 40,
+  "snapshot_initial_preview_order": 0,
   "snapshot_output_group": "html",
   "snapshot_output_order": 1,
   "snapshot_display_name": "SingleFile",
   "archive_result_aliases": ["chrome_extension_singlefile"],
-  "snapshot_html_page": true,
-  "snapshot_html_page_order": 0
+  "default_output_path": "singlefile.html",
+  "snapshot_canonical_html_order": 0
 }

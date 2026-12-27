@@ -66,6 +66,6 @@
   "snapshot_files": true,
   "snapshot_output_group": "article_text",
   "snapshot_output_order": 3,
-  "snapshot_html_page": true,
-  "snapshot_html_page_order": 6
+  "default_output_path": "content.html",
+  "snapshot_canonical_html_order": 7
 }

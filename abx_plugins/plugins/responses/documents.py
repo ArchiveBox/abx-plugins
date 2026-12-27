@@ -16,6 +16,25 @@ from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from abx_plugins.plugins.base.html import Resources
 
 
+def get_snapshot_canonical_html(
+    *,
+    snapshot_root: Path,
+    url: str,
+    output_str: str,
+    **kwargs,
+):
+    """Prefer the captured navigation. Older results sometimes only stored a count."""
+    from abx_plugins.plugins.base.utils import captured_document_path
+
+    if output_str.lower().endswith((".html", ".htm", ".xhtml")):
+        yield output_str
+    # Reading the index can be expensive on remote storage. Only consult it
+    # when the result has no usable path or the recorded file is missing.
+    path = captured_document_path(snapshot_root, url)
+    if path:
+        yield path.relative_to(snapshot_root).as_posix()
+
+
 def _encoded_responses_image_url(image_url: str, page_url: str | None) -> str | None:
     raw_url = str(image_url or "").strip()
     if not raw_url or raw_url.startswith(
