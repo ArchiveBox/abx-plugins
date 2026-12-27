@@ -1,35 +1,51 @@
-abx_plugins/plugins/wetransfer/screenshot.json
-  s_c3ced55da049e9::t_d6b1961e9b3812 3-4
-abx_plugins/plugins/browserharness/screenshot.json
-  s_c3ced55da049e9::t_d6b1961e9b3812 5
-abx_plugins/plugins/claudechrome/screenshot.json
-  s_c3ced55da049e9::t_d6b1961e9b3812 2
-abx_plugins/plugins/nextcloud/screenshot.json
-  s_c3ced55da049e9::t_d6b1961e9b3812 3-4
-abx_plugins/plugins/stagehand/screenshot.json
-  s_c3ced55da049e9::t_d6b1961e9b3812 5
-abx_plugins/plugins/networkgraph/screenshot.json
-  s_c3ced55da049e9::t_0b554ce110a059 6
-abx_plugins/plugins/microsoft365/screenshot.json
-  s_c3ced55da049e9::t_d6b1961e9b3812 3-4
-abx_plugins/plugins/chrome_screencast/screenshot.json
-  s_c3ced55da049e9::t_0b554ce110a059 2
-abx_plugins/plugins/mobilesize/screenshot.json
-  s_c3ced55da049e9::t_0b554ce110a059 2-3
 abx_plugins/plugins/bandwidth/screenshot.json
-  s_c3ced55da049e9::t_0b554ce110a059 6
+  s_cbdca2b452bda0::t_02701dcd450877 6
+abx_plugins/plugins/browserharness/screenshot.json
+  s_c3ced55da049e9::t_49f4d589c26b6c 5
+abx_plugins/plugins/chrome_screencast/screenshot.json
+  s_c3ced55da049e9::t_371df3c013ddb0 2
+abx_plugins/plugins/claudechrome/screenshot.json
+  s_c3ced55da049e9::t_c8df3d68c92754 2
+abx_plugins/plugins/microsoft365/screenshot.json
+  s_c3ced55da049e9::t_be5a5281d9ed3d 3-4
+abx_plugins/plugins/mobilesize/screenshot.json
+  s_c3ced55da049e9::t_c6de312f67fae2 2-3
+abx_plugins/plugins/networkgraph/screenshot.json
+  s_99b6746b6c0d5b::t_45df40d0bd01cd 6
+abx_plugins/plugins/nextcloud/screenshot.json
+  s_c3ced55da049e9::t_791bf2d3338cdb 3-4
+abx_plugins/plugins/stagehand/screenshot.json
+  s_c3ced55da049e9::t_2bcb3d0cd016fc 5
+abx_plugins/plugins/wetransfer/screenshot.json
+  s_c3ced55da049e9::t_6b288f899bcf3f 3-4
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "af9a5ca787524303e4328e581751187d185f5c0d",
   "prompts": {},
   "sessions": {
+    "s_99b6746b6c0d5b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a733-6650-7ac0-8504-4d09f6b9a2c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
     "s_c3ced55da049e9": {
       "agent_id": {
         "tool": "codex",
         "id": "01a23f95-2c41-79d0-b57a-4353188a0d35",
         "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
     }
