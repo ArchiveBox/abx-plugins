@@ -2,6 +2,9 @@
 
 import json
 import re
+import time
+from hashlib import sha256
+from http.client import HTTPException
 from pathlib import Path
 from uuid import UUID
 
@@ -16,7 +19,12 @@ from django.template import Context, Engine
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
-from abx_plugins.plugins.citationgraph import institutions
+from abx_plugins.plugins.citationgraph import (
+    MAX_WORKS,
+    byline_for,
+    institutions,
+    lookup,
+)
 from abx_plugins.plugins.papersdl import (
     extract_arxiv_id_from_url,
     extract_doi_from_url,
@@ -209,6 +217,73 @@ def neighbors(host, request, paper, pk):
     }
 
 
+def paper_titles(request, paper, config):
+    from django.core.cache import cache
+
+    # Accept positions in the authorized bibliography, never a client-supplied
+    # list of identifiers or a provider URL. One click is at most one batch.
+    field = request.GET["titles"]
+    if field not in ("references", "referenced_works", "citations", "related_works"):
+        raise Http404
+    links = paper.get(field) or []
+    indices = request.GET.get("indices", "").split(",")
+    if len(indices) > MAX_WORKS:
+        raise Http404
+    keys = {}
+    for value in indices:
+        if not value.isdecimal() or len(value) > 9 or int(value) >= len(links):
+            raise Http404
+        url = links[int(value)]
+        if (
+            not isinstance(url, str)
+            or len(url) > 160
+            or url in paper.get("reference_titles", {})
+        ):
+            continue
+        key = identifier(url)
+        if key:
+            keys[key] = url
+    if not keys:
+        return JsonResponse({})
+    prefix = (
+        "https://doi.org/"
+        if next(iter(keys)).startswith("https://doi.org/")
+        else "https://openalex.org/"
+    )
+    ttl = config.get("CITATIONGRAPH_CACHE_TTL", 7776000)
+    cache_keys = {
+        key: f"citationgraph:{request.user.pk}:" + sha256(key.encode()).hexdigest()
+        for key in keys
+    }
+    found = cache.get_many(cache_keys.values()) if ttl else {}
+    missing = [
+        key.removeprefix(prefix)
+        for key in keys
+        if key.startswith(prefix) and cache_keys[key] not in found
+    ]
+    if missing:
+        try:
+            results = lookup(
+                "doi" if prefix == "https://doi.org/" else "openalex",
+                missing,
+                time.monotonic() + config.get("CITATIONGRAPH_TIMEOUT", 8),
+                config=config,
+                compact=True,
+            )
+        except (OSError, HTTPException, ValueError, KeyError):
+            return JsonResponse({}, status=502)
+        for work in results:
+            for raw in (work.get("doi"), work.get("id")):
+                key = identifier(raw or "")
+                if key in keys and work.get("title"):
+                    found[cache_keys[key]] = [work["title"], byline_for(work)]
+        if ttl:
+            cache.set_many(found, timeout=None if ttl < 0 else ttl)
+    return JsonResponse(
+        {keys[k]: found[v] for k, v in cache_keys.items() if v in found},
+    )
+
+
 @never_cache
 def view(request, pk, *, host):
     from django.contrib.auth.views import redirect_to_login
@@ -244,6 +319,8 @@ def view(request, pk, *, host):
             raise Http404
     except (ValueError, TypeError):
         raise Http404
+    if "titles" in request.GET:
+        return paper_titles(request, works[index], host.request_config(request))
     if "neighbors" in request.GET:
         return JsonResponse(neighbors(host, request, works[index], pk))
     engine = Engine.get_default()

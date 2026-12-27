@@ -241,7 +241,7 @@ function archiveLinks(items) {
   return box;
 }
 
-function showGraph(p,data) {
+function showGraph(p,data,batches=[[],[],[]]) {
   $("lists").replaceChildren();
   $("inspect").replaceChildren();
   $("legend").replaceChildren();
@@ -363,6 +363,8 @@ function showGraph(p,data) {
     citations.add(pair);
     edges.push({a,b,label:"cites",weight:1,color:a===root?palette[0]:palette[1]});
   }
+  const fields=[p.references?.length?"references":"referenced_works","citations","related_works"];
+  const more=[];
   groups.forEach((items,k)=>{
     // Keep unresolved identifiers searchable without sorting or drawing
     // thousands of anonymous records. Only lay out a bounded title sample.
@@ -373,7 +375,36 @@ function showGraph(p,data) {
     }
     ranked.sort((a,b)=>b.shared-a.shared || Number(b.archived)-Number(a.archived) ||
       Number(b.local!=null)-Number(a.local!=null) || Number(!!b.byline.length)-Number(!!a.byline.length));
-    for(const [j,record] of ranked.slice(0,k===2?24:100).entries()) {
+    // Keep the initial papers visible when drilling into a bibliography.
+    // Only the current extra batch needs cards, even after thousands of hits.
+    const initial=ranked.slice(0,100);
+    const remaining=[...ranked.slice(100),...items.filter(r=>!r.caption)];
+    const batch=batches[k].length;
+    const next=remaining.slice(batch*100,batch*100+100);
+    // Keep earlier titles available to search and the complete list even
+    // when their cards have been replaced by the next hundred.
+    let loaded=0;
+    for(let i=0;i<Math.min(batch*100,remaining.length);i++) {
+      const r=remaining[i];
+      const result=batches[k][Math.floor(i/100)][r.url];
+      if(result) {
+        r.title=r.caption=paperTitle(result[0]);
+        r.byline=result[1].map(author=>({author,institutions:author.institutions}));
+        r.shared=r.byline.filter(sameAuthor).length;
+      }
+      if(r.caption && i>=(batch-1)*100) {
+        r.loaded=true;
+        initial.push(r);
+        loaded++;
+      }
+    }
+    if(remaining.length) {
+      const count=remaining.length-batch*100;
+      const caption=batch && !loaded?"No titles found":count>0?"+"+count.toLocaleString()+" other "+(count===1?"paper":"papers"):loaded+" more "+(loaded===1?"paper":"papers");
+      more[k]={key:"more-"+k,caption,title:caption,lane:k,color:palette[k],community:-1,
+        priority:900,more:true,next,batch,people:new Set(),places:new Set()};
+    }
+    for(const [j,record] of initial.entries()) {
       const work=works[record.local] || record.record;
       // Conference and journal versions can carry different DOIs. Fold
       // only complete matching bylines with stable IDs and identical titles.
@@ -403,11 +434,24 @@ function showGraph(p,data) {
       if(target)cite(point,target);
     }
   }
-  const offsets=[0,0,0];
-  let clustered=false;
   function cluster(partition,colors) {
-    if(clustered)return;
-    clustered=true;
+    // Cluster coauthors across all three columns. A large collaboration
+    // should carry no more weight per author than a two-person paper.
+    const authors=new Map(),coauthors=[];
+    for(const node of nodes) {
+      const people=[...node.people];
+      for(const person of people)if(!authors.has(person))authors.set(person,authors.size);
+      for(let i=0;i<people.length;i++)
+        for(let j=0;j<i;j++)coauthors.push([authors.get(people[i]),authors.get(people[j]),1/(people.length-1)]);
+    }
+    const teams=partition({count:authors.size,edges:coauthors});
+    const swatches=new Map();
+    for(const [person,i] of authors) {
+      const team=teams[i];
+      if(team<0)continue;
+      if(!swatches.has(team))swatches.set(team,colors[swatches.size%colors.length]);
+      person.color=swatches.get(team);
+    }
     // Run NetworkGraph's Leiden partition inside each citation direction.
     // Posting lists avoid pairwise scans of large bibliographies. Common
     // references and large institutions get less weight than repeat authors.
@@ -435,7 +479,10 @@ function showGraph(p,data) {
       });
       // Keep collaborators together while preserving priority for the
       // selected authors' work and for papers in this collection.
-      const ordered=[...clusters.values()].sort((a,b)=>b[0].item.shared-a[0].item.shared ||
+      // Put the new groups next to the button that revealed them.
+      const ordered=[...clusters.values()].sort((a,b)=>
+        Number(b.some(m=>m.item.loaded))-Number(a.some(m=>m.item.loaded)) ||
+        b[0].item.shared-a[0].item.shared ||
         b.length-a.length || b[0].priority-a[0].priority);
       for(const members of ordered) {
         const community=members.length>1?next++:-1;
@@ -454,63 +501,86 @@ function showGraph(p,data) {
     }
   }
 
-  function arrange(w,h) {
-    const compact=w<650, width=compact ? Math.min(360,w-44) : Math.min(340,w*.265);
-    // Each card gets its own slot. Stacking cards at fractional offsets
-    // made the collision pass silently drop entire groups until zoomed in.
-    const shown=[];
-    function position(node,x,y,bw,bh) {
-      shown.push(node);
-      if(!node.original) {
-        node.x=x/(w-82);
-        node.y=y/(h-86);
-      }
-      node.width=Math.round(bw);
-      node.baseHeight=Math.round(bh);
-      node.expandedHeight=node.baseHeight+(node===root?0:56);
-    }
-    const step=(h-62)/6;
-    position(root,0,compact?-61:lanes[2].length?-9-2*step:0,compact?width:w*.315,compact?155:206);
-    $("legend").replaceChildren();
-    for(const k of [1,2,0]) {
-      const other=k===2, lane=lanes[k];
-      const size=compact?1:other?4:6;
-      const start=offsets[k]=Math.floor(offsets[k]/size)*size;
-      const page=lane.slice(start,start+size);
-      const x=compact||other?0:(k===0?1:-1)*w*.35;
-      for(const [i,node] of page.entries()) {
-        node.section=other?(node.item.shared>1?"Other work together":node.item.shared?"Other work":"Related"):titles[k];
-        const y=compact?[102,-225,236][k]:-9+step*(other?i-.5:i-(page.length-1)/2);
-        position(node,x,y,width,compact?104:Math.min(106,step-12));
-      }
-      const label=other?["Selected paper",year(p)].filter(Boolean).join(" · "):titles[k]+" · "+groups[k].length.toLocaleString();
-      const badge=make("span");
-      const showAll=()=>{
+  // Size the graph to its titled papers. Large bibliographies use shorter
+  // rows, with the saved lists still containing every unresolved identifier.
+  const [references,citing,relatedPapers]=lanes.map((lane,k)=>lane.length+Number(!!more[k]));
+  const longest=Math.max(references,citing);
+  const sideHeight=Math.max(54*longest,Math.min(112*longest,1050));
+  const middleHeight=220+Math.min(112*relatedPapers,Math.max(850,54*relatedPapers));
+  const map=$("map");
+  map.style.setProperty("--wide",Math.max(sideHeight,middleHeight)+64+"px");
+  map.style.setProperty("--narrow",224+sideHeight+relatedPapers*68+"px");
+  for(const k of [0,2,1]) {
+    const badge=make("span");
+    const total=groups[k].length;
+    if(k===2)badge.append(["Selected paper",year(p)].filter(Boolean).join(" · "));
+    if(total) {
+      const label=k===2?"Related":titles[k];
+      const button=action(label+" · "+total.toLocaleString(),()=>{
         lists[k].open=true;
         lists[k].scrollIntoView({block:"start"});
-      };
-      if(!other && groups[k].length) {
-        const total=action(label,showAll);
-        total.title="View all "+titles[k].toLowerCase();
-        badge.append(total);
-      } else badge.append(label);
-      // Count distinct cards after grouping versions. Identifiers without
-      // titles are still accessible in the saved list, never blank nodes.
-      function turn(text,delta) {
-        const button=action(text,()=>{
-          offsets[k]+=delta;
-          render();
-        });
-        button.setAttribute("aria-label",(delta<0?"Previous ":"More ")+titles[k].toLowerCase());
-        badge.append(button);
+      });
+      button.title=k===1?"View all citing papers":"View all "+titles[k].toLowerCase();
+      badge.append(button);
+    } else if(k!==2)badge.append(titles[k]+" · 0");
+    $("legend").append(badge);
+  }
+  function arrange(w,h) {
+    const small=w<650;
+    function position(node,x,top,width,height) {
+      if(!node.original) {
+        node.x=(x-w/2)/(w-82);
+        node.y=(top+height/2-h/2)/(h-86);
       }
-      if(start)turn("← "+start,-size);
-      const remaining=lane.length-start-page.length;
-      if(remaining)turn("+"+remaining+(other?" related":" more"),size);
-      else if(other && groups[k].length>lane.length)badge.append(action("All related",showAll));
-      $("legend").append(badge);
+      node.width=Math.round(width);
+      node.baseHeight=Math.floor(height);
+      node.expandedHeight=node===root?height:162;
     }
-    return shown;
+    position(root,w/2,18,small?w-32:w*.30,small?148:202);
+    for(const [k,papers] of lanes.entries()) {
+      const lane=more[k]?[more[k],...papers]:papers;
+      if(!lane.length)continue;
+      const other=k===2;
+      const width=small?(other?w-32:w*.5-26):w*.30;
+      const x=other?w/2:k===0?width/2+12:w-width/2-12;
+      const top=other?(small?184+sideHeight:238):(small?184:18);
+      const space=small?(other?68*lane.length:sideHeight):h-64-(other?220:0);
+      const step=Math.min(112,space/lane.length);
+      for(const [i,node] of lane.entries()) {
+        node.section=other?(node.item?.shared>1?"Other work together":node.item?.shared?"Other work":"Related"):titles[k];
+        position(node,x,top+i*step,width,step-8);
+      }
+    }
+    return nodes;
+  }
+  async function loadMore(point,button) {
+    const k=point.lane;
+    const urls=new Set(point.next.filter(r=>!r.caption).map(r=>r.url));
+    const indices=[];
+    (p[fields[k]]||[]).forEach((url,i)=>{if(urls.delete(url))indices.push(i);});
+    let results={};
+    if(indices.length) {
+      // Snapshot frames cannot read admin data. Only the signed-in view
+      // requests new metadata, by index into the authorized saved paper.
+      const url=explore(null,current);
+      url.searchParams.set("titles",fields[k]);
+      url.searchParams.set("indices",indices.join(","));
+      button.disabled=true;
+      button.textContent="Loading…";
+      try {
+        const response=await fetch(url);
+        if(!response.ok)throw Error(response.status);
+        results=await response.json();
+      } catch {
+        button.disabled=false;
+        button.textContent="Retry";
+        return;
+      }
+    }
+    if(p!==works[current])return;
+    batches[k].push(results);
+    showGraph(p,data,batches);
+    if($("search").value)search();
   }
   let selected,highlight;
   function select(key) {
@@ -532,6 +602,7 @@ function showGraph(p,data) {
       for(const point of rows)list.append(action(point.caption,()=>activate(point)));
       $("inspect").append(list);
     }
+    $("inspect").scrollIntoView({block:"nearest"});
   }
   function activate(point) {
     selected=null;
@@ -547,11 +618,45 @@ function showGraph(p,data) {
     const byline=make("div","","buttons");
     for(const key of [...point.people,...point.places])byline.append(action(key.label,()=>select(key)));
     $("inspect").append(byline);
+    $("inspect").scrollIntoView({block:"nearest"});
   }
   function card(box,point,v) {
+    if(point.more) {
+      if(box.childElementCount)return;
+      const k=point.lane;
+      box.classList.add("more");
+      box.append(make("strong",point.caption));
+      const controls=make("div");
+      if(point.batch)controls.append(action("← Back",()=>{
+        batches[k].pop();
+        showGraph(p,data,batches);
+      }));
+      if(point.next.length) {
+        const label="Load "+point.next.length+" more";
+        const missing=point.next.some(r=>!r.caption);
+        if(missing && !saved && collectionURL) {
+          const url=explore(null,current);
+          url.searchParams.set("previewer_load",fields[k]);
+          const open=link(url,label+" ↗");
+          open.title="Load titles in collection";
+          controls.append(open);
+        } else if(!missing || saved) {
+          const button=action(label,()=>loadMore(point,button));
+          controls.append(button);
+          point.load=button;
+        }
+      }
+      if(!point.next.length || !controls.childElementCount)controls.append(action("View all",()=>{
+        lists[k].open=true;
+        lists[k].scrollIntoView({block:"start"});
+      }));
+      box.append(controls);
+      return;
+    }
     // Reuse the actual buttons during pan, hover and zoom so keyboard
     // focus and the target under the pointer stay put.
-    const detail=point.height>point.baseHeight;
+    const detail=point.height>=150 && point!==root;
+    box.classList.toggle("dense",point.height<98);
     if(box.detail!==detail || box.small!==v.small) {
       box.replaceChildren();
       box.selected=undefined;
@@ -561,9 +666,10 @@ function showGraph(p,data) {
       if(point.lead) {
         const group=action(point.lead.label+" · "+point.lead.papers.size+" papers",()=>select(point.lead));
         group.identity=point.lead;
+        if(point.lead.color)group.style.setProperty("--author",point.lead.color);
         heading.append(group);
       }
-      if(point.lane===2 || point.lane!=null && (v.small || detail))
+      if(point.lane===2 || point.lane!=null && detail)
         heading.prepend(make("b",point.section));
       if(point.versions?.length)heading.append(make("b",(point.versions.length+1)+" versions"));
       const title=action(point.caption,()=>v.onActivate(point));
@@ -573,9 +679,10 @@ function showGraph(p,data) {
       const affiliations=make("div","","places");
       for(const [keys,target] of [[point.people,byline],[point.places,affiliations]]) {
         for(const key of keys) {
-          if(key===point.lead && keys.size>1 && !detail)continue;
+          if(key===point.lead && !key.author && keys.size>1 && !detail)continue;
           const button=action(key.label,()=>select(key));
           button.identity=key;
+          if(key.color)button.style.setProperty("--author",key.color);
           target.append(button);
         }
       }
@@ -591,11 +698,19 @@ function showGraph(p,data) {
     }
   }
   draw ??= window.networkGraph($("map"));
-  function render() {
-    highlight=draw(nodes,edges,activate,{cluster,arrange,card});
-    if(selected)highlight(selected.papers);
+  for(const point of more)if(point) {
+    nodes.push(point);
+    if(point.lane===0)cite(root,point);
+    if(point.lane===1)cite(point,root);
   }
-  render();
+  highlight=draw(nodes,edges,activate,{cluster,arrange,card});
+  const requested=previewerParams.get("previewer_load");
+  if(saved && requested) {
+    previewerParams.delete("previewer_load");
+    writeState({load:null},true);
+    more[fields.indexOf(requested)]?.load?.click();
+    map.scrollIntoView({block:"start"});
+  }
 }
 const previewerParams = new URLSearchParams(location.search);
 function writeState(params, replace) {

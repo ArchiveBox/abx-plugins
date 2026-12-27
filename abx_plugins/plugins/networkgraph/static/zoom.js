@@ -598,7 +598,9 @@ function paintGraph(v, edgesOnly = false) {
     }
     // Freeze the logarithmic domain radius with the layout so streaming links can't move hit targets.
     if (p.host != null) p.radius ??= Math.min(19, 11 + 1.25 * Math.log2(1 + p.degree));
-    if (v.card) p.height = ratio >= 1.55 ? p.expandedHeight : p.baseHeight;
+    // Grow a card only as fast as the space between rows. A detail
+    // threshold that suddenly expands nearby cards hides their neighbors.
+    if (v.card) p.height = Math.min(p.expandedHeight, (p.baseHeight + 8) * ratio - 8);
     p.r = v.card ? p.height / 2 : p.radius ?? clamp(p.size * 8, p.path ? 5 : 10, 15);
     if (memberships(p)?.length) p.r += 4;
     // Keep label density close to the fit view as more communities
@@ -630,7 +632,9 @@ function paintGraph(v, edgesOnly = false) {
       c.setAttribute("aria-label", "Connections");
       return c;
     }),
-    res = Math.min(2, devicePixelRatio);
+    // Keep long, scrollable card graphs within canvas pixel and dimension
+    // limits. The card text itself is HTML and stays at native resolution.
+    res = Math.min(2, devicePixelRatio, v.card ? Math.min(8192/h, Math.sqrt(12000000/(w*h))) : 2);
   // Fractional device pixel ratios otherwise reset the backing buffer
   // on every highlight, even when the plot size is unchanged.
   const pixels = Math.round(w * res),
@@ -805,11 +809,22 @@ function paintGraph(v, edgesOnly = false) {
       ? "#55799e"
       : "#268a80";
     ctx.lineWidth = lit ? 2.4 : Math.min(2.3, 1.1 + 0.36 * Math.sqrt(e.weight || 0));
-    // Join facing sides of cards so the bottom row's arrows cannot
-    // disappear underneath another paper. Hit testing uses the same segment.
-    let x = a.sx, y = a.sy, X = b.sx, Y = b.sy;
+    let x = a.sx, y = a.sy, X = b.sx, Y = b.sy, bend, angle;
     if (v.card) {
-      if (Math.abs(X - x) > (a.width + b.width)/2) {
+      // Route a large fan of edges through the gutter. Only the branch
+      // beside each card has a unique target for the hover label.
+      const fromFocus = a === v.focused, peer = fromFocus ? b : a;
+      if ((fromFocus || b === v.focused) && !peer.original && !v.focused.original &&
+          peer.sx !== v.focused.sx && (small || v.focused.degree > 12)) {
+        const side = Math.sign(peer.sx - v.focused.sx);
+        const end = peer.sx - side * (peer.width / 2 + 2);
+        const start = v.focused.sx + side * (small ? 4 : v.focused.width / 2 + 2);
+        const top = v.focused.sy + (small ? v.focused.height / 2 + 2 : 0);
+        bend = small ? start : (start + end) / 2;
+        [x, y, X, Y] = fromFocus ? [start, top, end, peer.sy] : [end, peer.sy, start, top];
+        e.segment = [bend, peer.sy, end, peer.sy];
+        angle = small && !fromFocus ? -Math.PI / 2 : X > x ? 0 : Math.PI;
+      } else if (Math.abs(X - x) > (a.width + b.width)/2) {
         const side = Math.sign(X - x);
         x += side * a.width / 2;
         X -= side * (b.width / 2 + 2);
@@ -821,19 +836,22 @@ function paintGraph(v, edgesOnly = false) {
         y += side * a.height / 2;
         Y -= side * (b.height / 2 + 2);
       }
-      e.segment = [x, y, X, Y];
+      if (bend == null) e.segment = [x, y, X, Y];
     }
     ctx.beginPath();
     ctx.moveTo(x, y);
+    if (bend != null) {
+      ctx.lineTo(bend, y);
+      ctx.lineTo(bend, Y);
+    }
     ctx.lineTo(X, Y);
     ctx.stroke();
     if (!e.undirected) {
       ctx.setLineDash([]);
       ctx.globalAlpha = (lit ? 1 : hot ? 0.1 : repeated ? 1 : 0.85) * open;
-      const angle = Math.atan2(Y - y, X - x);
       ctx.save();
       ctx.translate(X, Y);
-      ctx.rotate(angle);
+      ctx.rotate(angle ?? Math.atan2(Y - y, X - x));
       if (!v.card) ctx.translate(-b.r - 3, 0);
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -1686,6 +1704,9 @@ function bindZoom() {
   $("minus").onclick = () => zoomAt(1 / 1.52);
   $("fit").onclick = fitMap;
   plot.onwheel = (e) => {
+    // A bibliography can extend down the page. Let normal scrolling reach
+    // every paper while retaining pinch zoom and the map controls.
+    if (layout?.graph?.card && !e.ctrlKey && !e.shiftKey) return;
     settling?.();
     hint.hidden = true;
     e.preventDefault();
@@ -1725,7 +1746,7 @@ function bindZoom() {
     settling?.();
     hint.hidden = true;
     cancelZoom();
-    if (e.button || e.target.closest("#zoom,.share,.linkCounts")) return;
+    if (e.button || e.target.closest("#zoom,.share,.linkCounts,a")) return;
     if (!pointers.size) skipClick = dragging = false;
     const b = e.target.closest(".site,.pageNode");
     grab = !pointers.size && b?.graphNode ? { p: b.graphNode, v: domainView || layout.graph } : null;
