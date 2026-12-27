@@ -5,7 +5,7 @@
 ## Shared Standards
 
 - Use `uv` and `uv run` for Python commands. Do not use system `python`, direct `.venv/bin/python`, or `pip` commands.
-- Prefer existing repo patterns, helper APIs, fixtures, scripts, and command surfaces.
+- Prefer existing repo patterns, helper APIs, fixtures, scripts, and CLI commands.
 - Keep edits focused and minimal. Do not add wrappers, shims, aliases, or extra abstraction layers unless the current code path requires them.
 - Do not weaken assertions, skip tests, xfail tests, or accept flaky behavior.
 - No mocks, monkeypatches, fakes, simulated handlers, fake binaries, fake hooks, fake buses, or direct shortcuts around user-facing flows.
@@ -13,7 +13,7 @@
 - Assertions must verify real correctness: exit codes, JSONL records, output files, config hydration, filesystem contents, field values, and side effects.
 - Start behavior fixes with a red failing test when a test is requested or practical.
 - Trace root causes from observed behavior. Do not paper over failures with retries, wider timeouts, broad fallbacks, or looser assertions.
-- Read `README.md` for the full plugin contract, hook lifecycle, config schema, and test surface.
+- Read `README.md` for the plugin contract, hook lifecycle, `config.json` schema, and test commands.
 
 ## Development Setup
 
@@ -61,7 +61,7 @@ uv run --no-sync --no-sources python -m json.tool abx_plugins/plugins/chrome/con
 test -x abx_plugins/plugins/title/on_Snapshot__54_title.js
 ```
 
-Run targeted plugin tests:
+Check that `load_config` preserves `ABXPKG_LIB_DIR` and that the title hook exists.
 
 ```bash
 set -euo pipefail

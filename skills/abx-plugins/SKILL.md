@@ -17,7 +17,7 @@ description: Use this when working on ArchiveBox plugin hooks, config schemas, h
 - Use real hook scripts, real installs, real browsers, real subprocesses, real files, and real URLs or `pytest-httpserver`.
 - Do not mock, monkeypatch, fake, simulate, skip, xfail, or weaken tests.
 - Verify JSONL records, exit codes, config hydration, output files, and filesystem side effects.
-- Read `README.md` for the full plugin contract, hook lifecycle, config schema, and test surface.
+- Read `README.md` for the plugin contract, hook lifecycle, `config.json` schema, and test commands.
 
 ## Development Setup
 
