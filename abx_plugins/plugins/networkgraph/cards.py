@@ -38,7 +38,7 @@ def link_filters():
             "assets": sorted(ASSET_HOSTS),
             "paths": {name: sorted(paths) for name, paths in BOILERPLATE_PATHS.items()},
             "suffixes": ASSET_SUFFIXES,
-        }
+        },
     )
 
 

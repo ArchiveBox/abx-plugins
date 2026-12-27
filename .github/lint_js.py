@@ -48,6 +48,7 @@ with TemporaryDirectory(dir=".") as tmp:
     scripts = [str(combined)]
     # The paper viewer includes two scripts in the renderer's
     # closure. Lint the fragments with their actual callers and bindings.
+    card = viewer / "static/card.js"
     paper = viewer.parent / "citationgraph/static/paper.js"
     embed = viewer / "static/embed.js"
     renderer_template = viewer / "templates/embed.html"
@@ -63,7 +64,7 @@ with TemporaryDirectory(dir=".") as tmp:
             "abx_plugins/plugins/caddl/static/model-viewer/three.bundle.js",
         }:
             continue
-        if path in graph or path in (paper, embed, renderer_template):
+        if path in graph or path in (card, paper, embed, renderer_template):
             continue
         if re.search(r"\.[cm]?[jt]sx?$", name):
             scripts.append(name)
@@ -72,6 +73,9 @@ with TemporaryDirectory(dir=".") as tmp:
             continue
         page = path.read_text()
         source = inline_scripts(page)
+        # The Graph card inserts pageLinks in the same module as its caller.
+        if path == viewer / "templates/links.html":
+            source = source.replace("{{ links|safe }}", card.read_text())
         if '{% plugin_ui "base" "jsonld" %}' in page:
             source += inline_scripts(
                 Path("abx_plugins/plugins/base/templates/jsonld.html").read_text(),
