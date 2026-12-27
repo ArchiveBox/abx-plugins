@@ -1,0 +1,22 @@
+<script type="module">
+{{ links|safe }}
+const status = document.getElementById("status");
+const frame = document.getElementById("map");
+const root = new URL("{{ snapshot.url|escapejs }}");
+const source = new URL("{{ output_path|escapejs }}", location.href);
+source.search = "";
+// Only the selected snapshot's own saved links belong in this preview.
+// Bound both the read and layout even for very large link lists.
+async function showLinks() {
+  const response = await fetch(source, {headers:{Range:"bytes=0-65535"}});
+  if (!response.ok) throw new Error(response.status);
+  const nodes = pageLinks(root, await response.text(), JSON.parse("{{ filters|escapejs }}"), innerHeight <= 320 ? 6 : 101);
+  if (nodes.length === 1) { status.textContent = "No links found"; return; }
+  const edges = nodes.slice(1).map(b => ({a:nodes[0], b, weight:1, color:"#6487ab"}));
+  window.networkGraph(frame)(nodes, edges, point => {
+    document.getElementById("caption").textContent = point.title;
+  });
+  status.remove();
+}
+showLinks().catch(error => {status.textContent = "Could not load links"; console.error(error);});
+</script>

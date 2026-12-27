@@ -1,0 +1,21 @@
+{% load core_tags %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Graph</title>
+<style>
+html,body{margin:0;height:100%;color-scheme:light dark;font:14px system-ui}
+body{display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:8px;padding:10px;border-bottom:1px solid #8799aa55}
+header a{margin-left:auto;color:LinkText}
+#map{position:relative;display:block;overflow:hidden;flex:1;min-height:0;width:100%;border:0}
+#map #plot{height:100%!important}
+#status{position:absolute;top:45%;width:100%;text-align:center}
+@media(max-height:320px){header{display:none}}
+</style></head><body>
+<header>{% plugin_icon "networkgraph" %} Graph
+{% if not STATIC_EXPORT %}<a href="{% admin_base_url %}{% url 'networkgraph-index' %}?snapshot={{ snapshot.pk }}" target="_blank" rel="noopener">Graph Explorer</a>{% endif %}</header>
+<p id="status">Loading links…</p>
+<div id="map" role="region" aria-label="Page links"></div>
+<template id="networkgraph-styles"><style>@media(max-height:320px){#zoom,#caption{display:none}}</style></template>
+{% plugin_ui "networkgraph" "embed" %}
+{% plugin_ui "networkgraph" "links" %}
+</body></html>
