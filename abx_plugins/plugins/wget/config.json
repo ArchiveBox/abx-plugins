@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "wget",
   "description": "Archive pages and their requisites with wget, optionally writing WARC captures.",
-  "type": "object",
-  "additionalProperties": false,
   "concurrency": 12,
   "performance_impacts": {
     "output_size": "810 KB",

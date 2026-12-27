@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "TikTok",
   "description": "Save TikTok videos, photo posts and replies from archived pages as JSON-LD.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.tiktok.com/*"],
   "required_plugins": [
     "dom",

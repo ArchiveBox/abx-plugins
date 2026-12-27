@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Mobile Size",
   "description": "Briefly resize the captured tab to phone width after desktop outputs, letting active response and WACZ recorders save responsive assets.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": [
     "chrome"
   ],

@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Notion",
   "description": "Save rendered public Notion pages as HTML.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": [
     "https://*.notion.so/*",
     "https://*.notion.site/*",

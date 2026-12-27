@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Reddit",
   "description": "Save Reddit submissions, nested comments and scores from archived pages as JSON-LD.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": [
     "https://*.reddit.com/*",
     "https://*.redd.it/*"

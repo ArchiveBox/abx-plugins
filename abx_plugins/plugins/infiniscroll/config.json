@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Infinite Scroll",
   "description": "Expand infinite-scroll pages and load additional content before downstream capture plugins run.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "14 s",
     "error_rate": "13%"

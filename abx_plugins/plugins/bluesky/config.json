@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Bluesky",
   "description": "Save posts, nested replies, likes, reposts, quotes and attached images.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.bsky.app/*"],
   "output_mimetypes": [
     "application/ld+json",

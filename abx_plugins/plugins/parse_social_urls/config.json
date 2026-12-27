@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Social Media Links",
   "description": "Discover social media links in saved HTML/text inputs and emit them as JSONL snapshot records.",
-  "type": "object",
-  "additionalProperties": false,
   "output_mimetypes": [
     "application/x-ndjson"
   ],

@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ShareChat",
   "description": "Save ShareChat photo posts, videos and comments from archived pages as JSON-LD.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.sharechat.com/*"],
   "required_plugins": [
     "dom",

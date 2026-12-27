@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "TLSNotary",
   "description": "Save a web response with a TLSNotary receipt so others can verify which website served it.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "output_size": "17 KB",
     "error_rate": "58%"

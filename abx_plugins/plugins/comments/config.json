@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Comments",
   "description": "Save embedded Disqus, Utterances, giscus and WordPress comment threads.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": [
     "seo"
   ],

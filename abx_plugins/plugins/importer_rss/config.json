@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "RSS & Atom",
   "description": "Import new article links from an RSS or Atom feed.",
-  "type": "object",
-  "additionalProperties": false,
   "category": "importers",
   "display_order": 10,
   "x-auto-run": false,

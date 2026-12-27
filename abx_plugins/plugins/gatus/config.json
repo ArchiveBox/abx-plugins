@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Gatus",
   "description": "Monitor the availability of ArchiveBox hub services.",
-  "type": "object",
-  "additionalProperties": false,
   "hidden": true,
   "x-auto-run": false
 }

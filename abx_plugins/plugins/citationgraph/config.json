@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Citation Graph",
   "description": "Find author profiles and citations with OpenAlex, Crossref and OpenCitations.",
-  "type": "object",
-  "additionalProperties": false,
   "previewers": {
     "citations": ["works.json"]
   },

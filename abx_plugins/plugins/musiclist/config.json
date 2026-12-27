@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Music",
   "description": "Play archived tracks and browse albums with shared artwork.",
-  "type": "object",
-  "additionalProperties": false,
   "category": "utilities",
   "display_order": 1050,
   "x-auto-run": false

@@ -1,5 +1,4 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "CAD/3D Downloader",
   "description": "Download linked and embedded CAD, 3D, and geospatial assets without processing them.",
   "static_assets": {
@@ -11,8 +10,6 @@
       "_static/model-viewer/LICENSE.fflate.txt"
     ]
   },
-  "type": "object",
-  "additionalProperties": false,
   "previewers": {
     "model": [".3ds", ".3mf", ".amf", ".blend", ".dae", ".dxf", ".dwg", ".fbx", ".geojson", ".glb", ".gltf", ".gpx", ".igs", ".iges", ".kml", ".kmz", ".obj", ".ply", ".prj", ".sat", ".shp", ".shx", ".sldasm", ".sldprt", ".step", ".stl", ".stp", ".usd", ".usda", ".usdc", ".usdz", ".vrm", ".vrml", ".wrl", ".x3d"]
   },

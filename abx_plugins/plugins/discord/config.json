@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Discord",
   "description": "Save Discord message permalinks and community discussion threads from archived pages as JSON-LD.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": [
     "https://*.discord.com/*",
     "https://*.discordapp.com/*",

@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Bandwidth",
   "description": "Bandwidth",
-  "type": "object",
-  "additionalProperties": false,
   "category": "utilities",
   "x-auto-run": false,
   "properties": {

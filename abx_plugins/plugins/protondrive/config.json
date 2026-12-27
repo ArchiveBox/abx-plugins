@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Proton Drive",
   "description": "Save decrypted Proton Drive files and unpack shared folders.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.drive.proton.me/*"],
   "required_plugins": [
     "chrome"

@@ -76,7 +76,11 @@ class TestClaudeCodeExtractPlugin:
         config_path = PLUGIN_DIR / "config.json"
         assert config_path.exists(), "config.json not found"
 
-        config = json.loads(config_path.read_text())
+        from abx_plugins.plugins.base.utils import _load_schema
+
+        config = _load_schema(config_path)
+        assert config["type"] == "object"
+        assert config["additionalProperties"] is False
         assert config.get("$schema") == "http://json-schema.org/draft-07/schema#"
         assert "claudecode" in config.get("required_plugins", [])
         assert "CLAUDECODEEXTRACT_ENABLED" in config["properties"]

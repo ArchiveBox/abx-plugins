@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Automatic tags",
   "description": "Generate tags from saved capture text using the configured OpenCode provider.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": [
     "opencode",
     "opencode_providers"

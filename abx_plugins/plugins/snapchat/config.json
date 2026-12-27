@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Snapchat",
   "description": "Save Snapchat Spotlight posts, stories and engagement from archived pages as JSON-LD.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.snapchat.com/*"],
   "required_plugins": [
     "dom",

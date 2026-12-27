@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Proton Docs",
   "description": "Save Proton Docs as Markdown, HTML and Word documents.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.docs.proton.me/*"],
   "required_plugins": [
     "chrome"

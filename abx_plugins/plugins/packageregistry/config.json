@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Package Registry",
   "description": "Save release metadata and distributions from PyPI, npm, crates.io, RubyGems, Go, NuGet, Maven Central, Packagist, CocoaPods, pub.dev, MetaCPAN, CRAN, Hex, Clojars and Docker Hub.",
-  "type": "object",
-  "additionalProperties": false,
   "output_mimetypes": ["application/json", "application/octet-stream"],
   "default_output_path": "metadata.json",
   "category": "media",

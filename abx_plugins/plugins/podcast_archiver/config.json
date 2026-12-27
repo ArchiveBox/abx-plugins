@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Podcast Archiver",
   "description": "Download podcast episodes and their metadata from RSS or Atom feeds, including paged feeds.",
-  "type": "object",
-  "additionalProperties": false,
   "required_binaries": [
     {
       "name": "{PODCAST_ARCHIVER_BINARY}",

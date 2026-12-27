@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Calendar",
   "description": "Save calendar feeds and ICS invitations with an offline calendar and event viewer.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": ["chrome"],
   "output_mimetypes": ["text/calendar", "application/json", "text/html"],
   "properties": {

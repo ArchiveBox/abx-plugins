@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Gitea",
   "description": "Save issues and pull request conversations from Gitea and Forgejo.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": [
     "https://*.gitea.com/*",
     "https://*.codeberg.org/*",

@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Graph",
   "description": "Explore clusters of domains and follow incoming and outgoing links between archived pages.",
-  "type": "object",
-  "additionalProperties": false,
   "category": "utilities",
   "display_order": 1010,
   "x-auto-run": false,

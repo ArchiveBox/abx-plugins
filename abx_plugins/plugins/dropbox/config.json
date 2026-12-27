@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Dropbox",
   "description": "Save Dropbox shared folders with the built-in ZIP download using the existing Chrome session.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.dropbox.com/*"],
   "required_plugins": [
     "chrome"

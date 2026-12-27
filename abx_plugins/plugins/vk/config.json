@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "VK",
   "description": "Save VK wall posts, videos and discussions from archived pages as JSON-LD.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": [
     "https://*.vk.com/*",
     "https://*.vk.ru/*"

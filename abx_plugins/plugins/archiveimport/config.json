@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Archive Import",
   "description": "Download Internet Archive items and available original WARC or WACZ exports from archive services.",
-  "type": "object",
-  "additionalProperties": false,
   "output_mimetypes": ["application/json", "application/warc", "application/zip", "application/octet-stream"],
   "category": "media",
   "display_order": 66,

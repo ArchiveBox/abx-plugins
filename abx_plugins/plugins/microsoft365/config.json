@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Microsoft 365",
   "description": "Save SharePoint preview files and original Office web-viewer documents.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": [
     "https://*.sharepoint.com/*",
     "https://*.view.officeapps.live.com/*"

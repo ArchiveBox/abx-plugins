@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Bilibili",
   "description": "Save Bilibili videos, articles and reply votes from archived pages as JSON-LD.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.bilibili.com/*"],
   "required_plugins": [
     "dom",

@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Stagehand",
   "description": "Prepare the existing snapshot tab with stagehand before capture.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": [
     "chrome",
     "opencode_providers",

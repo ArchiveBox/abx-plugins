@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "WhatsApp",
   "description": "Read archived WhatsApp channel updates with timestamps and reactions.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.whatsapp.com/*"],
   "required_plugins": [
     "seo"

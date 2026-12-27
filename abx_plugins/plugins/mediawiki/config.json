@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "MediaWiki",
   "description": "Save article text, wikitext, revision history, references and discussion pages.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": [
     "https://*.wikipedia.org/*",
     "https://*.mediawiki.org/*",

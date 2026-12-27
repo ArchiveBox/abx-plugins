@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Mastodon",
   "description": "Save Mastodon posts, earlier messages, replies, favourites and boosts.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": [
     "https://*.mastodon.social/*",
     "https://*.mastodon.online/*",

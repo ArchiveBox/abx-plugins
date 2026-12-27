@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Base",
   "description": "Provide shared utilities, helpers, and test support used by other plugins.",
-  "type": "object",
-  "additionalProperties": false,
   "previewers": {
     "article": [".html", ".htm", ".md", ".markdown", "text/html", "text/markdown"],
     "image": ["image"],

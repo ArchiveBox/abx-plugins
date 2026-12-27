@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Web Search",
   "description": "Periodically discover result URLs and add newly seen documents through native importers.",
-  "type": "object",
-  "additionalProperties": false,
   "category": "importers",
   "display_order": 35,
   "x-auto-run": false,

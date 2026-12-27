@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "GitHub",
   "description": "Save GitHub issues, pull requests, review threads, patches, discussions and releases.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.github.com/*"],
   "output_mimetypes": [
     "application/ld+json",

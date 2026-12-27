@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Readwise Reader",
   "description": "Import saved Reader documents with their original URLs, titles, dates, and tags.",
-  "type": "object",
-  "additionalProperties": false,
   "category": "importers",
   "display_order": 40,
   "x-auto-run": false,

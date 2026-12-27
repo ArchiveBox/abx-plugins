@@ -138,10 +138,17 @@ def _resolve_config_path(
     return Path(config_path).resolve()
 
 
+CONFIG_SCHEMA_DEFAULTS = {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "additionalProperties": False,
+}
+
+
 @lru_cache(maxsize=None)
 def _load_schema(path: Path) -> dict[str, Any]:
     data = json.loads(path.resolve().read_text())
-    return data if isinstance(data, dict) else {}
+    return {**CONFIG_SCHEMA_DEFAULTS, **data} if isinstance(data, dict) else {}
 
 
 def _argv_url() -> str:

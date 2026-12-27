@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Hugging Face",
   "description": "Save model, dataset and Space cards, licenses, revision IDs and repository file inventories.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.huggingface.co/*"],
   "output_mimetypes": [
     "application/ld+json",

@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "LinkedIn",
   "description": "Save LinkedIn updates, articles and comment reactions from archived pages as JSON-LD.",
-  "type": "object",
-  "additionalProperties": false,
   "urls": ["https://*.linkedin.com/*"],
   "required_plugins": [
     "dom",
