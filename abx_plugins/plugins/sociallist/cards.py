@@ -32,6 +32,7 @@ snapshot_preview_metadata = {
     **{
         f"{name}/{name}.json": saved_json
         for name in (
+            "citationgraph",
             "github",
             "comments",
             "gitlab",
@@ -112,6 +113,15 @@ def static_records(directory, paths, url):
 
 
 def template_context(slot, context):
+    if slot == "post_sources":
+        # Request the same approved <plugin>/<plugin>.json files in both
+        # lists. Keep heavier sources like the saved DOM out of the PDF grid.
+        sources = []
+        for path in snapshot_preview_metadata:
+            plugin, filename = path.split("/", 1)
+            if filename == f"{plugin}.json":
+                sources.append(plugin)
+        return {"post_sources": ",".join(sources)}
     if slot == "static_threads" and context.get("STATIC_EXPORT"):
         path = context.get("output_path_raw")
         if path:

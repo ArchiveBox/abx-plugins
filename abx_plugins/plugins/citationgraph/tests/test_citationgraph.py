@@ -33,7 +33,7 @@ def test_links_do_not_make_cited_authors_the_page_authors(tmp_path):
     (dom / "output.html").write_text(f'<a href="{NIST}">NIST</a>')
     output = tmp_path / "citationgraph"
     output.mkdir()
-    for name in ("works.json", "urls.jsonl"):
+    for name in ("works.json", "urls.jsonl", "citationgraph.json"):
         (output / name).write_text("stale")
     records = capture(tmp_path, "https://www.nist.gov/jres")
     assert [r["status"] for r in records] == ["noresults"]

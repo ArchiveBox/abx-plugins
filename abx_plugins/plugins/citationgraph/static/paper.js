@@ -319,7 +319,8 @@ function showGraph(p,data,batches=[[],[],[]]) {
     list("OpenAlex references",p.referenced_works.map(url=>item(url,"OpenAlex reference")));
   }
   const authors=(p.authorships||[]).filter(a=>name(a));
-  $("connections").hidden=!authors.length && !connections.length;
+  // Keep the paper and its lists usable if the optional renderer is absent.
+  $("connections").hidden=!window.networkGraph || (!authors.length && !connections.length);
   if ($("connections").hidden) return;
   // Keep the layout stable and bounded for widely cited works. The full
   // lists stay searchable and paginated regardless of the canvas budget.
@@ -640,7 +641,7 @@ function showGraph(p,data,batches=[[],[],[]]) {
           const open=link(url,label+" ↗");
           open.title="Load titles in collection";
           controls.append(open);
-        } else if(!missing || saved) {
+        } else if(!missing || (saved && canLoadTitles)) {
           const button=action(label,()=>loadMore(point,button));
           controls.append(button);
           point.load=button;

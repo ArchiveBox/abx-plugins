@@ -6,7 +6,7 @@ const nameOf = value => list(value).map(x => typeof x === 'string' ? x :
     x.name || x.display_name || x.username || x.screen_name || x.nickname || x.uniqueId || x.alternateName).filter(Boolean).join(', ');
 const types = obj => list(obj?.['@type']).map(type => String(type).split('/').pop());
 const first = value => list(value)[0];
-const posts = new Set(['DiscussionForumPosting', 'SocialMediaPosting', 'Comment', 'Question', 'BlogPosting', 'VideoObject', 'Review', 'Answer']);
+const posts = new Set(['DiscussionForumPosting', 'SocialMediaPosting', 'Comment', 'Question', 'BlogPosting', 'ScholarlyArticle', 'VideoObject', 'Review', 'Answer']);
 const identifier = value => String(value ?? '').replace(/^t[13]_/, '');
 
 // Keep partial captures readable even when a parent is missing, a later
@@ -266,7 +266,8 @@ export async function loadPosts(files, signal, source) {
         if (!row.html && !row.text) row.text = seo('og:description') || seo('description');
         row.date ||= seo('article:published_time');
         row.author ||= seo('author');
-        if (!row.media?.length) row.media = media.filter(p => !p.startsWith('seo/'));
+        // First pages belong to individual PDFs, not every post on a page.
+        if (!row.media?.length) row.media = media.filter(p => !p.startsWith('seo/') && !p.startsWith('pdftoppm/'));
         // A fragment jumps to a reply inside the same page. Its Open
         // Graph cover still illustrates the post, not the reply.
         const page = rows[0].url === source.split('#')[0] ? rows[0] : row;
@@ -274,13 +275,22 @@ export async function loadPosts(files, signal, source) {
     }
     // Associate named attachments with their own post, even in a gallery.
     const names = new Map(media.map(path => [path.split('/').pop(), path]));
+    const savedMedia = new Set(media);
     const pending = [...rows];
     while (pending.length) {
         const row = pending.pop();
         pending.push(...row.replies);
         for (const ref of row.images || []) {
             if (typeof ref !== 'string') continue;
-            const path = names.get(ref.split(/[?#]/)[0].split('/').pop());
+            // Match relative JSON-LD images against the authorized manifest.
+            // An external URL must never become the src of an admin image.
+            let path;
+            if (ref.startsWith('../')) {
+                try { path = decodeURIComponent(ref.slice(3)); } catch { continue; }
+                if (!savedMedia.has(path)) continue;
+                // An explicit saved cover supersedes the page's SEO fallback.
+                if (cover && row.media?.length === 1 && row.media[0] === cover) row.media = [];
+            } else path = names.get(ref.split(/[?#]/)[0].split('/').pop());
             if (path) (row.media ??= []).push(path);
         }
         row.media = [...new Set(row.media)];

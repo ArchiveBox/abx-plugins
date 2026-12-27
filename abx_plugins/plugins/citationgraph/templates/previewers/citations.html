@@ -96,6 +96,7 @@
 <script type="module">
 (() => {
   const paperIndex = {{ paper_index|default:0 }};
+  const canLoadTitles = {% if collection and not enabled %}false{% else %}true{% endif %};
   let adminURL = null, collectionURL = null;
   {% if not STATIC_EXPORT %}
   {% admin_base_url as admin %}

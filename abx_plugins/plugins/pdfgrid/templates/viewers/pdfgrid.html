@@ -1,5 +1,6 @@
 {% load core_tags static %}
-{% snapshot_files page filetype="paper" related="pdftoppm,citationgraph" as papers %}
+{% plugin_ui "sociallist" "post_sources" as posts %}
+{% snapshot_files page filetype="paper" related="seo,pdftoppm,"|add:posts as papers %}
 {% if not streaming %}
   <link rel="stylesheet" href="{% static 'articlegrid/articlegrid.css' %}">
   <link rel="stylesheet" href="{% static 'pdfgrid/pdfgrid.css' %}">
@@ -10,7 +11,7 @@
   {% for group in groups %}
     {% with obj=group.grouper %}
       {% snapshot_detail_url obj as detail_url %}
-      <abx-papers data-snapshot-id="{{ obj.pk }}" data-works="{{ group.list.0.works|default:'' }}">
+      <abx-papers data-snapshot-id="{{ obj.pk }}" data-files="{{ group.list.0.related_files }}">
         {% for paper in group.list %}
           <div class="card" data-path="{{ paper.path }}">
             <div class="card-info">
@@ -32,7 +33,6 @@
                 <svg aria-hidden="true" width="52" height="64" viewBox="0 0 52 64" fill="none" stroke="currentColor" stroke-width="2">
                   <path d="M34 2H3v60h46V17L34 2v15h15"/><path d="M12 28h28M12 36h28M12 44h20"/>
                 </svg>
-                {% if paper.thumbnail %}<img src="{{ paper.thumbnail }}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true">{% endif %}
               </a>
               <div class="card-tags">
                 {{ paper.tags }}

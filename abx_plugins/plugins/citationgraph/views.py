@@ -24,29 +24,15 @@ from abx_plugins.plugins.citationgraph import (
     byline_for,
     institutions,
     lookup,
-)
-from abx_plugins.plugins.papersdl import (
-    extract_arxiv_id_from_url,
-    extract_doi_from_url,
-    normalize_identifier,
+    paper_doi,
 )
 
 
 def identifier(url):
-    try:
-        doi = extract_doi_from_url(url)
-        if doi and re.fullmatch(r"10\.\d{4,9}/[-._;()/:a-z0-9]+", doi, re.I | re.ASCII):
-            return "https://doi.org/" + normalize_identifier(doi).lower()
-        if arxiv := extract_arxiv_id_from_url(url):
-            return "https://doi.org/10.48550/arxiv." + re.sub(
-                r"v\d+$",
-                "",
-                arxiv.lower(),
-            )
-        if re.fullmatch(r"https?://openalex\.org/W\d+", url, re.I):
-            return "https://openalex.org/" + url.rsplit("/", 1)[1].upper()
-    except (TypeError, ValueError, AttributeError):
-        pass
+    if doi := paper_doi(url):
+        return "https://doi.org/" + doi
+    if isinstance(url, str) and re.fullmatch(r"https?://openalex\.org/W\d+", url, re.I):
+        return "https://openalex.org/" + url.rsplit("/", 1)[1].upper()
     return ""
 
 
@@ -319,10 +305,16 @@ def view(request, pk, *, host):
             raise Http404
     except (ValueError, TypeError):
         raise Http404
-    if "titles" in request.GET:
-        return paper_titles(request, works[index], host.request_config(request))
     if "neighbors" in request.GET:
         return JsonResponse(neighbors(host, request, works[index], pk))
+    config = host.request_config(request)
+    enabled = config.get("CITATIONGRAPH_ENABLED", True)
+    if "titles" in request.GET:
+        # A disabled hook can still display its saved output offline.
+        # Only an enabled plugin may make a new provider request.
+        if not enabled:
+            return HttpResponseForbidden()
+        return paper_titles(request, works[index], config)
     engine = Engine.get_default()
     template = Engine(
         dirs=[str(Path(__file__).parent), *engine.dirs],
@@ -334,6 +326,7 @@ def view(request, pk, *, host):
                 {
                     "request": request,
                     "collection": True,
+                    "enabled": enabled,
                     "works": works,
                     "paper_index": index,
                     "neighbors": neighbors(host, request, works[index], pk),

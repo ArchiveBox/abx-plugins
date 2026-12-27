@@ -69,7 +69,10 @@ def test_snapshot_list_view(name, title, kind):
     template = mode.read_text()
     assert f'snapshot_files page filetype="{kind}"' in template
     if kind == "paper":
-        assert "paper.thumbnail" in template
+        script = (plugin / "static/pdfgrid/pdfgrid.js").read_text()
+        assert "files['pdftoppm/' + path + '.png']" in script
+        assert "loadPosts(files" in script
+        assert "works.json" not in template + script
         assert "paper.path|urlencode" in template
         assert "articlegrid/articlegrid.css" in template
     else:

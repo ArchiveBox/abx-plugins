@@ -5,7 +5,8 @@
   "category": "utilities",
   "display_order": 1070,
   "required_plugins": [
-    "articlegrid"
+    "articlegrid",
+    "sociallist"
   ],
   "x-auto-run": false
 }

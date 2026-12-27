@@ -9,6 +9,15 @@ def test_crossref_references_and_opencitations_citing_papers(tmp_path):
     records = capture(tmp_path, doi)
     assert records[-1]["status"] == "succeeded"
     (paper,) = json.loads((tmp_path / "citationgraph/works.json").read_text())
+    post = json.loads((tmp_path / "citationgraph/citationgraph.json").read_text())
+    assert post["@context"] == "https://schema.org"
+    assert post["@type"] == "ScholarlyArticle"
+    assert post["url"] == paper["doi"]
+    assert post["headline"] == paper["title"]
+    assert post["description"] == paper["abstract"]
+    assert post["datePublished"] == paper["publication_date"]
+    assert [a["name"] for a in post["author"]] == ["Chandra Chekuri", "Kent Quanrud"]
+    assert "image" not in post and "references" not in post
     assert paper["doi"].lower() == doi
     assert paper["publication_year"] == 2017
     assert "FOCS" in paper["container-title"][0]
@@ -105,6 +114,7 @@ def test_article_citations_keep_their_own_profiles(tmp_path):
         "https://doi.org/10.1038/s43587-021-00138-z",
     }
     assert len(json.loads((tmp_path / "citationgraph/works.json").read_text())) == 2
+    assert not (tmp_path / "citationgraph/citationgraph.json").exists()
 
 
 def test_versioned_arxiv_url_discovers_the_paper_authors(tmp_path):

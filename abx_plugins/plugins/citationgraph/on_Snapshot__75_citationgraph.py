@@ -24,15 +24,12 @@ from abx_plugins.plugins.base.utils import (
     write_text_atomic,
 )
 from abx_plugins.plugins.citationgraph import (
+    DOI,
     MAX_WORKS,
+    paper_doi,
     byline_for,
     lookup,
     request_json,
-)
-from abx_plugins.plugins.papersdl import (
-    extract_arxiv_id_from_url,
-    extract_doi_from_url,
-    normalize_identifier,
 )
 
 # Metadata checks need no binary discovery or Chrome persona file reads.
@@ -40,31 +37,8 @@ CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / "citationgraph"
 WORKS_FILE = OUTPUT_DIR / "works.json"
+POST_FILE = OUTPUT_DIR / "citationgraph.json"
 URLS_FILE = OUTPUT_DIR / "urls.jsonl"
-DOI = re.compile(r"10\.\d{4,9}/[-._;()/:a-z0-9]+", re.I | re.ASCII)
-
-
-def paper_doi(value: str) -> str:
-    try:
-        doi = extract_doi_from_url(value)
-        arxiv = None
-        if (
-            not doi
-            and (urlsplit(value).hostname or "").removeprefix("www.") == "arxiv.org"
-        ):
-            arxiv = extract_arxiv_id_from_url(value)
-    except ValueError:
-        return ""
-    if not doi and not arxiv:
-        return ""
-    identifier = normalize_identifier(doi or f"arxiv:{arxiv}")
-    if identifier.lower().startswith("arxiv:"):
-        # OpenAlex indexes arXiv works by the DOI shared by all versions.
-        identifier = "10.48550/arxiv." + re.sub(r"v\d+$", "", identifier[6:])
-    # Commas and pipes are OpenAlex filter operators even when URL-encoded.
-    if len(identifier) <= 256 and DOI.fullmatch(identifier):
-        return identifier
-    return ""
 
 
 class PaperMetadata(HTMLParser):
@@ -392,6 +366,41 @@ def profiles(works: list[dict], depth: int) -> list[dict]:
     return list(records.values())
 
 
+def paper_post(paper, url):
+    """Publish the primary paper in the same JSON-LD form as other posts."""
+    authors = []
+    for entry in paper["authorships"]:
+        author = entry["author"]
+        if name := author.get("display_name") or entry.get("raw_author_name"):
+            person = {"@type": "Person", "name": name}
+            if (
+                profile := entry.get("raw_orcid")
+                or author.get("orcid")
+                or author.get("id")
+            ):
+                person["url"] = profile
+            authors.append(person)
+    post = {
+        "@context": "https://schema.org",
+        "@type": "ScholarlyArticle",
+        "url": paper.get("doi") or url,
+        "headline": paper.get("title"),
+        "author": authors,
+        "description": paper.get("abstract"),
+        "datePublished": paper.get("publication_date"),
+    }
+    # The PDF and its preview belong to this capture, even when the paper
+    # came from cache. Never assign an arbitrary attachment as its cover.
+    previews = SNAP_DIR / "pdftoppm" / "papersdl"
+    if not previews.parent.is_symlink() and not previews.is_symlink():
+        images = [
+            p for p in previews.glob("*.pdf.png") if not p.is_symlink() and p.is_file()
+        ]
+        if len(images) == 1:
+            post["image"] = "../" + quote(images[0].relative_to(SNAP_DIR).as_posix())
+    return {key: value for key, value in post.items() if value}
+
+
 @click.command(
     context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
 )
@@ -452,6 +461,14 @@ def main(url: str, depth: int):
             )
             cached = False
         records = profiles(works, depth)
+        # A page listing DOIs is not itself the first paper it references.
+        if primary and works:
+            write_text_atomic(
+                POST_FILE,
+                json.dumps(paper_post(works[0], url), ensure_ascii=False) + "\n",
+            )
+        elif OUTPUT_DIR.is_dir():
+            POST_FILE.unlink(missing_ok=True)
         if not works:
             if OUTPUT_DIR.is_dir():
                 WORKS_FILE.unlink(missing_ok=True)
