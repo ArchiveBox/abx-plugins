@@ -1,9 +1,9 @@
 abx_plugins/plugins/drawio/on_Snapshot__53_drawio.js
-  s_e992494a266dfb::t_e2ee77de26bf54 107-114
+  s_e992494a266dfb::t_5ffa20164698d1 107-114
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "dbef87ae955450c2f612297ef9d8850a0049d1dd",
   "prompts": {},
   "sessions": {
