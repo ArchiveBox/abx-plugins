@@ -10,12 +10,7 @@
     "output_size": "34 KB",
     "error_rate": "77%"
   },
-  "required_plugins": [
-    "dom"
-  ],
-  "required_plugin_fallbacks": {
-    "dom": "archivewebpage"
-  },
+  "required_plugins": [],
   "wait_for_background_cleanup": true,
   "required_binaries": [
     {

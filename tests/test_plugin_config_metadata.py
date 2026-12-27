@@ -771,3 +771,19 @@ def test_plugins_prefer_compatible_host_binaries() -> None:
                 ):
                     violations.append(f"{label} caps compatible host versions")
     assert not violations, violations
+
+
+def test_saved_file_consumers_do_not_require_browser_capture() -> None:
+    # These hooks consume saved artifacts from whichever producer the caller
+    # selected, including captures made before this invocation.
+    for name in (
+        "defuddle",
+        "readability",
+        "mercury",
+        "htmltotext",
+        "trafilatura",
+        "pdftoppm",
+    ):
+        config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
+        assert config["required_plugins"] == [], name
+        assert not config.get("required_plugin_fallbacks"), name
