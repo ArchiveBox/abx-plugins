@@ -25,6 +25,7 @@ from abx_plugins.plugins.base.utils import (
     resolve_user_agent,
     write_text_atomic,
 )
+from abx_plugins.plugins.citationgraph import institutions
 from abx_plugins.plugins.papersdl import (
     extract_arxiv_id_from_url,
     extract_doi_from_url,
@@ -365,13 +366,17 @@ def resolve_references(works, deadline, include_references):
     authors = paper.setdefault("reference_authors", {})
 
     def remember(work):
-        # Keep only the identifiers and names needed to connect bylines.
-        # Large collaborations can have thousands of affiliations per paper.
-        byline = [
-            {k: a[k] for k in ("id", "display_name", "orcid") if a.get(k)}
-            for entry in (work.get("authorships") or [])[:32]
-            if (a := entry.get("author")) and a.get("display_name")
-        ]
+        # Keep affiliations from the same batched response. Never query
+        # researchers separately or substitute their current employer.
+        byline = []
+        for entry in (work.get("authorships") or [])[:32]:
+            a = entry.get("author")
+            if not a or not a.get("display_name"):
+                continue
+            author = {k: a[k] for k in ("id", "display_name", "orcid") if a.get(k)}
+            if places := institutions(entry):
+                author["institutions"] = places
+            byline.append(author)
         if title := work.get("title"):
             if key := work.get("id"):
                 titles[key] = title

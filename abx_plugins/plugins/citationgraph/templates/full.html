@@ -35,7 +35,7 @@
       <div id="timeline"></div>
     </section>
     <section id="connections" hidden>
-      <div class="line"><h3>Connections</h3><div id="legend"></div></div>
+      <div id="legend"></div>
       <iframe id="map" title="Paper connections"></iframe>
       <div id="inspect" class="line"></div>
     </section>
@@ -45,12 +45,31 @@
 <template id="networkgraph-styles">
   <style>
   html{color-scheme:light dark}
-  #plot .pageNode.indexed{border-radius:50%}
-  #plot .pageNode.indexed:hover{background:var(--color)}
-  #plot .pageNode.centered{box-shadow:0 0 0 5px #95345328;border:3px solid white}
-  #plot .pageNode.centered span{color:var(--burgundy);font-weight:750}
-  #plot #caption{pointer-events:none;max-width:calc(100% - 165px);white-space:normal;overflow-wrap:anywhere;line-height:1.4;background:var(--panel);z-index:4}
-  @media(max-width:860px){#plot #caption{max-width:calc(100% - 20px)}}
+  #plot .pageNode{padding:8px 11px;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:4px;background:var(--panel);border:1px solid var(--rule);border-left:3px solid var(--color);border-radius:8px;box-shadow:0 2px 5px #142c4c0c;overflow:hidden;cursor:grab}
+  #plot .pageNode.primary{border:1.5px solid var(--burgundy);box-shadow:0 0 0 4px #95345320;padding:13px;gap:7px}
+  #plot .pageNode:hover,#plot .pageNode:focus-within{border-color:var(--blue);z-index:2}
+  #plot .pageNode.matched{background:color-mix(in srgb,var(--teal) 8%,var(--panel));border-color:var(--teal)}
+  #plot .pageNode button{display:block;min-height:0;min-width:0;font:500 12px/16px system-ui;text-align:left;background:transparent;padding:0 3px;border:none;border-radius:3px;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  #plot .pageNode .paperTitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;color:inherit;font:650 13px/17px system-ui;flex-shrink:0}
+  #plot .primary .paperTitle{font:700 18px/21px Georgia,serif;color:var(--burgundy);-webkit-line-clamp:4}
+  #plot .pageNode button:hover{text-decoration:underline;color:var(--blue)}
+  #plot .byline,#plot .places,#plot .groupName{display:flex;gap:3px;flex-wrap:wrap;overflow:hidden;max-height:35px;flex-shrink:0}
+  #plot .groupName,#plot .places,#plot .pageNode:has(.groupName:not(:empty)) .byline{max-height:16px}
+  #plot .primary .byline{max-height:73px}
+  #plot .pageNode.expanded .paperTitle{-webkit-line-clamp:3}
+  #plot .pageNode.expanded:has(.groupName) .byline{max-height:35px}
+  #plot .pageNode:not(.primary,.expanded) .places{display:none}
+  #plot .primary .places{max-height:35px}
+  #plot .primary:has(.places:not(:empty)) .byline{max-height:54px}
+  #plot .groupName b,#plot .groupName button{font:650 11px/16px system-ui;color:light-dark(var(--color),color-mix(in srgb,var(--color) 40%,white))}
+  #plot .pageNode .places button{color:var(--blue)}
+  #plot .pageNode .byline button{background:var(--paper)}
+  #plot .pageNode button[aria-pressed=true]{color:var(--teal);background:color-mix(in srgb,var(--teal) 16%,var(--panel));font-weight:650}
+  #plot .pageNode div:empty{display:none}
+  #plot #caption{max-width:calc(100% - 235px)}
+  #zoom{z-index:4}
+  @media(max-width:920px){#plot .primary .paperTitle{font-size:15px;line-height:18px;-webkit-line-clamp:3}#plot .pageNode{padding:7px}}
+  @media(max-width:649px){#plot .pageNode.primary{padding:8px}#plot .primary:has(.places) .byline{max-height:35px}#plot .primary .places{max-height:16px}#plot #caption{max-width:calc(100% - 130px)}}
   </style>
 </template>
 {% if collection %}

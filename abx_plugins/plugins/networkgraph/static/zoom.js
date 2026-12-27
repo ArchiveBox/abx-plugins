@@ -544,11 +544,12 @@ function paintGraph(v, edgesOnly = false) {
   const group = (p) => (fine ? p.sub : p.community);
   const memberships = (p) => ((overview || v.detail) && !fine && clusterIndex == null ? p.group?.mix : null);
   v.fine = fine;
+  const pad = v.card ? Math.max(180, w * .16) : 32;
   const candidates = [],
-    left = (-cx - 32) / width,
-    right = (w - cx + 32) / width,
-    top = (-cy - 32) / height,
-    bottom = (h - cy + 32) / height;
+    left = (-cx - pad) / width,
+    right = (w - cx + pad) / width,
+    top = (-cy - pad) / height,
+    bottom = (h - cy + pad) / height;
   v.tree.visit((n, x, y, r, b) => {
     if (r < left || b < top || x > right || y > bottom) return true;
     if (!n.length)
@@ -564,6 +565,9 @@ function paintGraph(v, edgesOnly = false) {
       .quadtree()
       .x((p) => p.sx)
       .y((p) => p.sy);
+  // Keep citations to the focus visible when a zoomed-in byline is
+  // on screen but the cited paper itself is just outside the viewport.
+  if (v.card && !candidates.includes(v.focused)) candidates.push(v.focused);
   const active = (openingDomain && v.nodes?.get(openingDomain.d)) || v.hot || v.selected;
   // Hover may light additional edges, but only deliberate selection can
   // promote a hidden neighbor into the collision pass and displace a label.
@@ -594,7 +598,8 @@ function paintGraph(v, edgesOnly = false) {
     }
     // Freeze the logarithmic domain radius with the layout so streaming links can't move hit targets.
     if (p.host != null) p.radius ??= Math.min(19, 11 + 1.25 * Math.log2(1 + p.degree));
-    p.r = p.radius ?? clamp(p.size * 8, p.path ? 5 : 10, 15);
+    if (v.card) p.height = ratio >= 1.55 ? p.expandedHeight : p.baseHeight;
+    p.r = v.card ? p.height / 2 : p.radius ?? clamp(p.size * 8, p.path ? 5 : 10, 15);
     if (memberships(p)?.length) p.r += 4;
     // Keep label density close to the fit view as more communities
     // appear. Weak neighbors get the remaining space at deep zoom.
@@ -604,12 +609,19 @@ function paintGraph(v, edgesOnly = false) {
         : overview && v.grouped && p.core
         ? p.r + 19
         : Math.max(p.r + (overview ? 18 : 11), (overview ? 49 : 31) / Math.sqrt(ratio));
+    if (v.card) {
+      // Use card bounds instead of center distance. Reveal more bylines
+      // in the gaps as zoom increases, without displacing earlier ones.
+      if (!p.original && !v.dragTargets?.has(p) && v.visible.some(q =>
+        2 * Math.abs(p.sx - q.sx) < p.width + q.width + 12 &&
+        2 * Math.abs(p.sy - q.sy) < p.height + q.height + 14)) continue;
+    }
     // Keep the drop target visible until collision resolution has run.
-    if (!p.original && !v.dragTargets?.has(p) && used.find(p.sx, p.sy, separation)) continue;
+    if (!v.card && !p.original && !v.dragTargets?.has(p) && used.find(p.sx, p.sy, separation)) continue;
     if (overview || (p.host == null && !p.path)) v.visible.push(p);
     if (!overview && ratio === 1) p.shown = true;
     visible.add(p);
-    used.add(p);
+    if (!v.card) used.add(p);
   }
   if (!v.onActivate) filterViewport(v, visible, w, h, cx, cy);
   const canvas = sprite("lines", () => {
@@ -642,8 +654,9 @@ function paintGraph(v, edgesOnly = false) {
       // The hull includes node radii. Offset the convex boundary once so
       // narrow groups and large ones have the same tint and edge weight.
       const hull = d3.polygonHull(
-        members.flatMap((p) =>
-          Array.from({ length: 24 }, (_, j) => {
+        members.flatMap((p) => v.card
+          ? [-1, 1].flatMap(x => [-1, 1].map(y => [p.sx + x * (p.width / 2 + 6), p.sy + y * (p.height / 2 + 6)]))
+          : Array.from({ length: 24 }, (_, j) => {
             const a = (j * Math.PI) / 12,
               r = p.r + 19;
             return [p.sx + r * Math.cos(a), p.sy + r * Math.sin(a)];
@@ -756,13 +769,13 @@ function paintGraph(v, edgesOnly = false) {
   let shown = 0;
   for (const e of edges) {
     const { a, b, crawl, repeated } = e;
-    const lit = hot === a || hot === b;
+    const lit = v.matches ? v.matches.has(a) && v.matches.has(b) : hot === a || hot === b;
     if (!lit && !repeated) {
       if (drawn.size && !drawn.has(e) && a !== v.root && b !== v.root) continue;
     }
     shown++;
     strokes.push(e);
-    ctx.setLineDash(crawl ? [2, 4] : repeated || group(a) !== group(b) ? [5, 5] : []);
+    ctx.setLineDash(v.card ? [] : crawl ? [2, 4] : repeated || group(a) !== group(b) ? [5, 5] : []);
     ctx.globalAlpha =
       (lit
         ? 0.96
@@ -792,18 +805,36 @@ function paintGraph(v, edgesOnly = false) {
       ? "#55799e"
       : "#268a80";
     ctx.lineWidth = lit ? 2.4 : Math.min(2.3, 1.1 + 0.36 * Math.sqrt(e.weight || 0));
+    // Join facing sides of cards so the bottom row's arrows cannot
+    // disappear underneath another paper. Hit testing uses the same segment.
+    let x = a.sx, y = a.sy, X = b.sx, Y = b.sy;
+    if (v.card) {
+      if (Math.abs(X - x) > (a.width + b.width)/2) {
+        const side = Math.sign(X - x);
+        x += side * a.width / 2;
+        X -= side * (b.width / 2 + 2);
+        const delta = Y - y;
+        y += clamp(delta * .28, -a.height * .4, a.height * .4);
+        Y -= clamp(delta * .28, -b.height * .4, b.height * .4);
+      } else {
+        const side = Math.sign(Y - y);
+        y += side * a.height / 2;
+        Y -= side * (b.height / 2 + 2);
+      }
+      e.segment = [x, y, X, Y];
+    }
     ctx.beginPath();
-    ctx.moveTo(a.sx, a.sy);
-    ctx.lineTo(b.sx, b.sy);
+    ctx.moveTo(x, y);
+    ctx.lineTo(X, Y);
     ctx.stroke();
     if (!e.undirected) {
       ctx.setLineDash([]);
       ctx.globalAlpha = (lit ? 1 : hot ? 0.1 : repeated ? 1 : 0.85) * open;
-      const angle = Math.atan2(b.sy - a.sy, b.sx - a.sx);
+      const angle = Math.atan2(Y - y, X - x);
       ctx.save();
-      ctx.translate(b.sx, b.sy);
+      ctx.translate(X, Y);
       ctx.rotate(angle);
-      ctx.translate(-b.r - 3, 0);
+      if (!v.card) ctx.translate(-b.r - 3, 0);
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(-8, -4);
@@ -811,6 +842,38 @@ function paintGraph(v, edgesOnly = false) {
       ctx.fill();
       ctx.restore();
     }
+  }
+  if (v.card) {
+    for (const p of visible) {
+      const box = sprite("page/" + p.key, () => {
+        const node = el(layer, "div", "pageNode");
+        node.graphNode = p;
+        node.onpointerenter = (e) => {
+          if (!anim && !dragging && e.pointerType === "mouse") {
+            v.hot = p;
+            paint();
+          }
+        };
+        node.onpointerleave = () => {
+          if (v.hot === p) {
+            v.hot = null;
+            paint();
+          }
+        };
+        return node;
+      });
+      box.style.transform = "translate(" + (p.sx - p.width / 2) + "px," + (p.sy - p.height / 2) + "px)";
+      box.style.width = p.width + "px";
+      box.style.height = p.height + "px";
+      box.style.setProperty("--color", p.color);
+      box.classList.toggle("matched", !!v.matches?.has(p));
+      box.style.opacity = v.matches ? (v.matches.has(p) ? 1 : .5) : hot && !near.has(p) ? .48 : 1;
+      v.card(box, p, v);
+    }
+    v.strokes = strokes;
+    v.drawn = visible;
+    $("caption").textContent = hot?.title || "";
+    return;
   }
   const boxes = [...visible].map((p) => [p.sx - p.r - 2, p.sy - p.r - 2, p.sx + p.r + 2, p.sy + p.r + 2]);
   if (!overview) boxes.push([cx - 95, cy - 26, cx + 95, cy + 50]);
@@ -1433,7 +1496,7 @@ function showLevel(value, snap) {
 }
 function zoomAt(mult, x = layout?.w / 2, y = layout?.h / 2) {
   if (!Number.isFinite(mult) || !Number.isFinite(x + y)) return;
-  if (layout?.graph?.onActivate) return scaleAt(clamp((aim?.z ?? zo) * mult, 1, 8), x, y);
+  if (layout?.graph?.onActivate) return scaleAt(clamp((aim?.z ?? zo) * mult, 1, layout.graph.card ? 16 : 8), x, y);
   if (!gesture && (!layout || reading || openingDomain || aim?.landing)) return;
   const v = domainView;
   const base = inDetail() ? 4 : v ? 3 : clusterIndex != null ? 1 : 0;
@@ -1586,12 +1649,12 @@ function bindZoom() {
     let best,
       distance = 5;
     for (const e of v.strokes) {
-      const { a, b } = e,
-        u = b.sx - a.sx,
-        t = b.sy - a.sy;
-      const k = ((x - a.sx) * u + (y - a.sy) * t) / (u * u + t * t);
+      const { a, b } = e;
+      const [ax, ay, bx, by] = e.segment || [a.sx, a.sy, b.sx, b.sy];
+      const u = bx - ax, t = by - ay;
+      const k = ((x - ax) * u + (y - ay) * t) / (u * u + t * t);
       if (!(k > 0 && k < 1)) continue;
-      const delta = Math.hypot(x - a.sx - k * u, y - a.sy - k * t);
+      const delta = Math.hypot(x - ax - k * u, y - ay - k * t);
       if (delta < distance) {
         best = e;
         distance = delta;
@@ -1638,7 +1701,10 @@ function bindZoom() {
     cancelZoom();
     stopMotion();
     if (!layout) return;
-    if (layout.graph) layout.graph.hot = layout.graph.focused = null;
+    if (layout.graph) {
+      layout.graph.hot = null;
+      if (!layout.graph.card) layout.graph.focused = null;
+    }
     if (domainView) {
       domainView.hot = null;
       domainView.px += x;

@@ -23,6 +23,18 @@ def test_crossref_references_and_opencitations_citing_papers(tmp_path):
             for url in paper[field]
             for author in paper["reference_authors"].get(url, [])
         )
+    affiliations = [
+        places
+        for byline in paper["reference_authors"].values()
+        for author in byline
+        if (places := author.get("institutions"))
+    ]
+    assert affiliations and all(len(places) <= 3 for places in affiliations)
+    assert all(
+        org["display_name"] and set(org) <= {"id", "display_name"}
+        for places in affiliations
+        for org in places
+    )
     for links in (paper["references"], paper["citations"]):
         assert len(links) == len(set(links))
         assert all(

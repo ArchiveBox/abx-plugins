@@ -18,6 +18,7 @@ from django.template import Context, Engine
 from django.urls import path, reverse
 from django.views.decorators.cache import never_cache
 
+from abx_plugins.plugins.citationgraph import institutions
 from abx_plugins.plugins.papersdl import (
     extract_arxiv_id_from_url,
     extract_doi_from_url,
@@ -196,10 +197,12 @@ def neighbors(host, request, paper, pk):
                     title=work.get("title") or item["title"],
                     work=work.get("id"),
                     year=work.get("publication_year"),
-                    # Reuse the permission-scoped works already loaded for
-                    # matching, without sending affiliations or extra files.
+                    # Reuse only the works already read in this user's scope.
+                    # The graph needs overlap, not the entire bibliography.
+                    referenced_works=(work.get("referenced_works") or [])[:64],
                     authorships=[
                         {
+                            "institutions": institutions(a),
                             "author": {
                                 k: a["author"][k]
                                 for k in ("id", "display_name", "orcid")
