@@ -37,7 +37,7 @@ const formatSize = (value) => {
     size /= 1000;
     unit++;
   }
-  const precision = unit < 2 ? 1 : 10;
+  const precision = unit < 3 ? 1 : 10;
   return `${Math.round(size * precision) / precision} ${units[unit]}`;
 };
 (async () => {

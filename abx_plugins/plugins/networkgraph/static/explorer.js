@@ -22,7 +22,7 @@ const byID = new Map(),
 const url = (i) => (actualHosts[i] || hosts[rows[i][1]]) + rows[i][7],
   name = (i) => rows[i][5] || url(i),
   formatSize = (n) =>
-    n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.round(n / 1e3) + " KB";
+    n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? Math.round(n / 1e6) + " MB" : Math.round(n / 1e3) + " KB";
 // Count distinct pages before zooming in, so recaptures stay together
 // and a page keeps its label as the surrounding community narrows.
 function distinguishPages(nodes) {

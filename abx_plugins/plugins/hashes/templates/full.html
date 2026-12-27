@@ -19,7 +19,7 @@
       size /= 1000;
       unit++;
     }
-    const precision = unit < 2 ? 1 : 10;
+    const precision = unit < 3 ? 1 : 10;
     return `${Math.round(size * precision) / precision} ${units[unit]}`;
   };
   const shortHash=value=>{const s=String(value||'');return s.length>20?`${s.slice(0,12)}…${s.slice(-6)}`:s};
