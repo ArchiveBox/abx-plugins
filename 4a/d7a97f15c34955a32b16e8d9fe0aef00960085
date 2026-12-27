@@ -1,0 +1,29 @@
+abx_plugins/plugins/chrome/chrome_utils.js
+  s_94d480755c68bc::t_7ff72a869f43d7 2444,2463-2471,4739-4741
+tests/test_export_tab_lifecycle.py
+  s_cbdca2b452bda0::t_dcbb55440176a9 77,82,134,143-144,212-219,240-241,244-247,290,298
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4ad7a97f15c34955a32b16e8d9fe0aef00960085",
+  "prompts": {},
+  "sessions": {
+    "s_94d480755c68bc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b1e8-90ba-7c01-8369-866796f19f46",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
