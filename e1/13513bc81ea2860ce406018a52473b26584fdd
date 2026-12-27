@@ -1,9 +1,9 @@
 .github/configs/ci-tooling.json
-  s_1cccbdc93e7585::t_b7f5fa3a9a2e8a 41
+  s_1cccbdc93e7585::t_3d46ab0987ad90 41
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "e113513bc81ea2860ce406018a52473b26584fdd",
   "prompts": {},
   "sessions": {
