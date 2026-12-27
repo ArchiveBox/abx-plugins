@@ -1,10 +1,9 @@
 abx_plugins/plugins/proxy/hub/docker-compose.yml
-  s_b4f4c3614ee29b::t_909a2031f09a7a 2,43-81
-  s_b4f4c3614ee29b::t_406e30487eabae 3,5
+  s_b4f4c3614ee29b::t_119687e0f09cc9 2-3,5,43-81
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "cbf826ffa0a16819e3296f6d122c30924687fd1d",
   "prompts": {},
   "sessions": {
