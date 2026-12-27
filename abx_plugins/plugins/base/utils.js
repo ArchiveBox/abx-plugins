@@ -18,8 +18,6 @@ const { isDeepStrictEqual } = require("node:util");
 const BASE_CONFIG_PATH = path.join(__dirname, "config.json");
 const PROCESS_EXIT_SKIPPED = 10;
 const configCache = new Map();
-const contextKeys = ["ACTIVE_PERSONA", "PERSONAS_DIR", "DATA_DIR", "CRAWL_DIR", "SNAP_DIR"];
-let configContext;
 
 function writeFdFully(fd, text) {
   const buffer = Buffer.from(text, "utf8");
@@ -354,19 +352,13 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
   const pluginConfigPath = resolveConfigPath(configPath);
   const pluginMtime = fs.statSync(pluginConfigPath).mtimeMs;
   const baseMtime = fs.statSync(BASE_CONFIG_PATH).mtimeMs;
-  // Long-lived callers can switch profiles without changing either schema.
-  // Drop all resolved values together so helper and plugin lookups cannot
-  // disagree about the current persona, even after switching back.
-  if (!configContext || contextKeys.some(key => process.env[key] !== configContext[key])) {
-    configCache.clear();
-    configContext = Object.fromEntries(contextKeys.map(key => [key, process.env[key]]));
-  }
   const cacheKey = pluginConfigPath;
   const cached = configCache.get(cacheKey);
   if (
     cached &&
     cached.pluginMtime === pluginMtime &&
-    cached.baseMtime === baseMtime
+    cached.baseMtime === baseMtime &&
+    cached.environment.every(([key, value]) => process.env[key] === value)
   ) {
     return hydrateIdentity ? hydrateUserAgent({ ...cached.config }, cached.properties) : { ...cached.config };
   }
@@ -388,12 +380,17 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
 
   const config = {};
   const explicitConfigKeys = new Set();
+  // A long-lived hook can change settings without changing persona or files.
+  // Include absent keys too: adding one can override an alias or fallback.
+  // Chrome and the default personas path also depend on non-schema inputs.
+  const envKeys = new Set(["IN_DOCKER", "HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"]);
   // Only templates and fallback chains depend on previous passes. Resolve
   // environment aliases and parse JSON (including ABX_INSTALL_CACHE) once.
   const inputs = Object.entries(properties).map(([name, prop]) => {
     const fallback = prop["x-fallback"];
     const choices = [name, ...(prop["x-aliases"] || [])];
     if (fallback) choices.push(fallback);
+    for (const choice of choices) envKeys.add(choice);
     const key = choices.find((choice) => Object.hasOwn(process.env, choice));
     const raw = key === undefined ? undefined : process.env[key];
     // The static schema default would otherwise look like an explicit true
@@ -433,6 +430,7 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
     config.PERSONAS_DIR = path.join(getPlatformUserConfigDir(), "personas");
   }
   configCache.set(cacheKey, {
+    environment: Array.from(envKeys, key => [key, process.env[key]]),
     config,
     properties,
     pluginMtime,

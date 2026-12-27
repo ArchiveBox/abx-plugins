@@ -291,6 +291,53 @@ def test_js_config_fallbacks_match_python_explicit_override_contract(
     assert {key: js_config[key] for key in expected} == expected
 
 
+def test_js_config_reloads_changed_environment(tmp_path: Path) -> None:
+    node = install_required_binary_from_config(
+        CHROME_CONFIG.parent,
+        "node",
+        env={**os.environ, "ABXPKG_LIB_DIR": str(tmp_path / "dependencies")},
+    )
+    assert node and node.loaded_abspath
+    # Reuse the same Node process and schema so every change exercises the cache.
+    subprocess.run(
+        [
+            str(node.loaded_abspath),
+            "-e",
+            """
+const assert = require("node:assert/strict");
+const { loadConfig, getEnvInt } = require(process.argv[1]);
+const chrome = () => loadConfig(process.argv[2]);
+const env = process.env;
+delete env.CHROME_SANDBOX;
+env.IN_DOCKER = "true";
+assert.equal(chrome().CHROME_SANDBOX, false);
+env.CHROME_SANDBOX = "true";
+assert.equal(chrome().CHROME_SANDBOX, true);
+delete env.CHROME_SANDBOX;
+assert.equal(chrome().CHROME_SANDBOX, false);
+env.IN_DOCKER = "false";
+assert.equal(chrome().CHROME_SANDBOX, true);
+delete env.CHROME_ARGS_EXTRA;
+env.CHROME_EXTRA_ARGS = '["--enable-gpu"]';
+assert.deepEqual(chrome().CHROME_ARGS_EXTRA, ["--enable-gpu"]);
+env.CHROME_ARGS_EXTRA = "[]";
+assert.deepEqual(chrome().CHROME_ARGS_EXTRA, []);
+delete env.CHROME_TIMEOUT;
+delete env.CHROME_PAGELOAD_TIMEOUT;
+env.TIMEOUT = "45";
+assert.equal(chrome().CHROME_PAGELOAD_TIMEOUT, 45);
+assert.equal(getEnvInt("TIMEOUT"), 45);
+env.TIMEOUT = "90";
+assert.equal(getEnvInt("TIMEOUT"), 90);
+assert.equal(chrome().CHROME_PAGELOAD_TIMEOUT, 90);
+""",
+            str(BASE_CONFIG_PATH.parent / "utils.js"),
+            str(CHROME_CONFIG),
+        ],
+        check=True,
+    )
+
+
 def test_chromewebstore_provider_derives_extensions_dir_from_lib_dir(
     tmp_path: Path,
 ) -> None:
