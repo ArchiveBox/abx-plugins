@@ -1,20 +1,20 @@
-abx_plugins/plugins/tailscale/hub/README.md
-  s_b4f4c3614ee29b::t_577954f48b9bd4 11-12,18-19
 abx_plugins/plugins/proxy/hub/README.md
-  s_b4f4c3614ee29b::t_577954f48b9bd4 3,31,35-36,41,191
+  s_1cccbdc93e7585::t_46554e5c71778c 3,31,35-36,41,191
 abx_plugins/plugins/proxy/hub/docker-compose.yml
-  s_b4f4c3614ee29b::t_577954f48b9bd4 46
+  s_1cccbdc93e7585::t_7c357e3ee70925 46
+abx_plugins/plugins/tailscale/hub/README.md
+  s_1cccbdc93e7585::t_d2db449683d256 11-12,18-19
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "159580608455d4d4d1ad2237e50a012043592729",
   "prompts": {},
   "sessions": {
-    "s_b4f4c3614ee29b": {
+    "s_1cccbdc93e7585": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a23e04-0516-7911-b935-08cbe6e9b923",
+        "id": "01a22c67-b0ab-77c1-addc-8c01d1cdde40",
         "model": "gpt-6-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
