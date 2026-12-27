@@ -528,7 +528,7 @@ def test_cited_papers_have_independent_downloads_and_cache_entries(tmp_path):
         return files, result.stderr
 
     files, log = capture("article", ids)
-    # Each downloader must see only its own writes. Concurrent scans of a
+    # Each papers-dl process must see only its own writes. Concurrent scans of a
     # shared directory could attribute both papers to the same citation.
     destinations = [
         Path(line.split("Saving file to ", 1)[1]).parent

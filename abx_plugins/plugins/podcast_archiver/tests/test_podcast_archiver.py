@@ -1,4 +1,4 @@
-"""Exercise the real downloader against the gallery's public podcast feed."""
+"""Exercise podcast-archiver against the gallery's public podcast feed."""
 
 import json
 import os

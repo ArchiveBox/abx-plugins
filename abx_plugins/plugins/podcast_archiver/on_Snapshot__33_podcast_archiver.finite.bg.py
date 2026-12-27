@@ -226,7 +226,7 @@ def main(url: str) -> None:
                 except (OSError, ValueError, http.client.HTTPException) as exc:
                     print(f"Could not save podcast cover: {exc}", file=sys.stderr)
             # Many feeds credit the publisher only at channel level. Preserve
-            # a more specific episode credit whenever the downloader found one.
+            # a more specific episode credit whenever podcast-archiver found one.
             if author:
                 for audio in files:
                     info_path = audio.with_suffix(".info.json")

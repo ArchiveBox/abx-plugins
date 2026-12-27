@@ -174,7 +174,7 @@ def share_file(source: Path, staged: Path, destination: Path) -> None:
 
 def detach_shared_files(output: Path) -> None:
     # A retry may rewrite an existing media file or sidecar in place. Give
-    # the downloader its own inode before it can change a previous capture.
+    # the hook its own inode before it can change a previous capture.
     for path in output.iterdir():
         if path.is_symlink():
             path.unlink()
@@ -229,7 +229,7 @@ class DownloadCache:
             ttl = 0
         cache = cls(output, ttl, url, args, *options)
         # Native archives must see the live feed even on a cache hit. Merge
-        # retained files only after the downloader has finished writing new ones.
+        # retained files only after the hook has finished writing new ones.
         cache.feed = any(
             arg == "--download-archive" or "archive=" in arg for arg in args
         )

@@ -479,7 +479,7 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     recipe = plugin_dir / "screenshot.json"
     screenshot = json.loads(recipe.read_text()) if recipe.is_file() else {}
     # Use the same real input as the plugin's published preview, especially for
-    # downloaders that only accept their provider's share links or a file format.
+    # hooks that only accept their provider's share links or a file format.
     commands = build_commands(
         plugin_dir.name,
         hooks,

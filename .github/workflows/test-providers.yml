@@ -162,8 +162,7 @@ jobs:
           SUBSTACK_COOKIES_TXT: ${{ secrets.SUBSTACK_COOKIES_TXT }}
         run: |
           set -Eeuo pipefail
-          # CLI media downloaders consume the persona's Netscape export, not
-          # browser auth.json. Keep this provider separate from the other secrets.
+          # yt-dlp reads the persona's Netscape cookie file. Keep this provider separate from the other secrets.
           umask 077
           cookies_file="$(mktemp "$RUNNER_TEMP/provider-cookies.XXXXXX")"
           printf '%s' "$SUBSTACK_COOKIES_TXT" > "$cookies_file"

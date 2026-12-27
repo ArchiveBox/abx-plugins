@@ -11,19 +11,17 @@
 
 # Start before browser setup/recorders/navigation: this request needs only the
 # URL and waits mostly on a remote service, so its latency can overlap every
-# browser extractor. Other downloaders stay after navigation to avoid competing
+# browser extractor. Other network hooks stay after navigation to avoid competing
 # with browser startup. Grouping this lightweight submission with them delayed
 # it until ~40s after acceptance and put its remote wait on the sealing path.
 
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
-# shutdown signal before the hard SIGKILL deadline. This hook is a finite
-# downloader, so treating SIGTERM as "stop now" corrupts the normal contract:
-# an in-flight download becomes a failed ArchiveResult even though cleanup would
-# have allowed it to finish within the hook timeout. Installing SIG_IGN before
-# any heavy imports or network work makes cleanup mean "finish promptly if you
+# Snapshot cleanup sends SIGTERM to the whole hook process group before
+# the SIGKILL deadline. This finite background hook can still finish in
+# time. Exiting on SIGTERM would record a failed ArchiveResult.
+# Setting SIG_IGN before imports or network work makes cleanup mean "finish promptly if you
 # can"; the later SIGKILL deadline still enforces the hard stop.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 

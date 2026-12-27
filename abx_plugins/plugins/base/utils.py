@@ -1826,8 +1826,7 @@ def read_file_url_text(url: str) -> str | None:
     """Read direct file:// hook input for standalone abx-plugins/abx-dl use.
 
     ArchiveBox validates and blocks user-supplied file URLs before they become
-    crawl work. The plugin package remains a lower-level downloader/parser
-    toolkit, so direct hook invocations are still allowed to parse local files.
+    crawl work. Hooks invoked directly can still parse local files.
     """
     if not url.startswith("file://"):
         return None

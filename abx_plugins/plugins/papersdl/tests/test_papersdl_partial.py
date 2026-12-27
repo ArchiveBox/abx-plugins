@@ -1,4 +1,4 @@
-"""A real downloader write failure must not become a successful paper capture."""
+"""A papers-dl write failure must not become a successful paper capture."""
 
 import hashlib
 import json

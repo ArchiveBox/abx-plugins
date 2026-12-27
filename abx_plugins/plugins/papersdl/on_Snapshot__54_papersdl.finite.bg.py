@@ -25,12 +25,10 @@ Environment variables:
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
-# shutdown signal before the hard SIGKILL deadline. This hook is a finite
-# downloader, so treating SIGTERM as "stop now" corrupts the normal contract:
-# an in-flight download becomes a failed ArchiveResult even though cleanup would
-# have allowed it to finish within the hook timeout. Installing SIG_IGN before
-# any heavy imports or subprocess creation also makes downloader children inherit
+# Snapshot cleanup sends SIGTERM to the whole hook process group before
+# the SIGKILL deadline. This finite background hook can still finish in
+# time. Exiting on SIGTERM would record a failed ArchiveResult.
+# Setting SIG_IGN before imports or subprocess creation also makes papers-dl inherit
 # the same disposition across exec, so the whole process group either finishes
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -258,7 +256,7 @@ def publish_papers(directory: Path) -> list[Path]:
         # newlines on extraction, leaving the saved preview pointing nowhere.
         target = OUTPUT_DIR / re.sub(r"\s*[\r\n\t]\s*", " ", path.name)
         # Different DOIs can have the same title. Keep both, using the
-        # downloader's content-based filename when the title is taken.
+        # PDF's MD5 digest as the filename when the title is taken.
         # Serialize only publication, never provider requests or PDF parsing.
         with publish_lock:
             if target.exists() and not filecmp.cmp(path, target, shallow=False):

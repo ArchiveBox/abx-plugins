@@ -87,7 +87,7 @@ jobs:
         run: |
           uv sync --locked --dev --no-sources --no-cache
 
-      - name: Install the documentation downloader CLI
+      - name: Install abx-dl for documentation tests
         run: |
           uv tool install --python 3.13 --upgrade abx-dl
           uv tool dir --bin >> "$GITHUB_PATH"

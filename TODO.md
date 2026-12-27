@@ -407,7 +407,7 @@ The first snapshot-scoped Chrome event guaranteed in both modes is:
 ### Root snapshot
 
 1. `Snapshot`
-2. root non-Chrome downloaders stay on `Snapshot`, e.g.:
+2. hooks that run independently of Chrome stay on `Snapshot`, e.g.:
    - `abx_plugins/plugins/ytdlp/on_Snapshot__31_ytdlp.finite.bg.py`
    - `abx_plugins/plugins/gallerydl/on_Snapshot__32_gallerydl.finite.bg.py`
    - `abx_plugins/plugins/forumdl/on_Snapshot__33_forumdl.finite.bg.py`

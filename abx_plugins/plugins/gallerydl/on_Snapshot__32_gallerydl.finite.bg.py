@@ -13,12 +13,10 @@
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
-# shutdown signal before the hard SIGKILL deadline. This hook is a finite
-# downloader, so treating SIGTERM as "stop now" corrupts the normal contract:
-# an in-flight download becomes a failed ArchiveResult even though cleanup would
-# have allowed it to finish within the hook timeout. Installing SIG_IGN before
-# any heavy imports or subprocess creation also makes downloader children inherit
+# Snapshot cleanup sends SIGTERM to the whole hook process group before
+# the SIGKILL deadline. This finite background hook can still finish in
+# time. Exiting on SIGTERM would record a failed ArchiveResult.
+# Setting SIG_IGN before imports or subprocess creation also makes gallery-dl inherit
 # the same disposition across exec, so the whole process group either finishes
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -230,7 +228,7 @@ def save_gallery(
         ]
 
         # Metadata is written before downloads, and previous captures remain
-        # on reruns. Neither may hide a real downloader failure.
+        # on reruns. Neither may hide a gallery-dl failure.
         if process.returncode == 0:
             # gallery-dl can rewrite metadata even when every image was skipped.
             media = [

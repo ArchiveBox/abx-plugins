@@ -13,8 +13,8 @@
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM before the hard SIGKILL deadline. This finite
-# downloader must finish within its hook timeout instead of corrupting a fetch
+# Snapshot cleanup sends SIGTERM before the hard SIGKILL deadline. The git
+# hook must finish within its hook timeout instead of corrupting a fetch
 # or checkout during polite cleanup. Git installs its own SIGTERM handlers, so
 # SIG_IGN does not survive inside Git: block the signal across child execs.
 # The runner's hard SIGKILL deadline still applies to the entire process tree.

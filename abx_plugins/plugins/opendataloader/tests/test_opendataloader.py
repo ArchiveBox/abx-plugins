@@ -450,7 +450,7 @@ def test_extract_single_pdf(source_dir, extension, html_response):
         tmpdir = Path(tmpdir)
         snap_dir = tmpdir / "snap"
 
-        # Place a real PDF in an upstream downloader output directory.
+        # Place a real PDF in the wget or papersdl output directory.
         wget_dir = snap_dir / source_dir
         wget_dir.mkdir(parents=True, exist_ok=True)
         source_name = f"output.{extension}"

@@ -360,7 +360,7 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
                 returncode, stderr = run_ytdlp()
 
         # Metadata and thumbnails can be written before a media download fails.
-        # Preserve those files, but do not let them hide the downloader's error.
+        # Preserve those files, but do not let them hide the yt-dlp error.
         output = selected_output(downloaded_files(output_dir))
         if output and returncode == 0:
             return True, output, ""
