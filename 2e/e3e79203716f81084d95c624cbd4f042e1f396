@@ -1,25 +1,33 @@
 .github/workflows/test-parallel.yml
-  s_e992494a266dfb::t_3db8c413b5216c 593
+  s_cbdca2b452bda0::t_17f60aa7f3c766 593
 abx_plugins/plugins/chrome/config.json
-  s_e992494a266dfb::t_13a3948b59df7e 35
+  s_5322c8a721b9a7::t_0b525f452a73f1 35
 abx_plugins/plugins/claudecode/config.json
-  s_e992494a266dfb::t_cfe8ad5017af6d 12
+  s_5322c8a721b9a7::t_c9befdf329df85 12
 abx_plugins/plugins/opencode/config.json
-  s_e992494a266dfb::t_f6abb223e7d1ab 14
+  s_5322c8a721b9a7::t_557573dad48ea0 14
 abx_plugins/plugins/ytdlp/config.json
-  s_e992494a266dfb::t_e7190a585cd329 33
+  s_5322c8a721b9a7::t_6d8356c30f4f35 33
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "2ee3e79203716f81084d95c624cbd4f042e1f396",
   "prompts": {},
   "sessions": {
-    "s_e992494a266dfb": {
+    "s_5322c8a721b9a7": {
       "agent_id": {
         "tool": "codex",
-        "id": "01a21b00-614e-76e3-8c96-eb0b6a9dc69d",
-        "model": "gpt-6-astra"
+        "id": "01a2b4b2-f7a1-7e02-b74c-0356f28aa81f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
       },
       "human_author": "Nick Sweeting <git@sweeting.me>"
     }
