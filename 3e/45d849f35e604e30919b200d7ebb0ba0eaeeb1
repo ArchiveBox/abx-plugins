@@ -1,5 +1,5 @@
 abx_plugins/plugins/responses/tests/test_response_replay_paths.py
-  s_5322c8a721b9a7::t_38a98e19ca4ad3 48-55,57,62-63,83,86
+  s_5322c8a721b9a7::t_97cfa8cdf1b095 48-55,57,62-63,83,86
 ---
 {
   "schema_version": "authorship/3.0.0",
