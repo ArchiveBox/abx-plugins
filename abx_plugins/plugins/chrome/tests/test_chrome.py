@@ -3531,7 +3531,9 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
                 f"Stderr: {screencast_stderr}"
             )
             assert "chrome screencast starting" in screencast_stderr
-            assert '"type"' not in screencast_start + screencast_stdout
+            # readline() consumed the required Process record above. Setup
+            # must exit without publishing any further records or diagnostics.
+            assert screencast_stdout == ""
             assert not (shared_dir / "chrome_screencast" / "latest.jpg").exists(), (
                 "crawl setup should not publish a blank bootstrap frame"
             )
