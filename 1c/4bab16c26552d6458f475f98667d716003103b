@@ -1,9 +1,10 @@
 abx_plugins/plugins/ytdlp/yt-dlp-plugins/archivebox/yt_dlp_plugins/extractor/archivebox_twitter.py
-  s_1cccbdc93e7585::t_2638f29114a6ba 10,15-30
+  s_1cccbdc93e7585::t_c31a5927ddd929 20-23,25-28
+  s_1cccbdc93e7585::t_c344e886ac8638 10,15-19,24,29-30
 ---
 {
   "schema_version": "authorship/3.0.0",
-  "git_ai_version": "1.7.5",
+  "git_ai_version": "1.7.8",
   "base_commit_sha": "1c4bab16c26552d6458f475f98667d716003103b",
   "prompts": {},
   "sessions": {
