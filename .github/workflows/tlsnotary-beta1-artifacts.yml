@@ -166,11 +166,16 @@ jobs:
             echo "TLSNOTARY_EXTENSION_DIR=$extension/unpacked"
             echo "TLSNOTARY_TEST_VERIFIER_IMAGE=$image"
           } >> "$GITHUB_ENV"
+      - name: Install locked test dependencies
+        run: uv sync --locked --dev --no-sources --no-cache
+      # Ubuntu restricts unprivileged user namespaces. Use the sandbox shipped
+      # with the same browser that abxpkg resolves for the Chrome plugin.
+      - name: Install the matching Chrome sandbox helper
+        run: uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install --check-launch
       - name: Require a real signed receipt for a public fixture
         env:
           CHROME_HEADLESS: 'True'
           ABX_CI_STAGE_NOBLE_FONT: 'true'
         run: |
-          uv sync --locked --dev --no-sources --no-cache
           uv run --no-sync --no-sources pytest -vs \
             abx_plugins/plugins/tlsnotary/tests/test_navigation_headers.py::test_real_proof_does_not_inherit_active_archivewebpage_recorder

@@ -82,11 +82,11 @@ jobs:
       - name: Verify website in Chromium
         run: |
           # Playwright's implicit sudo drops the job's apt proxy and CA config.
-          uv run --no-config --no-project --with playwright==1.63.0 bash -e <<'BASH'
+          uv run --no-config --no-project --with playwright==1.66.1 bash -e <<'BASH'
           sudo --preserve-env=APT_CONFIG,http_proxy,https_proxy,no_proxy -- "$(command -v playwright)" install-deps chromium
           playwright install chromium
           BASH
-          uv run --no-config --no-project --with playwright==1.63.0 python .github/pages/verify.py "$SITE_OUTPUT" --evidence "$RUNNER_TEMP/site-evidence"
+          uv run --no-config --no-project --with playwright==1.66.1 python .github/pages/verify.py "$SITE_OUTPUT" --evidence "$RUNNER_TEMP/site-evidence"
       - name: Save website verification evidence
         if: always()
         uses: actions/upload-artifact@v4
