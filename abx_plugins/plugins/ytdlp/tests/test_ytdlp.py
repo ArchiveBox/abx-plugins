@@ -182,6 +182,11 @@ def test_ogv_is_primary_with_metadata(tmp_path, ytdlp_runtime_env):
         text=True,
         check=True,
     )
+    assert json.loads(result.stdout.splitlines()[0]) == {
+        "type": "Process",
+        "status": "ready",
+        "output_str": "yt-dlp download started",
+    }
     record = parse_jsonl_output(result.stdout)
     assert record and record["status"] == "succeeded", result.stderr
     assert record["output_str"] == "ytdlp/clip.ogv"

@@ -340,7 +340,11 @@ def test_concurrent_snapshot_screencasts_keep_their_own_frames(tmp_path, httpser
                     )
                 casts.append(cast)
                 assert cast.stdout is not None
-                assert cast.stdout.readline().strip() == "chrome screencast attached"
+                assert json.loads(cast.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "chrome screencast attached",
+                }
             frames = [
                 Path(env["TMP_DIR"])
                 / "chrome_screencast"

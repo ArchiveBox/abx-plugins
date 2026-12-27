@@ -403,6 +403,12 @@ def test_snapshot_hook_reports_live_blocking_counts(httpserver):
             )
 
             try:
+                assert hook_process.stdout is not None
+                assert json.loads(hook_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "request observer attached",
+                }
                 assert read_blocking_progress(hook_process) == (0, 0)
                 navigate = subprocess.run(
                     [

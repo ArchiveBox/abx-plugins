@@ -859,7 +859,11 @@ def test_sigterm_finishes_proof_and_closes_its_managed_window(
                     # Background readiness comes first, before any capture work.
                     first_line = stdout_path.read_text().split("\n", 1)[0]
                     if first_line:
-                        assert first_line == "tlsnotary capture started", first_line
+                        assert json.loads(first_line) == {
+                            "type": "Process",
+                            "status": "ready",
+                            "output_str": "tlsnotary capture started",
+                        }, first_line
                     state = _inspect_browser(env, cdp_url, extension_id)
                     if (
                         "capture correlation" in stderr_path.read_text()
@@ -945,7 +949,11 @@ const chrome = require(process.argv[1]);
             }, state
         assert not (Path(env["CRAWL_DIR"]) / "tlsnotary" / "capture.lock").exists()
         lines = stdout_path.read_text().splitlines()
-        assert lines[0] == "tlsnotary capture started", lines
+        assert json.loads(lines[0]) == {
+            "type": "Process",
+            "status": "ready",
+            "output_str": "tlsnotary capture started",
+        }, lines
         records = [json.loads(line) for line in lines[1:]]
         assert len(records) == 1, (lines, stderr_path.read_text())
         if records[0]["status"] == "succeeded":
@@ -1010,9 +1018,14 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
         timeout=150,
     )
     assert result.returncode == 0, result.stderr
-    records = [
+    ready, *records = [
         json.loads(line) for line in result.stdout.split("\n") if line.startswith("{")
     ]
+    assert ready == {
+        "type": "Process",
+        "status": "ready",
+        "output_str": "tlsnotary capture started",
+    }
     assert len(records) == 1 and records[0]["status"] == "succeeded", result.stdout
     checked = subprocess.run(
         [
@@ -1129,7 +1142,11 @@ const chrome = require(process.argv[1]);
             )
             assert hook.stdout is not None
             assert select.select([hook.stdout], [], [], 15)[0]
-            assert hook.stdout.readline().strip() == "tlsnotary capture started"
+            assert json.loads(hook.stdout.readline()) == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "tlsnotary capture started",
+            }
             # The real snapshot daemon closes its tab when the runner signals
             # all backgrounds. The proof must already be independent of it.
             tab.send_signal(signal.SIGTERM)

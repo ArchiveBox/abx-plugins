@@ -29,6 +29,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -582,7 +583,7 @@ async function main() {
     // Set up listener BEFORE navigation
     const connection = await setupListener(url);
     browser = connection.browser;
-    console.log("sslcerts listener attached");
+    emitProcessReady("sslcerts listener attached");
     emitProgress("0 SSL certificates");
 
     // Register signal handlers for graceful shutdown

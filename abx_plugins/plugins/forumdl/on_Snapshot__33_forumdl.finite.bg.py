@@ -29,6 +29,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from abx_plugins.plugins.base.utils import (
+    emit_process_ready,
     emit_archive_result_record,
     has_staticfile_output,
     is_non_html_document,
@@ -263,7 +264,7 @@ def main(url: str):
         if not binary.loaded_abspath:
             raise RuntimeError("forum-dl binary could not be resolved")
 
-        print("forum-dl download started", flush=True)
+        emit_process_ready("forum-dl download started")
         success, output, error = save_forum(url, str(binary.loaded_abspath))
 
         if success:

@@ -32,8 +32,10 @@ import sys
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
+from abx_plugins.plugins.base.utils import emit_process_ready
+
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("wget download started", flush=True)
+    emit_process_ready("wget download started")
 
 import json
 import os

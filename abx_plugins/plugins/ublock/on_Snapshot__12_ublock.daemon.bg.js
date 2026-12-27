@@ -21,6 +21,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -206,6 +207,7 @@ async function main() {
         emitProgress(blockedRequests, hiddenElements);
       }
     });
+    emitProcessReady("request observer attached");
     emitProgress(blockedRequests, hiddenElements);
 
     try {

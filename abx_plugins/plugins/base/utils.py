@@ -1969,6 +1969,14 @@ def merge_EXTRA_CONTEXT(record: dict[str, Any]) -> dict[str, Any]:
     return {**extra_context, **record}
 
 
+def emit_process_ready(output_str: str = "") -> None:
+    """Allow the next hook to start once this process has initialized."""
+    record = {"type": "Process", "status": "ready"}
+    if output_str:
+        record["output_str"] = output_str
+    print(json.dumps(record), flush=True)
+
+
 def emit_archive_result_record(
     status: str,
     output_str: str,

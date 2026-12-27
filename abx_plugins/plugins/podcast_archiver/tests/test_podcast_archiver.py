@@ -32,7 +32,11 @@ def test_live_podcast_capture(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    assert lines[0] == "Podcast Archiver ready"
+    assert json.loads(lines[0]) == {
+        "type": "Process",
+        "status": "ready",
+        "output_str": "Podcast Archiver ready",
+    }
     record = json.loads(lines[-1])
     assert record["status"] == "succeeded"
     audio = tmp_path / record["output_str"]

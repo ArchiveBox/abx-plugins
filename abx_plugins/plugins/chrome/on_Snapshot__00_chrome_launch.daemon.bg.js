@@ -18,6 +18,7 @@ const {
   ensureNodeModuleResolution,
   loadConfig,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -81,7 +82,7 @@ function publishReadiness(session, shouldClose) {
   recordCdpSession(session, shouldClose);
   if (!launchPublished) {
     launchPublished = true;
-    console.log("chrome session started");
+    emitProcessReady("chrome session started");
   }
 }
 

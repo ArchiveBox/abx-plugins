@@ -21,6 +21,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -179,11 +180,12 @@ async function main() {
     browser = connection.browser;
     page = connection.page;
 
-    // Snapshot background hooks must emit stdout once their page observer is
+    // Snapshot background hooks signal readiness once their page observer is
     // attached so the scheduler can advance to the navigation/extraction hooks
     // they are meant to observe. Waiting for navigation before this line
     // deadlocks the hook order: navigation cannot happen until readiness is
     // published, but readiness was waiting for navigation to happen first.
+    emitProcessReady("popup observer attached");
     emitProgress(formatPopupCount(0));
 
     try {

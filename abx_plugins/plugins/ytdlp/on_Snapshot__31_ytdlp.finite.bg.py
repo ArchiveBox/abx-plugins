@@ -31,8 +31,10 @@ import sys
 # The runner still owns the entire group at its final SIGKILL deadline.
 signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
 
+from abx_plugins.plugins.base.utils import emit_process_ready
+
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("yt-dlp download started", flush=True)
+    emit_process_ready("yt-dlp download started")
 
 import os
 import json

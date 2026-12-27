@@ -21,6 +21,7 @@ const {
   loadConfig,
   emitArchiveResultRecord,
   writeFileAtomic,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 const chrome = require("../chrome/chrome_utils.js");
@@ -277,7 +278,7 @@ async function capture() {
   // Capture the completed snapshot target before signaling readiness. A proof
   // may wait behind another snapshot's proof while background cleanup closes
   // its original tab. From this point it only needs the shared browser and URL.
-  console.log("tlsnotary capture started");
+  emitProcessReady("tlsnotary capture started");
   releaseLock = await chrome.acquireSessionLock(
     path.join(config.CRAWL_DIR, "tlsnotary/capture.lock"),
     config.TLSNOTARY_TIMEOUT * 1000

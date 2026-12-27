@@ -26,6 +26,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -248,7 +249,7 @@ async function main() {
     const connection = await setupListeners();
     browser = connection.browser;
     page = connection.page;
-    console.log("consolelog listener attached");
+    emitProcessReady("consolelog listener attached");
     emitProgress();
 
     // Register signal handlers for graceful shutdown

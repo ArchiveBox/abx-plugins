@@ -19,6 +19,7 @@ from pathlib import Path
 import rich_click as click
 
 from abx_plugins.plugins.base.utils import (
+    emit_process_ready,
     captured_document_path,
     has_binary_source_navigation,
     has_failed_source_navigation,
@@ -70,14 +71,13 @@ def save_cover(url: str, folder: Path, user_agent: str, timeout: int) -> None:
 def main(url: str) -> None:
     config = load_config(CONFIG_PATH, hydrate_binaries=False)
     if not config.PODCAST_ARCHIVER_ENABLED:
-        print("Podcast Archiver disabled", flush=True)
         emit_archive_result_record("skipped", "PODCAST_ARCHIVER_ENABLED=False")
         return
 
     # Snapshot cleanup sends SIGTERM to background process groups. Let finite
     # downloads finish during the runner's grace period, including the child.
     signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
-    print("Podcast Archiver ready", flush=True)
+    emit_process_ready("Podcast Archiver ready")
     output_dir = Path(config.SNAP_DIR or ".").resolve() / "podcast_archiver"
     output_dir.mkdir(parents=True, exist_ok=True)
     try:

@@ -3490,7 +3490,11 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
             )
             assert crawl_screencast_process.stdout is not None
             screencast_start = crawl_screencast_process.stdout.readline()
-            assert screencast_start.strip() == "chrome screencast ready"
+            assert json.loads(screencast_start) == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "chrome screencast ready",
+            }
 
             wait_for_chrome_session_state(
                 chrome_dir,
@@ -4924,10 +4928,17 @@ def test_snapshot_target_loss_preserves_failed_daemon_exit(tmp_path, ending):
             records = []
             while time.monotonic() < deadline:
                 records = parse_jsonl_records(stdout_path.read_text())
-                if records:
+                if len(records) >= 2:
                     break
                 time.sleep(0.05)
-            assert len(records) == 1 and records[0]["status"] == "succeeded"
+            assert len(records) == 2
+            assert records[0] == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "[+] Chrome tab ready",
+            }
+            assert records[1]["type"] == "ArchiveResult"
+            assert records[1]["status"] == "succeeded"
             initial_stdout = stdout_path.read_bytes()
             observed_after = time.monotonic_ns()
             result = None
@@ -5320,10 +5331,11 @@ def test_published_target_is_resolvable_from_fresh_cdp_connections(chrome_test_u
             )
             screencast_start = time.monotonic()
             assert screencast_process.stdout is not None
-            assert (
-                screencast_process.stdout.readline().strip()
-                == "chrome screencast attached"
-            )
+            assert json.loads(screencast_process.stdout.readline()) == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "chrome screencast attached",
+            }
             assert time.monotonic() - screencast_start < 10
             assert screencast_process.stderr is not None
             frame_deadline = time.monotonic() + 10

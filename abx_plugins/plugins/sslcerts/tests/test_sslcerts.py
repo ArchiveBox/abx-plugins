@@ -230,11 +230,16 @@ server.serve_forever()
                         stdout, stderr = listener.communicate(timeout=30)
                     assert listener.returncode == 0, stderr
                     assert "Unhandled 'error' event" not in stderr
-                    results = [
+                    ready, *results = [
                         json.loads(line)
                         for line in stdout.splitlines()
                         if line.startswith("{")
                     ]
+                    assert ready == {
+                        "type": "Process",
+                        "status": "ready",
+                        "output_str": "sslcerts listener attached",
+                    }
                     assert len(results) == 1 and results[0]["status"] == "succeeded"
             finally:
                 server.send_signal(signal.SIGCONT)
@@ -296,9 +301,14 @@ server.serve_forever()
 
             assert listener.returncode == 0, stderr
             assert ssl_output.read_text() == ""
-            records = [
+            ready, *records = [
                 json.loads(line) for line in stdout.splitlines() if line.startswith("{")
             ]
+            assert ready == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "sslcerts listener attached",
+            }
             assert len(records) == 1
             assert records[0]["type"] == "ArchiveResult"
             assert records[0]["status"] == "failed"

@@ -30,6 +30,7 @@ from urllib.parse import urlsplit
 
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
+    emit_process_ready,
     emit_archive_result_record,
     has_netscape_cookie_entries,
     has_staticfile_output,
@@ -330,7 +331,7 @@ def main(url: str):
         if not binary.loaded_abspath:
             raise RuntimeError("gallery-dl binary could not be resolved")
 
-        print("gallery-dl download started", flush=True)
+        emit_process_ready("gallery-dl download started")
         success, output, error = save_gallery(url, str(binary.loaded_abspath), cache)
 
         if success:

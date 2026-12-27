@@ -30,7 +30,7 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 const { startupErrorDiagnostic } = require("./startup_diagnostic.js");
 const fs = require("fs");
 const path = require("path");
-const { ensureNodeModuleResolution, loadConfig } = require("../base/utils.js");
+const { ensureNodeModuleResolution, loadConfig, emitProcessReady } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 const {
   acquireSessionLock,
@@ -99,7 +99,7 @@ function publishReadiness(session, shouldClose) {
   recordCdpSession(session, shouldClose);
   if (!launchPublished) {
     launchPublished = true;
-    console.log(`[+] ${CHROME_BINARY} session started`);
+    emitProcessReady(`[+] ${CHROME_BINARY} session started`);
   }
 }
 
@@ -225,7 +225,7 @@ async function main() {
       CHROME_IS_LOCAL: chromeProcessIsLocal,
       CHROME_CDP_URL: cdpUrlOverride,
       // These callbacks expose private state for cancellation cleanup only.
-      // stdout is the daemon protocol's public readiness boundary and must not
+      // The Process ready record is the public readiness boundary and must not
       // be emitted until ensureChromeSession finishes extension/cookie setup.
       onSpawn: (spawnedSession) => {
         startupPhase = "browser-spawned";

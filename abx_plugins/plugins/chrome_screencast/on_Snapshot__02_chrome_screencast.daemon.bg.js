@@ -25,6 +25,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -48,7 +49,7 @@ const CHROME_SESSION_DIR = path.join(
   "chrome"
 );
 const CHROME_ISOLATION =
-  String(hookConfig.CHROME_ISOLATION || "crawl").toLowerCase() === "snapshot"
+  getEnv("CHROME_ISOLATION", "crawl").toLowerCase() === "snapshot"
     ? "snapshot"
     : "crawl";
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
@@ -200,7 +201,7 @@ async function startScreencast() {
     quality, fps, scale: screenshotScale, bringToFront: true,
   });
 
-  console.log("chrome screencast attached");
+  emitProcessReady("chrome screencast attached");
   console.error(`screencast frames: ${LIVE_DIR}`);
 }
 
@@ -220,7 +221,7 @@ async function publishCrawlScreencastReady() {
 
   fs.mkdirSync(LIVE_DIR, { recursive: true });
   console.error("chrome screencast starting");
-  console.log("chrome screencast ready");
+  emitProcessReady("chrome screencast ready");
 }
 
 async function stopScreencast(status = "succeeded", output = "") {

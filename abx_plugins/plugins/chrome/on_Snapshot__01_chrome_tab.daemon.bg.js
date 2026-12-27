@@ -34,6 +34,7 @@ const {
   loadConfig,
   emitArchiveResultRecord,
   writeFileAtomic,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -606,7 +607,7 @@ async function main() {
       status = "succeeded";
       output = `target=${targetId} port=${getPortFromCdpUrl(currentCdpUrl)}`;
 
-      console.log(`[+] Chrome tab ready`);
+      emitProcessReady(`[+] Chrome tab ready`);
       console.error(`[+] CDP URL: ${currentCdpUrl}`);
       console.error(`[+] Page target ID: ${targetId}`);
       releaseLock();
@@ -692,7 +693,7 @@ async function main() {
         crawlSession.cdpUrl
       )}`;
 
-      console.log(`[+] Chrome tab ready`);
+      emitProcessReady(`[+] Chrome tab ready`);
       console.error(`[+] CDP URL: ${crawlSession.cdpUrl}`);
       console.error(`[+] Page target ID: ${targetId}`);
       releaseLock();

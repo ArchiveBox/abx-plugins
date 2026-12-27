@@ -26,6 +26,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -306,7 +307,7 @@ async function main() {
     const connection = await setupListener();
     browser = connection.browser;
     page = connection.page;
-    console.log("headers listener attached");
+    emitProcessReady("headers listener attached");
     emitProgress("waiting for initial response...");
 
     const timeout =

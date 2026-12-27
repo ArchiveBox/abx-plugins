@@ -171,11 +171,16 @@ def test_real_hook_reports_expected_verifier_absence(
             check=False,
         )
         print(result.stdout, result.stderr)
-        records = [
+        ready, *records = [
             json.loads(line)
             for line in result.stdout.splitlines()
             if line.startswith("{")
         ]
+        assert ready == {
+            "type": "Process",
+            "status": "ready",
+            "output_str": "tlsnotary capture started",
+        }
         assert result.returncode == 0, result.stdout + result.stderr
         assert len(records) == 1, records
         assert records[0]["type"] == "ArchiveResult"
@@ -268,11 +273,16 @@ def test_real_hook_reports_explicit_transcript_size_limit(
             check=False,
         )
         print(result.stdout, result.stderr)
-        records = [
+        ready, *records = [
             json.loads(line)
             for line in result.stdout.splitlines()
             if line.startswith("{")
         ]
+        assert ready == {
+            "type": "Process",
+            "status": "ready",
+            "output_str": "tlsnotary capture started",
+        }
         assert result.returncode == 0, result.stdout + result.stderr
         assert len(records) == 1, records
         assert records[0]["type"] == "ArchiveResult"
@@ -331,11 +341,16 @@ def test_real_hook_rejects_a_receipt_signed_by_an_untrusted_key(tmp_path, verifi
                 check=False,
             )
             print(result.stdout, result.stderr)
-            records = [
+            ready, *records = [
                 json.loads(line)
                 for line in result.stdout.splitlines()
                 if line.startswith("{")
             ]
+            assert ready == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "tlsnotary capture started",
+            }
             assert len(records) == 1, records
             if trusted:
                 assert result.returncode == 0, result.stdout + result.stderr
@@ -459,11 +474,16 @@ def _check_proof_memory(tmp_path, verifier, url, *, timeout=90):
             finished.set()
             sampler.join()
         print(result.stdout, result.stderr, f"growth={peak - baseline}", reserves)
-        records = [
+        ready, *records = [
             json.loads(line)
             for line in result.stdout.splitlines()
             if line.startswith("{")
         ]
+        assert ready == {
+            "type": "Process",
+            "status": "ready",
+            "output_str": "tlsnotary capture started",
+        }
         assert result.returncode == 0, result.stdout + result.stderr
         assert [record["status"] for record in records] == ["succeeded"], records
         assert (output / "receipt.json").is_file()
@@ -598,11 +618,16 @@ const chrome = require(process.argv[1]);
             other_snapshot.kill()
             other_snapshot.communicate(timeout=10)
         print(result.stdout, result.stderr)
-        records = [
+        ready, *records = [
             json.loads(line)
             for line in result.stdout.splitlines()
             if line.startswith("{")
         ]
+        assert ready == {
+            "type": "Process",
+            "status": "ready",
+            "output_str": "tlsnotary capture started",
+        }
         assert result.returncode == 0, result.stdout + result.stderr
         assert [record["status"] for record in records] == ["succeeded"], records
         checked = subprocess.run(

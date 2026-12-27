@@ -28,6 +28,7 @@ const {
   parseArgs,
   emitArchiveResultRecord,
   writeFileAtomic,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -348,7 +349,7 @@ async function main() {
     // Set up redirect listener BEFORE navigation
     await setupRedirectListener();
     writePrenavMarker("ready");
-    console.log("redirects listener attached");
+    emitProcessReady("redirects listener attached");
     console.error("0 redirects");
     lastProgressLine = "0 redirects";
 

@@ -332,6 +332,12 @@ def test_background_script_handles_sigterm(httpserver):
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
                 assert read_closed_count(modalcloser_process) > 0
 
@@ -417,6 +423,12 @@ def test_background_script_reports_noresults_when_nothing_closed(
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
 
                 # Observe multiple real default polling cycles: a hidden dialog
@@ -488,6 +500,12 @@ def test_dialog_handler_logs_dialogs(httpserver, delay):
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
 
                 result = subprocess.run(
@@ -576,6 +594,12 @@ def test_default_poll_cycle_closes_modal(httpserver, download_active, modal_kind
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
                 if download_active:
                     # Watch the real DOM across multiple default 500ms polling
@@ -706,6 +730,12 @@ def test_hides_cookieyes_consent_with_real_hook(httpserver):
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
                 assert read_closed_count(modalcloser_process) >= 2
 

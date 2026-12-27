@@ -21,6 +21,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 
 const PLUGIN_DIR = path.basename(__dirname);
@@ -189,7 +190,7 @@ async function main() {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("twocaptcha observer attached");
+    emitProcessReady("twocaptcha observer attached");
     lastProgressLine = "0 captchas detected";
 
     // Observe during navigation. A cleared challenge replaces its document

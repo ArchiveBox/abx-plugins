@@ -25,8 +25,10 @@ import sys
 # can"; the later SIGKILL deadline still enforces the hard stop.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
+from abx_plugins.plugins.base.utils import emit_process_ready
+
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("archive.org submission started", flush=True)
+    emit_process_ready("archive.org submission started")
 
 import os
 import re

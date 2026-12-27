@@ -35,6 +35,7 @@ const {
   parseArgs,
   emitArchiveResultRecord,
   writeFileAtomic,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -683,7 +684,7 @@ async function main() {
     // first successful main-document response.
     const connection = await setupStaticFileListener();
     pendingMainResponse = connection.mainResponseHandled;
-    console.log("staticfile listener attached");
+    emitProcessReady("staticfile listener attached");
     console.error("waiting for initial response...");
     const result = await connection.mainResponseHandled;
     await connection.originalPdfResponses?.close();

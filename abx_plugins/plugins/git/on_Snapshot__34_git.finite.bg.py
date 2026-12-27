@@ -20,8 +20,10 @@ import sys
 # The runner's hard SIGKILL deadline still applies to the entire process tree.
 signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
 
+from abx_plugins.plugins.base.utils import emit_process_ready
+
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("git clone started", flush=True)
+    emit_process_ready("git clone started")
 
 import os
 import fcntl

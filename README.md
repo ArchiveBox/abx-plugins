@@ -25,6 +25,7 @@ without symlinks or environment-variable tricks.
 Each plugin lives under `plugins/<name>/` and may include:
 
 - `config.json` contains the plugin title and description. Omit empty dependency lists, `output_mimetypes` and `properties`.
+- Executable files under `commands/` register by filename stem. For example, `commands/import.py` provides `import`.
 - optional `screenshot.json` supplies the gallery capture recipe
 - optional generic catalog metadata in `config.json`: `category`, `display_order`, `hidden`, and `x-auto-run` (set false for hooks that require explicit host selection)
 - optional `snapshot_thumbnail_cards` declarations in `config.json` identify ArchiveResult names whose existing `card.html` may represent a snapshot in list and grid views, with an explicit `order`
@@ -37,7 +38,7 @@ Each plugin lives under `plugins/<name>/` and may include:
 - Chrome navigation retries a temporary HTTP 429/503 GET at most once, using `Retry-After` (seconds or HTTP date), or a 60-second cooldown when that hint is absent or invalid. The existing `CHROME_TIMEOUT` still bounds the entire navigation: a cooldown that cannot fit is never shortened and the response is reported as failed. POST responses, access challenges, and other HTTP errors are not retried. Browser identity remains unchanged. `chrome/navigation.json` preserves the HTTP status, attempt count, and failure reason; completed HTTP error pages are not reported as successful navigation.
 - Managed Chrome selects the IndexedDB `UseLevelDbForNewStores` rollout stage. Chromium's [SQLite key-path encoding](https://chromium.googlesource.com/chromium/src/+/157.0.8103.38/content/browser/indexed_db/instance/sqlite/database_connection.cc) turns one-element array key paths into strings after a browser restart, corrupting both object-store and index schemas. New origin databases use LevelDB; existing SQLite databases remain accessible. Disabling the rollout entirely would hide existing SQLite state in Chrome 157. This setting does not repair metadata already persisted incorrectly.
 - `config.json > required_binaries` binary dependency declarations (optional)
-- `on_CrawlSetup__...` crawl setup hook scripts (optional) - shared setup/process startup, emit no stdout JSONL records
+- `on_CrawlSetup__...` crawl setup hook scripts (optional) - shared setup and process startup. Background hooks signal readiness with a flushed `{"type":"Process","status":"ready"}` line.
 - `on_Snapshot__...` per-snapshot hooks - emit `ArchiveResult` and may also emit `Snapshot` / `Tag`
 
 ArchiveBox templates that need sibling output manifests should bind
@@ -80,7 +81,7 @@ not import or require `archivebox` or `abx-dl`.
 
 | `config.json` key | Contract |
 | --- | --- |
-| `commands` | Command name → `[relative executable, ...arguments]`; JSON input/output follows the command's contract. |
+| `commands` | Aliases with fixed arguments map names to `[relative executable, ...arguments]`. |
 | `output_str_type` | `"path"` (default) or `"text"`; text results never identify output files. `default_output_path` identifies their saved artifact. |
 | `default_output_path` | Saved filename relative to the plugin output directory. |
 | `crawler_output_paths` | Exact plugin-relative `.html`/`.htm` files suitable for inexpensive crawler access; omitted means none. Hosts may allow identified crawlers to read only these stored bytes after normal authorization, without previews, rewrites, directory scans, or generated exports. This declaration does not grant access to private captures. |
@@ -246,9 +247,8 @@ models and `request` when supplied by the view.
 
 ### Candidate-scoped search
 
-A search provider supplies `search` and `flush`. Executables in `commands/`
-register by filename stem. Use `config.json` entries under `commands` for
-aliases with fixed arguments, such as `"search": ["search.py", "search"]`.
+A search provider supplies `search` and `flush`. Several aliases can share
+an executable, for example `"search": ["search.py", "search"]`.
 It can also register `"search_candidates": ["search.py", "search_candidates"]`
 to evaluate content predicates against an authorized page of snapshot IDs.
 For indexed providers ArchiveBox sends snapshot IDs. A provider declaring

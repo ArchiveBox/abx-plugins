@@ -765,6 +765,12 @@ function mergeExtraContext(record) {
   return { ...extraContext, ...record };
 }
 
+function emitProcessReady(outputStr = "") {
+  const record = { type: "Process", status: "ready" };
+  if (outputStr) record.output_str = outputStr;
+  writeFdFully(1, `${JSON.stringify(record)}\n`);
+}
+
 function emitArchiveResultRecord(status, outputStr, extra = {}) {
   writeFdFully(
     1,
@@ -912,6 +918,7 @@ module.exports = {
   ensureNodeModuleResolution,
   parseArgs,
   normalizeUrl,
+  emitProcessReady,
   emitArchiveResultRecord,
   emitSnapshotRecord,
   writeFileAtomic,

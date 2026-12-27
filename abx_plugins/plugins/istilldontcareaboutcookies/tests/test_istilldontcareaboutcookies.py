@@ -191,6 +191,12 @@ def test_snapshot_hook_reports_noresults_on_blank_page(httpserver):
             )
 
             try:
+                assert hook_process.stdout is not None
+                assert json.loads(hook_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "popup observer attached",
+                }
                 assert read_hidden_count(hook_process) == 0
                 navigate = subprocess.run(
                     [
@@ -591,6 +597,12 @@ def test_snapshot_hook_reports_hidden_cookie_popups(httpserver):
             )
 
             try:
+                assert hook_process.stdout is not None
+                assert json.loads(hook_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "popup observer attached",
+                }
                 assert read_hidden_count(hook_process) == 0
                 navigate = subprocess.run(
                     [

@@ -28,6 +28,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -396,7 +397,7 @@ async function main() {
     // Set up listener BEFORE navigation
     const connection = await setupListener(url);
     browser = connection.browser;
-    console.log("dns listener attached");
+    emitProcessReady("dns listener attached");
     emitProgress("0 DNS records");
 
     // Register signal handlers for graceful shutdown
