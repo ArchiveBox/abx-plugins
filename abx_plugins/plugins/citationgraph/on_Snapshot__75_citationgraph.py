@@ -177,8 +177,14 @@ def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
     # A paper already has a unique identifier. Avoid spending a list query
     # on every capture, but keep bibliographies batched in a single request.
     endpoint = "https://api.openalex.org/works"
-    params = {"select": "id,doi,title,authorships,referenced_works"}
+    params = {"select": "id,doi,title,authorships,referenced_works,publication_year"}
     if len(ids) == 1:
+        # A full paper replaces a second lookup in the viewer. Keep the
+        # bibliography projection small even for a hundred references.
+        params["select"] += (
+            ",publication_date,abstract_inverted_index,primary_location,locations,"
+            "topics,counts_by_year,cited_by_count,biblio,related_works"
+        )
         prefix = "https://doi.org/" if field == "doi" else ""
         endpoint += "/" + prefix + quote(ids[0])
     else:
@@ -241,6 +247,78 @@ def paper_works(doi: str, deadline: float) -> list[dict]:
             }
         ]
     if works:
+        paper = works[0]
+        # Many proceedings deposit a short citation without an article title.
+        # Use that citation rather than fetching every referenced paper.
+        paper["reference_titles"] = {}
+        for ref in metadata.get("reference", []):
+            title = ref.get("article-title") or ", ".join(
+                str(ref[k]) for k in ("author", "year", "journal-title") if ref.get(k)
+            )
+            if ref.get("DOI") and title:
+                paper["reference_titles"]["https://doi.org/" + ref["DOI"].lower()] = (
+                    title
+                )
+        # Crossref already supplied the references. Keep publication details
+        # from the same record, including conference names missing in OpenAlex.
+        for field in (
+            "container-title",
+            "event",
+            "page",
+            "published",
+            "publisher",
+            "type",
+            "volume",
+            "issue",
+            "URL",
+        ):
+            if metadata.get(field):
+                paper[field] = metadata[field]
+        if index := paper.pop("abstract_inverted_index", None):
+            paper["abstract"] = " ".join(
+                word
+                for _, word in sorted(
+                    (position, word)
+                    for word, positions in index.items()
+                    for position in positions
+                )
+            )
+        elif metadata.get("abstract"):
+            from html import unescape
+
+            paper["abstract"] = unescape(
+                re.sub(r"<[^>]+>", " ", metadata["abstract"])
+            ).strip()
+        # Source objects include institution trees and full license records.
+        # Store just the links and names needed to find alternative copies.
+        if paper.get("locations"):
+            paper["locations"] = [
+                {
+                    "landing_page_url": loc.get("landing_page_url"),
+                    "pdf_url": loc.get("pdf_url"),
+                    "source": (loc.get("source") or {}).get("display_name"),
+                    "is_oa": loc.get("is_oa"),
+                }
+                for loc in paper["locations"]
+                if loc.get("landing_page_url") or loc.get("pdf_url")
+            ]
+        for authorship, author in zip(paper["authorships"], metadata.get("author", [])):
+            # Do not associate an ORCID by author order alone.
+            if (
+                name := " ".join(
+                    filter(None, (author.get("given"), author.get("family")))
+                )
+            ) and name.casefold() == (
+                authorship["author"].get("display_name") or ""
+            ).casefold():
+                if not authorship.get("raw_orcid") and author.get("ORCID"):
+                    authorship["raw_orcid"] = author["ORCID"]
+                if not authorship.get("institutions"):
+                    authorship["institutions"] = [
+                        {"display_name": org["name"]}
+                        for org in author.get("affiliation", [])
+                        if org.get("name")
+                    ]
         # Keep resolvable DOIs separate from OpenAlex IDs: the two sources
         # overlap, so summing their counts would double-count papers.
         for field, values in (

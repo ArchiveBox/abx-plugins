@@ -1,4 +1,24 @@
 "use strict";
+const $ = (id) => document.getElementById(id),
+  el = (p, tag, cls = "", text = null) => {
+    const n = document.createElement(tag);
+    n.className = cls;
+    if (text != null) n.textContent = text;
+    p.append(n);
+    return n;
+  },
+  btn = (p, text, fn, cls = "") => {
+    const b = el(p, "button", cls, text);
+    b.onclick = fn;
+    return b;
+  },
+  num = (n) => n.toLocaleString("en-US"),
+  inc = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n),
+  push = (m, k, v) => {
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(v);
+  },
+  short = (v, n) => (v.length > n ? v.slice(0, n - 1) + "…" : v);
 let domainView,
   openingDomain = false,
   anim,
@@ -27,6 +47,7 @@ function resetZoom(zooming = false) {
 // and level in the key so a domain and one of its pages cannot collide.
 const moved = new Map();
 function pins(v = domainView || layout?.graph) {
+  if (v?.onActivate) return v.pins;
   const id = [clusterIndex, aggregate, focus, relationKey(), v?.d, ...(v?.levels || [])].join("/");
   if (!moved.has(id)) moved.set(id, new Map());
   return moved.get(id);
@@ -98,7 +119,8 @@ function dragWeights(v, start) {
 
 // Share the worker's D3 build. Keep simulation particles separate from
 // graph coordinates so a drop can never invalidate the zoom quadtree.
-const physics = import(new URL("vendor/layout.min.mjs", workerURL));
+// Embedded graphs can run offline without a worker or a module server.
+const physics = typeof workerURL === "undefined" ? null : import(new URL("vendor/layout.min.mjs", workerURL));
 let settling;
 async function settleDrop(v, members) {
   const { forceSimulation, forceCollide } = await physics;
@@ -495,6 +517,7 @@ function updateCounts(button, p) {
   }
 }
 function edgeLabel(v, e) {
+  if (e.label) return e.label;
   if (e.member) return "contains";
   const kind = e.crawl ? "crawl" : e.repeated ? "repeated link" : "links to";
   const n = e.sources;
@@ -600,7 +623,7 @@ function paintGraph(v, edgesOnly = false) {
     visible.add(p);
     used.add(p);
   }
-  filterViewport(v, visible, w, h, cx, cy);
+  if (!v.onActivate) filterViewport(v, visible, w, h, cx, cy);
   const canvas = sprite("lines", () => {
       const c = el(layer, "canvas");
       c.setAttribute("role", "img");
@@ -768,6 +791,7 @@ function paintGraph(v, edgesOnly = false) {
         : 0.64) * open;
     ctx.strokeStyle = ctx.fillStyle = lit
       ? "#146aa6"
+      : v.onActivate ? e.color
       : repeated
       ? "#4d6da1"
       : v.detail && (a === v.root || b === v.root)
@@ -784,7 +808,7 @@ function paintGraph(v, edgesOnly = false) {
     ctx.moveTo(a.sx, a.sy);
     ctx.lineTo(b.sx, b.sy);
     ctx.stroke();
-    {
+    if (!e.undirected) {
       ctx.setLineDash([]);
       ctx.globalAlpha = (lit ? 1 : hot ? 0.1 : repeated ? 1 : 0.85) * open;
       const angle = Math.atan2(b.sy - a.sy, b.sx - a.sx);
@@ -889,7 +913,7 @@ function paintGraph(v, edgesOnly = false) {
     const { sx: x, sy: y, r, i, host, list } = p,
       site = host != null;
     const key = "page" + d + "/" + p.key,
-      color = p.satellite
+      color = v.onActivate ? p.color : p.satellite
         ? "#647891"
         : site
         ? clusterColors[group(p) % clusterColors.length] || "#385e98"
@@ -913,6 +937,11 @@ function paintGraph(v, edgesOnly = false) {
         layer,
         "",
         (event) => {
+          if (v.onActivate) {
+            v.selected = p;
+            paint();
+            return v.onActivate(p);
+          }
           // A pointer click inspects a page without replacing the map during
           // a drag. Touch and keyboard activation still open it directly.
           if (v.detail) {
@@ -940,7 +969,8 @@ function paintGraph(v, edgesOnly = false) {
         },
         site ? "site" : "pageNode"
       );
-      if (p.path) b.classList.add("indexed");
+      if (v.onActivate) b.classList.toggle("indexed", !p.archived);
+      else if (p.path) b.classList.add("indexed");
       else if (!site) {
         if (!v.detail) b.ondblclick = () => page(i);
         // At page scale keep the status color on the rim. The icon
@@ -995,7 +1025,7 @@ function paintGraph(v, edgesOnly = false) {
       ? hosts[host]
       : p.caption || p.path || rows[i][5] || rows[i][7].split("/").filter(Boolean).at(-1) || url(i);
     const n = v.detail ? p.count : site ? domainSize(host) : list.length;
-    const title = v.detail
+    const title = v.onActivate ? p.title : v.detail
       ? (site ? hosts[host] : p.path || snapshotInfo(i)) + " · " + num(p.in || 0) + " in · " + num(p.out || 0) + " out"
       : site
       ? text + " · " + num(n) + " snapshots in scope"
@@ -1096,6 +1126,12 @@ function paintGraph(v, edgesOnly = false) {
     boxes.push([left - 1, top - 1, left + 103, top + 23]);
     badges--;
   }
+  v.strokes = strokes;
+  v.drawn = visible;
+  if (v.onActivate) {
+    $("caption").textContent = hot?.title || "";
+    return;
+  }
   const text = hot
     ? sprites.get("page" + d + "/" + hot.key).title
     : (overview ? "" : hosts[d] + " · ") +
@@ -1107,8 +1143,6 @@ function paintGraph(v, edgesOnly = false) {
   // Hit-test only rendered edges. A pointer over a node should never
   // put text along every incident edge or move the surrounding labels.
   if (!overview && !v.detail) for (const b of v.visible) strokes.push({ a: v.root, b, member: true });
-  v.strokes = strokes;
-  v.drawn = visible;
   updateActions(v);
   const caption = $("caption");
   if (v.detail) {
@@ -1140,8 +1174,10 @@ function paintGraph(v, edgesOnly = false) {
 function paint() {
   if (!layout) return;
   if (!layout.graph && !domainView) return;
-  if (!inDetail()) $("filter").hidden = !domainView?.hasAssets;
-  if (!inDetail()) $("back").disabled = !openingDomain && layout.back && zo === 1;
+  if (!layout.graph?.onActivate && !inDetail()) {
+    $("filter").hidden = !domainView?.hasAssets;
+    $("back").disabled = !openingDomain && layout.back && zo === 1;
+  }
   $("plot").classList.toggle("closeup", !!domainView);
   $("morePages").hidden = !domainView || !domainCursors.get(domainView.d);
   $("detail").hidden = false;
@@ -1157,6 +1193,7 @@ function paint() {
 // would land on the wrong region after resizing or sharing across devices.
 function savePosition(push = false) {
   clearTimeout(panTimer);
+  if (layout?.graph?.onActivate) return;
   if (!layout || reading || anim || openingDomain || gesture) return;
   const hash = graphRoute(),
     opts = options(hash),
@@ -1259,7 +1296,7 @@ function fly(z, x, y, landing = null, anchor = null) {
     paint();
     if (t === 1) {
       savePosition();
-      if (!landing && !anchor && z === 1 && !inDetail()) refreshGraph(true);
+      if (!layout.graph?.onActivate && !landing && !anchor && z === 1 && !inDetail()) refreshGraph(true);
       if (landing) expandDomain(landing.d, requestNumber).catch(reportReadError);
     }
   }
@@ -1426,6 +1463,7 @@ function showLevel(value, snap) {
 }
 function zoomAt(mult, x = layout?.w / 2, y = layout?.h / 2) {
   if (!Number.isFinite(mult) || !Number.isFinite(x + y)) return;
+  if (layout?.graph?.onActivate) return scaleAt(clamp((aim?.z ?? zo) * mult, 1, 8), x, y);
   if (!gesture && (!layout || reading || openingDomain || aim?.landing)) return;
   const v = domainView;
   const base = inDetail() ? 4 : v ? 3 : clusterIndex != null ? 1 : 0;
@@ -1547,7 +1585,7 @@ function scaleAt(z, x, y) {
   const scale = z / prior.z;
   let tx = x - (x - prior.x) * scale,
     ty = y - (y - prior.y) * scale;
-  if (!inDetail() && z < prior.z && z < 1.35) {
+  if ((layout.graph?.onActivate || !inDetail()) && z < prior.z && z < 1.35) {
     tx *= Math.max(0, z - 1) / 0.35;
     ty *= Math.max(0, z - 1) / 0.35;
   }
@@ -1590,8 +1628,8 @@ function bindZoom() {
       }
     }
     if (!best) return;
-    const label = (p) => (p === v.root ? (v.detail ? focusName() : hosts[v.d]) : hosts[p.host] || p.path || url(p.i));
-    hint.textContent = short(label(best.a), 34) + " → " + short(label(best.b), 34) + " · " + edgeLabel(v, best);
+    const label = (p) => v.onActivate ? p.caption : p === v.root ? (v.detail ? focusName() : hosts[v.d]) : hosts[p.host] || p.path || url(p.i);
+    hint.textContent = short(label(best.a), 34) + (best.undirected ? " — " : " → ") + short(label(best.b), 34) + " · " + edgeLabel(v, best);
     hint.hidden = false;
     hint.style.left = clamp(x - hint.offsetWidth / 2, 4, rect.width - hint.offsetWidth - 4) + "px";
     hint.style.top = (y > 38 ? y - 34 : y + 12) + "px";
@@ -1712,7 +1750,8 @@ function bindZoom() {
     if (dragging && grab?.v) {
       grab.v.hot = null;
       paint();
-      if (grab.members) settleDrop(grab.v, grab.members);
+      if (grab.members && physics) settleDrop(grab.v, grab.members);
+      else grab.v.dragTargets = null;
     }
     grab = null;
     if (!pointers.size && dragging) {
@@ -1735,7 +1774,7 @@ function bindZoom() {
     true
   );
   window.addEventListener("keydown", (e) => {
-    if (dialog.open || e.target.closest("input,select,textarea") || e.ctrlKey || e.metaKey) return;
+    if (document.querySelector("dialog[open]") || e.target.closest("input,select,textarea") || e.ctrlKey || e.metaKey) return;
     if (["+", "=", "-", "0"].includes(e.key)) {
       e.preventDefault();
       e.key === "0" ? fitMap() : zoomAt(e.key === "-" ? 1 / 1.52 : 1.52);

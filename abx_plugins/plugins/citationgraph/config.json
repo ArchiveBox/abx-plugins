@@ -1,6 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Citation Graph",
+  "app_module": "abx_plugins.plugins.citationgraph.app",
   "description": "Find author profiles and citations with OpenAlex, Crossref and OpenCitations.",
   "screenshot": "screenshot.json",
   "type": "object",

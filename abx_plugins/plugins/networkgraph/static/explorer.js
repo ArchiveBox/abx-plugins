@@ -1,24 +1,4 @@
 "use strict";
-const $ = (id) => document.getElementById(id),
-  el = (p, tag, cls = "", text = null) => {
-    const n = document.createElement(tag);
-    n.className = cls;
-    if (text != null) n.textContent = text;
-    p.append(n);
-    return n;
-  },
-  btn = (p, text, fn, cls = "") => {
-    const b = el(p, "button", cls, text);
-    b.onclick = fn;
-    return b;
-  },
-  num = (n) => n.toLocaleString("en-US"),
-  inc = (m, k, n = 1) => m.set(k, (m.get(k) || 0) + n),
-  push = (m, k, v) => {
-    if (!m.has(k)) m.set(k, []);
-    m.get(k).push(v);
-  },
-  short = (v, n) => (v.length > n ? v.slice(0, n - 1) + "…" : v);
 const dialog = document.querySelector("dialog"),
   input = dialog.querySelector("input"),
   main = document.querySelector("main");

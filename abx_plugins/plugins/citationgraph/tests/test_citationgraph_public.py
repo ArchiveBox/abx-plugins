@@ -10,6 +10,11 @@ def test_crossref_references_and_opencitations_citing_papers(tmp_path):
     assert records[-1]["status"] == "succeeded"
     (paper,) = json.loads((tmp_path / "citationgraph/works.json").read_text())
     assert paper["doi"].lower() == doi
+    assert paper["publication_year"] == 2017
+    assert "FOCS" in paper["container-title"][0]
+    assert paper["abstract"] and paper["topics"] and paper["counts_by_year"]
+    assert any(loc["pdf_url"] for loc in paper["locations"])
+    assert "abstract_inverted_index" not in paper
     assert paper["references"] and paper["citations"]
     for links in (paper["references"], paper["citations"]):
         assert len(links) == len(set(links))
