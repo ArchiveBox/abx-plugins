@@ -35,7 +35,7 @@ source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
 if version != "0.17.5":
     raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.5")
-destination = personas / ".archivewebpage" / f"{version}-service-workers11"
+destination = personas / ".archivewebpage" / f"{version}-service-workers12"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
 # rebuilding the multi-megabyte script. Keep the full patch checks for
@@ -145,6 +145,11 @@ def prepare_extension() -> str:
     # closing either helper can strand the other handshake. Subscribe every live
     # popup independently; moving or disconnecting a popup removes only that port.
     popup_patches = (
+        # Only the two packaged extension documents may own a recorder port.
+        (
+            't.sender.url!==chrome.runtime.getURL("popup.html")',
+            't.sender.url!==chrome.runtime.getURL("popup.html")&&t.sender.url!==chrome.runtime.getURL("helper.html")',
+        ),
         # startUpdates can precede recorder creation. Another popup or an inherited
         # tab recorder can appear before startRecording, whose existing-recorder
         # branch otherwise ignores the requesting port and never acknowledges it.
@@ -251,6 +256,11 @@ def prepare_extension() -> str:
             staging = Path(temporary) / "extension"
             shutil.copytree(source, staging)
             (staging / "bg.js").write_text(script)
+            # The automation port needs extension APIs, not the popup UI.
+            # Avoid loading its bundle and subscribing to the foreground tab.
+            (staging / "helper.html").write_text(
+                "<!doctype html><title>ArchiveWeb.page</title>",
+            )
             try:
                 staging.rename(destination)
             except OSError as error:
@@ -270,7 +280,7 @@ if pinned:
         prepare_extension()
     with (destination / "bg.js").open("rb") as worker:
         matches = hashlib.file_digest(worker, "sha256").hexdigest() == (
-            "982b2ee6924328cc2028c942419d138965539748f7e884ef04d989bdff6b4a40"
+            "d68e7cd4ba1aae64c94bb9d281e9afc5636749fafbb740ab5e8719e100647e17"
         )
 else:
     expected = prepare_extension()

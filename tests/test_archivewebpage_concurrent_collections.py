@@ -797,14 +797,9 @@ const chromeSessionDir = process.argv[3];
   try {
     const { id: extensionId } = awpInternal.resolveAwpExtension(chromeSessionDir);
     if (!extensionId) throw new Error("ArchiveWeb.page extension is not loaded");
-    const tabId = await awpInternal.getChromeTabIdForPage(
-      browser,
-      page,
-      extensionId,
-      10000
-    );
     const helperPage = await awpInternal.openAwpHelperTab(browser, extensionId, 10000);
     try {
+      const tabId = await awpInternal.getChromeTabIdForPage(helperPage, page);
       const status = await helperPage.evaluate(async (targetTabId) => {
         const port = document.querySelector("wr-popup-viewer")?.port;
         if (!port) throw new Error("AWP popup port is not ready");
@@ -901,14 +896,9 @@ const collectionTitle = process.argv[4];
   try {
     const { id: extensionId } = awpInternal.resolveAwpExtension(chromeSessionDir);
     if (!extensionId) throw new Error("ArchiveWeb.page extension is not loaded");
-    const tabId = await awpInternal.getChromeTabIdForPage(
-      browser,
-      page,
-      extensionId,
-      10000
-    );
     const helperPage = await awpInternal.openAwpHelperTab(browser, extensionId, 10000);
     try {
+      const tabId = await awpInternal.getChromeTabIdForPage(helperPage, page);
       const messages = await helperPage.evaluate(
         async ({ targetTabId, collectionTitle }) => {
           const port = document.querySelector("wr-popup-viewer")?.port;
@@ -1086,7 +1076,13 @@ const chromeSessionDir = process.argv[3];
     const { id } = awpInternal.resolveAwpExtension(chromeSessionDir);
     const helper = await awpInternal.openAwpHelperTab(browser, id, 5000);
     try {
+      // The recorder owns its port. Loading the interactive popup here
+      // would start a second subscription and parse its whole UI.
+      const recorder = await awpInternal.openAwpHelperTab(browser, id, 5000, {requirePopupPort: false});
+      const scripts = await recorder.evaluate(() => document.scripts.length);
+      await recorder.close();
       process.stdout.write(JSON.stringify({
+        scripts,
         recordedVisibility: await page.evaluate(() => document.visibilityState),
         helper: await helper.evaluate(() => ({
           visibility: document.visibilityState,
@@ -1121,6 +1117,7 @@ const chromeSessionDir = process.argv[3];
     assert result.returncode == 0, result.stderr
     observed = json.loads(result.stdout)
     assert observed["recordedVisibility"] == "visible", observed
+    assert observed["scripts"] == 0, observed
     assert observed["helper"] == {"visibility": "hidden", "portReady": True}, observed
 
 
@@ -1158,7 +1155,6 @@ const awpInternal = require(process.argv[2]);
   const helpers = [];
   try {
     const { id } = awpInternal.resolveAwpExtension(process.argv[3]);
-    const tabId = await awpInternal.getChromeTabIdForPage(browser, page, id, 10000);
     const readStatus = (helper, stop = false) => helper.evaluate(
       ({ tabId, stop }) => new Promise((resolve, reject) => {
         const port = document.querySelector("wr-popup-viewer").port;
@@ -1180,6 +1176,7 @@ const awpInternal = require(process.argv[2]);
     await page.bringToFront();
     const older = await awpInternal.openAwpHelperTab(browser, id, 10000);
     helpers.push(older);
+    const tabId = await awpInternal.getChromeTabIdForPage(older, page);
     const olderStatus = await readStatus(older);
     const current = await awpInternal.openAwpHelperTab(browser, id, 10000);
     helpers.push(current);
@@ -1253,8 +1250,8 @@ const fs = require('fs');
   try {
     await page.goto(process.argv[4]);
     const {id} = awp.resolveAwpExtension(process.argv[3]);
-    const tabId = await awp.getChromeTabIdForPage(browser, page, id, 10000);
     helper = await awp.openAwpHelperTab(browser, id, 10000);
+    const tabId = await awp.getChromeTabIdForPage(helper, page);
     const statuses = await helper.evaluate(async ({tabId}) => {
       const earlier = chrome.runtime.connect({name: 'popup-port'});
       const intervening = chrome.runtime.connect({name: 'popup-port'});

@@ -9,8 +9,8 @@
  * (30). The page is still on about:blank, so the recorder gets every request
  * including the very first navigation.
  *
- * The hook drives AWP's popup-port message API from a directly-spawned popup
- * tab (Target.createTarget at chrome-extension://${AWP_ID}/popup.html, not
+ * The hook drives AWP's popup-port message API from a single hidden extension
+ * tab (Target.createTarget at chrome-extension://${AWP_ID}/helper.html, not
  * browser.newPage()) so AWP does not auto-attach a child recorder to it. It
  * then asks AWP to create a fresh collection and start recording against the
  * existing chrome plugin tab. The matching stop hook
@@ -60,18 +60,24 @@ process.chdir(path.resolve(process.cwd()));
 async function runStartHandshake(
   browser,
   extensionId,
-  targetTabId,
+  page,
   url,
   options
 ) {
   const { autorun, archiveCookies, collectionTitle, timeoutMs } = options;
-  console.error("[archivewebpage] start phase=opening popup");
+  console.error("[archivewebpage] start phase=opening helper");
   // The recording handshake uses its own port. The popup UI can be
   // waiting for a different tab's recorder in a shared crawl browser.
   const helperPage = await openAwpHelperTab(browser, extensionId, timeoutMs, {
     requirePopupPort: false,
   });
   try {
+    // Reuse the same renderer for target lookup and the recording handshake.
+    // Spawning another renderer competes with Chromium on single-core guests.
+    const targetTabId = await getChromeTabIdForPage(helperPage, page);
+    if (!targetTabId) {
+      throw new Error("Could not resolve chrome.tabs id for snapshot tab");
+    }
     // Puppeteer cannot serialize a Node closure into evaluate(). Expose the
     // shared selector as a page binding so production and the real-browser
     // regression execute exactly the same implementation.
@@ -270,7 +276,7 @@ async function runStartHandshake(
     return { ...result, targetTabId };
   } finally {
     try {
-      console.error("[archivewebpage] start phase=closing popup");
+      console.error("[archivewebpage] start phase=closing helper");
       await chromeUtils.closeExtensionPage(helperPage);
     } catch (error) {
       console.error("[archivewebpage] popup cleanup:", error.message);
@@ -343,21 +349,10 @@ async function main() {
       throw new Error("Chrome target_id.txt did not resolve to a page");
     }
 
-    console.error("[archivewebpage] start phase=resolving snapshot tab id");
-    const chromeTabId = await getChromeTabIdForPage(
-      browser,
-      page,
-      extensionId,
-      overallTimeoutMs
-    );
-    if (!chromeTabId) {
-      throw new Error("Could not resolve chrome.tabs id for snapshot tab");
-    }
-
     const handshake = await runStartHandshake(
       browser,
       extensionId,
-      chromeTabId,
+      page,
       url,
       {
         autorun: getEnvBool("ARCHIVEWEBPAGE_AUTORUN_BEHAVIORS", false),
@@ -398,7 +393,7 @@ async function main() {
         version: 1,
         extensionId,
         snapshotTargetId,
-        chromeTabId,
+        chromeTabId: handshake.targetTabId,
         collId: handshake.collId,
       })}\n`
     );
