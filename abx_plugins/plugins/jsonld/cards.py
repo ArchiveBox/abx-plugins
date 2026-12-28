@@ -48,13 +48,7 @@ def template_context(slot, context):
         return {"jsonld_sources": ",".join(sources)}
     if slot == "images":
         return saved_images(context)
-    if slot != "snapshot_header" or context.get("STATIC_EXPORT"):
-        return {}
-    return {
-        "graph_count": sum(
-            path.lower().endswith(".jsonld") for path in context["output_files"]
-        ),
-    }
+    return {}
 
 
 def saved_images(context):

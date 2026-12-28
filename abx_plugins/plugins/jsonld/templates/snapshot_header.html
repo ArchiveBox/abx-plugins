@@ -1,4 +1,0 @@
-{% load core_tags %}
-{% if graph_count %}
-<a href="{% snapshot_files_url snapshot %}&amp;browse_selection=jsonld" target="preview" style="display:inline-flex;align-items:center;gap:.4em;padding:.45em .8em;font:500 13px system-ui" title="Browse saved JSON-LD files"><span aria-hidden="true" style="display:flex">{% plugin_icon "jsonld" %}</span> JSON-LD ({{ graph_count }})</a>
-{% endif %}
