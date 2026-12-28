@@ -1,0 +1,8 @@
+{
+  "view": "Peers",
+  "app_page": {
+    "path": "/admin/peers/",
+    "source": "templates/index.html",
+    "wait_for_selector": "#peerRows .connected"
+  }
+}

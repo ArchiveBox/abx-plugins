@@ -1,0 +1,16 @@
+{
+  "name": "peers",
+  "title": "Peers",
+  "description": "Find other ArchiveBox servers and choose which snapshots to share.",
+  "category": "utilities",
+  "display_order": 1090,
+  "x-auto-run": false,
+  "properties": {
+    "PEERS_ENABLED": {"type": "boolean", "default": true},
+    "PEERS_REGISTRY_URL": {
+      "type": "string",
+      "default": "https://peers.archivebox.io/v1/peers",
+      "hidden": true
+    }
+  }
+}

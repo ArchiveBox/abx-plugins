@@ -22,11 +22,14 @@ dependencies = [
     "abxbus==2.5.114",
     "abxpkg==1.13.252",
     "certifi>=2026.10.19",
+    "dnspython>=2.6",
     "imagesize>=2.0.0",
     "psutil>=7.2.1,!=7.2.2",
+    "pynacl>=1.5",
     "rich-click>=1.9.7",
     "uv>=0.14.0",
     "warcio>=1.8.2,<2",
+    "zeroconf>=0.140",
 ]
 
 [project.optional-dependencies]

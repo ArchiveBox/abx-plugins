@@ -1,0 +1,36 @@
+# Never enable public registration implicitly on an existing Hub.
+x-hub-opt-in: true
+x-service: &service
+  build: .
+  user: "911:911"
+  restart: unless-stopped
+  environment:
+    PEERS_DOMAIN: ${PEERS_DOMAIN:?Set the public DNS-SD browsing domain}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  cpus: 0.5
+  mem_limit: 128m
+  pids_limit: 32
+
+services:
+  peers:
+    <<: *service
+    labels:
+      org.opencontainers.image.title: ArchiveBox peers
+    volumes:
+      - ${HUB_DATA_DIR:-./data}/peers/registry:/data
+      - ${HUB_DATA_DIR:-./data}/peers/status:/status:ro
+    ports:
+      - name: peers
+        target: 8080
+        published: "5790"
+        app_protocol: http
+  peers-dns:
+    <<: *service
+    command: ["uv", "run", "--no-sync", "publish.py"]
+    volumes:
+      - ${HUB_DATA_DIR:-./data}/peers/registry:/data:ro
+      - ${HUB_DATA_DIR:-./data}/peers/status:/status
+      - ${HUB_DATA_DIR:-./data}/peers/cloudflare:/run/cloudflare:ro
