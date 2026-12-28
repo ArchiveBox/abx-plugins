@@ -1,0 +1,290 @@
+abx_plugins/plugins/discussions/static/discussions/discussions.js
+  s_37f0b048a8ac91::t_ffa0369f0e2eb2 93,137,155
+  s_37f0b048a8ac91::t_59dd7d1ba33388 134
+  s_37f0b048a8ac91::t_2a1ca281f38558 1,95,156-180,190,192-194,197,200
+  s_215d1aaff33cb0::t_ff4624b0a3f3c4 2-8,66,82-86,88,98-102,112-133,135-136,138-143,153-154,209,213,259,263,300-301,313,327-328,330,338
+.oxlintrc.json
+  s_5322c8a721b9a7::t_d07c9ba8b4f92c 108
+abx_plugins/plugins/amazon/app/__init__.py
+  s_215d1aaff33cb0::t_a2057c75cd53a1 1-27
+abx_plugins/plugins/amazon/app/migrations/0001_default_rules.py
+  s_215d1aaff33cb0::t_9785bfea638391 1-20
+abx_plugins/plugins/amazon/apps.py
+  s_215d1aaff33cb0::t_bfc0ee3cffb4d4 1-6
+abx_plugins/plugins/amazon/config.json
+  s_215d1aaff33cb0::t_0293b1af15ae63 1-47
+abx_plugins/plugins/amazon/on_Snapshot__38_amazon.js
+  s_215d1aaff33cb0::t_06bc6940e5407f 1-415
+abx_plugins/plugins/amazon/screenshot.json
+  s_215d1aaff33cb0::t_43a896c33ce537 1-5
+abx_plugins/plugins/amazon/templates/card.html
+  s_215d1aaff33cb0::t_59a6493d1ec34b 1-2
+abx_plugins/plugins/amazon/templates/full.html
+  s_215d1aaff33cb0::t_1f4cec4decf43e 1
+abx_plugins/plugins/amazon/templates/icon.html
+  s_215d1aaff33cb0::t_aa63ccf9d3c650 1
+abx_plugins/plugins/amazon/tests/test_amazon.py
+  s_215d1aaff33cb0::t_8064c819ed9cbf 1-51
+abx_plugins/plugins/articlegrid/app/migrations/0001_default_folder.py
+  s_215d1aaff33cb0::t_69f07203da6f90 1-17
+abx_plugins/plugins/articlegrid/apps.py
+  s_215d1aaff33cb0::t_d0e6852e3ddfc9 1-6
+abx_plugins/plugins/articlegrid/cards.py
+  s_215d1aaff33cb0::t_54f68897dfcfb2 1-3,5,7
+abx_plugins/plugins/articlegrid/static/articlegrid/articlegrid.js
+  s_215d1aaff33cb0::t_a79c2a20500205 1,19,22-26,51,53-63,65-67,85
+abx_plugins/plugins/articlegrid/templates/grid_byline.html
+  s_215d1aaff33cb0::t_af7cc42eea4077 1
+abx_plugins/plugins/articlegrid/templates/grid_cover.html
+  s_215d1aaff33cb0::t_0c0d6c15c4566b 1
+abx_plugins/plugins/articlegrid/templates/viewers/articlegrid.html
+  s_215d1aaff33cb0::t_61e6ea231dace3 6-7
+abx_plugins/plugins/base/django.py
+  s_5322c8a721b9a7::t_73d84d5633b172 147-199
+abx_plugins/plugins/bilibili/on_Snapshot__55_bilibili.py
+  s_215d1aaff33cb0::t_a2f40c4f57d932 41
+abx_plugins/plugins/chrome/app/__init__.py
+  s_215d1aaff33cb0::t_4d96d69951c06d 3-16
+abx_plugins/plugins/chrome/app/fixtures.py
+  s_215d1aaff33cb0::t_bc4471fcbddf3f 1-57
+abx_plugins/plugins/chrome/app/migrations/0001_default_rules.py
+  s_215d1aaff33cb0::t_60d96f3ae17071 1-43
+abx_plugins/plugins/chrome/apps.py
+  s_215d1aaff33cb0::t_c0697319acc82f 1-6
+abx_plugins/plugins/citationgraph/config.json
+  s_215d1aaff33cb0::t_1d6fe599a23e18 6,13
+abx_plugins/plugins/citationgraph/on_Snapshot__75_citationgraph.py
+  s_5322c8a721b9a7::t_25c1db05b751d6 39,336,342,345,349,357-358,365-526,549,567,569-573,575-583,585,590-599,602,606-607,609
+abx_plugins/plugins/citationgraph/previewers.py
+  s_215d1aaff33cb0::t_8d48ae34568ec0 1-3,7-8
+abx_plugins/plugins/citationgraph/static/paper.js
+  s_215d1aaff33cb0::t_a04bce8106c7dc 803-843,846,848,860
+abx_plugins/plugins/citationgraph/templates/previewers/citations.html
+  s_215d1aaff33cb0::t_d09067767ebb14 19,107
+abx_plugins/plugins/citationgraph/tests/test_citationgraph.py
+  s_215d1aaff33cb0::t_36adebd1397a1a 36
+abx_plugins/plugins/citationgraph/tests/test_citationgraph_public.py
+  s_215d1aaff33cb0::t_2c201e95aeb0f0 11-43,45-47,50,54-67,74-75,77-78,80-81,131-137
+abx_plugins/plugins/citationgraph/views.py
+  s_5ec7e1aa914d69::t_65185c8324bb75 39-99,189,208,354,359-360,368,392
+abx_plugins/plugins/comments/on_Snapshot__55_comments.js
+  s_215d1aaff33cb0::t_ea62e2070f75ff 190,206
+abx_plugins/plugins/comments/tests/test_comments_public.py
+  s_215d1aaff33cb0::t_7e73dd555071c9 13,55
+abx_plugins/plugins/defuddle/config.json
+  s_215d1aaff33cb0::t_804343ddb362e8 28
+abx_plugins/plugins/defuddle/on_Snapshot__66_defuddle.py
+  s_215d1aaff33cb0::t_e1f65b1beda38c 172-177
+abx_plugins/plugins/discord/on_Snapshot__55_discord.py
+  s_215d1aaff33cb0::t_424a617e40372f 37-43,67-71,76
+abx_plugins/plugins/discussions/README.md
+  s_215d1aaff33cb0::t_068dc84cd6c3a5 1
+abx_plugins/plugins/discussions/app/__init__.py
+  s_215d1aaff33cb0::t_ef0f1459bbaf27 2,4
+abx_plugins/plugins/discussions/app/migrations/0001_default_folder.py
+  s_215d1aaff33cb0::t_003f3347260f97 1-17
+abx_plugins/plugins/discussions/apps.py
+  s_215d1aaff33cb0::t_51ca1c621b837c 1-6
+abx_plugins/plugins/discussions/cards.py
+  s_5322c8a721b9a7::t_ded7f01573faa8 1,8-12,19,23,25-28,30-31,38-39,43-46,60-61,70,75-76,87,92
+abx_plugins/plugins/discussions/config.json
+  s_215d1aaff33cb0::t_9783f3e441179a 2-3,7
+abx_plugins/plugins/discussions/screenshot.json
+  s_215d1aaff33cb0::t_20016d00ee96c0 2,4-6,8,10-12,14,22-23
+abx_plugins/plugins/discussions/static/discussions/discussion.js
+  s_215d1aaff33cb0::t_5f5bf5a955baf9 9,25-27,29-32,34,45-47
+abx_plugins/plugins/discussions/static/discussions/discussions.css
+  s_215d1aaff33cb0::t_c311f5176d1bbe 15,71,95,160-177,180-181,185,197-204,206-212
+abx_plugins/plugins/discussions/static/discussions/posts.js
+  s_215d1aaff33cb0::t_e9ef7119883681 1-2,4-6,22-30,32-38,42-49,51-60,63-64,66-75
+abx_plugins/plugins/discussions/templates/icons.html
+  s_5ec7e1aa914d69::t_139f4004f0c217 1
+abx_plugins/plugins/discussions/templates/previewers/discussions.html
+  s_215d1aaff33cb0::t_b4aca8c4924077 1-16
+abx_plugins/plugins/discussions/templates/snapshot_footer.html
+  s_215d1aaff33cb0::t_dd9e3b5085cea1 5,8-9
+abx_plugins/plugins/discussions/templates/static_threads.html
+  s_215d1aaff33cb0::t_10003a79937920 3-4
+abx_plugins/plugins/discussions/templates/viewers/discussions.html
+  s_215d1aaff33cb0::t_d0623fb78d4b38 3-5,8-9,13,25
+abx_plugins/plugins/discussions/tests/test_discussions.py
+  s_215d1aaff33cb0::t_fe8248db52ce53 14,43-50
+abx_plugins/plugins/discussions/tests/test_posts_public.py
+  s_215d1aaff33cb0::t_b2f017017b31b4 15,59
+abx_plugins/plugins/discussions/tests/test_social_icons.py
+  s_215d1aaff33cb0::t_a1db8c51b9c447 1,6-7,12-16,18-19,21
+abx_plugins/plugins/discussions/viewers.py
+  s_215d1aaff33cb0::t_0ed2cec9752691 2-4
+abx_plugins/plugins/email/app/__init__.py
+  s_215d1aaff33cb0::t_db18740d6b9c60 1-15
+abx_plugins/plugins/email/app/migrations/0001_default_folder.py
+  s_5ec7e1aa914d69::t_f9657e4371af65 1-28
+abx_plugins/plugins/email/apps.py
+  s_215d1aaff33cb0::t_c9e34dee844f30 1-6
+abx_plugins/plugins/forumdl/cards.py
+  s_5ec7e1aa914d69::t_3542876495d8bd 1-36
+abx_plugins/plugins/forumdl/config.json
+  s_215d1aaff33cb0::t_ef7a56e0d40247 51,80,82
+abx_plugins/plugins/forumdl/on_Snapshot__33_forumdl.finite.bg.py
+  s_5322c8a721b9a7::t_a6014467e3fb15 32,70-217,229-230,239,325,344-348
+abx_plugins/plugins/forumdl/templates/full.html
+  s_215d1aaff33cb0::t_1591ed62443ec2 1-4,14-15,32-102,111,146-150,159
+abx_plugins/plugins/forumdl/templates/static_forum.html
+  s_5ec7e1aa914d69::t_21958d53d22ddd 1
+abx_plugins/plugins/forumdl/tests/test_forumdl.py
+  s_215d1aaff33cb0::t_d5f99cd3e2cc56 339-342
+abx_plugins/plugins/gallerydl/config.json
+  s_215d1aaff33cb0::t_076ef2b19d6d2b 26
+abx_plugins/plugins/gallerydl/on_Snapshot__32_gallerydl.finite.bg.py
+  s_215d1aaff33cb0::t_64be0cdd8dc661 33,76-138,383,404-405
+abx_plugins/plugins/git/app/__init__.py
+  s_5ec7e1aa914d69::t_95a95d9d05a560 6-14
+abx_plugins/plugins/git/app/migrations/0001_default_folder.py
+  s_215d1aaff33cb0::t_e5fa5f8b3ae7b0 1-17
+abx_plugins/plugins/git/apps.py
+  s_215d1aaff33cb0::t_31ef40f0286c0e 1-6
+abx_plugins/plugins/github/app/migrations/0001_default_rules.py
+  s_215d1aaff33cb0::t_b6cb89ed4829ab 1-20
+abx_plugins/plugins/github/apps.py
+  s_215d1aaff33cb0::t_6d57b7d97335ab 1-6
+abx_plugins/plugins/imdb/templates/full.html
+  s_215d1aaff33cb0::t_bc8c273b835809 15
+abx_plugins/plugins/jsonld/README.md
+  s_215d1aaff33cb0::t_4682624b638561 14-15,17-18,20-21,27
+abx_plugins/plugins/jsonld/__init__.py
+  s_215d1aaff33cb0::t_195d08854c6a01 1-33
+abx_plugins/plugins/jsonld/cards.py
+  s_215d1aaff33cb0::t_7e36e16b2c7b86 5-43,47-48
+abx_plugins/plugins/jsonld/social.js
+  s_215d1aaff33cb0::t_33894c83fe0cb6 94-95
+abx_plugins/plugins/jsonld/social.py
+  s_215d1aaff33cb0::t_e4b995743c482c 380,435-436,443-444,451,455,467
+abx_plugins/plugins/jsonld/static/jsonld/records.js
+  s_215d1aaff33cb0::t_74f572773b5d70 1-77
+abx_plugins/plugins/jsonld/templates/document.html
+  s_215d1aaff33cb0::t_58341c53b31815 4,6,76-78,80,114,116,130,134
+abx_plugins/plugins/jsonld/templates/previewers/jsonld.html
+  s_215d1aaff33cb0::t_35f106ec7e1d66 1,32-35,46,48-50,59,65-79,98,121
+abx_plugins/plugins/jsonld/templates/sources.html
+  s_5ec7e1aa914d69::t_9f9cb7c35a6c3f 1
+abx_plugins/plugins/jsonld/tests/test_contract.py
+  s_215d1aaff33cb0::t_c48e175593764d 1,10,15-30
+abx_plugins/plugins/linkedin/on_Snapshot__55_linkedin.py
+  s_215d1aaff33cb0::t_274e3f8a766da1 9-17,21
+abx_plugins/plugins/max/on_Snapshot__55_max.py
+  s_215d1aaff33cb0::t_7f8cbdf56f3e90 13-14
+abx_plugins/plugins/musiclist/app/migrations/0001_default_folder.py
+  s_215d1aaff33cb0::t_ee9af6f32ea767 1-17
+abx_plugins/plugins/musiclist/apps.py
+  s_215d1aaff33cb0::t_5f5e7a692a78a2 1-6
+abx_plugins/plugins/papersdl/app/migrations/0001_default_rules.py
+  s_215d1aaff33cb0::t_5fbd4f9f3d0388 1-20
+abx_plugins/plugins/papersdl/apps.py
+  s_215d1aaff33cb0::t_151ae2b4b63f88 1-6
+abx_plugins/plugins/pdfgrid/app/migrations/0001_default_folder.py
+  s_215d1aaff33cb0::t_7380facdcc96a6 1-17
+abx_plugins/plugins/pdfgrid/apps.py
+  s_215d1aaff33cb0::t_ece9e3a67e5444 1-6
+abx_plugins/plugins/pdfgrid/config.json
+  s_215d1aaff33cb0::t_16c216c05a262f 9
+abx_plugins/plugins/pdfgrid/static/pdfgrid/pdfgrid.js
+  s_215d1aaff33cb0::t_20eeeccc9dacaf 1,38-42
+abx_plugins/plugins/pdfgrid/templates/viewers/pdfgrid.html
+  s_215d1aaff33cb0::t_9dcdc9b0091ab8 2-3
+abx_plugins/plugins/pinterest/on_Snapshot__53_pinterest.js
+  s_215d1aaff33cb0::t_b1258cc5de57bc 35,41-45
+abx_plugins/plugins/pinterest/templates/full.html
+  s_215d1aaff33cb0::t_b4c9a3971fac40 18,20-21
+abx_plugins/plugins/podcastlist/app/migrations/0001_default_folder.py
+  s_215d1aaff33cb0::t_31fcf0f039d76c 1-17
+abx_plugins/plugins/podcastlist/apps.py
+  s_215d1aaff33cb0::t_c1e34fde572165 1-6
+abx_plugins/plugins/readability/app/__init__.py
+  s_5ec7e1aa914d69::t_1760c8dffc8316 1-23
+abx_plugins/plugins/readability/app/migrations/0001_default_folder.py
+  s_215d1aaff33cb0::t_93f8f9ca761ab1 1-17
+abx_plugins/plugins/readability/apps.py
+  s_215d1aaff33cb0::t_8152cf11c93c2d 1-6
+abx_plugins/plugins/readability/config.json
+  s_215d1aaff33cb0::t_37c21858b14a37 29
+abx_plugins/plugins/readability/on_Snapshot__66_readability.py
+  s_215d1aaff33cb0::t_aabc7ebf219c6f 481-486
+abx_plugins/plugins/recipes/config.json
+  s_215d1aaff33cb0::t_795a7561017112 10
+abx_plugins/plugins/recipes/on_Snapshot__66_recipes.py
+  s_215d1aaff33cb0::t_970795573f3e51 127-155
+abx_plugins/plugins/seo/README.md
+  s_215d1aaff33cb0::t_483fe77e73956e 3,14
+abx_plugins/plugins/seo/cards.py
+  s_5ec7e1aa914d69::t_09d98d29062e0c 30-38,85,125,198,209
+abx_plugins/plugins/seo/on_Snapshot__38_seo.js
+  s_215d1aaff33cb0::t_6ff8f661bbffe1 89,133-134,144-146,161-178
+abx_plugins/plugins/seo/templates/full.html
+  s_215d1aaff33cb0::t_5252bc2cf87ffa 101,106,110
+abx_plugins/plugins/seo/templates/snapshot_head.html
+  s_215d1aaff33cb0::t_b4cc7d22ede7cd 14
+abx_plugins/plugins/seo/tests/test_seo.py
+  s_215d1aaff33cb0::t_2405d9e095e4fd 223-227
+abx_plugins/plugins/telegram/on_Snapshot__53_telegram.js
+  s_215d1aaff33cb0::t_a4c1cce2a77ff9 88-89
+abx_plugins/plugins/telegram/templates/full.html
+  s_215d1aaff33cb0::t_e29e23b5383f06 13-14,16
+abx_plugins/plugins/twitter/templates/share_metadata.html
+  s_215d1aaff33cb0::t_ac1b8936a4cd6e 1-7
+abx_plugins/plugins/vidgrid/app/migrations/0001_default_folder.py
+  s_215d1aaff33cb0::t_aebc9a7535f9d0 1-17
+abx_plugins/plugins/vidgrid/apps.py
+  s_215d1aaff33cb0::t_f233f3c6f7649a 1-6
+abx_plugins/plugins/whatsapp/templates/full.html
+  s_215d1aaff33cb0::t_30a80bc3c86bb4 11
+abx_plugins/plugins/ytdlp/on_Snapshot__31_ytdlp.finite.bg.py
+  s_5322c8a721b9a7::t_7186e337749141 213-281
+docs/resources/specification.md
+  s_215d1aaff33cb0::t_845023aa75e3d9 7,9
+docs/resources/templates.md
+  s_215d1aaff33cb0::t_34df18d666d9dd 40
+pyproject.toml
+  s_215d1aaff33cb0::t_06beee610b751c 137,149,154
+tests/test_snapshot_list_views.py
+  s_215d1aaff33cb0::t_49e0e761cf2ff4 74-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b45e7193ba3bdd566588695cc69974b49c5f818a",
+  "prompts": {},
+  "sessions": {
+    "s_215d1aaff33cb0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b9c1-9ea5-7132-a7ce-e96d397bc4c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_37f0b048a8ac91": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29f04-cdc5-7cd0-82eb-0fa2a9ee325c",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_5322c8a721b9a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b4b2-f7a1-7e02-b74c-0356f28aa81f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_5ec7e1aa914d69": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a216fa-9135-7f82-9814-886f24937e1b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
