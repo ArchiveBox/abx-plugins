@@ -17,10 +17,10 @@ def test_social_post_icons():
     drawings = set()
     for name, config in sources.items():
         if config.get("default_output_path") not in (
-            "social-media-posting.jsonld",
-            "discussion-forum-posting.jsonld",
-            "question.jsonld",
-            "scholarly-article.jsonld",
+            "SocialMediaPosting.jsonld",
+            "DiscussionForumPosting.jsonld",
+            "Question.jsonld",
+            "ScholarlyArticle.jsonld",
         ):
             continue
         assert name in context["discussion_icons"]

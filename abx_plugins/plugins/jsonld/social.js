@@ -42,9 +42,9 @@ function structuredData(root) {
 // Keep channel, pin and conversation records interchangeable outside the UI.
 // Leave pointers into the page graph intact instead of duplicating its contents.
 function normalizePosting(item, url) {
-  if (item["@type"] === "ItemList") {
+  if (Array.isArray(item["@graph"])) {
     item.url ??= url;
-    for (const child of item.itemListElement || []) normalizePosting(child);
+    for (const child of item["@graph"]) normalizePosting(child);
     return;
   }
   if (!["SocialMediaPosting", "Comment"].includes(item["@type"])) return;
@@ -91,7 +91,7 @@ async function capture(name, config, matches, extract, filenames = {}) {
   });
   try {
     // Never point at another page's graph after a redirect or failed recapture.
-    const document = readJSON(path.join(root,"seo/article.jsonld")) || readJSON(path.join(root,"seo/web-page.jsonld"));
+    const document = readJSON(path.join(root,"seo/Article.jsonld")) || readJSON(path.join(root,"seo/WebPage.jsonld"));
     const saved = document?.url === page.url() ? document : null;
     const result =
       supported(page.url()) &&
@@ -116,10 +116,9 @@ async function capture(name, config, matches, extract, filenames = {}) {
     fs.mkdirSync(folder, { recursive: true });
     const primary = readJSON(path.join(__dirname, "..", name, "config.json")).default_output_path;
     // Only use filenames declared by the plugin. A captured @type is untrusted.
-    const alternatives = {ItemList: primary.replace(/\.jsonld$/, ".item-list.jsonld"), ...filenames};
-    const kind = [result["@type"]].flat().find(type => Object.hasOwn(alternatives, type));
-    const file = kind ? alternatives[kind] : primary;
-    for (const other of [primary, ...Object.values(alternatives)]) {
+    const kind = [result["@type"]].flat().find(type => Object.hasOwn(filenames, type));
+    const file = kind ? filenames[kind] : primary;
+    for (const other of [primary, ...Object.values(filenames)]) {
       if (other !== file) fs.rmSync(path.join(folder, other), {force:true});
     }
     writeFileAtomic(

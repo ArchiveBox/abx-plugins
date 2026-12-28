@@ -43,7 +43,7 @@ async function extract(page, url, entries) {
       });
     }
     if (!posts.length) return null;
-    return { "@type": "ItemList", itemListElement: posts };
+    return { "@graph": posts };
   });
 }
 

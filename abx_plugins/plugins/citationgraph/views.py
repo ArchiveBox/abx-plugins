@@ -186,7 +186,7 @@ def neighbors(host, request, paper, pk):
         host.snapshot_output_files(
             request,
             ids=ids[:8],
-            paths=["citationgraph/scholarly-article.jsonld"],
+            paths=["citationgraph/ScholarlyArticle.jsonld"],
         )
         if ids
         else {}
@@ -351,7 +351,7 @@ def view(request, pk, *, host):
     files = host.snapshot_output_files(
         request,
         ids=[pk],
-        paths=["citationgraph/scholarly-article.jsonld"],
+        paths=["citationgraph/ScholarlyArticle.jsonld"],
     )
     if not files:
         raise Http404

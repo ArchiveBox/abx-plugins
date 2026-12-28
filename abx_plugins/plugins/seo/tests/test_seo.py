@@ -220,7 +220,7 @@ class TestSEOWithChrome:
             assert seo_data["keywords"] == "archivebox,seo,fixture"
             assert seo_data["og:title"] == "Deterministic OG Title"
             assert seo_data["og:description"] == "Deterministic OG Description"
-            document = json.loads((seo_dir / "web-page.jsonld").read_text())
+            document = json.loads((seo_dir / "WebPage.jsonld").read_text())
             assert document["@type"] == "WebPage"
             assert document["name"] == "Deterministic OG Title"
             assert document["description"] == "Deterministic OG Description"

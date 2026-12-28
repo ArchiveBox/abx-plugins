@@ -1,6 +1,6 @@
 # SEO
 
-The capture hook saves page metadata in `seo.json`, advertised embeds in `embeds.json` and a WebPage in `web-page.jsonld` or an Article in `article.jsonld`. The independent JSON-LD hook captures embedded scripts.
+The capture hook saves page metadata in `seo.json`, advertised embeds in `embeds.json` and a WebPage in `WebPage.jsonld` or an Article in `Article.jsonld`. The independent JSON-LD hook captures embedded scripts.
 
 ## Snapshot sharing previews
 
@@ -11,7 +11,7 @@ ArchiveBox snapshot page through the existing `plugin_ui` slot renderer.
 The presentation module imports neither ArchiveBox nor Django.
 
 The plugin prefers saved SEO titles/descriptions, then optionally reads
-`readability/article.jsonld`, `readability/content.txt`, and
+`readability/Article.jsonld`, `readability/content.txt`, and
 `htmltotext/htmltotext.txt`. It chooses a saved screenshot from `screenshot`,
 `chrome_extension_screenshot`, or `chrome_extension_viewport`. These sibling
 artifacts are optional: absent, malformed, oversized JSON, failed outputs, and

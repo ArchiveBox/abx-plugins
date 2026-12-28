@@ -37,5 +37,5 @@
   "category": "text",
   "display_order": 265,
   "snapshot_output_group": "article_text",
-  "default_output_path": "discussion-forum-posting.jsonld"
+  "default_output_path": "DiscussionForumPosting.jsonld"
 }

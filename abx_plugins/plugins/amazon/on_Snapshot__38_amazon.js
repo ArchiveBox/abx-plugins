@@ -368,17 +368,15 @@ async function main() {
     // Only the loaded page contributes records. Never follow links to more
     // reviews, shopping carts or personalized recommendation endpoints.
     const outputs = {
-      product,
-      "review.item-list": reviews.length && {
-        "@type": "ItemList",
-        itemListElement: reviews,
-      },
-      "product.item-list": items.length && {
+      Product: product,
+      // Keep reviews discoverable by type even on a page with an ordered product list.
+      Review: reviews.length && { "@graph": reviews },
+      ItemList: items.length && {
         "@type": "ItemList",
         numberOfItems: items.length,
         itemListElement: items,
       },
-      "breadcrumb-list": breadcrumbs.length && {
+      BreadcrumbList: breadcrumbs.length && {
         "@type": "BreadcrumbList",
         itemListElement: breadcrumbs,
       },

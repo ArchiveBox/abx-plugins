@@ -113,7 +113,7 @@ async function render(draw) {
     const result = await read(output, "{{ output_path_raw|escapejs }}");
     if (Array.isArray(result) || !result || typeof result !== "object") return await draw(result, {});
     const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
-    const metadata = files.find(file => ["article.jsonld","web-page.jsonld"].includes(file));
+    const metadata = files.find(file => ["Article.jsonld","WebPage.jsonld"].includes(file));
     const data = metadata ? await read(new URL("../seo/"+metadata+"?raw=1",output),"seo/"+metadata).catch(()=>null) || {} : {};
     // Resolve only the JSON pointers emitted by the capture hooks. A page's
     // own isBasedOn property must never trigger a network request.

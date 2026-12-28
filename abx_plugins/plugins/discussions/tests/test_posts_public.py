@@ -53,7 +53,7 @@ def test_post_and_reply_counts(
             assert code == 0, err
             record = parse_jsonl_output(out)
             assert record and record["status"] == "succeeded", out
-        path = f"{name}/social-media-posting.jsonld"
+        path = f"{name}/SocialMediaPosting.jsonld"
         assert record["output_str"] == path
         data = (chrome.parent / path).read_bytes()
         post = read_document(data, url)

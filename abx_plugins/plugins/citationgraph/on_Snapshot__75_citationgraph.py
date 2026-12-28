@@ -36,7 +36,7 @@ from abx_plugins.plugins.citationgraph import (
 CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / "citationgraph"
-PAPERS_FILE = OUTPUT_DIR / "scholarly-article.jsonld"
+PAPERS_FILE = OUTPUT_DIR / "ScholarlyArticle.jsonld"
 URLS_FILE = OUTPUT_DIR / "urls.jsonl"
 
 
@@ -346,7 +346,7 @@ def profiles(works: list[dict], depth: int) -> list[dict]:
             if re.fullmatch(r"https://orcid.org/(?:\d{4}-){3}\d{3}[\dX]", orcid):
                 urls.append(orcid)
             for profile in urls:
-                # Keep all edges in scholarly-article.jsonld, but queue a shared author
+                # Keep all edges in ScholarlyArticle.jsonld, but queue a shared author
                 # only once even when they wrote several cited papers.
                 records.setdefault(
                     profile,

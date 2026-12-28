@@ -10,29 +10,30 @@ def test_jsonld_outputs():
     from abx_plugins.plugins.jsonld.cards import documents
 
     for name, stem in {
-        "facebook": "social-media-posting",
-        "instagram": "social-media-posting",
-        "whatsapp": "social-media-posting",
-        "github": "discussion-forum-posting",
-        "comments": "social-media-posting",
-        "stackexchange": "question",
-        "citationgraph": "scholarly-article",
+        "facebook": "SocialMediaPosting",
+        "instagram": "SocialMediaPosting",
+        "whatsapp": "SocialMediaPosting",
+        "github": "DiscussionForumPosting",
+        "comments": "SocialMediaPosting",
+        "stackexchange": "Question",
+        "citationgraph": "ScholarlyArticle",
         "jsonld": "graph",
-        "huggingface": "software-source-code",
+        "huggingface": "SoftwareSourceCode",
     }.items():
         config = json.loads((ROOT / name / "config.json").read_text())
         assert config["default_output_path"] == f"{stem}.jsonld"
         path = f"{name}/{stem}.jsonld"
         assert documents([path]) == [path]
     paths = [
-        "citationgraph/scholarly-article.jsonld",
-        "amazon/review.item-list.jsonld",
-        "amazon/product.item-list.jsonld",
-        "amazon/product.jsonld",
-        "seo/web-page.jsonld",
-        "seo/article.jsonld",
-        "forumdl/discussion-forum-posting.jsonld",
-        "ytdlp/video-object.jsonld",
+        "citationgraph/ScholarlyArticle.jsonld",
+        "amazon/Review.jsonld",
+        "amazon/ItemList.jsonld",
+        "amazon/Product.jsonld",
+        "amazon/BreadcrumbList.jsonld",
+        "seo/WebPage.jsonld",
+        "seo/Article.jsonld",
+        "forumdl/DiscussionForumPosting.jsonld",
+        "ytdlp/VideoObject.jsonld",
     ]
     assert (
         documents(

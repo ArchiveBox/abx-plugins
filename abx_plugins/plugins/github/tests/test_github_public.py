@@ -45,7 +45,9 @@ def test_release(tmp_path):
         Path(__file__).resolve().parents[1],
         tmp_path,
         "https://github.com/cli/cli/releases/tag/v2.60.0",
+        filename="TechArticle.jsonld",
     )
+    assert result["@type"] == "TechArticle"
     assert result["version"] == "v2.60.0"
     assert any(asset["name"].endswith(".deb") for asset in result["hasPart"])
     assert not list((tmp_path / "github").glob("*.deb"))

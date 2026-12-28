@@ -11,7 +11,7 @@ main img{margin:14px auto;max-height:44vh}
 {% plugin_ui "jsonld" "document" %}
 <script>
 render((entry, data, image) => {
-  const posts = entry.itemListElement || [entry];
+  const posts = entry["@graph"] || [entry];
   for (const item of posts) {
     const article = el("article");
     const author = item.author?.name || item.author;

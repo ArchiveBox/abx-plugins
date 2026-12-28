@@ -201,16 +201,8 @@ def save_threads(source):
             parent.setdefault("comment", []).append(node)
         threads.append(root)
     if threads:
-        document = (
-            threads[0]
-            if len(threads) == 1
-            else {"@type": "ItemList", "itemListElement": threads}
-        )
-        target = source.with_name(
-            "discussion-forum-posting.jsonld"
-            if len(threads) == 1
-            else "discussion-forum-posting.item-list.jsonld",
-        )
+        document = threads[0] if len(threads) == 1 else {"@graph": threads}
+        target = source.with_name("DiscussionForumPosting.jsonld")
         write_text_atomic(
             target,
             json.dumps(
@@ -329,11 +321,9 @@ def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
         # A detected board/thread is metadata, not a captured discussion.
         # forum-dl can emit a phpBB board record for ordinary web pages.
         if output_format == "jsonl" and output_file.is_file():
-            for filename in (
-                "discussion-forum-posting.jsonld",
-                "discussion-forum-posting.item-list.jsonld",
-            ):
-                output_file.with_name(filename).unlink(missing_ok=True)
+            output_file.with_name("DiscussionForumPosting.jsonld").unlink(
+                missing_ok=True,
+            )
             has_replies = False
             with output_file.open(encoding="utf-8") as captured:
                 for line in captured:

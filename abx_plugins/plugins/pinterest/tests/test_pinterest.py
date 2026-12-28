@@ -28,4 +28,4 @@ def test_no_pinterest_output(tmp_path, enabled, status):
     record = parse_jsonl_output(result.stdout)
     assert record is not None, result.stdout
     assert record["status"] == status
-    assert not (tmp_path / "pinterest/social-media-posting.jsonld").exists()
+    assert not (tmp_path / "pinterest/SocialMediaPosting.jsonld").exists()

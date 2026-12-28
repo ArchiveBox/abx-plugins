@@ -152,7 +152,7 @@ def main(url: str):
             document[field] = value
     if recipe.get("author"):
         document["author"] = {"@type": "Person", "name": recipe["author"]}
-    write_text_atomic(Path("recipe.jsonld"), json.dumps(document, ensure_ascii=False))
+    write_text_atomic(Path("Recipe.jsonld"), json.dumps(document, ensure_ascii=False))
     recipe = recipe_output(recipe, output.parent / "jsonld/graph.jsonld")
     write_text_atomic(
         Path("recipes.json"),

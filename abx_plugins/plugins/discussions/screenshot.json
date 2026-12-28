@@ -1,7 +1,7 @@
 {
   "view": "Discussions",
   "app_page": {
-    "path": "/admin/core/snapshot/?viewer=discussions&q=archiveresult__output_files__has_key%3Asocial-media-posting.jsonld+OR+archiveresult__output_files__has_key%3Adiscussion-forum-posting.jsonld+OR+archiveresult__output_files__has_key%3Aquestion.jsonld+OR+archiveresult__output_files__has_key%3Asocial-media-posting.item-list.jsonld+OR+archiveresult__output_files__has_key%3Adiscussion-forum-posting.item-list.jsonld+OR+archiveresult__output_files__has_key%3Areview.item-list.jsonld",
+    "path": "/admin/core/snapshot/?viewer=discussions&q=archiveresult__output_files__has_key%3ASocialMediaPosting.jsonld+OR+archiveresult__output_files__has_key%3ADiscussionForumPosting.jsonld+OR+archiveresult__output_files__has_key%3AQuestion.jsonld+OR+archiveresult__output_files__has_key%3AReview.jsonld",
     "source": "templates/viewers/discussions.html",
     "wait_for_selector": "body:has(.abx-posts > abx-discussions:nth-child(6)):has(.abx-post-replies):has(.abx-post-media img)",
     "plugins": [

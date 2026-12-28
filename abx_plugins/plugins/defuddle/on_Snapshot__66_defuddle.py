@@ -172,7 +172,7 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
         from abx_plugins.plugins.jsonld import article_document
 
         write_text_atomic(
-            output_dir / "article.jsonld",
+            output_dir / "Article.jsonld",
             json.dumps(article_document(url, metadata), ensure_ascii=False),
         )
 

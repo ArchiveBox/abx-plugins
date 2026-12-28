@@ -16,7 +16,7 @@
       <a id="files" title="View all files">Files</a>
       <a id="raw" title="View raw JSON">Source</a>
     {% endif %}
-    <a id="download" download="scholarly-article.jsonld">JSON ↓</a>
+    <a id="download" download="ScholarlyArticle.jsonld">JSON ↓</a>
   </nav>
 </header>
 <template id="pdf">
@@ -104,7 +104,7 @@
   {% url "citationgraph-paper" snapshot.pk as href %}
   collectionURL = new URL('{{ href|escapejs }}' || location.pathname, adminURL);
   {% endif %}
-  const output = new URL('{{ output_path|default:"scholarly-article.jsonld"|escapejs }}', location.href);
+  const output = new URL('{{ output_path|default:"ScholarlyArticle.jsonld"|escapejs }}', location.href);
   const directory = '{{ directory_query|default:"?files=1"|escapejs }}';
   {% include "static/paper.js" %}
 })();

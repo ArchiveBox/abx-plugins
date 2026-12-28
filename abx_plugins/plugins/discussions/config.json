@@ -4,6 +4,6 @@
   "description": "Read saved posts, threaded replies and reactions from forums and social networks.",
   "category": "utilities",
   "display_order": 1080,
-  "previewers": {"discussions":["social-media-posting.jsonld", "discussion-forum-posting.jsonld", "question.jsonld", "social-media-posting.item-list.jsonld", "discussion-forum-posting.item-list.jsonld", "review.item-list.jsonld"]},
+  "previewers": {"discussions":["SocialMediaPosting.jsonld", "DiscussionForumPosting.jsonld", "Question.jsonld", "Review.jsonld"]},
   "x-auto-run": false
 }

@@ -96,7 +96,7 @@ async function extract(page, url, entries) {
   }, site);
 }
 
-capture("imdb", loadConfig(), matches, extract, {TVSeries:"tv-series.jsonld", TVEpisode:"tv-episode.jsonld", TVSeason:"tv-season.jsonld"}).catch((error) => {
+capture("imdb", loadConfig(), matches, extract, {TVSeries:"TVSeries.jsonld", TVEpisode:"TVEpisode.jsonld", TVSeason:"TVSeason.jsonld"}).catch((error) => {
   emitArchiveResultRecord("failed", error.message);
   process.exitCode = 1;
 });

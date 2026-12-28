@@ -122,7 +122,7 @@ def template_context(slot, context):
     def article():
         # Most pages already have both social fields; only read the saved
         # article when SEO did not supply a usable value.
-        return metadata("readability/article.jsonld")
+        return metadata("readability/Article.jsonld")
 
     seo = metadata("seo/seo.json")
     title = first_plain(

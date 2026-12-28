@@ -18,6 +18,7 @@ def test_dataset_card(tmp_path):
         Path(__file__).resolve().parents[1],
         tmp_path,
         "https://huggingface.co/datasets/stanfordnlp/imdb",
+        filename="Dataset.jsonld",
     )
     assert result["@type"] == "Dataset"
     assert result["name"] == "stanfordnlp/imdb"

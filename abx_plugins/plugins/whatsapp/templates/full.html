@@ -9,7 +9,7 @@ article{padding:16px 20px;background:white;border-radius:4px 16px 16px;margin:14
 <script>
 render((entry, data) => {
   post.append(el("h1",data.name || "WhatsApp"),el("strong","Channel posts"));
-  for (const update of entry.itemListElement || [entry]) {
+  for (const update of entry["@graph"] || [entry]) {
     const bubble = el("article");
     const message = el("p");
     for (const part of update.articleBody.split(/(https?:\/\/[^\s]+)/)) {

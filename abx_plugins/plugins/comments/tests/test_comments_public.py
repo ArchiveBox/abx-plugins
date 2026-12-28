@@ -51,7 +51,7 @@ def test_article_comments(tmp_path, ensure_chrome_test_prereqs, url, author, per
             record = parse_jsonl_output(out)
             assert record and record["status"] == "succeeded", out
         path = record["output_str"]
-        assert path == "comments/social-media-posting.jsonld"
+        assert path == "comments/SocialMediaPosting.jsonld"
         post = read_document((chrome.parent / path).read_bytes(), url)
         assert post["@context"] == "https://schema.org"
         assert post["@type"] == "SocialMediaPosting" and post["url"] == url

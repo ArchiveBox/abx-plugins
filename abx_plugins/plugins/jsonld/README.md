@@ -11,11 +11,11 @@ opens only the selected document. No separate index or migration is needed.
 
 | Path | Contents |
 | --- | --- |
-| `<plugin>/social-media-posting.jsonld`, `discussion-forum-posting.jsonld`, `question.jsonld` | Posts, discussions and questions with nested replies. Lists use `.item-list.jsonld` after the item type. |
-| `citationgraph/scholarly-article.jsonld` | ScholarlyArticle graph with authors and references |
-| `ytdlp/video-object.jsonld`, `audio-object.jsonld`, `music-recording.jsonld`, `graph.jsonld` | Audio, video and song metadata from sanitized sidecars |
-| `seo/web-page.jsonld`, `seo/article.jsonld` | WebPage or Article derived from Open Graph |
-| `imdb/movie.jsonld`, `mediawiki/article.jsonld`, `huggingface/software-source-code.jsonld` | Movie, article and model metadata |
+| `<plugin>/SocialMediaPosting.jsonld`, `DiscussionForumPosting.jsonld`, `Question.jsonld` | Posts, discussions and questions with nested replies. Multiple posts of the same type share an `@graph`. |
+| `citationgraph/ScholarlyArticle.jsonld` | ScholarlyArticle graph with authors and references |
+| `ytdlp/VideoObject.jsonld`, `AudioObject.jsonld`, `MusicRecording.jsonld`, `graph.jsonld` | Audio, video and song metadata from sanitized sidecars |
+| `seo/WebPage.jsonld`, `seo/Article.jsonld` | WebPage or Article derived from Open Graph |
+| `imdb/Movie.jsonld`, `mediawiki/Article.jsonld`, `huggingface/SoftwareSourceCode.jsonld` | Movie, article and model metadata |
 
 Declare `application/ld+json` in `output_mimetypes` for discovery by Discussions,
 Article Grid and PDF Grid. The shared social

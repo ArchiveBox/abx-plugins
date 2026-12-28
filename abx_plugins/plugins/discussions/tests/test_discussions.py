@@ -40,7 +40,7 @@ def test_nested_forum_posts(tmp_path):
     result = parse_jsonl_output(stdout)
     assert result and result["status"] == "succeeded", stdout
     path = result["output_str"]
-    assert path == "forumdl/discussion-forum-posting.jsonld"
+    assert path == "forumdl/DiscussionForumPosting.jsonld"
     topic = read_document((tmp_path / path).read_bytes(), url)
     assert static_records(tmp_path, [path]) == {path: topic}
     assert topic["@type"] == "DiscussionForumPosting"

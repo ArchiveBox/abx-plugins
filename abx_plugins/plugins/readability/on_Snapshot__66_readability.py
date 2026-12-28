@@ -481,7 +481,7 @@ def extract_readability(url: str, binary: str) -> tuple[str, str]:
         from abx_plugins.plugins.jsonld import article_document
 
         write_text_atomic(
-            output_dir / "article.jsonld",
+            output_dir / "Article.jsonld",
             json.dumps(article_document(url, result_json), ensure_ascii=False),
         )
         print(

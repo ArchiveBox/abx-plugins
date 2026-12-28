@@ -24,5 +24,5 @@
   "category": "text",
   "display_order": 234,
   "snapshot_output_group": "article_text",
-  "default_output_path": "social-media-posting.jsonld"
+  "default_output_path": "SocialMediaPosting.jsonld"
 }

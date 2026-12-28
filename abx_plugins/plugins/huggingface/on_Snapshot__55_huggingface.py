@@ -101,4 +101,4 @@ def extract(url, api):
 
 
 if __name__ == "__main__":
-    capture(__file__, extract, filenames={"Dataset": "dataset.jsonld"})
+    capture(__file__, extract, filenames={"Dataset": "Dataset.jsonld"})

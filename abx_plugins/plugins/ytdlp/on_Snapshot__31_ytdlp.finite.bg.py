@@ -280,9 +280,9 @@ def save_media_graph():
         records.append(record)
     # Mixed playlists retain their source order in a single graph.
     paths = {
-        "MusicRecording": "music-recording.jsonld",
-        "VideoObject": "video-object.jsonld",
-        "AudioObject": "audio-object.jsonld",
+        "MusicRecording": "MusicRecording.jsonld",
+        "VideoObject": "VideoObject.jsonld",
+        "AudioObject": "AudioObject.jsonld",
     }
     kinds = {row["@type"] for row in records}
     target = paths[kinds.pop()] if len(kinds) == 1 else "graph.jsonld"

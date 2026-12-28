@@ -7,5 +7,5 @@ def test_mediawiki_hook(tmp_path):
     check_url_hook(
         Path(__file__).resolve().parents[1],
         tmp_path,
-        filename="article.jsonld",
+        filename="Article.jsonld",
     )

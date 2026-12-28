@@ -18,7 +18,7 @@ def check_url_hook(
     tmp_path,
     *,
     saved=False,
-    filename="social-media-posting.jsonld",
+    filename="SocialMediaPosting.jsonld",
 ):
     config = load_plugin_config(plugin)
     name = plugin.name
@@ -63,7 +63,7 @@ def check_social_hook(plugin, tmp_path):
     check_url_hook(plugin, tmp_path, saved=True)
 
 
-def capture_public(plugin, tmp_path, url=None):
+def capture_public(plugin, tmp_path, url=None, *, filename=None):
     """Exercise the same public URL used by the screenshot gallery."""
     config = load_plugin_config(plugin)
     recipe = json.loads((plugin / "screenshot.json").read_text())
@@ -80,9 +80,13 @@ def capture_public(plugin, tmp_path, url=None):
     assert code == 0, stderr
     record = parse_jsonl_output(stdout)
     assert record and record["status"] == "succeeded", stdout
-    assert record["output_str"] == f"{plugin.name}/{config['default_output_path']}"
+    assert (
+        record["output_str"]
+        == f"{plugin.name}/{filename or config['default_output_path']}"
+    )
     result = json.loads((tmp_path / record["output_str"]).read_bytes())
     assert result["@context"] == "https://schema.org"
+    assert record["output_str"] == f"{plugin.name}/{result['@type']}.jsonld"
     if not url:
         assert recipe["wait_for_text"] in json.dumps(result)
     return result

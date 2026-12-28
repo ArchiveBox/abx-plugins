@@ -1,1 +1,1 @@
-Public model, dataset and Space pages save Hub metadata, a file inventory and the README at the captured commit. Model weights and dataset contents stay on the Hub. The default preview reads `software-source-code.jsonld`.
+Public model, dataset and Space pages save Hub metadata, a file inventory and the README at the captured commit. Model weights and dataset contents stay on the Hub. The default preview reads `SoftwareSourceCode.jsonld`.
