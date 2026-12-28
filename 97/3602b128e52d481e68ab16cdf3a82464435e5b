@@ -1,0 +1,253 @@
+abx_plugins/plugins/amazon/on_Snapshot__38_amazon.js
+  s_215d1aaff33cb0::t_9a7592a33173b1 372,376,381
+abx_plugins/plugins/amazon/screenshot.json
+  s_215d1aaff33cb0::t_72a5790478c62f 2
+abx_plugins/plugins/base/public_api.py
+  s_5322c8a721b9a7::t_27abad12d59fc4 102,126-131
+abx_plugins/plugins/base/social_testing.py
+  s_215d1aaff33cb0::t_ea0ec21241baf0 16-22
+abx_plugins/plugins/bilibili/README.md
+  s_215d1aaff33cb0::t_d4bf191169b434 1
+abx_plugins/plugins/bilibili/config.json
+  s_215d1aaff33cb0::t_aeed90cf7a78cc 23
+abx_plugins/plugins/bluesky/README.md
+  s_215d1aaff33cb0::t_c0936a0b3d4b42 1
+abx_plugins/plugins/bluesky/config.json
+  s_215d1aaff33cb0::t_1884865bb05938 30
+abx_plugins/plugins/citationgraph/config.json
+  s_215d1aaff33cb0::t_96ad3e36a5ab59 6,13
+abx_plugins/plugins/citationgraph/on_Snapshot__75_citationgraph.py
+  s_215d1aaff33cb0::t_2c3ba904a524a4 39,349
+abx_plugins/plugins/citationgraph/templates/previewers/citations.html
+  s_215d1aaff33cb0::t_7b58ccb17462d8 19,107
+abx_plugins/plugins/citationgraph/tests/test_citationgraph.py
+  s_215d1aaff33cb0::t_32c9d9825e7ea0 36
+abx_plugins/plugins/citationgraph/tests/test_citationgraph_public.py
+  s_215d1aaff33cb0::t_26d745f6755e48 11-13,76,133-135
+abx_plugins/plugins/citationgraph/views.py
+  s_215d1aaff33cb0::t_6f76be92cc4196 189,354
+abx_plugins/plugins/comments/config.json
+  s_215d1aaff33cb0::t_674352e78f3c33 22
+abx_plugins/plugins/comments/tests/test_comments_public.py
+  s_215d1aaff33cb0::t_197182871474d2 54
+abx_plugins/plugins/discord/README.md
+  s_215d1aaff33cb0::t_6565fe8655d23b 1
+abx_plugins/plugins/discord/config.json
+  s_215d1aaff33cb0::t_54b6ea858e3f19 27
+abx_plugins/plugins/discussions/config.json
+  s_5322c8a721b9a7::t_35f5d94eaef264 7
+abx_plugins/plugins/discussions/screenshot.json
+  s_5322c8a721b9a7::t_71ef391a65640c 4
+abx_plugins/plugins/discussions/templates/previewers/discussions.html
+  s_5322c8a721b9a7::t_bf115d03cf0013 13
+abx_plugins/plugins/discussions/tests/test_discussions.py
+  s_215d1aaff33cb0::t_9c0d1897df12be 43
+abx_plugins/plugins/discussions/tests/test_posts_public.py
+  s_215d1aaff33cb0::t_48103c845e2b8a 56
+abx_plugins/plugins/discussions/tests/test_social_icons.py
+  s_215d1aaff33cb0::t_f4a771f4af5310 19-24
+abx_plugins/plugins/discussions/viewers.py
+  s_215d1aaff33cb0::t_04df4aa3681267 1-7,11-13
+abx_plugins/plugins/facebook/README.md
+  s_215d1aaff33cb0::t_ba559b68da589f 1
+abx_plugins/plugins/facebook/config.json
+  s_215d1aaff33cb0::t_b2075cd4be1ab2 26
+abx_plugins/plugins/forumdl/on_Snapshot__33_forumdl.finite.bg.py
+  s_215d1aaff33cb0::t_4290ec2abebbb9 209-213,215,221-222,332-336,355,358-360
+abx_plugins/plugins/forumdl/tests/test_forumdl.py
+  s_215d1aaff33cb0::t_2752ca46a83916 340
+abx_plugins/plugins/gallerydl/on_Snapshot__32_gallerydl.finite.bg.py
+  s_215d1aaff33cb0::t_033315e158eb4c 82
+abx_plugins/plugins/gitea/config.json
+  s_215d1aaff33cb0::t_9dc1af638a4fed 37
+abx_plugins/plugins/gitea/tests/test_gitea.py
+  s_215d1aaff33cb0::t_3788843a5a82d3 7-11
+abx_plugins/plugins/github/README.md
+  s_215d1aaff33cb0::t_1b5799b770a2e3 1
+abx_plugins/plugins/github/config.json
+  s_215d1aaff33cb0::t_df7d5257cdea92 28
+abx_plugins/plugins/github/tests/test_github.py
+  s_215d1aaff33cb0::t_135f694901b278 7-11
+abx_plugins/plugins/gitlab/config.json
+  s_215d1aaff33cb0::t_e574adddbaf721 40
+abx_plugins/plugins/gitlab/tests/test_gitlab.py
+  s_215d1aaff33cb0::t_4f7c09046ec08e 7-11
+abx_plugins/plugins/huggingface/README.md
+  s_215d1aaff33cb0::t_8d904ad953d557 1
+abx_plugins/plugins/huggingface/config.json
+  s_215d1aaff33cb0::t_49e31cc2b331ff 28
+abx_plugins/plugins/huggingface/on_Snapshot__55_huggingface.py
+  s_215d1aaff33cb0::t_e7c1e1e82e4df4 104
+abx_plugins/plugins/huggingface/tests/test_huggingface.py
+  s_215d1aaff33cb0::t_959659e7428b91 10
+abx_plugins/plugins/imdb/on_Snapshot__53_imdb.js
+  s_5322c8a721b9a7::t_3ad01da22f550b 99
+abx_plugins/plugins/imdb/tests/test_imdb_public.py
+  s_215d1aaff33cb0::t_b15462f80e1331 39-40
+abx_plugins/plugins/instagram/README.md
+  s_215d1aaff33cb0::t_03cb612ed37ed4 1
+abx_plugins/plugins/instagram/config.json
+  s_215d1aaff33cb0::t_bd08eadabbebc0 23
+abx_plugins/plugins/jsonld/README.md
+  s_215d1aaff33cb0::t_ad84bdd8633e5b 4,14-18,23
+abx_plugins/plugins/jsonld/cards.py
+  s_215d1aaff33cb0::t_0c367a10b7da35 49-50,58-140
+abx_plugins/plugins/jsonld/config.json
+  s_215d1aaff33cb0::t_6f7ec5b8d273e7 9
+abx_plugins/plugins/jsonld/on_Snapshot__38_jsonld.js
+  s_215d1aaff33cb0::t_ff3cbea81da9fd 13,43
+abx_plugins/plugins/jsonld/screenshot.json
+  s_215d1aaff33cb0::t_25c328f5c3c95f 2
+abx_plugins/plugins/jsonld/social.js
+  s_5322c8a721b9a7::t_447750287af1ad 26,38,67,94,117-124
+abx_plugins/plugins/jsonld/social.py
+  s_215d1aaff33cb0::t_135fe1b4595774 380,383,515-518
+abx_plugins/plugins/jsonld/templates/document.html
+  s_5322c8a721b9a7::t_ecf4e085927f31 116-117,122-123
+abx_plugins/plugins/jsonld/templates/images.html
+  s_215d1aaff33cb0::t_9835cba48cc5d1 1-3
+abx_plugins/plugins/jsonld/templates/previewers/jsonld.html
+  s_215d1aaff33cb0::t_4515feb32aec73 6-106,109-111,113-149,151,161-162,175,177,182,186-191,202,206-212,239,242-429,434,436,440
+abx_plugins/plugins/jsonld/tests/test_contract.py
+  s_215d1aaff33cb0::t_110ee55e336828 12-22,24-25,28-30,32-35
+abx_plugins/plugins/kuaishou/README.md
+  s_215d1aaff33cb0::t_44ad91e3cd4beb 1
+abx_plugins/plugins/kuaishou/config.json
+  s_215d1aaff33cb0::t_72d49a803ca0ae 23
+abx_plugins/plugins/line/README.md
+  s_215d1aaff33cb0::t_88f3c7c220a474 1
+abx_plugins/plugins/line/config.json
+  s_215d1aaff33cb0::t_00d06e8eb24194 27
+abx_plugins/plugins/linkedin/README.md
+  s_215d1aaff33cb0::t_c7e16b3cc5b2a6 1
+abx_plugins/plugins/linkedin/config.json
+  s_215d1aaff33cb0::t_9eb31efeb614ed 23
+abx_plugins/plugins/mastodon/config.json
+  s_215d1aaff33cb0::t_a7e45d67c9adb4 59
+abx_plugins/plugins/max/README.md
+  s_215d1aaff33cb0::t_a5ed10000e00d0 1
+abx_plugins/plugins/max/config.json
+  s_215d1aaff33cb0::t_6e8ae0b3649dc0 23
+abx_plugins/plugins/pinterest/config.json
+  s_215d1aaff33cb0::t_60954a16bc6f25 39
+abx_plugins/plugins/pinterest/tests/test_pinterest.py
+  s_215d1aaff33cb0::t_e9ae9d7024c7c3 31
+abx_plugins/plugins/pinterest/tests/test_pinterest_public.py
+  s_215d1aaff33cb0::t_16f8372e78ae15 42,48-49
+abx_plugins/plugins/qq/README.md
+  s_215d1aaff33cb0::t_523766595a2ecd 1
+abx_plugins/plugins/qq/config.json
+  s_215d1aaff33cb0::t_be3259b8075060 26
+abx_plugins/plugins/recipes/cards.py
+  s_215d1aaff33cb0::t_07256d0cd83882 3
+abx_plugins/plugins/recipes/on_Snapshot__66_recipes.py
+  s_215d1aaff33cb0::t_6e282e72c9f4f2 67,156
+abx_plugins/plugins/recipes/templates/full.html
+  s_5322c8a721b9a7::t_b37ffd8a12a82e 39,41
+abx_plugins/plugins/recipes/tests/test_recipes_public.py
+  s_215d1aaff33cb0::t_f6ad9b10c8247b 73,77
+abx_plugins/plugins/reddit/README.md
+  s_215d1aaff33cb0::t_ef652abfce1cff 1
+abx_plugins/plugins/reddit/config.json
+  s_215d1aaff33cb0::t_c870cd25213ec9 27
+abx_plugins/plugins/reddit/tests/test_reddit_public.py
+  s_215d1aaff33cb0::t_504d3852020274 32
+abx_plugins/plugins/responses/cards.py
+  s_215d1aaff33cb0::t_6131c46b1643f6 9-72
+abx_plugins/plugins/responses/templates/saved_images.html
+  s_215d1aaff33cb0::t_294f8d491ff12f 1
+abx_plugins/plugins/seo/README.md
+  s_215d1aaff33cb0::t_5b24c8843e5279 3
+abx_plugins/plugins/seo/on_Snapshot__38_seo.js
+  s_215d1aaff33cb0::t_4178d015acd114 13,164-166
+abx_plugins/plugins/seo/tests/test_seo.py
+  s_215d1aaff33cb0::t_9ad8570bb74407 204-205,223
+abx_plugins/plugins/sharechat/README.md
+  s_215d1aaff33cb0::t_ccae92d5af2ab4 1
+abx_plugins/plugins/sharechat/config.json
+  s_215d1aaff33cb0::t_bfef0202b8e926 23
+abx_plugins/plugins/snapchat/README.md
+  s_215d1aaff33cb0::t_b6ca23fa969b92 1
+abx_plugins/plugins/snapchat/config.json
+  s_215d1aaff33cb0::t_ae64368a479219 23
+abx_plugins/plugins/stackexchange/README.md
+  s_215d1aaff33cb0::t_af811d25470330 1
+abx_plugins/plugins/stackexchange/config.json
+  s_215d1aaff33cb0::t_3ccb3deb9f00e1 35
+abx_plugins/plugins/stackexchange/tests/test_stackexchange.py
+  s_215d1aaff33cb0::t_7320a5f3d4761a 7-11
+abx_plugins/plugins/telegram/config.json
+  s_215d1aaff33cb0::t_112e8d4679d5f4 27
+abx_plugins/plugins/telegram/tests/test_telegram.py
+  s_215d1aaff33cb0::t_528ce29b7cd0d8 31
+abx_plugins/plugins/telegram/tests/test_telegram_public.py
+  s_215d1aaff33cb0::t_ca8f34a5f68eab 36
+abx_plugins/plugins/threads/README.md
+  s_215d1aaff33cb0::t_d46c1a99bec055 1
+abx_plugins/plugins/threads/config.json
+  s_215d1aaff33cb0::t_4c21d826e160c2 26
+abx_plugins/plugins/tiktok/README.md
+  s_215d1aaff33cb0::t_27f76353a4e6f7 1
+abx_plugins/plugins/tiktok/config.json
+  s_215d1aaff33cb0::t_285a1a82f5675d 23
+abx_plugins/plugins/twitter/README.md
+  s_215d1aaff33cb0::t_033133e1bab718 1
+abx_plugins/plugins/twitter/config.json
+  s_215d1aaff33cb0::t_3f1a8f9ffb1dba 26
+abx_plugins/plugins/vk/README.md
+  s_215d1aaff33cb0::t_527ab0db360abe 1
+abx_plugins/plugins/vk/config.json
+  s_215d1aaff33cb0::t_9b43f6c66c798d 26
+abx_plugins/plugins/vk/tests/test_vk.py
+  s_215d1aaff33cb0::t_d5a8525d8a8e0d 46-47
+abx_plugins/plugins/wechat/README.md
+  s_215d1aaff33cb0::t_7dcc38e1b713ee 1
+abx_plugins/plugins/wechat/config.json
+  s_215d1aaff33cb0::t_7e61c9a4736606 23
+abx_plugins/plugins/weibo/README.md
+  s_215d1aaff33cb0::t_24641cfb3ab71a 1
+abx_plugins/plugins/weibo/config.json
+  s_215d1aaff33cb0::t_39c915bce2898b 26
+abx_plugins/plugins/whatsapp/config.json
+  s_215d1aaff33cb0::t_c553ec1f098170 23
+abx_plugins/plugins/whatsapp/tests/test_whatsapp.py
+  s_215d1aaff33cb0::t_3714c26740aae1 31
+abx_plugins/plugins/whatsapp/tests/test_whatsapp_public.py
+  s_215d1aaff33cb0::t_67ae3825e3e4b9 36
+abx_plugins/plugins/xiaohongshu/README.md
+  s_215d1aaff33cb0::t_172760f4787af1 1
+abx_plugins/plugins/xiaohongshu/config.json
+  s_215d1aaff33cb0::t_e4ff154276a313 26
+abx_plugins/plugins/youtube/README.md
+  s_215d1aaff33cb0::t_4bf9fa27f81e2e 1
+abx_plugins/plugins/youtube/config.json
+  s_215d1aaff33cb0::t_f9b4f738cafb77 26
+abx_plugins/plugins/ytdlp/on_Snapshot__31_ytdlp.finite.bg.py
+  s_215d1aaff33cb0::t_0bc08fd43b0c5b 281-291,293
+abx_plugins/plugins/ytdlp/tests/test_ytdlp.py
+  s_215d1aaff33cb0::t_acdd9c01a39796 195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "973602b128e52d481e68ab16cdf3a82464435e5b",
+  "prompts": {},
+  "sessions": {
+    "s_215d1aaff33cb0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b9c1-9ea5-7132-a7ce-e96d397bc4c2",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_5322c8a721b9a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b4b2-f7a1-7e02-b74c-0356f28aa81f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
