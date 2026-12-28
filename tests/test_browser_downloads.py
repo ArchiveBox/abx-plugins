@@ -244,6 +244,10 @@ def test_provider_download_from_cross_origin_child_frame(
           await exportPage.goto(await ownerPage.url());
         }
         const page = exportPage || ownerPage;
+        // The snapshot daemon opens the owner tab in the background. Focus
+        // emulation makes the DOM visible but does not activate its compositor
+        // for native input. Select the tab before asking Chrome for one tap.
+        await page.bringToFront();
         const lateFrame = process.argv[5] === 'true';
         async function findChild() {
           const deadline = Date.now() + 10000;
