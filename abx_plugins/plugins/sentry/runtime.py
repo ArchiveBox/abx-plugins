@@ -520,7 +520,12 @@ def initialize(config):
 
         level = getattr(logging, config.SENTRY_LOG_LEVEL)
         integrations = [
-            otlp.OTLPIntegration(setup_otlp_traces_exporter=False),
+            # The browser sends sentry-trace. SDK 3 no longer installs its
+            # propagator by default, leaving the ASGI span without its parent.
+            otlp.OTLPIntegration(
+                setup_otlp_traces_exporter=False,
+                setup_propagator=True,
+            ),
             logs.LoggingIntegration(
                 level=level if config.SENTRY_ENABLE_LOGS else None,
                 event_level=logging.ERROR,
@@ -554,6 +559,11 @@ def initialize(config):
             if not config.SENTRY_ENABLE_LOGS:
                 return None
             attributes = log.setdefault("attributes", {})
+            # The SDK copies an unchecked forwarded header or the socket peer
+            # into the log scope. Only the request span knows whether the
+            # first hop was a valid address and collection was enabled.
+            attributes.pop("user.ip_address", None)
+            attributes.pop("client.address", None)
             for key, value in current_attributes().items():
                 attributes.setdefault(key, value)
             return log
@@ -589,6 +599,10 @@ def initialize(config):
             in_app_include=["archivebox", "abx_plugins", "abx_dl", "abxpkg", "abxbus"],
             integrations=integrations,
             auto_enabling_integrations=False,
+            # OpenTelemetry owns our spans. SDK 3 otherwise records a second
+            # native trace for sampled browser requests and attributes access
+            # logs to its own Django or SQL spans instead of the ASGI span.
+            ignore_spans=[re.compile(".*", re.DOTALL)],
             # SDK 3 collects request data by default. Keep user details opt-in
             # and keep request bodies and frame variables out of error reports.
             data_collection={
