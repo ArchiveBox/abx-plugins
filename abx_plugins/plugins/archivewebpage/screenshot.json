@@ -1,9 +1,9 @@
 {
-  "url": "https://arstechnica.com/science/2017/04/watch-militarized-microbes-use-some-sophisticated-weapons-to-snare-prey/",
+  "url": "https://www.jonashietala.se/blog/2026/12/14/pixel_art_for_an_incompetent_artist/",
   "library": {
     "fixture_output": "archivewebpage.wacz",
     "format": "wacz",
     "export_player_template": "gallery_export"
   },
-  "wait_for_frame_text": "microbial ballistics"
+  "wait_for_frame_text": "Pixel art for an incompetent artist"
 }

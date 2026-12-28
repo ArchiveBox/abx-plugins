@@ -72,7 +72,7 @@ def _wacz_worker_body(body: bytes) -> bytes:
     # their hardening does not disable localStorage/sessionStorage in replay.
     # Fail visibly on a dependency change instead of editing an unknown bundle.
     # Replay can precede the next CrawlSetup, which upgrades the extension.
-    # Both released workers have the same redirect and Storage call sites.
+    # Both released workers have the same lookup, redirect and Storage call sites.
     if hashlib.sha256(body).hexdigest() not in {
         "47c5b047ad03953673230f8449e293a12797df32846ca708f5b2865560337ca7",  # 0.17.4
         "9df627537abb5cc6e4af55d38b963b6fa202729911b647a3d3ca830d8c72b166",  # 0.17.5
@@ -81,6 +81,13 @@ def _wacz_worker_body(body: bytes) -> bytes:
             "ArchiveWeb.page replay storage fix requires a pinned 0.17.4 or 0.17.5 worker bundle",
         )
     for before, after in (
+        # Wabac saves the fragment for playback but leaves it in loadUrl.
+        # The archive only contains the HTTP request (e.g. video.mp4, not
+        # video.mp4#t=0.001). Keep any separate lookup prefix and query.
+        (
+            b"this.hash=this.url.slice(g),this.url=this.url.substring(0,g)",
+            b'this.hash=this.url.slice(g),this.url=this.url.substring(0,g),this.loadUrl=this.loadUrl.split("#",1)[0]',
+        ),
         # Wabac redirects to the selected WACZ record after looking it up.
         # Keep its milliseconds (QH), because truncating to seconds (ap) can
         # select an earlier Chrome HTTPS upgrade instead of the final page.

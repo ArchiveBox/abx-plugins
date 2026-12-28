@@ -241,6 +241,11 @@ def test_replay_storage_fix_preserves_installed_bundle_and_rejects_changes(tmp_p
     # A browser upgrade and the final HTTP document may share the same
     # second. The WACZ redirect must retain the exact record timestamp.
     assert b"r=(0,M.QH)(l.date.toISOString()),c=t,s=l" in transformed
+    # A media fragment sets a playback offset, never a WACZ record key.
+    assert (
+        b'this.hash=this.url.slice(g),this.url=this.url.substring(0,g),this.loadUrl=this.loadUrl.split("#",1)[0]'
+        in transformed
+    )
     assert b"r=(0,M.ap)(l.date.toISOString()),c=t,s=l" not in transformed
     assert b"var proto = Object.getPrototypeOf(target);" in transformed
     assert b"var proto = target.__proto__;" not in transformed
