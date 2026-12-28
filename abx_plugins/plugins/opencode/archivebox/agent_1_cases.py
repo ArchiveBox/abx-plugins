@@ -16,12 +16,24 @@ from archivebox.config.common import get_config
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-def test_opencode_disabled_via_cli_stays_disabled(admin_client, initialized_archive):
+def test_opencode_disabled_via_cli_stays_disabled(
+    admin_client,
+    initialized_archive,
+    api_headers,
+):
     from archivebox.importers.catalog import get_importers
 
     _set_archivebox_config(initialized_archive, "OPENCODE_ENABLED=False")
 
     assert get_config().model_dump()["OPENCODE_ENABLED"] is False
+    assert (
+        admin_client.get(
+            "/api/v1/agent/session",
+            {"session_id": ""},
+            **api_headers,
+        ).status_code
+        == 404
+    )
     for url in ("/admin/agent/", "/admin/agent"):
         page = admin_client.get(url, HTTP_HOST=ADMIN_TEST_HOST)
         assert page.status_code == 200
@@ -70,7 +82,11 @@ def test_opencode_proxy_blocks_cross_site_fetch_metadata(
     assert response.status_code == 403
 
 
-def test_opencode_proxy_waits_for_owned_process_readiness(admin_client, live_opencode):
+def test_opencode_proxy_waits_for_owned_process_readiness(
+    admin_client,
+    live_opencode,
+    api_headers,
+):
     from abx_plugins.plugins.opencode import runtime
 
     process = runtime._PROCESS
@@ -87,6 +103,33 @@ def test_opencode_proxy_waits_for_owned_process_readiness(admin_client, live_ope
     assert response.status_code == 200
     assert runtime._PROCESS is process
     assert runtime._PROCESS_READY is process
+
+    endpoint = "/api/v1/agent/session"
+    started = admin_client.post(
+        endpoint,
+        {"prompt": "How many snapshots are in my archive?"},
+        content_type="application/json",
+        **api_headers,
+    )
+    assert started.status_code == 200, started.content
+    session_id = started.json()["session_id"]
+    assert started.json()["session_url"].endswith(f"/admin/agent/?session={session_id}")
+    page = admin_client.get(
+        "/admin/agent/",
+        {"session": session_id},
+        HTTP_HOST=ADMIN_TEST_HOST,
+    )
+    assert page.context["proxy_url"].endswith("/" + session_id)
+    progress = admin_client.get(endpoint, {"session_id": session_id}, **api_headers)
+    assert progress.status_code == 200 and progress.json()["session_id"] == session_id
+    assert "messages" in progress.json()
+    followup = admin_client.post(
+        f"{endpoint}?session_id={session_id}",
+        {"prompt": "Which was saved most recently?"},
+        content_type="application/json",
+        **api_headers,
+    )
+    assert followup.status_code == 200 and followup.json()["session_id"] == session_id
 
 
 def test_opencode_proxy_preserves_protocol_headers(admin_client, live_opencode):

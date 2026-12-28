@@ -172,6 +172,11 @@ def test_cold_agent_wrapper_defers_startup_until_its_frame_request(
                 break
             assert time.monotonic() < deadline, messages.text
             time.sleep(0.1)
+        progress = runtime.session_progress(settings, custom_session)
+        assert {"text": prompt} in progress["messages"][0]["parts"]
+        assert progress["messages"][0]["role"] == "user"
+        with pytest.raises(ValueError):
+            runtime.session_progress(settings, "")
     finally:
         runtime._stop_owned_process()
 

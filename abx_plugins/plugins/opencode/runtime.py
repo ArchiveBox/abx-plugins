@@ -461,15 +461,43 @@ def _create_session(settings: dict, title: str = "") -> str:
     return session_id
 
 
-def start_session(settings: dict, *, title: str, prompt: str) -> str:
-    """Start a separate prompted chat using the existing Agent service."""
+def _session(settings: dict, session_id: str, title: str = "") -> str:
     import requests
 
+    if session_id and not re.fullmatch(r"ses_[A-Za-z0-9]+", session_id):
+        raise ValueError("Invalid session ID.")
     _ensure_server_context(settings)
     ok, error = _ensure_opencode(settings)
     if not ok:
         raise RuntimeError(error)
-    session_id = _create_session(settings, title)
+    if not session_id:
+        return _create_session(settings, title)
+    # The same OpenCode service can host other projects. Its directory query
+    # selects a workspace but does not scope lookup of a session by ID.
+    workdir = settings["workdir"].resolve()
+    session = requests.get(
+        f"{settings['origin']}/session/{session_id}",
+        params={"directory": str(workdir)},
+        auth=_server_auth(settings),
+        timeout=settings["timeout"],
+    )
+    session.raise_for_status()
+    if session.json().get("directory") != str(workdir):
+        raise ValueError("Session belongs to another directory.")
+    return session_id
+
+
+def start_session(
+    settings: dict,
+    *,
+    title: str,
+    prompt: str,
+    session_id: str = "",
+) -> str:
+    """Submit a prompt to a new or existing Agent chat."""
+    import requests
+
+    session_id = _session(settings, session_id, title)
     response = requests.post(
         f"{settings['origin']}/session/{session_id}/prompt_async",
         params={"directory": str(settings["workdir"].resolve())},
@@ -479,6 +507,49 @@ def start_session(settings: dict, *, title: str, prompt: str) -> str:
     )
     response.raise_for_status()
     return session_id
+
+
+def session_progress(settings: dict, session_id: str) -> dict:
+    """Read current messages, including text still being written by the agent."""
+    import requests
+
+    if not session_id:
+        raise ValueError("Provide a session ID.")
+    _session(settings, session_id)
+    directory = str(settings["workdir"].resolve())
+
+    def read(path, **params):
+        response = requests.get(
+            f"{settings['origin']}/session/{path}",
+            params={"directory": directory, **params},
+            auth=_server_auth(settings),
+            timeout=settings["timeout"],
+        )
+        response.raise_for_status()
+        return response.json()
+
+    status = read("status").get(session_id, {"type": "idle"})
+    # Read the same live transcript as the admin page. Returning only visible
+    # text and tool states keeps reasoning, tool inputs and raw logs out of chat.
+    messages = []
+    for item in read(f"{session_id}/message", limit=8):
+        info = item["info"]
+        message = {"id": info["id"], "role": info["role"], "parts": []}
+        if info.get("error"):
+            message["error"] = info["error"]["name"]
+        for part in item["parts"]:
+            if (
+                part["type"] == "text"
+                and not part.get("synthetic")
+                and not part.get("ignored")
+            ):
+                message["parts"].append({"text": part["text"]})
+            elif part["type"] == "tool":
+                message["parts"].append(
+                    {"tool": part["tool"], "status": part["state"]["status"]},
+                )
+        messages.append(message)
+    return {"status": status["type"], "messages": messages}
 
 
 def _owned_process_running() -> bool:
