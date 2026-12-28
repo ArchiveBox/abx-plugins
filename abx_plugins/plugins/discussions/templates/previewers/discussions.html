@@ -10,7 +10,7 @@ render(async data=>{
     import(modules.posts || "{% static 'discussions/posts.js' %}"),
     import(modules.discussions || "{% static 'discussions/discussions.js' %}")
   ]);
-  const rows=await discussions({"thread.jsonld":data},undefined,location.href);
+  const rows=await discussions({"{{ output_path_raw|escapejs }}":data},undefined,location.href);
   for(const row of rows)post.append(preview(row,location.href));
 });
 </script></body></html>

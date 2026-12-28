@@ -9,18 +9,30 @@ ROOT = Path(__file__).resolve().parents[2]
 def test_jsonld_outputs():
     from abx_plugins.plugins.jsonld.cards import documents
 
-    for name in ("facebook", "instagram", "whatsapp", "github", "comments"):
+    for name, stem in {
+        "facebook": "social-media-posting",
+        "instagram": "social-media-posting",
+        "whatsapp": "social-media-posting",
+        "github": "discussion-forum-posting",
+        "comments": "social-media-posting",
+        "stackexchange": "question",
+        "citationgraph": "scholarly-article",
+        "jsonld": "graph",
+        "huggingface": "software-source-code",
+    }.items():
         config = json.loads((ROOT / name / "config.json").read_text())
-        assert config["default_output_path"] == "thread.jsonld"
-        path = f"{name}/thread.jsonld"
+        assert config["default_output_path"] == f"{stem}.jsonld"
+        path = f"{name}/{stem}.jsonld"
         assert documents([path]) == [path]
     paths = [
-        "citationgraph/papers.jsonld",
-        "amazon/reviews.jsonld",
+        "citationgraph/scholarly-article.jsonld",
+        "amazon/review.item-list.jsonld",
+        "amazon/product.item-list.jsonld",
         "amazon/product.jsonld",
-        "seo/post.jsonld",
-        "forumdl/thread.jsonld",
-        "ytdlp/media.jsonld",
+        "seo/web-page.jsonld",
+        "seo/article.jsonld",
+        "forumdl/discussion-forum-posting.jsonld",
+        "ytdlp/video-object.jsonld",
     ]
     assert (
         documents(

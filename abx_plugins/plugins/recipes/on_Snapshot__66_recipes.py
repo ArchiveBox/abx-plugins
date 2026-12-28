@@ -64,7 +64,7 @@ def recipe_output(recipe, source):
             != result["instructions_list"]
         ):
             continue
-        result["isBasedOn"] = f"../jsonld/page.jsonld#/{index}"
+        result["isBasedOn"] = f"../jsonld/graph.jsonld#/{index}"
         for key in ("title", "ingredients", "instructions_list"):
             del result[key]
         if node.get("description") == result.get("description"):
@@ -153,7 +153,7 @@ def main(url: str):
     if recipe.get("author"):
         document["author"] = {"@type": "Person", "name": recipe["author"]}
     write_text_atomic(Path("recipe.jsonld"), json.dumps(document, ensure_ascii=False))
-    recipe = recipe_output(recipe, output.parent / "jsonld/page.jsonld")
+    recipe = recipe_output(recipe, output.parent / "jsonld/graph.jsonld")
     write_text_atomic(
         Path("recipes.json"),
         json.dumps(recipe, ensure_ascii=False, indent=2),

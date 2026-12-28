@@ -70,11 +70,11 @@ def test_saved_recipes(tmp_path):
     assert duration is not None
     assert original["total_time"] == int(duration[1] or 0) * 60 + int(duration[2] or 0)
 
-    graph = tmp_path / "jsonld/page.jsonld"
+    graph = tmp_path / "jsonld/graph.jsonld"
     graph.parent.mkdir()
     graph.write_text(json.dumps(blocks))
     compact = capture()
-    assert compact["isBasedOn"] == f"../jsonld/page.jsonld#/{blocks.index(recipe)}"
+    assert compact["isBasedOn"] == f"../jsonld/graph.jsonld#/{blocks.index(recipe)}"
     assert not {"title", "ingredients", "instructions_list"}.intersection(compact)
     assert compact["total_time"] == original["total_time"]
 

@@ -337,8 +337,8 @@ def test_real_forum_url():
         forum_files = [f for f in output_files if f.is_file()]
 
         assert forum_files == [
+            tmpdir / "forumdl" / "discussion-forum-posting.jsonld",
             tmpdir / "forumdl" / "forum.jsonl",
-            tmpdir / "forumdl" / "thread.jsonld",
         ], f"Should have downloaded at least one forum file. Files: {output_files}"
 
         # Verify the JSONL file has content

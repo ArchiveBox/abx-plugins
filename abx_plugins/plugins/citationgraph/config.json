@@ -3,14 +3,14 @@
   "title": "Citation Graph",
   "description": "Find author profiles and citations with OpenAlex, Crossref and OpenCitations.",
   "previewers": {
-    "citations": ["papers.jsonld"]
+    "citations": ["scholarly-article.jsonld"]
   },
   "output_mimetypes": [
     "application/json",
     "application/ld+json",
     "application/x-ndjson"
   ],
-  "default_output_path": "papers.jsonld",
+  "default_output_path": "scholarly-article.jsonld",
   "category": "postprocessing",
   "display_order": 22,
   "snapshot_files": true,

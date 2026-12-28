@@ -33,7 +33,7 @@ def test_whatsapp_capture(tmp_path, ensure_chrome_test_prereqs):
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record and record["status"] == "succeeded", result.stdout
-        assert record["output_str"] == "whatsapp/thread.jsonld"
+        assert record["output_str"] == "whatsapp/social-media-posting.item-list.jsonld"
         data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert data["@type"] == "ItemList"
         assert data["url"] == url

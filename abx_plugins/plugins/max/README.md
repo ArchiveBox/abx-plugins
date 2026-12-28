@@ -1,1 +1,1 @@
-MAX reads public channel messages and responses from the saved DOM and SEO metadata. It writes `thread.jsonld` with Schema.org `SocialMediaPosting` and nested `Comment` entries. Missing or unreadable captures produce no result. Reply counts can include replies the page did not load.
+MAX reads public channel messages and responses from the saved DOM and SEO metadata. It writes `social-media-posting.jsonld` with Schema.org `SocialMediaPosting` and nested `Comment` entries. Missing or unreadable captures produce no result. Reply counts can include replies the page did not load.

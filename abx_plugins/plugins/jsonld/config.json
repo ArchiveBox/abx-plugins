@@ -6,7 +6,7 @@
   "display_order": 89,
   "required_plugins": ["chrome"],
   "output_mimetypes": ["application/ld+json"],
-  "default_output_path": "page.jsonld",
+  "default_output_path": "graph.jsonld",
   "snapshot_output_group": "metadata",
   "previewers": {"jsonld": [".jsonld", "application/ld+json"]},
   "properties": {

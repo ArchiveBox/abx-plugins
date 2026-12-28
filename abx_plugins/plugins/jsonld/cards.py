@@ -46,6 +46,8 @@ def static_records(directory, paths):
 def template_context(slot, context):
     if slot == "sources":
         return {"jsonld_sources": ",".join(sources)}
+    if slot == "images":
+        return saved_images(context)
     if slot != "snapshot_header" or context.get("STATIC_EXPORT"):
         return {}
     return {
@@ -53,3 +55,86 @@ def template_context(slot, context):
             path.lower().endswith(".jsonld") for path in context["output_files"]
         ),
     }
+
+
+def saved_images(context):
+    """Resolve only the artwork named by this document, including local @id references."""
+    current = context.get("output_path_raw")
+    if not current or not current.endswith(".jsonld"):
+        return {}
+    root = context.get("output_dir") or context["snapshot"].output_dir
+    filenames = {current.partition("/")[0], "seo"}
+    paths = (
+        context.get("output_files", {})
+        if context.get("STATIC_EXPORT")
+        else (
+            f"{result.plugin}/{name}"
+            for result in context["image_captures"]
+            if result.plugin in filenames
+            for name in result.output_files or {}
+        )
+    )
+    local = [
+        path
+        for path in paths
+        if path.partition("/")[0] in filenames
+        and path.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif"))
+        and not {"", ".", ".."}.intersection(path.split("/"))
+        and "\\" not in path
+    ]
+    # Only the selected document and its explicit local source can name
+    # artwork. The original web page may contain many unrelated objects.
+    data = static_records(root, [current]).get(current)
+    if isinstance(data, dict):
+        pointer = data.get("isBasedOn")
+        if isinstance(pointer, str) and pointer.startswith("../jsonld/graph.jsonld#/"):
+            source = static_records(root, ["jsonld/graph.jsonld"]).get(
+                "jsonld/graph.jsonld",
+            )
+            for key in pointer.partition("#/")[2].split("/"):
+                if (
+                    isinstance(source, list)
+                    and key.isdecimal()
+                    and len(key) < 10
+                    and int(key) < len(source)
+                ):
+                    source = source[int(key)]
+                elif isinstance(source, dict) and key == "@graph":
+                    source = source.get("@graph")
+                else:
+                    source = None
+                    break
+            if isinstance(source, dict):
+                data = {**source, **data}
+    urls = set()
+    image_fields = {
+        "image",
+        "thumbnail",
+        "thumbnailUrl",
+        "logo",
+        "primaryImageOfPage",
+        "photo",
+    }
+    pending = [(data, False)]
+    while pending:
+        node, image = pending.pop()
+        if isinstance(node, list):
+            pending.extend((child, image) for child in node)
+        elif isinstance(node, dict):
+            kind = node.get("@type")
+            picture = image or "ImageObject" in (
+                kind if isinstance(kind, list) else [kind]
+            )
+            for key, value in node.items():
+                artwork = key in image_fields or (
+                    picture and key in ("url", "contentUrl", "@id")
+                )
+                if artwork or isinstance(value, (dict, list)):
+                    pending.append((value, artwork))
+        elif (
+            image
+            and isinstance(node, str)
+            and node.startswith(("https://", "http://", "//"))
+        ):
+            urls.add(node)
+    return {"image_urls": urls, "saved_images": local}

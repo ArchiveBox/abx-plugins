@@ -43,8 +43,8 @@ def test_vk_reply_likes(tmp_path, layout):
     assert code == 0, stderr
     record = parse_jsonl_output(stdout)
     assert record and record["status"] == "succeeded", stdout
-    assert record["output_str"] == "vk/thread.jsonld"
-    post = json.loads((tmp_path / "vk/thread.jsonld").read_bytes())
+    assert record["output_str"] == "vk/social-media-posting.jsonld"
+    post = json.loads((tmp_path / "vk/social-media-posting.jsonld").read_bytes())
     assert post["@type"] == "SocialMediaPosting"
     assert post["@context"] == "https://schema.org"
     assert post["author"]["name"] == "НЬЮМ ТАСС"

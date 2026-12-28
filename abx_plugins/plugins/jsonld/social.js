@@ -23,7 +23,7 @@ function readJSON(file) {
 }
 
 function structuredData(root) {
-  const blocks = readJSON(path.join(root, "jsonld/page.jsonld"));
+  const blocks = readJSON(path.join(root, "jsonld/graph.jsonld"));
   if (!Array.isArray(blocks)) return [];
   const entries = [];
   function collect(node, pointer, depth = 0) {
@@ -35,7 +35,7 @@ function structuredData(root) {
       if (node["@graph"]) collect(node["@graph"], pointer + "/@graph", depth + 1);
     }
   }
-  collect(blocks, "../jsonld/page.jsonld#");
+  collect(blocks, "../jsonld/graph.jsonld#");
   return entries;
 }
 
@@ -64,7 +64,7 @@ function normalizePosting(item, url) {
   }
 }
 
-async function capture(name, config, matches, extract) {
+async function capture(name, config, matches, extract, filenames = {}) {
   const key = name.toUpperCase() + "_ENABLED";
   if (!config[key]) return emitArchiveResultRecord("skipped", key + "=False");
   const { url } = parseArgs();
@@ -91,7 +91,7 @@ async function capture(name, config, matches, extract) {
   });
   try {
     // Never point at another page's graph after a redirect or failed recapture.
-    const document = readJSON(path.join(root,"seo/post.jsonld"));
+    const document = readJSON(path.join(root,"seo/article.jsonld")) || readJSON(path.join(root,"seo/web-page.jsonld"));
     const saved = document?.url === page.url() ? document : null;
     const result =
       supported(page.url()) &&
@@ -114,7 +114,14 @@ async function capture(name, config, matches, extract) {
     normalizePosting(result, page.url());
     const folder = path.join(root, name);
     fs.mkdirSync(folder, { recursive: true });
-    const file = readJSON(path.join(__dirname, "..", name, "config.json")).default_output_path;
+    const primary = readJSON(path.join(__dirname, "..", name, "config.json")).default_output_path;
+    // Only use filenames declared by the plugin. A captured @type is untrusted.
+    const alternatives = {ItemList: primary.replace(/\.jsonld$/, ".item-list.jsonld"), ...filenames};
+    const kind = [result["@type"]].flat().find(type => Object.hasOwn(alternatives, type));
+    const file = kind ? alternatives[kind] : primary;
+    for (const other of [primary, ...Object.values(alternatives)]) {
+      if (other !== file) fs.rmSync(path.join(folder, other), {force:true});
+    }
     writeFileAtomic(
       path.join(folder, file),
       JSON.stringify({ "@context": "https://schema.org", ...result }, null, 2),

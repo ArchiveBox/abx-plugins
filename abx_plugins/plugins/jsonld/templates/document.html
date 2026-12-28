@@ -113,13 +113,14 @@ async function render(draw) {
     const result = await read(output, "{{ output_path_raw|escapejs }}");
     if (Array.isArray(result) || !result || typeof result !== "object") return await draw(result, {});
     const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
-    const data = files.includes("post.jsonld") ? await read(new URL("../seo/post.jsonld?raw=1",output),"seo/post.jsonld").catch(()=>null) || {} : {};
+    const metadata = files.find(file => ["article.jsonld","web-page.jsonld"].includes(file));
+    const data = metadata ? await read(new URL("../seo/"+metadata+"?raw=1",output),"seo/"+metadata).catch(()=>null) || {} : {};
     // Resolve only the JSON pointers emitted by the capture hooks. A page's
     // own isBasedOn property must never trigger a network request.
     let source;
     const ref = result?.isBasedOn;
-    if (typeof ref === "string" && /^\.\.\/jsonld\/page\.jsonld#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
-      const graph = await read(new URL("../jsonld/page.jsonld?raw=1",output),"jsonld/page.jsonld").catch(()=>null);
+    if (typeof ref === "string" && /^\.\.\/jsonld\/graph\.jsonld#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
+      const graph = await read(new URL("../jsonld/graph.jsonld?raw=1",output),"jsonld/graph.jsonld").catch(()=>null);
       source = ref.split("#/")[1].split("/").reduce((item,key)=>item?.[key],graph);
 
     }

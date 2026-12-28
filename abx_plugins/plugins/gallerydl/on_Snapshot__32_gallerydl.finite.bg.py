@@ -79,7 +79,7 @@ def save_media_graph(url):
     from mimetypes import guess_type
 
     items = []
-    target = OUTPUT_DIR / "media.jsonld"
+    target = OUTPUT_DIR / "media-object.item-list.jsonld"
     for file in sorted(OUTPUT_DIR.rglob("*")):
         mime = guess_type(file.name)[0] or ""
         if (

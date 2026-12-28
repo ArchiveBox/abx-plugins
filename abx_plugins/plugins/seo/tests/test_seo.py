@@ -201,8 +201,8 @@ class TestSEOWithChrome:
             assert capture.returncode == 0, capture.stderr
             graph_result = parse_jsonl_output(capture.stdout)
             assert graph_result and graph_result["status"] == "succeeded"
-            assert graph_result["output_str"] == "jsonld/page.jsonld"
-            graphs = json.loads((directory / "page.jsonld").read_text())
+            assert graph_result["output_str"] == "jsonld/graph.jsonld"
+            graphs = json.loads((directory / "graph.jsonld").read_text())
             assert graphs == [
                 {"@type": "WebPage"},
                 {"@type": "Article", "headline": "Testing"},
@@ -220,7 +220,7 @@ class TestSEOWithChrome:
             assert seo_data["keywords"] == "archivebox,seo,fixture"
             assert seo_data["og:title"] == "Deterministic OG Title"
             assert seo_data["og:description"] == "Deterministic OG Description"
-            document = json.loads((seo_dir / "post.jsonld").read_text())
+            document = json.loads((seo_dir / "web-page.jsonld").read_text())
             assert document["@type"] == "WebPage"
             assert document["name"] == "Deterministic OG Title"
             assert document["description"] == "Deterministic OG Description"

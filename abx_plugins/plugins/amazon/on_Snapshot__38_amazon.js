@@ -369,16 +369,16 @@ async function main() {
     // reviews, shopping carts or personalized recommendation endpoints.
     const outputs = {
       product,
-      reviews: reviews.length && {
+      "review.item-list": reviews.length && {
         "@type": "ItemList",
         itemListElement: reviews,
       },
-      products: items.length && {
+      "product.item-list": items.length && {
         "@type": "ItemList",
         numberOfItems: items.length,
         itemListElement: items,
       },
-      breadcrumbs: breadcrumbs.length && {
+      "breadcrumb-list": breadcrumbs.length && {
         "@type": "BreadcrumbList",
         itemListElement: breadcrumbs,
       },

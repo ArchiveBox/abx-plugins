@@ -166,7 +166,6 @@ def rel_output(path_str: str | None) -> str | None:
 def save_media_graph():
     """Project public fields only, including when media came from the download cache."""
     records = []
-    graph = OUTPUT_DIR / "media.jsonld"
     for source in sorted(OUTPUT_DIR.glob("*.info.json")):
         try:
             if source.is_symlink() or source.stat().st_size > 8 * 1024 * 1024:
@@ -279,10 +278,19 @@ def save_media_graph():
         if isinstance(info.get("comment_count"), int):
             record["commentCount"] = info["comment_count"]
         records.append(record)
+    # Mixed playlists retain their source order in a single graph.
+    paths = {
+        "MusicRecording": "music-recording.jsonld",
+        "VideoObject": "video-object.jsonld",
+        "AudioObject": "audio-object.jsonld",
+    }
+    kinds = {row["@type"] for row in records}
+    target = paths[kinds.pop()] if len(kinds) == 1 else "graph.jsonld"
+    for name in [*paths.values(), "graph.jsonld"]:
+        if name != target or not records:
+            (OUTPUT_DIR / name).unlink(missing_ok=True)
     if records:
-        write_text_atomic(graph, json.dumps(records, ensure_ascii=False))
-    else:
-        graph.unlink(missing_ok=True)
+        write_text_atomic(OUTPUT_DIR / target, json.dumps(records, ensure_ascii=False))
 
 
 def downloaded_files(output_dir: Path) -> list[Path]:

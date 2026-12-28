@@ -1,0 +1,3 @@
+{% load core_tags %}
+{{ saved_images|json_script:"saved-images" }}
+{% if image_urls %}{% plugin_ui "responses" "saved_images" %}{% endif %}

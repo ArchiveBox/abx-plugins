@@ -99,7 +99,7 @@ class PublicAPI:
         return None
 
 
-def capture(script, extract):
+def capture(script, extract, *, filenames=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", required=True)
     args, _ = parser.parse_known_args()
@@ -123,6 +123,12 @@ def capture(script, extract):
         entry = extract(parsed, api)
         if not entry:
             return emit_archive_result_record("noresults", f"No matching {name} URL")
+        if filenames:
+            # Only paths chosen by the plugin may be written under the snapshot.
+            primary = filename
+            filename = filenames.get(entry.get("@type"), primary)
+            for other in {primary, *filenames.values()} - {filename}:
+                (api.directory / other).unlink(missing_ok=True)
         api.save(filename, {"@context": "https://schema.org", **entry})
     except (ValueError, OSError, HTTPException, EOFError, KeyError, TypeError) as error:
         if isinstance(error, HTTPError) and error.code in (404, 410):

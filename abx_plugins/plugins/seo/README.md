@@ -1,6 +1,6 @@
 # SEO
 
-The capture hook saves page metadata in `seo.json`, advertised embeds in `embeds.json` and a WebPage or Article in `post.jsonld`. The independent JSON-LD hook captures embedded scripts.
+The capture hook saves page metadata in `seo.json`, advertised embeds in `embeds.json` and a WebPage in `web-page.jsonld` or an Article in `article.jsonld`. The independent JSON-LD hook captures embedded scripts.
 
 ## Snapshot sharing previews
 

@@ -377,10 +377,10 @@ def _extract(
     )
     if items and (len(items) > 1 or items[0].get("comment")):
         return items
-    seo = _read(root / "seo/post.jsonld")
+    seo = _read(root / "seo/article.jsonld") or _read(root / "seo/web-page.jsonld")
     if not isinstance(seo, dict) or seo.get("url") != url:
         seo = {}
-    graph = _many(_read(root / "jsonld/page.jsonld"))
+    graph = _many(_read(root / "jsonld/graph.jsonld"))
     entries = [
         item
         for obj in graph
@@ -512,7 +512,10 @@ def capture(script, pattern, *, extract=_extract, **fields):
         if len(items) == 1
         else {"@type": "ItemList", "url": url, "itemListElement": items}
     )
-    output = root / name / filename
+    single = root / name / filename
+    collection = single.with_suffix(".item-list.jsonld")
+    output = collection if len(items) > 1 else single
+    (single if output == collection else collection).unlink(missing_ok=True)
     output.parent.mkdir(exist_ok=True)
     write_text_atomic(
         output,

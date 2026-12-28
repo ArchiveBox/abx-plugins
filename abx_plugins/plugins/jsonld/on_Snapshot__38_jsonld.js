@@ -10,7 +10,7 @@ async function main() {
   const config = loadConfig(null, { hydrateUserAgent: false });
   if (!config.JSONLD_ENABLED) return emitArchiveResultRecord("skipped", "JSONLD_ENABLED=False");
   const root = path.resolve(config.SNAP_DIR || ".");
-  const file = path.join(root, "jsonld/page.jsonld");
+  const file = path.join(root, "jsonld/graph.jsonld");
   fs.rmSync(file, {force: true});
   if (hasStaticFileOutput(path.join(root, "staticfile")) || isNonHtmlDocument(path.join(root, "chrome/navigation.json")))
     return emitArchiveResultRecord("noresults", "Not an HTML page");
@@ -40,7 +40,7 @@ async function main() {
     if (!blocks.length) return emitArchiveResultRecord("noresults", "No JSON-LD");
     fs.mkdirSync(path.dirname(file), {recursive: true});
     writeFileAtomic(file, JSON.stringify(blocks));
-    emitArchiveResultRecord("succeeded", "jsonld/page.jsonld");
+    emitArchiveResultRecord("succeeded", "jsonld/graph.jsonld");
   } finally {
     await browser.disconnect();
   }

@@ -39,14 +39,14 @@ def test_pinterest_capture(tmp_path, ensure_chrome_test_prereqs, redirect):
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record and record["status"] == "succeeded", result.stdout
-        assert record["output_str"] == "pinterest/thread.jsonld"
+        assert record["output_str"] == "pinterest/social-media-posting.jsonld"
         data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert (
             json.loads((chrome.parent / "seo/seo.json").read_text())["url"] == canonical
         )
         assert data["@type"] == "SocialMediaPosting"
-        assert data["isBasedOn"].startswith("../jsonld/page.jsonld#/")
-        source = json.loads((chrome.parent / "jsonld/page.jsonld").read_text())
+        assert data["isBasedOn"].startswith("../jsonld/graph.jsonld#/")
+        source = json.loads((chrome.parent / "jsonld/graph.jsonld").read_text())
         for key in data["isBasedOn"].split("#/")[1].split("/"):
             source = source[int(key)] if key.isdigit() else source[key]
         assert source["headline"].startswith("Next stop: Pinterest!")

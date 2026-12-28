@@ -8,7 +8,9 @@ def test_crossref_references_and_opencitations_citing_papers(tmp_path):
     doi = "https://doi.org/10.1109/focs.2017.78"
     records = capture(tmp_path, doi)
     assert records[-1]["status"] == "succeeded"
-    graph = json.loads((tmp_path / "citationgraph/papers.jsonld").read_text())
+    graph = json.loads(
+        (tmp_path / "citationgraph/scholarly-article.jsonld").read_text(),
+    )
     assert not (tmp_path / "citationgraph/works.json").exists()
     assert graph["@context"] == "https://schema.org"
     paper = graph["@graph"][0]
@@ -71,7 +73,7 @@ def test_doi_profiles_and_citation_edges(tmp_path):
     records = capture(tmp_path, NIST, CITATIONGRAPH_INCLUDE_REFERENCES="true")
     assert records[-1]["status"] == "succeeded"
     output = tmp_path / "citationgraph"
-    graph = json.loads((output / "papers.jsonld").read_text())
+    graph = json.loads((output / "scholarly-article.jsonld").read_text())
     works = [node for node in graph["@graph"] if node.get("url")]
     paper = works[0]
     assert paper["identifier"] == NIST
@@ -128,7 +130,9 @@ def test_article_citations_keep_their_own_profiles(tmp_path):
         NIST,
         "https://doi.org/10.1038/s43587-021-00138-z",
     }
-    graph = json.loads((tmp_path / "citationgraph/papers.jsonld").read_text())
+    graph = json.loads(
+        (tmp_path / "citationgraph/scholarly-article.jsonld").read_text(),
+    )
     assert all("mainEntityOfPage" not in node for node in graph["@graph"])
     saved = [p["@id"] for p in graph["@graph"] if p.get("url")]
     assert len(saved) == 2 and set(saved) == {

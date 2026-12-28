@@ -13,7 +13,13 @@ from abx_plugins.plugins.base.testing import (
 )
 
 
-def check_url_hook(plugin, tmp_path, *, saved=False, filename="thread.jsonld"):
+def check_url_hook(
+    plugin,
+    tmp_path,
+    *,
+    saved=False,
+    filename="social-media-posting.jsonld",
+):
     config = load_plugin_config(plugin)
     name = plugin.name
     hook = get_hook_script(plugin, f"on_Snapshot__*_{name}.py")

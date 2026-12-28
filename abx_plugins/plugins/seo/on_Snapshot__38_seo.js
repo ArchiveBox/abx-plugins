@@ -10,7 +10,7 @@
  * - Any other meta tags
  *
  * Usage: on_Snapshot__38_seo.js --url=<url>
- * Output: seo/seo.json plus optional embeds.json and article post.jsonld.
+ * Output: seo/seo.json plus optional embeds.json and web-page.jsonld or article.jsonld.
  *
  * Environment variables:
  *     SAVE_SEO: Enable SEO extraction (default: true)
@@ -156,12 +156,14 @@ async function extractSeo() {
     if (embeds.length) writeFileAtomic(embedFile, JSON.stringify(embeds, null, 2));
     else fs.rmSync(embedFile, {force: true});
 
-    const postFile = path.join(OUTPUT_DIR, "post.jsonld");
     const first = key => [seoData[key]].flat()[0];
     // Retain the raw tags for the SEO inspector. Other plugins can read a
     // complete document even when the publisher only provided a title.
     const name = first("og:title") || seoData.title;
     const article = first("og:type") === "article";
+    const postFile = path.join(OUTPUT_DIR, article ? "article.jsonld" : "web-page.jsonld");
+    // A recapture may change the page type. Leave only the current record.
+    fs.rmSync(path.join(OUTPUT_DIR, article ? "web-page.jsonld" : "article.jsonld"), {force:true});
     const author = first("author") || first("article:author") || first("citation_author");
     const site = first("og:site_name");
     const date = first("article:published_time") || first("datePublished") || first("pubdate") || first("citation_publication_date") || first("date");
