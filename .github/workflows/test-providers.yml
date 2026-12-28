@@ -27,6 +27,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 env:
+  # Use a separate key pair to identify AWS activity from this repository.
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_ABX_PLUGINS }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_ABX_PLUGINS }}
   PYTHONIOENCODING: utf-8
   PYTHONLEGACYWINDOWSSTDIO: utf-8
   USE_COLOR: False
