@@ -107,6 +107,18 @@ def assert_title_succeeded(result, title_dir, expected_title):
         "type": "ArchiveResult",
         "status": "succeeded",
         "output_str": expected_title,
+        "output_json": {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "MediaObject",
+                    "name": "title_source",
+                    "position": 0,
+                    "contentUrl": "title.txt",
+                    "encodingFormat": "text/plain",
+                },
+            ],
+        },
     }
     title_file = title_dir / "title.txt"
     assert title_file.read_text().strip() == expected_title

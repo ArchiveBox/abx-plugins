@@ -268,6 +268,18 @@ def test_config_save_warc(local_example_url):
             "type": "ArchiveResult",
             "status": "succeeded",
             "output_str": result_json["output_str"],
+            "output_json": {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "MediaObject",
+                        "name": "html",
+                        "position": 2,
+                        "contentUrl": result_json["output_str"].removeprefix("wget/"),
+                        "encodingFormat": "text/html",
+                    },
+                ],
+            },
         }, result_json
         assert result_json["output_str"].startswith("wget/"), result_json
         assert (tmpdir / result_json["output_str"]).is_file(), result_json

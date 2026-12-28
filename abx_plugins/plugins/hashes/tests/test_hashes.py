@@ -356,6 +356,17 @@ def test_hook_receives_cli_args(tmp_path):
             "type": "ArchiveResult",
             "status": "succeeded",
             "output_str": f"0.0MB {source_hash[:12]}",
+            "output_json": {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "DataDownload",
+                        "name": "file_inventory",
+                        "position": 0,
+                        "contentUrl": "hashes.json",
+                    },
+                ],
+            },
         },
     ]
     hashes = json.loads((output_dir / "hashes.json").read_text())
