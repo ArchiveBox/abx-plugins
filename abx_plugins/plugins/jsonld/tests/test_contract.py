@@ -28,7 +28,9 @@ def test_independent_capture():
     )
 
 
-def test_jsonld_disabled(tmp_path):
+# The shebang resolves Chrome dependencies before JS can read JSONLD_ENABLED.
+# Keep package installation outside the hook timeout.
+def test_jsonld_disabled(tmp_path, ensure_chrome_test_prereqs):
     import os
     import subprocess
 
