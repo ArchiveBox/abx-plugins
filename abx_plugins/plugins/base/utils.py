@@ -1990,6 +1990,39 @@ def emit_archive_result_record(
     }
     if extra:
         record.update(extra)
+    # Bind the catalog's JSON-LD nodes only after the hook chooses its actual
+    # file. A hook with multiple outputs can supply its own ordered graph.
+    if status == "succeeded" and _is_snapshot_hook() and "output_json" not in record:
+        config = Path(sys.argv[0]).resolve().with_name("config.json")
+        if config.is_file() and (schema := _load_schema(config)).get(
+            "canonical_outputs",
+        ):
+            path = output_str.removeprefix(config.parent.name + "/")
+            if schema.get("output_str_type") == "text":
+                path = schema.get("default_output_path")
+            graph = []
+            for node in schema["canonical_outputs"]:
+                url = node.get("contentUrl", path)
+                # Multi-format hooks can return text first while also saving
+                # the declared HTML file. Skip formats disabled for this run.
+                if encoding := node.get("encodingFormat"):
+                    from mimetypes import guess_type
+
+                    if not url or guess_type(url)[0] != encoding:
+                        url = schema.get("default_output_path")
+                        if (
+                            not url
+                            or guess_type(url)[0] != encoding
+                            or not Path(url).is_file()
+                        ):
+                            continue
+                if url:
+                    graph.append({**node, "contentUrl": url})
+            if graph:
+                record["output_json"] = {
+                    "@context": "https://schema.org",
+                    "@graph": graph,
+                }
     print_and_flush(sys.stdout, json.dumps(merge_EXTRA_CONTEXT(record)))
 
 

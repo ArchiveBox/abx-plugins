@@ -58,15 +58,13 @@
   "category": "main",
   "display_order": 20,
   "snapshot_files": true,
-  "snapshot_initial_preview_order": 2,
   "snapshot_output_group": "images",
   "snapshot_output_order": 0,
   "default_output_path": "screenshot.png",
-  "snapshot_primary_preview": true,
   "archive_result_aliases": ["chrome_extension_screenshot", "chrome_extension_viewport"],
-  "snapshot_thumbnail_cards": [
-    {"archive_result_name": "screenshot", "order": 0},
-    {"archive_result_name": "chrome_extension_screenshot", "order": 1},
-    {"archive_result_name": "chrome_extension_viewport", "order": 2}
+  "canonical_outputs": [
+    {"@type": "ImageObject", "name": "thumbnail", "position": 0},
+    {"@type": "ImageObject", "name": "primary_preview", "position": 0},
+    {"@type": "ImageObject", "name": "initial_preview", "position": 2}
   ]
 }

@@ -115,5 +115,7 @@
   "display_order": 50,
   "snapshot_output_group": "html",
   "snapshot_output_order": 3,
-  "snapshot_canonical_html_order": 2
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 2, "encodingFormat": "text/html"}
+  ]
 }

@@ -78,10 +78,12 @@
   },
   "category": "text",
   "display_order": 30,
-  "snapshot_article": true,
   "snapshot_files": true,
   "snapshot_output_group": "article_text",
   "snapshot_output_order": 1,
   "default_output_path": "content.html",
-  "snapshot_canonical_html_order": 5
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 5, "encodingFormat": "text/html"},
+    {"@type": "Article", "name": "article", "position": 0}
+  ]
 }

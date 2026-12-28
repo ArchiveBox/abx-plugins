@@ -433,6 +433,7 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
     environment: Array.from(envKeys, key => [key, process.env[key]]),
     config,
     properties,
+    pluginSchema,
     pluginMtime,
     baseMtime,
   });
@@ -770,6 +771,29 @@ function emitProcessReady(outputStr = "") {
 }
 
 function emitArchiveResultRecord(status, outputStr, extra = {}) {
+  // Use the emitting hook's own schema. Dependency settings and JSON-LD
+  // embedded by the archived site must never register local outputs.
+  const script = process.argv[1] || "";
+  if (status === "succeeded" && path.basename(script).startsWith("on_Snapshot__") && !extra.output_json) {
+    const dir = path.dirname(path.resolve(script));
+    const configPath = path.join(dir, "config.json");
+    const schema = configCache.get(configPath)?.pluginSchema ??
+      (fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : null);
+    if (schema?.canonical_outputs) {
+      const prefix = path.basename(dir) + "/";
+      const file = schema.output_str_type === "text" ? schema.default_output_path :
+        outputStr.startsWith(prefix) ? outputStr.slice(prefix.length) : outputStr;
+      const graph = [];
+      for (const node of schema.canonical_outputs) {
+        const contentUrl = node.contentUrl || file;
+        if (!contentUrl || (node.encodingFormat === "text/html" && !/\.(html?|xhtml)$/i.test(contentUrl))) continue;
+        // A successful hook may report a count instead of a saved file.
+        if (!fs.existsSync(contentUrl)) continue;
+        graph.push({...node, contentUrl});
+      }
+      if (graph.length) extra = {...extra, output_json: {"@context": "https://schema.org", "@graph": graph}};
+    }
+  }
   writeFdFully(
     1,
     `${JSON.stringify(

@@ -38,13 +38,13 @@
   },
   "category": "media",
   "display_order": 20,
-  "snapshot_canonical_html_order": 3,
   "snapshot_output_group": "embedded_media",
-  "snapshot_thumbnail_cards": [
-    {"archive_result_name": "responses", "order": 4}
-  ],
   "document_patterns": {
     "text/html": ["*"],
     "text/css": ["responses/*"]
-  }
+  },
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 3, "encodingFormat": "text/html"},
+    {"@type": "CreativeWork", "name": "thumbnail", "position": 4}
+  ]
 }

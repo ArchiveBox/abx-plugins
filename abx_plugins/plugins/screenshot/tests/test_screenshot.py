@@ -141,6 +141,16 @@ def test_screenshot_with_chrome_session(chrome_test_url):
 
                 assert result_json and result_json["status"] == "succeeded"
                 assert result_json["output_str"] == "screenshot/screenshot.png"
+                metadata = result_json["output_json"]
+                assert metadata["@context"] == "https://schema.org"
+                assert [
+                    (node["@type"], node["name"], node["position"], node["contentUrl"])
+                    for node in metadata["@graph"]
+                ] == [
+                    ("ImageObject", "thumbnail", 0, "screenshot.png"),
+                    ("ImageObject", "primary_preview", 0, "screenshot.png"),
+                    ("ImageObject", "initial_preview", 2, "screenshot.png"),
+                ]
                 screenshot_file = screenshot_dir / "screenshot.png"
                 assert (
                     screenshot_file.exists() and screenshot_file.stat().st_size > 1000

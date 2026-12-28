@@ -48,6 +48,5 @@
   },
   "category": "media",
   "display_order": 30,
-  "snapshot_live_preview": true,
   "snapshot_live_preview_route": "api-1:snapshot_screencast"
 }

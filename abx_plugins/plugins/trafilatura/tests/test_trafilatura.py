@@ -87,6 +87,17 @@ def test_extracts_article_without_closed_consent_dialog(tmp_path):
     record = parse_jsonl_output(result.stdout)
     assert record is not None, result.stdout
     assert record["status"] == "succeeded", record
+    # The first enabled format is plain text. HTML still has its own URL.
+    assert record["output_str"] == "trafilatura/content.txt"
+    assert record["output_json"]["@graph"] == [
+        {
+            "@type": "MediaObject",
+            "name": "html",
+            "position": 7,
+            "contentUrl": "content.html",
+            "encodingFormat": "text/html",
+        },
+    ]
     for name in ("content.txt", "content.md", "content.html", "content.json"):
         content = (tmp_path / "trafilatura" / name).read_text()
         assert "When you think of plankton" in content, name

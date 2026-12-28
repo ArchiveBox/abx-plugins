@@ -39,5 +39,7 @@
   "snapshot_output_group": "html",
   "snapshot_output_order": 4,
   "default_output_path": "output.html",
-  "snapshot_canonical_html_order": 1
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 1, "encodingFormat": "text/html"}
+  ]
 }

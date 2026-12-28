@@ -34,8 +34,10 @@
   },
   "category": "main",
   "display_order": 70,
-  "snapshot_initial_preview_order": 1,
   "snapshot_output_group": "html",
   "snapshot_output_order": 2,
-  "archive_result_aliases": ["chrome_extension_mhtml"]
+  "archive_result_aliases": ["chrome_extension_mhtml"],
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "initial_preview", "position": 1}
+  ]
 }

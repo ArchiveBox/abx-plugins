@@ -35,7 +35,9 @@
   "display_order": 10,
   "snapshot_files": true,
   "snapshot_output_group": "metadata",
-  "snapshot_title_source": true,
   "default_output_path": "title.txt",
-  "output_str_type": "text"
+  "output_str_type": "text",
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "title_source", "position": 0, "encodingFormat": "text/plain"}
+  ]
 }
