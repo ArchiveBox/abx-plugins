@@ -1,0 +1,21 @@
+abx_plugins/plugins/jsonld/screenshot.json
+  s_99b6746b6c0d5b::t_3826dd6a57e674 3
+abx_plugins/plugins/jsonld/cards.py
+  s_99b6746b6c0d5b::t_6f6c52bd7aefb2 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1baa29f23a8d02aeb122dcd6e61f8fdcd2f69772",
+  "prompts": {},
+  "sessions": {
+    "s_99b6746b6c0d5b": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a733-6650-7ac0-8504-4d09f6b9a2c9",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
