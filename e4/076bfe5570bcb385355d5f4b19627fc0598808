@@ -1,0 +1,25 @@
+abx_plugins/plugins/archivewebpage/awp_internal.js
+  s_557010352b5004::t_9785929e46764a 9,73-78,80
+abx_plugins/plugins/base/testing.py
+  s_557010352b5004::t_0427ef26f20e6b 26,37,47
+abx_plugins/plugins/chrome/chrome_utils.js
+  s_557010352b5004::t_6cc60415306b8c 2211,2214,2221,2231-2233
+abx_plugins/plugins/responses/tests/test_response_cached_image.py
+  s_557010352b5004::t_ad65f7c58c8377 246-273,301-302,304
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e4076bfe5570bcb385355d5f4b19627fc0598808",
+  "prompts": {},
+  "sessions": {
+    "s_557010352b5004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272de-befb-7641-b94a-9064172da766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
