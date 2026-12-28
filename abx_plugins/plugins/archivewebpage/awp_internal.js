@@ -6,6 +6,7 @@
  * than in chrome_utils.js.
  */
 
+const fs = require("fs");
 const path = require("path");
 
 const chromeUtils = require("../chrome/chrome_utils.js");
@@ -69,9 +70,14 @@ async function openAwpHelperTab(
   timeoutMs = 5000,
   { requirePopupPort = true } = {}
 ) {
-  const documentName = requirePopupPort ? "popup.html" : "helper.html";
+  // Isolated browsers can load the original Web Store package directly.
+  // Only the copy prepared at crawl setup has a separate recorder document.
+  const extensions = await browser.extensions();
+  const directory = extensions.get(extensionId)?.path;
+  const useHelper = !requirePopupPort && directory && fs.existsSync(path.join(directory, "helper.html"));
+  const documentName = useHelper ? "helper.html" : "popup.html";
   const helperUrl = `chrome-extension://${extensionId}/${documentName}`;
-  const page = await chromeUtils.openExtensionPage(browser, helperUrl, timeoutMs);
+  const page = await chromeUtils.openExtensionPage(browser, helperUrl, timeoutMs, extensions);
   console.error("[archivewebpage] helper phase=page attached");
   const diagnosticTimer = setTimeout(() => {
     page.evaluate(() => ({
@@ -140,8 +146,6 @@ function resolveChromeDirs(cwd, crawlDirEnv) {
     candidates,
   };
 }
-
-const fs = require("fs");
 
 function observePublishedFile(filePath, timeoutMs) {
   const directory = path.dirname(filePath);

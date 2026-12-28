@@ -23,7 +23,7 @@ import subprocess
 import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 SNAPSHOT_ISOLATION_ENV_KEYS = ("HOME", "SNAP_DIR", "ABXPKG_LIB_DIR", "PERSONAS_DIR")
 
@@ -34,6 +34,7 @@ def start_process_and_wait_for_file(
     *,
     cwd: Path | str,
     env: Mapping[str, str],
+    stderr: TextIO | int = subprocess.PIPE,
     ready: Callable[[Path], bool] | None = None,
     timeout: float = 30.0,
 ) -> subprocess.Popen[str]:
@@ -43,7 +44,7 @@ def start_process_and_wait_for_file(
         command,
         cwd=cwd,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        stderr=stderr,
         text=True,
         env=dict(env),
     )

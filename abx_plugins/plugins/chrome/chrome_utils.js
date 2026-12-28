@@ -2208,17 +2208,17 @@ async function closeExtensionPage(page) {
   );
 }
 
-async function openExtensionPage(browser, url, timeoutMs = 10000) {
+async function openExtensionPage(browser, url, timeoutMs = 10000, extensions) {
   const timeout = Math.min(timeoutMs, 10000);
   return await withTimeout(
-    () => attachExtensionPage(browser, url, timeout),
+    () => attachExtensionPage(browser, url, timeout, extensions),
     timeout,
     "Extension helper did not become ready",
     closeExtensionPage
   );
 }
 
-async function attachExtensionPage(browser, url, timeoutMs) {
+async function attachExtensionPage(browser, url, timeoutMs, extensions) {
   // Create the extension URL directly: newPage() first emits about:blank, which
   // active recorders can claim and reload after our subsequent goto(). That
   // destroys in-flight extension calls and can pollute the recorded archive.
@@ -2228,7 +2228,9 @@ async function attachExtensionPage(browser, url, timeoutMs) {
   // Query Chrome's live inventory so an uninstalled extension fails immediately
   // instead of creating an error page and spending the entire readiness budget.
   const extensionId = getExtensionIdFromUrl(url);
-  if (!(await browser.extensions()).has(extensionId)) {
+  // Reuse the live inventory when the caller already looked up this extension.
+  const installed = extensions ?? await browser.extensions();
+  if (!installed.has(extensionId)) {
     throw new Error(`Extension ${extensionId} is not installed`);
   }
   const { targetId } = await sendBrowserCommand(browser, "Target.createTarget", {

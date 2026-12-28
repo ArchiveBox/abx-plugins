@@ -243,26 +243,34 @@ def test_cached_image_body_identity_across_oopif_sessions(
         output.mkdir()
         index = output / "index.jsonl"
         trace = tmp_path / "image-events.jsonl"
-        observer = start_process_and_wait_for_file(
-            [
-                env["NODE_BINARY"],
-                "-e",
-                IMAGE_EVENTS,
-                str(CHROME_UTILS),
-                str(chrome),
-                str(trace),
-                str(tmp_path / "observer-ready"),
-            ],
-            tmp_path / "observer-ready",
-            cwd=chrome,
-            env=env,
-        )
-        recorder = start_process_and_wait_for_file(
-            [str(RESPONSES_HOOK), f"--url={page_url}"],
-            index,
-            cwd=output,
-            env=env,
-        )
+        # Protocol traces can fill a pipe while the parent waits for the
+        # frames. Chrome cannot resume a paused iframe until every attached
+        # client drains CDP, so stream diagnostics to the CI logs from launch.
+        recorder_log = tmp_path / "responses.stderr.log"
+        with (tmp_path / "image-observer.stderr.log").open("w") as log:
+            observer = start_process_and_wait_for_file(
+                [
+                    env["NODE_BINARY"],
+                    "-e",
+                    IMAGE_EVENTS,
+                    str(CHROME_UTILS),
+                    str(chrome),
+                    str(trace),
+                    str(tmp_path / "observer-ready"),
+                ],
+                tmp_path / "observer-ready",
+                cwd=chrome,
+                env=env,
+                stderr=log,
+            )
+        with recorder_log.open("w") as log:
+            recorder = start_process_and_wait_for_file(
+                [str(RESPONSES_HOOK), f"--url={page_url}"],
+                index,
+                cwd=output,
+                env=env,
+                stderr=log,
+            )
         try:
             navigation = subprocess.run(
                 [str(CHROME_NAVIGATE_HOOK), f"--url={page_url}"],
@@ -290,16 +298,15 @@ def test_cached_image_body_identity_across_oopif_sessions(
             assert loaded.returncode == 0, loaded.stderr
         finally:
             recorder.terminate()
-            stdout, stderr = recorder.communicate(timeout=30)
+            stdout, _ = recorder.communicate(timeout=30)
+            stderr = recorder_log.read_text()
             observer.terminate()
-            observer_stdout, observer_stderr = observer.communicate(timeout=15)
+            observer_stdout, _ = observer.communicate(timeout=15)
             # Frame readiness can fail before the body assertions below run.
             # Keep the actual recorder diagnostics in CI's existing hook-log
             # artifacts instead of losing them behind the earlier assertion.
             (tmp_path / "responses.stdout.log").write_text(stdout)
-            (tmp_path / "responses.stderr.log").write_text(stderr)
             (tmp_path / "image-observer.stdout.log").write_text(observer_stdout)
-            (tmp_path / "image-observer.stderr.log").write_text(observer_stderr)
 
         rows = [json.loads(line) for line in trace.read_text().splitlines()]
         image_key = hashlib.sha256(image_url.encode()).hexdigest()
