@@ -1,0 +1,69 @@
+README.md
+  s_23acbe2bbd9768::t_576921ae1b7289 31-32,90,93,109
+abx_plugins/plugins/base/utils.js
+  s_23acbe2bbd9768::t_2b260545973be2 436,774-796
+abx_plugins/plugins/base/utils.py
+  s_557010352b5004::t_08bdcd9e50c3bd 1993-2025
+abx_plugins/plugins/chrome_mhtml/config.json
+  s_23acbe2bbd9768::t_953e11a565138c 39-42
+abx_plugins/plugins/defuddle/config.json
+  s_23acbe2bbd9768::t_ab36ab949d87db 85-88
+abx_plugins/plugins/dom/config.json
+  s_23acbe2bbd9768::t_4f725650fe8376 42-44
+abx_plugins/plugins/favicon/config.json
+  s_23acbe2bbd9768::t_0c2868667a8a37 41-43
+abx_plugins/plugins/hashes/config.json
+  s_23acbe2bbd9768::t_3c02211a3751b3 36-38
+abx_plugins/plugins/mediawiki/config.json
+  s_23acbe2bbd9768::t_e06c952292b4ea 43-46
+abx_plugins/plugins/mercury/config.json
+  s_23acbe2bbd9768::t_877d8be42327bd 100-102
+abx_plugins/plugins/readability/config.json
+  s_23acbe2bbd9768::t_85c6d7ae5b0c17 88-91
+abx_plugins/plugins/responses/config.json
+  s_23acbe2bbd9768::t_5d2a6933e8cf70 45-49
+abx_plugins/plugins/screenshot/cards.py
+  s_23acbe2bbd9768::t_93a1f031c8d56f 1-19
+abx_plugins/plugins/screenshot/config.json
+  s_23acbe2bbd9768::t_4d6cead3f904b0 65-68
+abx_plugins/plugins/screenshot/screenshot.json
+  s_23acbe2bbd9768::t_f87ac71ee39669 2
+abx_plugins/plugins/screenshot/tests/test_screenshot.py
+  s_23acbe2bbd9768::t_4371e769bc3506 144-153
+abx_plugins/plugins/seo/config.json
+  s_23acbe2bbd9768::t_e373e5890c489d 39-40
+abx_plugins/plugins/singlefile/config.json
+  s_23acbe2bbd9768::t_040362daff901d 55-58
+abx_plugins/plugins/title/config.json
+  s_23acbe2bbd9768::t_03c60480c25730 39-42
+abx_plugins/plugins/trafilatura/config.json
+  s_23acbe2bbd9768::t_a4626ccd2563fb 71-73
+abx_plugins/plugins/trafilatura/tests/test_trafilatura.py
+  s_23acbe2bbd9768::t_23ce013ca5c3ea 90-100
+abx_plugins/plugins/wget/config.json
+  s_23acbe2bbd9768::t_5e6e080f5bced6 118-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8c3954bcec3aa47a89e3b5391b56637c9bb62f8a",
+  "prompts": {},
+  "sessions": {
+    "s_23acbe2bbd9768": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b0da-653f-7ba0-a214-ca0bf3b72b6e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_557010352b5004": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272de-befb-7641-b94a-9064172da766",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
