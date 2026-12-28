@@ -1,0 +1,11 @@
+{% load static core_tags %}
+{% if discussion_sources %}
+<div id="snapshot-discussion" class="abx-posts snapshot-card" data-outputs="{{ discussion_outputs }}" data-files="{{ discussion_sources }}" data-url="{{ url }}" aria-label="Discussion" role="region" hidden></div>
+{% if STATIC_EXPORT %}
+  {% plugin_ui "discussions" "static_threads" %}
+  <script type="module">{{ discussion_script|safe }}</script>
+{% else %}
+  <link rel="stylesheet" href="{% static 'discussions/discussions.css' %}">
+  <script type="module" src="{% static 'discussions/discussion.js' %}"></script>
+{% endif %}
+{% endif %}

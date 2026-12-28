@@ -10,8 +10,8 @@ from abx_plugins.plugins.jsonld.social import capture, _get
 def supplement(post, meta):
     if author := _get(post, "author", "name"):
         post["author"]["name"] = author.splitlines()[0].strip()
-        if not post.get("articleBody") and meta("og:title"):
-            post["articleBody"] = meta("og:description")
+        if not post.get("articleBody") and meta("name"):
+            post["articleBody"] = meta("description")
 
 
 capture(

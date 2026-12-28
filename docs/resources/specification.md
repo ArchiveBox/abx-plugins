@@ -4,9 +4,9 @@ Each plugin lives in `abx_plugins/plugins/<name>/`. Its directory name identifie
 
 ## Two plugin layouts
 
-[Title](https://github.com/ArchiveBox/abx-plugins/tree/main/abx_plugins/plugins/title) extracts a page title. [SocialList](https://github.com/ArchiveBox/abx-plugins/tree/main/abx_plugins/plugins/sociallist) displays saved posts and discussions. Both appear in the plugin catalog.
+[Title](https://github.com/ArchiveBox/abx-plugins/tree/main/abx_plugins/plugins/title) extracts a page title. [Discussions](https://github.com/ArchiveBox/abx-plugins/tree/main/abx_plugins/plugins/discussions) displays saved posts and discussions. Both appear in the plugin catalog.
 
-| File | Title | SocialList |
+| File | Title | Discussions |
 | --- | --- | --- |
 | `config.json` | Declares the Chrome dependency, settings and text output | Supplies the catalog title, description and display order |
 | [Hook scripts](lifecycle-and-hooks.md) | `on_Snapshot__54_title.js` runs for a snapshot | — |

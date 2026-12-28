@@ -1,0 +1,16 @@
+{% load core_tags static %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Discussions</title><style>body{--width:860px;--accent:#176858}article+article{border-top:1px solid #ddd;padding-top:1rem;margin-top:1rem}</style></head><body>
+{% with title="Discussions" standalone=True %}{% plugin_ui "jsonld" "document" %}{% endwith %}
+<script>
+render(async data=>{
+  const modules=window.archiveboxThreadModules || {};
+  const [{discussions},{preview}]=await Promise.all([
+    import(modules.posts || "{% static 'discussions/posts.js' %}"),
+    import(modules.discussions || "{% static 'discussions/discussions.js' %}")
+  ]);
+  const rows=await discussions({"thread.jsonld":data},undefined,location.href);
+  for(const row of rows)post.append(preview(row,location.href));
+});
+</script></body></html>

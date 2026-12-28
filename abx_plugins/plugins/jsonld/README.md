@@ -11,20 +11,20 @@ opens only the selected document. No separate index or migration is needed.
 
 | Path | Contents |
 | --- | --- |
-| `<provider>/thread.jsonld` | A post, discussion or ItemList with nested replies |
-| `citationgraph/papers.jsonld` | Primary ScholarlyArticle, alongside works.json |
+| `<plugin>/thread.jsonld` | A post, discussion or ItemList with nested replies |
+| `citationgraph/papers.jsonld` | ScholarlyArticle graph with authors and references |
 | `ytdlp/media.jsonld` | Audio, video and song metadata from sanitized sidecars |
-| `seo/post.jsonld` | Article derived from Open Graph |
-| `imdb/movie.jsonld`, `mediawiki/article.jsonld`, `huggingface/model.jsonld` | Provider-specific records |
+| `seo/post.jsonld` | WebPage or Article derived from Open Graph |
+| `imdb/movie.jsonld`, `mediawiki/article.jsonld`, `huggingface/model.jsonld` | Movie, article and model metadata |
 
-Set a thread producer's `default_output_path` to `thread.jsonld` for Social Media
-and PDF Grid discovery. Raw API responses remain separate. The shared social
+Declare `application/ld+json` in `output_mimetypes` for discovery by Discussions,
+Article Grid and PDF Grid. The shared social
 writers do not invoke SEO or the JSON-LD hook. They can read optional saved
 metadata, including local pointers into `../jsonld/page.jsonld#/<index>`.
 Recipes reuse identical saved instructions from that graph. Missing or invalid
 graphs leave the recipe scraper's own instructions intact.
 
-`JSONLD_ENABLED` controls page extraction only. SEO, provider outputs and file
+`JSONLD_ENABLED` controls page extraction only. SEO, other plugins and file
 previews work independently. The viewer handles common Schema.org fields and
 local IDs, with expandable properties for other vocabularies. It does not
 expand remote contexts or perform RDF inference.

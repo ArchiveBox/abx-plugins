@@ -8,7 +8,7 @@ article{padding:16px 20px;background:white;border-radius:4px 16px 16px;margin:14
 {% with title="WhatsApp" %}{% plugin_ui "jsonld" "document" %}{% endwith %}
 <script>
 render((entry, data) => {
-  post.append(el("h1",data["og:title"] || "WhatsApp"),el("strong","Channel posts"));
+  post.append(el("h1",data.name || "WhatsApp"),el("strong","Channel posts"));
   for (const update of entry.itemListElement || [entry]) {
     const bubble = el("article");
     const message = el("p");

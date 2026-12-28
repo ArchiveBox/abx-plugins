@@ -134,7 +134,7 @@ pythonPlatform = "Linux"
 executionEnvironments = [
     { root = "abx_plugins/plugins/opencode/archivebox", reportMissingImports = false },
     { root = "abx_plugins/plugins/importers_browser/archivebox", reportMissingImports = false },
-    { root = "abx_plugins/plugins/chrome/app.py", reportMissingImports = false },
+    { root = "abx_plugins/plugins/chrome/app", reportMissingImports = false },
     { root = "abx_plugins/plugins/chrome_screencast/app.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/sentry/app.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/opencode/app.py", reportMissingImports = false },
@@ -146,12 +146,12 @@ executionEnvironments = [
 ]
 
 [[tool.ty.overrides]]
-include = ["abx_plugins/plugins/opencode/archivebox/**", "abx_plugins/plugins/importers_browser/archivebox/**", "abx_plugins/plugins/base/django.py", "abx_plugins/plugins/chrome/app.py", "abx_plugins/plugins/chrome_screencast/app.py", "abx_plugins/plugins/sentry/app.py", "abx_plugins/plugins/opencode/app.py", "abx_plugins/plugins/networkgraph/app.py", "abx_plugins/plugins/bandwidth/app.py", "abx_plugins/plugins/twocaptcha/app/**"]
+include = ["abx_plugins/plugins/opencode/archivebox/**", "abx_plugins/plugins/importers_browser/archivebox/**", "abx_plugins/plugins/base/django.py", "abx_plugins/plugins/chrome/app/**", "abx_plugins/plugins/chrome_screencast/app.py", "abx_plugins/plugins/sentry/app.py", "abx_plugins/plugins/opencode/app.py", "abx_plugins/plugins/networkgraph/app.py", "abx_plugins/plugins/bandwidth/app.py", "abx_plugins/plugins/twocaptcha/app/**"]
 rules = { import-not-found = "ignore" }
 
 [tool.codespell]
 # OT is oblivious transfer in the vendored TLSNotary cryptographic code.
-ignore-words-list = "abx,bu,wit,dont,cant,wont,re-use,re-used,re-using,re-usable,thats,doesnt,fith,FitH,doubleclick,administrar,te,fo,ot,cros,renderd"
+ignore-words-list = "abx,bu,wit,dont,cant,wont,re-use,re-used,re-using,re-usable,thats,doesnt,zar,fith,FitH,doubleclick,administrar,te,fo,ot,cros,renderd"
 # Generated lockfiles and corresponding-source patches preserve exact dependency identifiers.
 skip = "*.json,*/pnpm-lock.yaml,abx_plugins/plugins/singlefile/patches/font-serialization.patch"
 

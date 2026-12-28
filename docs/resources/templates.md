@@ -37,4 +37,4 @@ Reuse `captures` in each loop. The tag uses prefetched [archive results](django-
 
 ## Add template context
 
-Define `template_context(slot, context)` in `cards.py`. ArchiveBox merges the returned dictionary into the current template context. [SocialList](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/sociallist/cards.py) uses this function to supply saved discussion threads for static exports.
+Define `template_context(slot, context)` in `cards.py`. ArchiveBox merges the returned dictionary into the current template context. [Discussions](https://github.com/ArchiveBox/abx-plugins/blob/main/abx_plugins/plugins/discussions/cards.py) uses this function to supply saved discussion threads for static exports.

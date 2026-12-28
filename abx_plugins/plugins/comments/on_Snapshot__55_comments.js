@@ -187,10 +187,9 @@ async function extract(page, url, entries, seo) {
     "@type": "SocialMediaPosting",
     "@id": url.href,
     url: url.href,
-    headline: seo?.["og:title"] || seo?.title || (await page.title()),
+    headline: seo?.name || (await page.title()),
     author: seo?.author,
     articleBody:
-      seo?.["og:description"] ||
       seo?.description ||
       (await page.evaluate(() => {
         // Some articles expose neither Open Graph nor a meta description.
@@ -204,7 +203,7 @@ async function extract(page, url, entries, seo) {
           if (text.length > 40) return text.slice(0, 500);
         }
       })),
-    datePublished: seo?.["article:published_time"],
+    datePublished: seo?.datePublished,
     commentCount: saved.reduce(
       (n, t) => n + (Number(t.count) || t.comment.length),
       0,

@@ -32,13 +32,17 @@ async function extract(page, url, entries, seo) {
         !!meta("title"),
     };
   });
-  if (!pin && !(supplement.valid && seo?.["og:title"] && seo["og:image"]))
+  if (!pin && !(supplement.valid && seo?.name && seo.image))
     return null;
   // The Pin can be a Recipe or Product with a social preview. Keep that
   // original schema intact and use the saved Open Graph fields in this case.
   const result = {
     "@type": "SocialMediaPosting",
-    isBasedOn: pin?.pointer || "../seo/seo.json",
+    ...(pin ? {isBasedOn:pin.pointer} : {
+      headline:seo.name, articleBody:seo.description,
+      image:seo.image?.url || seo.image,
+      sharedContent:seo.relatedLink ? {url:seo.relatedLink} : undefined,
+    }),
   };
   if (!pin?.node.comment && supplement.comment.length)
     result.comment = supplement.comment;

@@ -210,7 +210,75 @@ def save_media_graph():
             node["duration"] = f"PT{seconds}S"
         if re.fullmatch(r"[0-9]{8}", date := str(info.get("upload_date"))):
             node["uploadDate"] = f"{date[:4]}-{date[4:6]}-{date[6:]}"
-        records.append({k: v for k, v in node.items() if isinstance(v, str) and v})
+        from urllib.parse import quote
+        from datetime import UTC, datetime
+
+        record: dict = {k: v for k, v in node.items() if isinstance(v, str) and v}
+        # Only point at siblings matching the sanitized sidecar basename.
+        stem = source.name.removesuffix(".info.json")
+        for file in OUTPUT_DIR.iterdir():
+            if file.stem != stem or file.is_symlink() or not file.is_file():
+                continue
+            if file.suffix.lower() in (
+                ".mp4",
+                ".mov",
+                ".webm",
+                ".mkv",
+                ".mp3",
+                ".ogg",
+                ".aac",
+                ".flac",
+                ".opus",
+                ".m4a",
+            ):
+                record["contentUrl"] = quote(file.name)
+            if file.suffix.lower() in (".webp", ".png", ".jpg", ".jpeg"):
+                record["image"] = {
+                    "@type": "ImageObject",
+                    "contentUrl": quote(file.name),
+                }
+        # The downloader emits a flat list. Assign parent links here so
+        # every viewer sees the same discussion, including out-of-order replies.
+        comments: dict[str, dict] = {}
+        parents = {}
+        for item in info.get("comments") or []:
+            if not isinstance(item, dict) or not isinstance(item.get("text"), str):
+                continue
+            key = str(item.get("id") or len(comments))
+            comment = {"@type": "Comment", "text": item["text"], "identifier": key}
+            if item.get("author"):
+                comment["author"] = {"@type": "Person", "name": item["author"]}
+            if isinstance(item.get("like_count"), int):
+                comment["interactionStatistic"] = {
+                    "@type": "InteractionCounter",
+                    "interactionType": "https://schema.org/LikeAction",
+                    "userInteractionCount": item["like_count"],
+                }
+            stamp = item.get("timestamp")
+            if isinstance(stamp, int) and 0 < stamp < 253402300800:
+                comment["datePublished"] = datetime.fromtimestamp(
+                    stamp,
+                    UTC,
+                ).isoformat()
+            comments[key] = comment
+            parents[key] = str(item.get("parent") or "root")
+        for key, comment in comments.items():
+            parent = parents[key]
+            # Cycles and exceptionally deep branches stay readable at the root.
+            current = parent
+            for _ in range(64):
+                if current not in parents:
+                    break
+                current = parents[current]
+            else:
+                parent = "root"
+            target = (
+                comments[parent] if parent != "root" and parent in comments else record
+            )
+            target.setdefault("comment", []).append(comment)
+        if isinstance(info.get("comment_count"), int):
+            record["commentCount"] = info["comment_count"]
+        records.append(record)
     if records:
         write_text_atomic(graph, json.dumps(records, ensure_ascii=False))
     else:

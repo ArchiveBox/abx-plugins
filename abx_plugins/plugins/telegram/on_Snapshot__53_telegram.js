@@ -85,22 +85,8 @@ async function extract(page, url, entries, seo) {
         !!document.querySelector('meta[property="og:description"]')?.content,
       id,
     );
-    if (!valid || !seo?.["og:description"]) return null;
-    post = { "@type": "SocialMediaPosting", isBasedOn: "../seo/seo.json" };
-  }
-  // Only use OG as the message when its text matches this exact row.
-  // For /s/ links it usually describes the channel instead.
-  if (post.articleBody && post.articleBody === seo?.["og:description"]) {
-    post.isBasedOn = "../seo/seo.json";
-    delete post.articleBody;
-  }
-  if (
-    (post.articleBody || post.isBasedOn) &&
-    post.author &&
-    post.author === seo?.["og:title"]
-  ) {
-    post.isBasedOn = "../seo/seo.json";
-    delete post.author;
+    if (!valid || !seo?.description) return null;
+    post = { "@type": "SocialMediaPosting", articleBody:seo.description, author:seo.name };
   }
   if (comments.length) post.comment = comments;
   return post;

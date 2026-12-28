@@ -1,13 +1,4 @@
-async function metadata(url) {
-    if (!url) return null;
-    try {
-        const response = await fetch(url, {mode: 'same-origin'});
-        return response.ok ? await response.json() : null;
-    } catch {
-        // Missing or malformed optional metadata leaves the capture date intact.
-        return null;
-    }
-}
+import {select,mediaPaths} from "../jsonld/records.js";
 
 function byline(value) {
     // Repeated article:author tags can be profile links rather than names.
@@ -25,18 +16,14 @@ function publicationDate(...values) {
     }
 }
 
-function showPreview(card, seo) {
+function showPreview(card, articles) {
     const image = card.querySelector('.article-cover');
     const frame = card.querySelector('.card-thumbnail iframe');
-    if (!frame || !seo) return;
-    const description = [seo.description, seo['og:description'], seo['twitter:description']]
-        .flat().find(text => typeof text === 'string' && text.trim());
-    const preview = frame.parentElement;
-    if (description) preview.dataset.description = description.trim();
-    // Follow the SEO extractor's image preference. Resolve relative paths
-    // against the original page, never against the admin origin.
-    const sources = [seo['og:image:secure_url'], seo['og:image'], seo['og:image:url'],
-        seo['twitter:image'], seo['twitter:image:src'], seo.image].flat();
+    if (!frame) return;
+    const description = articles.map(a=>a.description).find(text => typeof text === 'string' && text.trim());
+    const preview=frame.parentElement;
+    if (description) preview.dataset.description=description.trim();
+    const sources=articles.flatMap(a=>[a.image,a.thumbnailUrl].flat()).map(image=>image?.url || image);
     const articleCover = [];
     for (const src of sources) {
         if (typeof src !== 'string' || !src.trim()) continue;
@@ -61,24 +48,23 @@ function showPreview(card, seo) {
 }
 
 async function showMetadata(element) {
-    const seo = await metadata(element.dataset.seo);
-    const card = element.closest('.card');
+    const card=element.closest('.card');
     if (!card) return;
-    showPreview(card, seo);
-    let author = byline(seo?.author) || byline(seo?.['article:author']);
-    let published = publicationDate(seo?.['article:published_time'], seo?.datePublished, seo?.pubdate, seo?.citation_publication_date);
-    if ((!author || !published) && element.dataset.jsonld) {
-        const entries = await metadata(element.dataset.jsonld);
-        // A page and its article can share a graph. Prefer the actual
-        // byline and publication time over the enclosing page's metadata.
-        const nodes = [entries].flat().flatMap(entry => entry?.['@graph'] ?? entry);
-        const article = nodes.find(entry => /Article|BlogPosting/i.test(entry?.['@type']))
-            ?? nodes.find(entry => entry?.['@type'] === 'WebPage');
-        author ||= byline(article?.author);
-        published ||= publicationDate(article?.datePublished);
+    const files=JSON.parse(element.dataset.jsonld || "{}");
+    const selected=await select(files,new Set(["Article","TechArticle","BlogPosting","ScholarlyArticle","NewsArticle","Report","WebPage"]));
+    const articles=selected.filter(({node})=>node.url || node.mainEntityOfPage || node.name || node.headline)
+        .sort((a,b)=>Number(a.node["@type"]==="WebPage")-Number(b.node["@type"]==="WebPage"));
+    // Only use an archived image linked by the article. Never request
+    // third-party images from the library page.
+    const image=card.querySelector(".article-cover");
+    const cover=articles.flatMap(({path,node})=>mediaPaths(files,path,[node.image,node.thumbnailUrl].flat())).find(path=>/\.(png|webp|jpe?g|gif|avif)$/i.test(path));
+    if (image && cover) {
+        image.src=files[cover];
+        image.hidden=false;
     }
-    author ||= byline(seo?.citation_author) || byline(seo?.['twitter:creator']);
-    published ||= publicationDate(seo?.date);
+    showPreview(card,articles.map(item=>item.node));
+    const author=articles.map(({node,resolve})=>byline([node.author].flat().map(resolve))).find(Boolean);
+    const published=publicationDate(...articles.map(({node})=>node.datePublished));
     if (author) element.textContent = element.title = author;
     const date = card.querySelector('.snapshot-created-at__date');
     if (date && published) date.textContent = published;
@@ -96,7 +82,7 @@ const visible = new IntersectionObserver(entries => {
 
 customElements.define('abx-article-author', class extends HTMLElement {
     connectedCallback() {
-        if (this.dataset.seo || this.dataset.jsonld) visible.observe(this);
+        if (this.dataset.jsonld) visible.observe(this);
     }
     disconnectedCallback() {
         visible.unobserve(this);

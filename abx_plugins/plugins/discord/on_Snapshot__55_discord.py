@@ -34,6 +34,13 @@ class Discord(_Markup):
             ):
                 if self.field != "text":
                     self.current["parent"] = target[1]
+        elif (
+            tag == "a"
+            and (attr.get("href") or "").startswith("/u/")
+            and not self.main.get("author")
+        ):
+            # Answer Overflow renders the question before the message list.
+            field = "author"
         return field
 
     def extract(self, data, url):
@@ -57,10 +64,16 @@ class Discord(_Markup):
         return main
 
 
+def supplement(post, meta):
+    if post.get("author") and post.get("comment") and not post.get("articleBody"):
+        post["articleBody"] = meta("description")
+
+
 capture(
     __file__,
     r"/(?:m/\d+|channels/\d+/\d+/\d+|hc/[\w-]+/community/posts/\d+)",
     markup=Discord,
+    supplement=supplement,
     comment="comment",
     text="comment-body",
     user="comment-author",

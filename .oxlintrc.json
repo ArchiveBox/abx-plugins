@@ -105,6 +105,7 @@
       "files": [
         "**/jsonld/templates/document.html.js",
         "**/jsonld/templates/previewers/jsonld.html.js",
+        "**/discussions/templates/previewers/discussions.html.js",
         "**/jsonld/templates/social.html.js",
         "**/{github,huggingface,imdb,mediawiki,pinterest,stackexchange,telegram,whatsapp}/templates/full.html.js"
       ],

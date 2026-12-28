@@ -1,4 +1,4 @@
-import {loadPosts} from '../sociallist/posts.js';
+import {select,names,list,mediaPaths} from '../jsonld/records.js';
 
 function doiOf(value) {
     if (typeof value !== 'string') return '';
@@ -35,8 +35,11 @@ customElements.define('abx-papers', class extends HTMLElement {
         this.loaded = true;
         const files = JSON.parse(this.dataset.files || '{}');
         const papers = [...this.querySelectorAll('.card')];
-        const source = this.querySelector('.card-url').href;
-        const works = await loadPosts(files, undefined, source).catch(() => []);
+        const records=await select(files,new Set(["ScholarlyArticle","Book","DigitalDocument","Report","Article"]));
+        const works=records.filter(({node})=>node.url || node.mainEntityOfPage || !node["@id"]).map(({node,path,resolve})=>({
+            title:node.headline || node.name,url:node.url || node["@id"],text:node.abstract || node.description,
+            author:names(list(node.author).map(resolve)),media:mediaPaths(files,path,node.image),
+        }));
         for (const card of papers) {
             const link = card.querySelector('.card-url');
             const path = card.dataset.path;

@@ -10,10 +10,10 @@ blockquote{border-left:3px solid #259cd6;padding:10px 14px;background:#f0f8ff;ma
 render((entry, data, image) => {
   const path = new URL(data.url || "{{ snapshot.url|escapejs }}").pathname.split("/").filter(Boolean);
   if (path[0] === "s") path.shift();
-  post.append(el("small","@" + path[0] + "   /   " + path.at(-1)), el("h1",entry.author?.name || entry.author || data["og:title"]));
-  const message = entry.articleBody || (entry.isBasedOn && data["og:description"]);
+  post.append(el("small","@" + path[0] + "   /   " + path.at(-1)), el("h1",entry.author?.name || entry.author || data.name));
+  const message = entry.articleBody || (entry.isBasedOn && data.description);
   if (message) post.append(el("p",message));
-  if (entry.image && image && entry.image === data["og:image"]) post.append(image);
+  if (entry.image && image && entry.image === data.image?.url) post.append(image);
   // A preview may repeat a bare http link with an https destination.
   const previews = new Map((entry.sharedContent || []).map(link => [link.url?.replace(/^http:/,"https:"),link]));
   for (const link of previews.values()) {

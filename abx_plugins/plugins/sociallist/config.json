@@ -1,8 +1,0 @@
-{
-  "name": "sociallist",
-  "title": "Social Media",
-  "description": "Read saved posts, threaded replies and reactions from forums and social networks.",
-  "category": "utilities",
-  "display_order": 1080,
-  "x-auto-run": false
-}

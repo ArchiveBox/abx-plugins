@@ -91,12 +91,8 @@ async function capture(name, config, matches, extract) {
   });
   try {
     // Never point at another page's graph after a redirect or failed recapture.
-    const seo = readJSON(path.join(root, "seo/seo.json"));
-    const saved = seo?.url === page.url() ? seo : null;
-    // Provider hooks compare the preferred Open Graph values with page text.
-    for (const [key, value] of Object.entries(saved || {})) {
-      if (Array.isArray(value)) saved[key] = value[0];
-    }
+    const document = readJSON(path.join(root,"seo/post.jsonld"));
+    const saved = document?.url === page.url() ? document : null;
     const result =
       supported(page.url()) &&
       (await withTimeout(

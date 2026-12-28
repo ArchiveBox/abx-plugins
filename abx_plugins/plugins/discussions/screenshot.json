@@ -1,0 +1,34 @@
+{
+  "view": "Discussions",
+  "app_page": {
+    "path": "/admin/core/snapshot/?viewer=discussions&q=archiveresult__output_files__has_key%3Athread.jsonld+OR+archiveresult__output_files__has_key%3Areviews.jsonld",
+    "source": "templates/viewers/discussions.html",
+    "wait_for_selector": "body:has(.abx-posts > abx-discussions:nth-child(6)):has(.abx-post-replies):has(.abx-post-media img)",
+    "plugins": [
+      "jsonld",
+      "title",
+      "forumdl",
+      "github",
+      "reddit",
+      "telegram",
+      "whatsapp",
+      "pinterest",
+      "dom",
+      "threads",
+      "instagram"
+    ],
+    "urls": [
+      "https://news.ycombinator.com/item?id=1",
+      "https://github.com/ArchiveBox/ArchiveBox/pull/24",
+      "https://github.com/microsoft/vscode/issues/10121",
+      "https://www.whatsapp.com/channel/0029Va4K0PZ5a245NkngBA2M/797",
+      "https://t.me/s/telegram/83",
+      "https://arstechnica.com/civis/threads/watch-militarized-microbes-use-some-sophisticated-weapons-to-snare-prey.1380035/",
+      "https://t.me/s/telegram/220",
+      "https://www.pinterest.com/pin/99360735500167749/",
+      "https://news.ycombinator.com/item?id=8863",
+      "https://www.instagram.com/p/BsOGulcndj-/",
+      "https://www.threads.com/@nasa/post/DfXMJ-DAoYu"
+    ]
+  }
+}

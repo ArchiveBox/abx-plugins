@@ -377,7 +377,7 @@ def _extract(
     )
     if items and (len(items) > 1 or items[0].get("comment")):
         return items
-    seo = _read(root / "seo/seo.json")
+    seo = _read(root / "seo/post.jsonld")
     if not isinstance(seo, dict) or seo.get("url") != url:
         seo = {}
     graph = _many(_read(root / "jsonld/page.jsonld"))
@@ -432,25 +432,27 @@ def _extract(
 
     def meta(key):
         val = seo.get(key)
+        if key == "author" and isinstance(val, dict):
+            val = val.get("name")
         if isinstance(val, list) and val:
             val = val[0]
         return val if isinstance(val, str) else ""
 
     if supplement:
         supplement(post, meta)
-    title = meta("og:title")
-    description = meta("og:description")
+    title = meta("name")
+    description = meta("description")
     # Only accept previews with post-specific evidence. A site-wide slogan,
     # profile or sign-in screen does not identify a discussion.
     if (
         not post.get("articleBody")
         and title
         and description
-        and meta("og:type") in ("article", "video.other", "video")
+        and meta("@type") in ("Article", "VideoObject")
     ):
         post["articleBody"] = description
     if post.get("comment") and not post.get("articleBody") and not post.get("headline"):
-        post["headline"] = meta("title")
+        post["headline"] = meta("name")
     if not (
         post.get("articleBody")
         or post.get("comment")
@@ -462,7 +464,7 @@ def _extract(
     if not post.get("headline") and title and title != post.get("author"):
         post["headline"] = title
     if not post.get("datePublished"):
-        post["datePublished"] = meta("article:published_time")
+        post["datePublished"] = meta("datePublished")
     post["url"] = url
     return [post]
 

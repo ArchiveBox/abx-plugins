@@ -478,6 +478,12 @@ def extract_readability(url: str, binary: str) -> tuple[str, str]:
         write_text_atomic(output_dir / OUTPUT_FILE, html_content)
         write_text_atomic(output_dir / TEXT_FILE, text_content)
         write_text_atomic(output_dir / METADATA_FILE, json.dumps(result_json, indent=2))
+        from abx_plugins.plugins.jsonld import article_document
+
+        write_text_atomic(
+            output_dir / "article.jsonld",
+            json.dumps(article_document(url, result_json), ensure_ascii=False),
+        )
         print(
             f"[readability] phase=outputs-saved elapsed_ms={(time.monotonic() - started_at) * 1000:.0f}",
             file=sys.stderr,

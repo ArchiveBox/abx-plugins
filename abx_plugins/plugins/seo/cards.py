@@ -13,9 +13,6 @@ from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from abx_plugins.plugins.jsonld.metadata import Page as StructuredPage
 
 
-snapshot_preview_metadata = {"seo/seo.json": lambda data, url: json.loads(data)}
-
-
 class _Text(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -30,13 +27,15 @@ class Page(StructuredPage):
         super().handle_starttag(tag, attrs)
         fields = dict(attrs)
         key = (fields.get("property") or fields.get("name") or "").lower()
-        if tag == "meta" and key in {
-            "og:image",
-            "og:image:url",
-            "og:image:secure_url",
-            "twitter:image",
-            "twitter:image:src",
-        }:
+        if tag == "meta" and (
+            key.endswith(":image")
+            or key
+            in {
+                "og:image",
+                "og:image:url",
+                "og:image:secure_url",
+            }
+        ):
             self.cover = self.cover or fields.get("content") or ""
 
 
@@ -83,7 +82,7 @@ def template_context(slot, context):
             ):
                 data = handle.read(limit + 1)
             # Never parse truncated JSON or load an unbounded capture into memory.
-            if path.endswith(".json") and len(data) > limit:
+            if path.endswith((".json", ".jsonld")) and len(data) > limit:
                 return ""
             return data[:limit].decode("utf-8", errors="replace")
         except (OSError, ValueError):
@@ -123,12 +122,11 @@ def template_context(slot, context):
     def article():
         # Most pages already have both social fields; only read the saved
         # article when SEO did not supply a usable value.
-        return metadata("readability/article.json")
+        return metadata("readability/article.jsonld")
 
     seo = metadata("seo/seo.json")
     title = first_plain(
         seo.get("og:title"),
-        seo.get("twitter:title"),
         seo.get("title"),
     )
     if outputs:
@@ -170,8 +168,6 @@ def template_context(slot, context):
                 "og:image:secure_url",
                 "og:image",
                 "og:image:url",
-                "twitter:image",
-                "twitter:image:src",
                 "image",
             ):
                 if not (value := first_plain(seo.get(key))):
@@ -193,26 +189,24 @@ def template_context(slot, context):
         if image:
             fields["alt"] = first_plain(
                 seo.get("og:image:alt"),
-                seo.get("twitter:image:alt"),
             )
         return {
             "article": {key: value for key, value in fields.items() if value},
             "article_outputs": json.dumps(outputs),
         }
     title = title or first_plain(
-        article().get("title"),
+        article().get("headline"),
         context["title"],
         context["url"],
     )
     description = first_plain(
         seo.get("og:description"),
-        seo.get("twitter:description"),
         seo.get("description"),
     )
     if not description:
         saved_article = article()
         description = first_plain(
-            saved_article.get("excerpt"),
+            saved_article.get("description"),
             saved_article.get("description"),
         )
     if not description:

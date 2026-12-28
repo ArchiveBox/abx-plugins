@@ -71,7 +71,8 @@ def test_snapshot_list_view(name, title, kind):
     if kind == "paper":
         script = (plugin / "static/pdfgrid/pdfgrid.js").read_text()
         assert "files['pdftoppm/' + path + '.png']" in script
-        assert "loadPosts(files" in script
+        assert "select(files" in script and "ScholarlyArticle" in script
+        assert "discussions/" not in script and "loadPosts" not in script
         assert "works.json" not in template + script
         assert "paper.path|urlencode" in template
         assert "articlegrid/articlegrid.css" in template

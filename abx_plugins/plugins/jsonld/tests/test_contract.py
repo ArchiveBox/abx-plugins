@@ -1,4 +1,4 @@
-"""Check installed declarations, including providers outside the Social Media list."""
+"""Check installed declarations, including plugins outside the Discussions list."""
 
 import json
 from pathlib import Path
@@ -7,15 +7,27 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_jsonld_outputs():
-    from abx_plugins.plugins.sociallist.cards import snapshot_preview_metadata
+    from abx_plugins.plugins.jsonld.cards import documents
 
     for name in ("facebook", "instagram", "whatsapp", "github", "comments"):
         config = json.loads((ROOT / name / "config.json").read_text())
         assert config["default_output_path"] == "thread.jsonld"
-        assert f"{name}/thread.jsonld" in snapshot_preview_metadata
-    assert "citationgraph/papers.jsonld" in snapshot_preview_metadata
-    assert "citationgraph/works.json" not in snapshot_preview_metadata
-    assert "seo/jsonld.json" not in snapshot_preview_metadata
+        path = f"{name}/thread.jsonld"
+        assert documents([path]) == [path]
+    paths = [
+        "citationgraph/papers.jsonld",
+        "amazon/reviews.jsonld",
+        "amazon/product.jsonld",
+        "seo/post.jsonld",
+        "forumdl/thread.jsonld",
+        "ytdlp/media.jsonld",
+    ]
+    assert (
+        documents(
+            paths + ["citationgraph/works.json", "seo/jsonld.json", "wget/data.jsonld"],
+        )
+        == paths
+    )
 
 
 def test_independent_capture():

@@ -6,7 +6,7 @@
   "display_order": 1070,
   "required_plugins": [
     "articlegrid",
-    "sociallist"
+    "jsonld"
   ],
   "x-auto-run": false
 }

@@ -800,11 +800,52 @@ function search() {
     if(!aside.childElementCount && !$("authors").childElementCount && ![p.title,p.doi,p.id].join(" ").toLowerCase().includes(q))aside.append(make("p","No matching papers or authors"));
   }
 }
+// Complete papers have a canonical URL. Reference-only nodes participate in
+// the graph without turning every citation into a separate saved paper.
+function papers(document) {
+  const nodes = document["@graph"], incoming = new Map(), titles = {}, bylines = {}, aliases = new Map();
+  const byline = person => ({
+    display_name:person.name, id:person["@id"], orcid:person.identifier || person.sameAs,
+    institutions:(person.affiliation || []).map(org => ({id:org["@id"],display_name:org.name})),
+  });
+  for (const node of nodes) {
+    const key = node["@id"];
+    if (node.sameAs) aliases.set(key,node.sameAs);
+    for (const url of [key,node.sameAs].filter(Boolean)) {
+      if (node.headline) titles[url] = node.headline;
+      if (node.author) bylines[url] = node.author.map(byline);
+    }
+    for (const ref of node.citation || []) {
+      if (!incoming.has(ref["@id"])) incoming.set(ref["@id"],[]);
+      incoming.get(ref["@id"]).push(key);
+    }
+  }
+  return nodes.filter(node => node.url).map(node => {
+    const key = node["@id"], refs = (node.citation || []).map(r => r["@id"]);
+    const counts = node.interactionStatistic || [];
+    return {
+      title:node.headline, doi:node.identifier, id:node.sameAs || key, abstract:node.description,
+      publication_date:node.datePublished,publication_year:Number(node.datePublished?.slice(0,4)),
+      publisher:node.publisher?.name, type:node.genre, event:node.publication,
+      "container-title":[node.isPartOf?.name], volume:node.isPartOf?.isPartOf?.volumeNumber, issue:node.isPartOf?.issueNumber,
+      page:node.pagination,biblio:{first_page:node.pageStart,last_page:node.pageEnd},
+      topics:(node.keywords || []).map(display_name=>({display_name})),
+      locations:(node.encoding || []).map(media=>({pdf_url:media.contentUrl,landing_page_url:media.url,is_oa:media.isAccessibleForFree})),
+      authorships:(bylines[key] || []).map(author=>({author,institutions:author.institutions})),
+      counts_by_year:counts.filter(n=>n.startTime).map(n=>({year:Number(n.startTime.slice(0,4)),cited_by_count:n.userInteractionCount})),
+      cited_by_count:counts.find(n=>!n.startTime)?.userInteractionCount,
+      reference_titles:titles, reference_authors:bylines, references:refs.filter(r=>r.startsWith("https://doi.org/")),
+      referenced_works:refs.map(r=>aliases.get(r)||r).filter(r=>r.startsWith("https://openalex.org/")),
+      citations:incoming.get(key)||[], related_works:(node["http://purl.org/dc/terms/relation"] || []).map(r=>r["@id"]),
+    };
+  });
+}
+
 async function start() {
   if(saved){
-    works=JSON.parse(saved.textContent);
+    works=papers(JSON.parse(saved.textContent));
     lookups.set(paperIndex,JSON.parse($("saved-links").textContent));
-    $("download").href=URL.createObjectURL(new Blob([saved.textContent],{type:"application/json"}));
+    $("download").href=URL.createObjectURL(new Blob([saved.textContent],{type:"application/ld+json"}));
   }else{
     const file=new URL(output);
     $("files").href=new URL("./",output).href+directory;
@@ -816,7 +857,7 @@ async function start() {
     $("download").href=file.href;
     const response=await fetch(file);
     if(!response.ok)throw Error(response.status);
-    works=await response.json();
+    works=papers(await response.json());
   }
   works.forEach((p,i)=>{for(const k of [p.doi,p.id])if(k)pages.set(id(k),i);});
   $("search").oninput=()=>{

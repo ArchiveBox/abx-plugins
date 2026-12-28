@@ -10,7 +10,7 @@ from abx_plugins.plugins.base.testing import (
     run_hook,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
-from abx_plugins.plugins.sociallist.cards import snapshot_preview_metadata
+from abx_plugins.plugins.jsonld.cards import read_document
 
 
 @pytest.mark.parametrize(
@@ -52,7 +52,7 @@ def test_article_comments(tmp_path, ensure_chrome_test_prereqs, url, author, per
             assert record and record["status"] == "succeeded", out
         path = record["output_str"]
         assert path == "comments/thread.jsonld"
-        post = snapshot_preview_metadata[path]((chrome.parent / path).read_bytes(), url)
+        post = read_document((chrome.parent / path).read_bytes(), url)
         assert post["@context"] == "https://schema.org"
         assert post["@type"] == "SocialMediaPosting" and post["url"] == url
         assert post["headline"] and post["articleBody"]

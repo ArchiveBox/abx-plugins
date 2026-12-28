@@ -144,3 +144,56 @@ def update_media_folder(folders, previous, **changes):
         created_by_id=None,
         **previous,
     ).update(**changes)
+
+
+def create_media_folder(apps, schema_editor, fields):
+    """Seed an installed viewer once without taking over a personal folder."""
+    folders = apps.get_model("core", "Folder").objects.using(
+        schema_editor.connection.alias,
+    )
+    for parent in folders.filter(
+        parent__isnull=True,
+        name__in=["🗂️ Media Types", "🗂️ Media Types (smart)"],
+    ).order_by("name"):
+        if (
+            not isinstance(parent.rules, dict)
+            or parent.rules.get("lookup") != "in_children"
+        ):
+            continue
+        folders.get_or_create(parent=parent, name=fields["name"], defaults=fields)
+        break
+
+
+def migrate_exclusions(apps, schema_editor, exclusions, *, reverse=False):
+    """Use stable rule IDs to preserve renamed defaults and local edits."""
+    rules = apps.get_model("api", "Rule").objects.using(schema_editor.connection.alias)
+    for label, pattern in exclusions.items():
+        name = f"🚫 Exclude-{label}"
+        pk = rule_id(name)
+        fields = rule_fields(
+            dict(
+                ref="archivebox.crawls.models.Crawl",
+                signal="BEFORE_QUEUE",
+                enabled=True,
+                actions=[
+                    {
+                        "type": "config_overrides",
+                        "append": True,
+                        "config_overrides": {"DISCOVERED_URL_DENYLIST": pattern},
+                    },
+                ],
+            ),
+        )
+        if reverse:
+            rules.filter(
+                pk=pk,
+                name=name,
+                num_uses_succeeded=0,
+                num_uses_failed=0,
+                last_response="",
+                last_success=None,
+                last_failure=None,
+                **fields,
+            ).delete()
+        elif not rules.filter(pk=pk).exists():
+            rules.get_or_create(name=name, defaults={"pk": pk, **fields})

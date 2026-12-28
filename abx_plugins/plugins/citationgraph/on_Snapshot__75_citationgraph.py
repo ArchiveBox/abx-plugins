@@ -36,8 +36,7 @@ from abx_plugins.plugins.citationgraph import (
 CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / "citationgraph"
-WORKS_FILE = OUTPUT_DIR / "works.json"
-POST_FILE = OUTPUT_DIR / "papers.jsonld"
+PAPERS_FILE = OUTPUT_DIR / "papers.jsonld"
 URLS_FILE = OUTPUT_DIR / "urls.jsonl"
 
 
@@ -334,21 +333,20 @@ def resolve_references(works, deadline, include_references):
 def profiles(works: list[dict], depth: int) -> list[dict]:
     records = {}
     for work in works:
-        for authorship in work["authorships"]:
-            author = authorship["author"]
+        for author in work.get("author", []):
             # OpenAlex can infer an ORCID from other works. Only emit an
             # ORCID supplied for this authorship, never a name-based guess.
             urls = []
             if match := re.fullmatch(
                 r"https://openalex.org/(A\d+)",
-                author.get("id") or "",
+                author.get("@id") or "",
             ):
                 urls.append("https://openalex.org/authors/" + match[1])
-            orcid = authorship.get("raw_orcid") or ""
+            orcid = author.get("identifier") or ""
             if re.fullmatch(r"https://orcid.org/(?:\d{4}-){3}\d{3}[\dX]", orcid):
                 urls.append(orcid)
             for profile in urls:
-                # Keep all edges in works.json, but queue a shared author
+                # Keep all edges in papers.jsonld, but queue a shared author
                 # only once even when they wrote several cited papers.
                 records.setdefault(
                     profile,
@@ -356,41 +354,176 @@ def profiles(works: list[dict], depth: int) -> list[dict]:
                         "type": "Snapshot",
                         "plugin": "citationgraph",
                         "url": profile,
-                        "title": author.get("display_name")
-                        or authorship.get("raw_author_name")
-                        or "",
-                        "source_url": work.get("doi") or work["id"],
+                        "title": author.get("name") or "",
+                        "source_url": work["@id"],
                         "depth": depth + 1,
                     },
                 )
     return list(records.values())
 
 
-def paper_post(paper, url):
-    """Publish the primary paper in the same JSON-LD form as other posts."""
-    authors = []
-    for entry in paper["authorships"]:
-        author = entry["author"]
-        if name := author.get("display_name") or entry.get("raw_author_name"):
-            person = {"@type": "Person", "name": name}
-            if (
-                profile := entry.get("raw_orcid")
-                or author.get("orcid")
-                or author.get("id")
-            ):
-                person["url"] = profile
-            authors.append(person)
-    post = {
-        "@context": "https://schema.org",
-        "@type": "ScholarlyArticle",
-        "url": paper.get("doi") or url,
-        "headline": paper.get("title"),
-        "author": authors,
-        "description": paper.get("abstract"),
-        "datePublished": paper.get("publication_date"),
-    }
-    # The PDF and its preview belong to this capture, even when the paper
-    # came from cache. Never assign an arbitrary attachment as its cover.
+def paper_graph(works, url, primary):
+    """Publish both directions of every saved citation without repeating whole papers."""
+
+    def clean(**values):
+        return {
+            k: v for k, v in values.items() if v is not None and v != "" and v != []
+        }
+
+    def person(entry):
+        author = entry.get("author", entry)
+        identifier = author.get("id") or entry.get("raw_orcid") or author.get("orcid")
+        return clean(
+            **{"@type": "Person", "@id": identifier},
+            url=identifier,
+            identifier=entry.get("raw_orcid"),
+            sameAs=author.get("orcid"),
+            name=author.get("display_name") or entry.get("raw_author_name"),
+            affiliation=[
+                clean(
+                    **{"@type": "Organization", "@id": org.get("id")},
+                    name=org["display_name"],
+                    sameAs=org.get("ror"),
+                )
+                for org in entry.get("institutions") or []
+                if org.get("display_name")
+            ]
+            or [
+                {"@type": "Organization", "name": s}
+                for s in entry.get("raw_affiliation_strings") or []
+            ],
+        )
+
+    # A reference may use OpenAlex while Crossref identifies the same work by DOI.
+    # Only collapse aliases explicitly supplied by the provider.
+    aliases = {w["id"]: w["doi"] for w in works if w.get("id") and w.get("doi")}
+    graph = {}
+
+    def article(key):
+        key = aliases.get(key, key)
+        return graph.setdefault(key, {"@id": key, "@type": "ScholarlyArticle"})
+
+    for work in works:
+        post = article(work.get("doi") or work["id"])
+        source = work.get("primary_location") or {}
+        journal = (work.get("container-title") or [None])[0] or (
+            source.get("source") or {}
+        ).get("display_name")
+        biblio = work.get("biblio") or {}
+        post.update(
+            clean(
+                url=post["@id"],
+                headline=work.get("title"),
+                author=[person(a) for a in work.get("authorships") or []],
+                description=work.get("abstract"),
+                datePublished=work.get("publication_date")
+                or str(work.get("publication_year") or ""),
+                identifier=work.get("doi"),
+                sameAs=work.get("id") if work.get("doi") else None,
+                isPartOf=clean(
+                    **{"@type": "PublicationIssue"},
+                    name=journal,
+                    issueNumber=work.get("issue") or biblio.get("issue"),
+                    isPartOf=clean(
+                        **{"@type": "PublicationVolume"},
+                        volumeNumber=work.get("volume") or biblio.get("volume"),
+                        isPartOf={"@type": "Periodical", "name": journal}
+                        if journal
+                        else None,
+                    ),
+                )
+                if journal or biblio
+                else None,
+                publisher={"@type": "Organization", "name": work["publisher"]}
+                if work.get("publisher")
+                else None,
+                pagination=work.get("page"),
+                publication={
+                    "@type": "PublicationEvent",
+                    "name": work["event"].get("name"),
+                    "location": work["event"].get("location"),
+                }
+                if work.get("event")
+                else None,
+                genre=work.get("type"),
+                pageStart=biblio.get("first_page"),
+                pageEnd=biblio.get("last_page"),
+                keywords=[
+                    t["display_name"]
+                    for t in work.get("topics") or []
+                    if t.get("display_name")
+                ],
+                encoding=[
+                    clean(
+                        **{"@type": "MediaObject"},
+                        encodingFormat="application/pdf"
+                        if loc.get("pdf_url")
+                        else None,
+                        contentUrl=loc.get("pdf_url"),
+                        url=loc.get("landing_page_url"),
+                        isAccessibleForFree=loc.get("is_oa"),
+                    )
+                    for loc in work.get("locations") or []
+                    if loc.get("pdf_url") or loc.get("landing_page_url")
+                ],
+                interactionStatistic=[
+                    {
+                        "@type": "InteractionCounter",
+                        "interactionType": "http://purl.org/spar/cito/cites",
+                        "userInteractionCount": row["cited_by_count"],
+                        **(
+                            {
+                                "startTime": f"{row['year']}-01-01",
+                                "endTime": f"{row['year']}-12-31",
+                            }
+                            if row.get("year")
+                            else {}
+                        ),
+                    }
+                    for row in [work, *(work.get("counts_by_year") or [])]
+                    if isinstance(row.get("cited_by_count"), int)
+                ],
+            ),
+        )
+
+    for work in works:
+        post = article(work.get("doi") or work["id"])
+        for field in ("references", "referenced_works", "citations", "related_works"):
+            for key in work.get(field) or []:
+                other = article(key)
+                if other is post:
+                    continue
+                title = work.get("reference_titles", {}).get(key)
+                if title:
+                    other.setdefault("headline", title)
+                authors = work.get("reference_authors", {}).get(key)
+                if authors:
+                    other.setdefault("author", [person(a) for a in authors])
+                # Incoming citations point back to the paper. Related papers
+                # are recommendations, never evidence of a citation.
+                start, end = (other, post) if field == "citations" else (post, other)
+                edges = start.setdefault(
+                    "http://purl.org/dc/terms/relation"
+                    if field == "related_works"
+                    else "citation",
+                    [],
+                )
+                edge = {"@id": end["@id"]}
+                if edge not in edges:
+                    edges.append(edge)
+
+    document = {"@context": "https://schema.org", "@graph": list(graph.values())}
+    if not primary:
+        return document
+    post = document["@graph"][0]
+    post["mainEntityOfPage"] = {"@id": url}
+    set_cover(post)
+    return document
+
+
+def set_cover(post):
+    # A cache hit reuses only metadata. Attach this snapshot's exact PDF preview.
+    post.pop("image", None)
     previews = SNAP_DIR / "pdftoppm" / "papersdl"
     if not previews.parent.is_symlink() and not previews.is_symlink():
         images = [
@@ -398,7 +531,6 @@ def paper_post(paper, url):
         ]
         if len(images) == 1:
             post["image"] = "../" + quote(images[0].relative_to(SNAP_DIR).as_posix())
-    return {key: value for key, value in post.items() if value}
 
 
 @click.command(
@@ -414,6 +546,7 @@ def main(url: str, depth: int):
     try:
         dois, primary = discover(url)
         works = []
+        document = {}
         cache = None
         cached = False
         if dois:
@@ -431,53 +564,49 @@ def main(url: str, depth: int):
                 url,
                 *options,
             )
-            if WORKS_FILE in cache.restore():
+            if PAPERS_FILE in cache.restore():
                 try:
-                    works = json.loads(WORKS_FILE.read_bytes())
-                    cached = (
-                        isinstance(works, list)
-                        and bool(works)
-                        and all(
-                            isinstance(work, dict)
-                            and isinstance(work.get("authorships"), list)
-                            for work in works
-                        )
+                    document = json.loads(PAPERS_FILE.read_bytes())
+                    works = [work for work in document["@graph"] if work.get("url")]
+                    cached = bool(works) and all(
+                        work.get("@type") == "ScholarlyArticle" and work.get("@id")
+                        for work in works
                     )
-                except (OSError, ValueError):
-                    pass
+                except (
+                    OSError,
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                    AttributeError,
+                    RecursionError,
+                ):
+                    cached = False
             if not cached:
-                works = (
+                raw = (
                     paper_works(dois[0], deadline)
                     if primary
                     else lookup("doi", dois, deadline, config=CONFIG.model_dump())
                 )
-        if primary and works and (not cached or "reference_authors" not in works[0]):
-            # Upgrade older cached metadata without repeating its provider
-            # lookups or expanding the list of authors queued for capture.
-            resolve_references(
-                works,
-                deadline,
-                not cached and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES,
-            )
-            cached = False
-        records = profiles(works, depth)
-        # A page listing DOIs is not itself the first paper it references.
-        if primary and works:
-            write_text_atomic(
-                POST_FILE,
-                json.dumps(paper_post(works[0], url), ensure_ascii=False) + "\n",
-            )
-        elif OUTPUT_DIR.is_dir():
-            POST_FILE.unlink(missing_ok=True)
+                if primary and raw:
+                    resolve_references(
+                        raw,
+                        deadline,
+                        CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES,
+                    )
+                document = paper_graph(raw, url, primary) if raw else {}
+                works = [item for item in document.get("@graph", []) if item.get("url")]
+            elif primary:
+                set_cover(works[0])
         if not works:
             if OUTPUT_DIR.is_dir():
-                WORKS_FILE.unlink(missing_ok=True)
+                PAPERS_FILE.unlink(missing_ok=True)
                 URLS_FILE.unlink(missing_ok=True)
             emit_archive_result_record("noresults", "No matching papers")
             return
+        records = profiles(works, depth)
+        write_text_atomic(PAPERS_FILE, json.dumps(document, ensure_ascii=False) + "\n")
         if cache and not cached:
-            write_text_atomic(WORKS_FILE, json.dumps(works, ensure_ascii=False) + "\n")
-            cache.remember([WORKS_FILE])
+            cache.remember([PAPERS_FILE])
         # Discovery depth belongs to this crawl, even on a cache hit.
         write_text_atomic(URLS_FILE, "".join(json.dumps(row) + "\n" for row in records))
         for record in records:

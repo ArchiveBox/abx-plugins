@@ -36,6 +36,67 @@ def identifier(url):
     return ""
 
 
+def papers(document):
+    """Project the fields used for collection matching from the saved graph."""
+    if not isinstance(document, dict) or not isinstance(document.get("@graph"), list):
+        raise ValueError("Missing paper graph")
+    nodes = {
+        item["@id"]: item
+        for item in document["@graph"]
+        if isinstance(item, dict) and item.get("@id")
+    }
+    rows = []
+    incoming = {}
+    for item in nodes.values():
+        for ref in item.get("citation", []):
+            incoming.setdefault(ref["@id"], []).append(item["@id"])
+    for key, item in nodes.items():
+        if not item.get("url"):
+            continue
+        authors = []
+        for person in item.get("author", []):
+            authors.append(
+                {
+                    "author": {
+                        "id": person.get("@id"),
+                        "display_name": person.get("name"),
+                        "orcid": person.get("identifier") or person.get("sameAs"),
+                    },
+                    "institutions": [
+                        {"id": org.get("@id"), "display_name": org["name"]}
+                        for org in person.get("affiliation", [])
+                    ],
+                },
+            )
+        refs = [ref["@id"] for ref in item.get("citation", [])]
+        date = item.get("datePublished", "")
+        rows.append(
+            {
+                "id": item.get("sameAs", key),
+                "doi": item.get("identifier"),
+                "title": item.get("headline"),
+                "publication_year": int(date[:4]) if date[:4].isdigit() else None,
+                "authorships": authors,
+                "references": [r for r in refs if r.startswith("https://doi.org/")],
+                "referenced_works": [
+                    nodes.get(r, {}).get("sameAs", r)
+                    for r in refs
+                    if nodes.get(r, {})
+                    .get("sameAs", r)
+                    .startswith("https://openalex.org/")
+                ],
+                "citations": incoming.get(key, []),
+                "related_works": [
+                    r["@id"] for r in item.get("http://purl.org/dc/terms/relation", [])
+                ],
+                "reference_titles": {
+                    k: n["headline"] for k, n in nodes.items() if n.get("headline")
+                },
+            },
+        )
+    return rows
+
+
 def author_search(paper):
     terms = []
     authors = set()
@@ -125,7 +186,7 @@ def neighbors(host, request, paper, pk):
         host.snapshot_output_files(
             request,
             ids=ids[:8],
-            paths=["citationgraph/works.json"],
+            paths=["citationgraph/papers.jsonld"],
         )
         if ids
         else {}
@@ -144,7 +205,7 @@ def neighbors(host, request, paper, pk):
         }
         if key in files:
             try:
-                work = json.loads(files[key][1])[0]
+                work = papers(json.loads(files[key][1]))[0]
                 if not isinstance(work, dict) or not isinstance(
                     work.get("authorships"),
                     list,
@@ -290,12 +351,13 @@ def view(request, pk, *, host):
     files = host.snapshot_output_files(
         request,
         ids=[pk],
-        paths=["citationgraph/works.json"],
+        paths=["citationgraph/papers.jsonld"],
     )
     if not files:
         raise Http404
     try:
-        works = json.loads(next(iter(files.values()))[1])
+        document = json.loads(next(iter(files.values()))[1])
+        works = papers(document)
         index = int(request.GET.get("previewer_paper", 0))
         if (
             not isinstance(works, list)
@@ -303,7 +365,7 @@ def view(request, pk, *, host):
             or not isinstance(works[index], dict)
         ):
             raise Http404
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, KeyError, AttributeError):
         raise Http404
     if "neighbors" in request.GET:
         return JsonResponse(neighbors(host, request, works[index], pk))
@@ -327,7 +389,7 @@ def view(request, pk, *, host):
                     "request": request,
                     "collection": True,
                     "enabled": enabled,
-                    "works": works,
+                    "works": document,
                     "paper_index": index,
                     "neighbors": neighbors(host, request, works[index], pk),
                     "snapshot_details_url": reverse("Snapshot", args=[pk]),

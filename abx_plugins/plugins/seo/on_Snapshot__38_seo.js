@@ -6,7 +6,6 @@
  *
  * Extracts all <meta> tags including:
  * - og:* (Open Graph)
- * - twitter:*
  * - description, keywords, author
  * - Any other meta tags
  *
@@ -87,7 +86,7 @@ async function extractSeo() {
         const content = tag.getAttribute("content") || "";
 
         if (key && content) {
-          const name = /^(og|twitter|article|video|music|profile|book):/i.test(key)
+          const name = /^(og|article|video|music|profile|book):/i.test(key)
             ? key.toLowerCase() : key;
           if (name.includes(":") && Object.hasOwn(seo, name)) {
             if (!Array.isArray(seo[name])) seo[name] = [seo[name]];
@@ -131,7 +130,8 @@ async function extractSeo() {
       if (/^featured-image\.[a-z0-9]+$/i.test(name)) fs.unlinkSync(path.join(OUTPUT_DIR, name));
     }
     const imageTypes = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "image/svg+xml": "svg", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico"};
-    const imageURLs = [...new Set([seoData["og:image:secure_url"], seoData["og:image"], seoData["og:image:url"], seoData["twitter:image"], seoData["twitter:image:src"], seoData.image].flat().filter(Boolean))];
+    const imageURLs = [...new Set([seoData["og:image:secure_url"], seoData["og:image"], seoData["og:image:url"], seoData.image].flat().filter(Boolean))];
+    let cover;
     for (const candidate of imageURLs) {
       try {
         const imageURL = new URL(candidate, seoData.url);
@@ -141,7 +141,9 @@ async function extractSeo() {
         if (!response.ok || !extension) { await response.body?.cancel(); continue; }
         const bytes = Buffer.from(await response.arrayBuffer());
         if (!bytes.length) continue;
-        fs.writeFileSync(path.join(OUTPUT_DIR, `featured-image.${extension}`), bytes);
+        const filename = "featured-image." + extension;
+        fs.writeFileSync(path.join(OUTPUT_DIR, filename), bytes);
+        cover = {"@type":"ImageObject",url:imageURL.href,contentUrl:filename};
         break;
       } catch (error) {
         console.warn(`Could not archive featured image: ${error.message}`);
@@ -156,17 +158,24 @@ async function extractSeo() {
 
     const postFile = path.join(OUTPUT_DIR, "post.jsonld");
     const first = key => [seoData[key]].flat()[0];
-    if (first("og:type") === "article" && first("og:title")) {
-      const author = first("author") || first("article:author");
-      writeFileAtomic(postFile, JSON.stringify({
-        "@context": "https://schema.org", "@type": "Article",
-        url: first("og:url") || seoData.url, headline: first("og:title"),
-        description: first("og:description") || first("description"),
-        datePublished: first("article:published_time"),
-        author: author ? {"@type": "Person", name: author} : undefined,
-        image: first("og:image"),
-      }));
-    } else fs.rmSync(postFile, {force: true});
+    // Retain the raw tags for the SEO inspector. Other plugins can read a
+    // complete document even when the publisher only provided a title.
+    const name = first("og:title") || seoData.title;
+    const article = first("og:type") === "article";
+    const author = first("author") || first("article:author") || first("citation_author");
+    const site = first("og:site_name");
+    const date = first("article:published_time") || first("datePublished") || first("pubdate") || first("citation_publication_date") || first("date");
+    writeFileAtomic(postFile, JSON.stringify({
+      "@context": "https://schema.org", "@type": article ? "Article" : "WebPage",
+      "@id":first("og:url") || seoData.canonical || seoData.url,
+      url:seoData.url, name, headline:article ? name : undefined,
+      description:first("og:description") || first("description"), inLanguage:seoData.language,
+      datePublished:date?.replace(/^(\d{4})\/(\d\d)\/(\d\d)/,"$1-$2-$3"),
+      author:author ? {"@type":"Person",...(/^https?:/.test(author) ? {url:author} : {name:author})} : undefined,
+      publisher:site ? {"@type":"Organization",name:site} : undefined,
+      image:cover || imageURLs[0], relatedLink:first("og:see_also"),
+      associatedMedia:embeds.map(embed=>({"@type":"MediaObject",embedUrl:embed.url,name:embed.title||undefined})),
+    }));
     writeFileAtomic(outputPath, JSON.stringify(seoData, null, 2));
 
     return { success: true, output: OUTPUT_PATH_STR, seoData };

@@ -25,6 +25,7 @@
     }
   ],
   "output_mimetypes": [
+    "application/ld+json",
     "text/html",
     "text/plain",
     "text/markdown",

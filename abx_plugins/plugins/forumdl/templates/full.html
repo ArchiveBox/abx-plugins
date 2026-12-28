@@ -1,3 +1,7 @@
+{% load core_tags %}
+{% if output_path_raw|slice:"-7:" == ".jsonld" %}
+{% plugin_ui "discussions" "previewers/discussions" %}
+{% else %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forum thread</title>
 <style>
@@ -7,8 +11,8 @@
 <main id="content"><div class="empty">Loading thread…</div></main>
 {% load core_tags static %}
 {% plugin_ui "base" "snapshot_head" %}
-{% if STATIC_EXPORT %}{% plugin_ui "sociallist" "static_threads" %}{% else %}
-<link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
+{% if STATIC_EXPORT %}{% plugin_ui "forumdl" "static_forum" %}{% else %}
+<link rel="stylesheet" href="{% static 'discussions/discussions.css' %}">
 {% endif %}
 <script>
 (async () => {
@@ -25,7 +29,77 @@
   try {
     // Read the local JSONL projection in portable exports. Live cards
     // still load the original capture on their isolated snapshot origin.
-    const [records, {forum}, {replies}] = await Promise.all([
+const list = value => (Array.isArray(value) ? value : [value]).filter(Boolean);
+const objects = value => list(value).filter(item => typeof item === 'object');
+const nameOf = value => list(value).map(x => typeof x === 'string' ? x :
+    x.name || x.display_name || x.username || x.screen_name || x.nickname || x.uniqueId || x.alternateName).filter(Boolean).join(', ');
+const identifier = value => String(value ?? '').replace(/^t[13]_/, '');
+
+// Keep partial captures readable even when a parent is missing, a later
+// record is the parent, or a broken export contains a cycle.
+function thread(rows) {
+    const ids = new Map();
+    for (const row of rows) {
+        for (const id of row.ids) if (id != null && id !== '') ids.set(identifier(id), row);
+    }
+    const roots = [];
+    for (const row of rows) {
+        const parent = ids.get(identifier(row.parent));
+        let ancestor = parent;
+        while (ancestor && ancestor !== row) ancestor = ancestor.attached;
+        if (!parent || ancestor) roots.push(row);
+        else {
+            row.attached = parent;
+            parent.replies.push(row);
+        }
+    }
+    return roots;
+}
+
+function forum(records) {
+    const groups = new Map();
+    for (const {type, item, extractor} of objects(records)) {
+        if (!item || !['thread', 'post'].includes(type)) continue;
+        // A board export contains multiple threads, each with its own post numbers.
+        const key = JSON.stringify(item.path || []);
+        if (!groups.has(key)) groups.set(key, {rows: [], extractor});
+        const group = groups.get(key);
+        if (type === 'thread') group.topic = item;
+        else group.rows.push(item);
+    }
+    return Array.from(groups.values(), ({rows, topic = {}, extractor}) => {
+        // HN repeats the story as a post with an empty subpath. Traditional
+        // forums put the opening message in the first numbered post.
+        const opening = rows.find(p => !p.subpath?.length || p.data?.post_number === 1) || rows[0] || topic;
+        const item = entry => {
+            const data = entry.data || {};
+            const path = entry.subpath || [];
+            const id = path.at(-1) ?? data.id;
+            return {
+                path: 'forumdl/forum.jsonl',
+                ids: [id, data.id, data.post_id, data.post_number, entry.url],
+                parent: data.reply_to_post_number ?? data.parent ?? data.parent_id ?? path.at(-2),
+                author: nameOf(entry.author || data.by || data.username || data.display_username || data.details?.created_by?.username),
+                date: entry.creation_time || data.created_at || data.time,
+                html: entry.content || data.cooked || data.text || data.raw || data.body,
+                url: extractor === 'hackernews' && id ? 'https://news.ycombinator.com/item?id=' + id : entry.url,
+                score: data.score ?? data.upvoteCount ?? entry.score ?? data.votes, likes: data.like_count ?? data.likes_count ?? entry.like_count ?? data.actions_summary?.find?.(a => a?.id === 2)?.count, replies: [],
+            };
+        };
+        const top = item(opening);
+        top.title = topic.title || topic.data?.title || topic.data?.topic_title || topic.data?.subject || opening.data?.title;
+        top.url = topic.url || top.url;
+        top.link = topic.data?.url;
+        top.score ??= topic.data?.score;
+        top.replies = thread(rows.filter(row => row !== opening).map(item));
+        top.extractor = extractor;
+        top.id = topic.data?.id ?? topic.path?.at(-1);
+        return top;
+    });
+}
+
+
+    const [records, {replies, stats}] = await Promise.all([
       {% if STATIC_EXPORT %}
       JSON.parse(saved.textContent)['forumdl/forum.jsonl'],
       {% else %}
@@ -34,8 +108,7 @@
         return r.text();
       }).then(parseLines),
       {% endif %}
-      import(modules.posts || "{% static 'sociallist/posts.js' %}"),
-      import(modules.sociallist || "{% static 'sociallist/sociallist.js' %}"),
+      import(modules.discussions || "{% static 'discussions/discussions.js' %}"),
     ]);
     const rows = forum(records);
     if (!rows.length) throw new Error('No posts');
@@ -52,8 +125,6 @@
       hero.append(eyebrow, el('h2', row.title || 'Forum thread', 'thread-title'));
       const meta = el('div', null, 'thread-meta');
       if (row.author) meta.append(el('span', 'by ' + row.author));
-      if (row.score != null) meta.append(el('span', '▲ ' + row.score + (row.score === 1 ? ' point' : ' points')));
-      else if (row.likes != null) meta.append(el('span', '♥ ' + row.likes + (row.likes === 1 ? ' like' : ' likes')));
       const date = new Date(typeof row.date === 'number' ? row.date * 1000 : row.date);
       if (row.date && !Number.isNaN(date.getTime())) meta.append(el('span', date.toLocaleString()));
       if (meta.childElementCount) hero.append(meta);
@@ -72,7 +143,11 @@
       if (panel) {
         panel.open = true;
         tree.append(panel);
-      } else tree.append(el('div', 'No captured replies', 'empty'));
+      } else {
+        const bar = stats(row);
+        if (bar) tree.append(bar);
+        tree.append(el('div', 'No captured replies', 'empty'));
+      }
       content.append(tree);
     }
   } catch (error) {
@@ -81,3 +156,4 @@
   }
 })();
 </script></body></html>
+{% endif %}

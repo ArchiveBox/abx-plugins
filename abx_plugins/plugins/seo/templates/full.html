@@ -98,16 +98,16 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
     top.append(identity); card.append(top);
     const preview = url ? safeLink(url, '') : el('div');
     preview.textContent = '';
-    const imageURLs = [data['og:image:secure_url'], data['og:image'], data['og:image:url'], data['twitter:image'], data['twitter:image:src'], data.image];
+    const imageURLs = [data['og:image:secure_url'], data['og:image'], data['og:image:url'], data.image];
     const seoFiles = [{% for path, info in result.output_files.items %}'{{ path|escapejs }}',{% endfor %}];
     const featured = seoFiles.find(file => /^featured-image\.[a-z0-9]+$/i.test(file));
     let image;
     if (featured) {
-      image = el('img'); image.alt = data['og:image:alt'] || data['twitter:image:alt'] || '';
+      image = el('img'); image.alt = data['og:image:alt'] || '';
       image.src = new URL(encodeURIComponent(featured), folder).href;
     } else {
       for (const imageURL of imageURLs) {
-        image = localImage(imageURL, data['og:image:alt'] || data['twitter:image:alt']);
+        image = localImage(imageURL, data['og:image:alt']);
         if (image) break;
       }
     }

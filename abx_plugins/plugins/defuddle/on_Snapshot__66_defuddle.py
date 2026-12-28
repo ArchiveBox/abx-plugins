@@ -169,6 +169,12 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
             markdown = (f"# {title}\n\n" if title else "") + parsed["contentMarkdown"]
             write_text_atomic(output_dir / MARKDOWN_FILE, markdown)
         write_text_atomic(output_dir / METADATA_FILE, json.dumps(metadata, indent=2))
+        from abx_plugins.plugins.jsonld import article_document
+
+        write_text_atomic(
+            output_dir / "article.jsonld",
+            json.dumps(article_document(url, metadata), ensure_ascii=False),
+        )
 
         return "succeeded", f"{PLUGIN_DIR}/{HTML_FILE}"
     except subprocess.TimeoutExpired:

@@ -1,5 +1,8 @@
-"""Recognize the saved array of papers without parsing the whole bibliography."""
+"""Recognize a saved bibliography without reading its entire graph."""
+
+import re
 
 
 def matches_file(name, *, path, mimetype, read_prefix):
-    return read_prefix().removeprefix(b"\xef\xbb\xbf").lstrip().startswith(b"[")
+    # Only the opening object is needed. References can span megabytes.
+    return bool(re.search(rb'"@graph"\s*:\s*\[', read_prefix()))

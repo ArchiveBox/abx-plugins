@@ -48,6 +48,7 @@
     }
   ],
   "output_mimetypes": [
+    "application/ld+json",
     "application/x-ndjson",
     "application/warc",
     "message/rfc822"
@@ -76,8 +77,9 @@
     },
     "FORUMDL_OUTPUT_FORMAT": {
       "type": "string",
-      "default": "jsonl",
+      "default": "jsonld",
       "enum": [
+        "jsonld",
         "jsonl",
         "warc",
         "mbox",

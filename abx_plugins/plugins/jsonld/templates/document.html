@@ -1,9 +1,9 @@
 {% load core_tags static %}
 {% plugin_ui "base" "snapshot_head" %}
 {% if STATIC_EXPORT %}
-{% plugin_ui "sociallist" "static_threads" %}
+{% plugin_ui "discussions" "static_threads" %}
 {% else %}
-<link rel="stylesheet" href="{% static 'sociallist/sociallist.css' %}">
+<link rel="stylesheet" href="{% static 'discussions/discussions.css' %}">
 {% endif %}
 {% if not standalone %}{% snapshot_results snapshot 'seo' as captures %}{% endif %}
 <style>
@@ -73,11 +73,11 @@ async function comments(value, parent, commentCount) {
   const container = el("div", null, "abx-posts snapshot-card");
   parent.append(container);
   const modules = window.archiveboxThreadModules || {};
-  const [{post}, {replies}] = await Promise.all([
-    import(modules.posts || "{% static 'sociallist/posts.js' %}"),
-    import(modules.sociallist || "{% static 'sociallist/sociallist.js' %}"),
+  const [{post}, {preview}] = await Promise.all([
+    import(modules.posts || "{% static 'discussions/posts.js' %}"),
+    import(modules.discussions || "{% static 'discussions/discussions.js' %}"),
   ]);
-  const panel = replies(post({comment:value, commentCount}), "{{ snapshot.url|escapejs }}", null, {});
+  const panel = preview(post({comment:value, commentCount}), "{{ snapshot.url|escapejs }}", null, {},true);
   if (panel) {
     panel.open = true;
     container.append(panel);
@@ -111,12 +111,9 @@ async function render(draw) {
   };
   try {
     const result = await read(output, "{{ output_path_raw|escapejs }}");
-    if (Array.isArray(result) || !result || typeof result !== "object") return draw(result, {});
+    if (Array.isArray(result) || !result || typeof result !== "object") return await draw(result, {});
     const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
-    const data = files.includes("seo.json") ? await read(new URL("../seo/seo.json?raw=1",output),"seo/seo.json").catch(()=>({})) : {};
-    for (const [key,value] of Object.entries(data)) {
-      if (Array.isArray(value)) data[key] = value[0];
-    }
+    const data = files.includes("post.jsonld") ? await read(new URL("../seo/post.jsonld?raw=1",output),"seo/post.jsonld").catch(()=>null) || {} : {};
     // Resolve only the JSON pointers emitted by the capture hooks. A page's
     // own isBasedOn property must never trigger a network request.
     let source;
@@ -130,11 +127,11 @@ async function render(draw) {
     let image;
     if (featured) {
       image = el("img");
-      image.alt = data["og:image:alt"] || "";
+      image.alt = data.image?.caption || "";
       image.src = new URL("../seo/"+featured+"?raw=1",output);
       image.onerror = ()=>image.remove();
     }
-    draw({...source,...result},data,image);
+    await draw({...source,...result},data,image);
   } catch {
     post.textContent = "Content unavailable";
   }

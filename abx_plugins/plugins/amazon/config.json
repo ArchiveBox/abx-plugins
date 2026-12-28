@@ -1,0 +1,47 @@
+{
+  "name": "amazon",
+  "title": "Amazon",
+  "description": "Save product details, offers, ratings and customer reviews from Amazon pages.",
+  "urls": [
+    "https://*.amazon.com/*",
+    "https://*.amazon.ca/*",
+    "https://*.amazon.com.mx/*",
+    "https://*.amazon.com.br/*",
+    "https://*.amazon.co.uk/*",
+    "https://*.amazon.de/*",
+    "https://*.amazon.fr/*",
+    "https://*.amazon.it/*",
+    "https://*.amazon.es/*",
+    "https://*.amazon.nl/*",
+    "https://*.amazon.se/*",
+    "https://*.amazon.pl/*",
+    "https://*.amazon.com.be/*",
+    "https://*.amazon.ie/*",
+    "https://*.amazon.co.jp/*",
+    "https://*.amazon.in/*",
+    "https://*.amazon.com.au/*",
+    "https://*.amazon.sg/*",
+    "https://*.amazon.ae/*",
+    "https://*.amazon.sa/*",
+    "https://*.amazon.eg/*",
+    "https://*.amazon.com.tr/*",
+    "https://*.amazon.co.za/*"
+  ],
+  "required_plugins": [
+    "chrome"
+  ],
+  "output_mimetypes": [
+    "application/ld+json"
+  ],
+  "properties": {
+    "AMAZON_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save product details and reviews from the loaded Amazon page."
+    }
+  },
+  "category": "text",
+  "display_order": 230,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "product.jsonld"
+}

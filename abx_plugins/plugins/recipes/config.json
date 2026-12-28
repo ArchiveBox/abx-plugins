@@ -7,6 +7,7 @@
   ],
   "hooks": {"recipes": {"run": "all"}},
   "output_mimetypes": [
+    "application/ld+json",
     "application/json"
   ],
   "properties": {

@@ -30,6 +30,7 @@ from urllib.parse import urlsplit
 
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
+    write_text_atomic,
     emit_process_ready,
     emit_archive_result_record,
     has_netscape_cookie_entries,
@@ -70,6 +71,69 @@ def rel_output(path_str: str | None) -> str | None:
         return str(resolved.relative_to(SNAP_DIR.resolve()))
     except Exception:
         return path.name or path_str
+
+
+def save_media_graph(url):
+    """Expose only public fields and local files, never the full extractor response."""
+    from urllib.parse import quote
+    from mimetypes import guess_type
+
+    items = []
+    target = OUTPUT_DIR / "media.jsonld"
+    for file in sorted(OUTPUT_DIR.rglob("*")):
+        mime = guess_type(file.name)[0] or ""
+        if (
+            not mime.startswith(("image/", "video/", "audio/"))
+            or file.is_symlink()
+            or not file.is_file()
+        ):
+            continue
+        node = {
+            "@type": mime.split("/")[0].capitalize() + "Object",
+            "encodingFormat": mime,
+            "contentUrl": quote(file.relative_to(OUTPUT_DIR).as_posix()),
+            "url": url,
+            "name": file.stem,
+        }
+        for source in (file.with_name(file.name + ".json"), file.with_suffix(".json")):
+            try:
+                if source.is_symlink() or source.stat().st_size > 8 * 1024 * 1024:
+                    continue
+                info = json.loads(source.read_bytes())
+            except (ValueError, OSError, RecursionError):
+                continue
+            if not isinstance(info, dict):
+                continue
+            for key, field in (
+                ("title", "name"),
+                ("description", "description"),
+                ("content", "caption"),
+                ("date", "datePublished"),
+                ("post_url", "url"),
+            ):
+                if isinstance(info.get(key), str) and info[key]:
+                    node[field] = info[key]
+            author = info.get("author") or info.get("uploader") or info.get("user")
+            if isinstance(author, dict):
+                author = author.get("name") or author.get("username")
+            if isinstance(author, str):
+                node["creator"] = {"@type": "Person", "name": author}
+            break
+        items.append(node)
+    if items:
+        write_text_atomic(
+            target,
+            json.dumps(
+                {
+                    "@context": "https://schema.org",
+                    "@type": "ItemList",
+                    "itemListElement": items,
+                },
+                ensure_ascii=False,
+            ),
+        )
+    else:
+        target.unlink(missing_ok=True)
 
 
 def save_gallery(
@@ -316,6 +380,7 @@ def main(url: str):
 
         cache = DownloadCache.for_media(OUTPUT_DIR, config, url)
         if reused := cache.restore():
+            save_media_graph(url)
             emit_archive_result_record(
                 "succeeded",
                 str(reused[0].relative_to(SNAP_DIR)),
@@ -336,6 +401,8 @@ def main(url: str):
 
         if success:
             status = "noresults" if output == "No gallery found" else "succeeded"
+            if status == "succeeded":
+                save_media_graph(url)
             # Success - emit ArchiveResult
             emit_archive_result_record(status, rel_output(output) or "")
             sys.exit(0)

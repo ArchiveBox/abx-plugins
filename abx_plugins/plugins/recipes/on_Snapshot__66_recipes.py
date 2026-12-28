@@ -124,6 +124,35 @@ def main(url: str):
         and recipe.get("instructions_list")
     ):
         return emit_archive_result_record("noresults", "No complete recipe")
+    # The native viewer can reuse a pointer, but independent readers need
+    # a complete recipe even if no embedded page graph was captured.
+    document = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "url": url,
+        "name": recipe["title"],
+        "recipeIngredient": recipe["ingredients"],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "text": text} for text in recipe["instructions_list"]
+        ],
+    }
+    for key, field in (
+        ("description", "description"),
+        ("image", "image"),
+        ("yields", "recipeYield"),
+        ("prep_time", "prepTime"),
+        ("cook_time", "cookTime"),
+        ("total_time", "totalTime"),
+    ):
+        if value := recipe.get(key):
+            if key.endswith("_time"):
+                if not isinstance(value, int):
+                    continue
+                value = f"PT{value}M"
+            document[field] = value
+    if recipe.get("author"):
+        document["author"] = {"@type": "Person", "name": recipe["author"]}
+    write_text_atomic(Path("recipe.jsonld"), json.dumps(document, ensure_ascii=False))
     recipe = recipe_output(recipe, output.parent / "jsonld/page.jsonld")
     write_text_atomic(
         Path("recipes.json"),

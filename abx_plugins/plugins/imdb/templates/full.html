@@ -12,7 +12,7 @@ render((entry, data, image) => {
     // IMDb sometimes entity-encodes plain text inside JSON-LD.
     const decode = text => String(text).replaceAll("&apos;", "'").replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
     const names = value => [value].flat().map(v => typeof v === "string" ? v : v?.name).filter(Boolean).map(decode);
-    const site = data["og:site_name"] || (URL.canParse(data.url) ? new URL(data.url).hostname.replace(/^www\./,"") : entry["@type"]);
+    const site = data.publisher?.name || (URL.canParse(data.url) ? new URL(data.url).hostname.replace(/^www\./,"") : entry["@type"]);
     const title = decode(entry.name);
     const copy = el("div");
     const rating = entry.aggregateRating;

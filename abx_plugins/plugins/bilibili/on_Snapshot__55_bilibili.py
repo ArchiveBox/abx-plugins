@@ -38,7 +38,7 @@ class Bilibili(_Markup):
 
 
 def supplement(post, meta):
-    description = meta("og:description")
+    description = meta("description")
     if "视频播放量" in description and "undefined" not in description:
         for label, field in (("视频播放量", "view_count"), ("点赞数", "like_count")):
             if match := re.search(label + r"\s*(\d+)", description):
