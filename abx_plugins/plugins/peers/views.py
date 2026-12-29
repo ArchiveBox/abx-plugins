@@ -3,7 +3,9 @@
 import hashlib
 import json
 import secrets
-import time
+from django.db import transaction
+from django.core.cache import caches
+from .app.models import Peer, Folder
 from copy import copy
 from pathlib import Path
 from urllib.parse import urlencode
@@ -19,8 +21,9 @@ from django.http import (
 from django.template import engines
 from django.urls import reverse
 
-from .protocol import ERRORS, exchange, lookup, receive
-from .state import hostname, listing, offer, profile, state
+from .app.protocol import ERRORS, exchange, lookup, receive
+from .app.protocol import credential_url, connect, fetch, PATH, QUERIES
+from .app.state import hostname, listing, offer, profile, state, METHODS
 
 ROOT = Path(__file__).parent
 
@@ -50,7 +53,7 @@ def endpoint(request, *, host):
             and int(request.META.get("CONTENT_LENGTH") or 0) <= 65536
             and len(request.body) <= 65536
         ):
-            return JsonResponse(receive(directory, json.loads(request.body)))
+            return JsonResponse(receive(directory, json.loads(request.body), request))
     except ERRORS:
         pass
     return HttpResponse(status=400)
@@ -76,42 +79,15 @@ def count(host, request, scope, query):
     return sum(n for _, _, n in counts)
 
 
-def refresh_counts(directory, host, request):
-    # Polling the page must not rerun every saved search every four seconds.
-    # A simultaneous edit always wins over an older count.
-    with state(directory) as data:
-        pending = {
-            k: p
-            for k, p in data["peers"].items()
-            if p.get("share")
-            and p["share"] != "none"
-            and p.get("counted", 0) < time.time() - 60
-        }
-    criteria = {(p["share"], p["query"]) for p in pending.values()}
-    totals = {
-        (scope, query): count(host, request, scope, query) for scope, query in criteria
-    }
-    if pending:
-        with state(directory) as current:
-            for key, previous in pending.items():
-                peer = current["peers"].get(key)
-                if peer and all(
-                    previous[k] == peer[k] for k in ("session", "share", "query")
-                ):
-                    peer.update(
-                        count=totals[peer["share"], peer["query"]],
-                        counted=time.time(),
-                    )
-
-
 def change(directory, request, host):
     args = request.POST
     action = args["action"]
     key = args.get("key")
     with state(directory) as data:
-        peer = data["peers"].get(key)
+        peer = Peer.objects.filter(pk=key).first() if key else None
         if action == "rename":
-            data["name"] = hostname(args["name"])
+            name = hostname(args["name"])
+            host.save_plugin_config(request, "peers", {"PEERS_NAME": name})
             return
         if action == "advertise":
             index = int(args["index"])
@@ -122,13 +98,13 @@ def change(directory, request, host):
                 raise ValueError("No tailnet detected.")
             if index not in (0, 1, 2):
                 raise ValueError
-            data["advertise"][index] = enabled
-            if index == 1:
-                data.update(renew=0, error="")
+            setting = METHODS[index]
+            host.save_plugin_config(request, "peers", {setting: enabled})
             return
     if action == "lookup":
         remote = lookup(args["url"], local=data.get("local", False))
-        if remote["key"] == data["key"] or remote["key"] in data["peers"]:
+        key = remote["key"]
+        if key == data["key"] or Peer.objects.filter(pk=key).exists():
             raise ValueError("This server is already listed.")
         return remote
     expected = {
@@ -139,59 +115,45 @@ def change(directory, request, host):
         "cancel": "sent",
         "decline": "incoming",
     }
-    if action not in expected or (peer and peer["state"]) != expected[action]:
+    if action not in expected or (peer and peer.status) != expected[action]:
         raise ValueError("This connection has changed. Refresh the page.")
     if action in ("remove", "cancel", "decline"):
         if peer is None:
             raise ValueError("Unknown peer.")
-        with state(directory) as current:
-            if current["peers"][key]["session"] != peer["session"]:
-                raise ValueError
-            del current["peers"][key]
-        # Revocation takes effect locally even if the peer is offline. Its
-        # next authenticated poll will also learn the session has ended.
-        if peer.get("url"):
+        if peer.addresses:
             try:
-                exchange(data, peer, peer["url"], "remove")
+                exchange(data, peer, peer.addresses[0], "remove")
             except ERRORS:
                 pass
+        peer.revoke()
         return
-    choice = offer(args["share"], args.get("query", ""), args.get("name", ""), 0)
-    choice["count"] = count(host, request, choice["share"], choice["query"])
-    choice["counted"] = time.time()
+    choice = offer(args["share"], args.get("query", ""), "", 0)
+    query = QUERIES.get(choice["share"], choice["query"])
     if action == "send":
-        target = data["discovered"].get(key)
+        target = data["discovered"].get(key, {})
         remote = lookup(
-            target["url"] if target else args["url"],
-            target["source"] if target else 2,
+            args.get("url") or target["url"],
+            target.get("source", 2),
             local=data.get("local", False),
         )
         if remote["key"] != key or key == data["key"]:
             raise ValueError("Server identity changed.")
-        remote.update(
-            choice,
-            state="sent",
-            session=secrets.token_hex(32),
-            requestedByPeer=False,
-            local=data.get("local", False),
-        )
-        reply, _ = exchange(data, remote, remote["url"], "invite")
-        if reply["state"] != "incoming":
+        url = credential_url(remote["url"], data)
+        # Reject invalid smart-folder predicates before sending an invitation.
+        if query:
+            Folder(rules={"query": query}, name="Shares").clean()
+        token = secrets.token_hex(16)
+        choice["count"] = count(host, request, choice["share"], choice["query"])
+        body = dict(**profile(data), action="invite", token=token, offer=choice)
+        reply = fetch(url + PATH, body, loopback=data.get("local", False))
+        if reply["state"] != "incoming" or reply["key"] != key:
             raise ValueError("Request was not accepted.")
-        with state(directory) as current:
-            if key in current["peers"]:
-                raise ValueError("This connection has changed.")
-            current["peers"][key] = remote
-        return
-    with state(directory) as current:
-        if peer and current["peers"][key]["session"] == peer["session"]:
-            current["peers"][key].update(
-                choice,
-                state="connected",
-                local=data.get("local", False),
-            )
-        else:
-            raise ValueError("This connection has changed.")
+        with transaction.atomic():
+            connect(reply, "sent", token, [url]).grant(query, request.user)
+    elif peer:
+        with transaction.atomic():
+            peer.status = "connected"
+            peer.grant(query, request.user)
 
 
 def admin(request, *, host):
@@ -232,8 +194,7 @@ def admin(request, *, host):
                 ),
             },
         )
-    if request.method == "GET" and user.is_superuser:
-        refresh_counts(directory, host, request)
+    caches["progress"].set("peers:measure", True, 10)
     with state(directory) as data:
         result = listing(data)
     if "data" in request.GET or request.method == "POST":

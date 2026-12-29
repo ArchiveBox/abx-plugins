@@ -1,5 +1,6 @@
 """Start one discovery worker alongside the web server, including with no tabs open."""
 
+import os
 import shlex
 import sys
 from functools import partial
@@ -12,13 +13,14 @@ def prepare(directory, bind, base, registry):
             [
                 sys.executable,
                 "-m",
-                __name__.rsplit(".", 1)[0] + ".discovery",
+                __name__.rsplit(".", 1)[0] + ".app.discovery",
                 directory,
                 bind,
                 base,
                 registry,
             ],
         ),
+        "environment": f'DJANGO_SETTINGS_MODULE="{os.environ["DJANGO_SETTINGS_MODULE"]}"',
         "autostart": "true",
         "autorestart": "true",
         "stopasgroup": "true",

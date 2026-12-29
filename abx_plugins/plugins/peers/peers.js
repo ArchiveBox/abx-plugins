@@ -17,6 +17,13 @@
   function render(data) {
     directoryAvailable = data.directoryAvailable
     peers = data.peers
+    for (const p of peers) {
+      p.received = p.remote?.count
+      p.offered = p.remote?.share
+      p.offeredQuery = p.remote?.query
+      p.addresses = (p.urls || []).map(url => ['', url, p.timings?.[url]])
+      p.lastAddress = p.addresses[0] || ['', '', null]
+    }
     localAddresses = data.addresses
     // The guide covers the whole row so disabled controls work with touch
     // and keyboard navigation, including when the tailnet disappears mid-session.
@@ -212,29 +219,19 @@
     copy.innerHTML = '<span></span>' + icon('copy')
     label.append(copy)
   }
-  // Renaming the local server must never disclose that name to an existing or new peer.
-  const serverId = $('serverId'),
-    copyId = serverId.querySelector('button')
-  serverId.querySelector('span').textContent = mine
-
-  let savedName = initial.name
-  nameEditor($('myId'), 'Edit server name', savedName, (value) => {
-    if (savedName !== value) {
-      api({ action: 'rename', name: value })
-        .then(() => (savedName = value))
-        .catch((error) => {
-          $('myId').textContent = savedName || mine
-          serverId.hidden = !savedName
-          ;(savedName ? serverId : $('myId').parentNode).append(copyId)
-          showError(error)
-        })
-    }
-    serverId.hidden = !value
-    ;(value ? serverId : $('myId').parentNode).append(copyId)
+  const copyId = $('serverId').querySelector('button')
+  nameEditor($('myId'), 'Edit server name', mine, (value) => {
+    if (value !== mine) api({ action: 'rename', name: value })
+      .then(() => location.reload())
+      .catch((error) => {
+        $('myId').textContent = mine
+        showError(error)
+      })
   })
+  $('myId').parentNode.append(copyId)
   restrictChanges($('overview'))
   let timer
-  const label = (p) => esc(p.alias || p.id)
+  const label = (p) => esc(p.id)
   const source = (p) => ['On the local network', 'Across the internet', 'Server URL', 'On your tailnet'][p.source]
   const action = (key, title, style = '', p) =>
     '<button class="' + style + '" data-action="' + key + '" data-id="' + (p?.key || '') + '">' + title + '</button>'
@@ -245,11 +242,9 @@
     icon('server') +
     '</div><div><div class="name">' +
     label(p) +
-    (inlineId && p.alias ? ' <small class="rowId">' + p.id + '</small>' : '') +
     '</div><div class="sub">' +
     (p.version ? '<span class="version">' + esc(p.version) + '</span>' : '') +
     '<span>' +
-    (p.alias && !inlineId ? p.id + ' · ' : '') +
     info +
     '</span></div></div></div>'
   const statusOrder = ['incoming', 'sent', 'connected', 'available']
@@ -335,7 +330,7 @@
       peerTotal(incoming ? p.received : null, false) +
       '</td>' +
       '<td class="as">' +
-      (outgoing ? '<span class="shownAs">' + esc(p.shownAs || mine) + '</span>' : '<span class="unknown">—</span>') +
+      (outgoing ? '<span class="shownAs">' + esc(mine) + '</span>' : '<span class="unknown">—</span>') +
       '</td>' +
       '<td class="controls"><div>' +
       controls +
@@ -516,7 +511,7 @@
         block = document.createElement('section')
         block.className = 'addresses'
         block.setAttribute('aria-live', 'polite')
-        block.setAttribute('aria-label', side === 'local' ? 'Your server' : p.alias || p.id)
+        block.setAttribute('aria-label', side === 'local' ? 'Your server' : p.id)
         card.append(block)
       }
       block.innerHTML =
@@ -529,7 +524,7 @@
     const warning =
       '<span class="shareWarning">' +
       icon('warning') +
-      '<span><strong>Warning: Full admin access.</strong> Only use this option if you personally own both servers!</span></span>'
+      '<span><strong>Warning: Includes private snapshots.</strong> Only use this option if you personally own both servers!</span></span>'
     const choices = shareOptions
       .map(
         ([value, title]) =>
@@ -559,7 +554,7 @@
       '">' +
       choices +
       '</fieldset></section>'
-    const count = hasOffer
+    const count = hasOffer && p.received != null
       ? '<span class="shareCount received">' + snapshotCount(p.received) + '</span>'
       : '<span class="pending">' + icon('clock') + '</span>'
     // Until the peer replies, every option is unchecked, including “No data”.
@@ -594,13 +589,13 @@
       offer +
       '</fieldset></section>'
     // Keep the requester first in both visual and reading order, including after approval.
-    const right = hasOffer && p.requestedByPeer
+    const right = p.state === 'incoming'
     const arrow = (cls) =>
       '<svg class="' +
       cls +
       '" aria-hidden="true" viewBox="0 0 86 22" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M2 11H83M74 3l9 8-9 8"/></svg>'
     const oursArrow = arrow('fromUs' + (right ? ' back' : ''))
-    const theirsArrow = hasOffer && p.offered !== 'none' ? arrow('fromPeer' + (right ? '' : ' back')) : ''
+    const theirsArrow = hasOffer && p.offered && p.offered !== 'none' ? arrow('fromPeer' + (right ? '' : ' back')) : ''
     const bridge =
       '<div id="arrows" aria-hidden="true">' + (right ? theirsArrow + oursArrow : oursArrow + theirsArrow) + '</div>'
     return '<div class="exchange">' + (right ? theirs + bridge + ours : ours + bridge + theirs) + '</div>'
@@ -694,8 +689,6 @@
     if (edit) {
       showAddresses(p)
     }
-    // Keep edits local to this dialog until the user sends, approves or saves this connection.
-    nameEditor(modal.querySelector('.local .name'), 'Edit name shown to ' + label(p), p.shownAs)
     restrictChanges(modal)
   }
 
@@ -744,7 +737,7 @@
       if (cancel) input.value = name.textContent
       if (!checkHostname(input)) return false
       const value = input.value.toLowerCase()
-      input.value = value === mine ? '' : value
+      input.value = value
       name.textContent = input.value || mine
       editing(false)
       onChange?.(input.value)
@@ -809,12 +802,6 @@
         case 'send':
         case 'accept':
         case 'save': {
-          const hostname = modal.querySelector('.localName input')
-          if (!checkHostname(hostname)) {
-            hostname.focus()
-            return
-          }
-          const name = hostname.value.toLowerCase()
           const share = modal.querySelector('[name=share]:checked').value
           const query = share === 'specific' ? $('share-query').value.trim() : ''
           if (share === 'specific' && !query) {
@@ -824,7 +811,7 @@
             return
           }
 
-          await api({ action: a, key: p.key, name: name === mine ? '' : name, share, query, url: p.url || '' })
+          await api({ action: a, key: p.key, share, query, url: p.url || '' })
           finish({ accept: 'Connected to ' + p.id, send: 'Request sent to ' + p.id, save: 'Connection updated' }[a])
           break
         }

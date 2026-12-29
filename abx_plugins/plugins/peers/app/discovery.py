@@ -1,5 +1,8 @@
 """Browse DNS-SD, renew opt-in advertisements and refresh approved peers."""
 
+import django
+from django.db import transaction
+from django.utils import timezone
 import logging
 import signal
 import socket
@@ -16,8 +19,9 @@ import dns.name
 import psutil
 from zeroconf import ServiceBrowser, ServiceInfo, ServiceListener, Zeroconf
 
-from .protocol import ERRORS, apply, exchange, fetch, identify, lookup, origin
-from .state import profile, state
+from .protocol import ERRORS, exchange, fetch, identify, lookup, origin, remember
+from django.core.cache import caches
+from .state import profile, state, live, identity
 
 from .tailnet import SERVICE, Tailnet, tailscale_ip
 
@@ -106,41 +110,40 @@ class Listener(ServiceListener):
 
 
 def sync(directory, data, peer, measure):
-    key = peer["key"]
-    discovered = data["discovered"].get(key, {})
-    urls = [
-        peer.get("url"),
-        discovered.get("url"),
-        *(url for _, url, _ in peer.get("addresses", [])),
-    ]
-    # A peer can roam while disconnected. Bind every reply to its original
-    # key and request, even when the address came from a fresh announcement.
+    from .models import Peer
+
     timings = {}
-    for url in dict.fromkeys(filter(None, urls)):
+    for url in peer.addresses:
         try:
             remote, ms = exchange(data, peer, url)
-            if remote["state"] == "gone":
-                with state(directory) as current:
-                    if current["peers"].get(key, {}).get("session") == peer["session"]:
-                        del current["peers"][key]
+            if not timings and remote["state"] == "gone":
+                peer.revoke()
                 return
             timings[url] = ms
-            with state(directory) as current:
-                row = current["peers"].get(key)
-                if not row or row["session"] != peer["session"]:
+            if remote["state"] == "connected" and len(timings) == 1:
+                remember(remote)
+                urls = [origin(u) for u in remote["addresses"][:16]]
+                urls = list(dict.fromkeys([url, *urls]))
+                # Heartbeats must not rewrite a connection on every poll.
+                seen = peer.last_seen.timestamp() if peer.last_seen else 0
+                same = urls == peer.addresses and remote["id"] == peer.name
+                if same and not measure and time.time() - seen < 20:
                     return
-                apply(row, remote)
-                if row["state"] == "connected":
-                    best = min(timings, key=timings.__getitem__)
-                    row["url"] = best
-                    row["lastAddress"] = ["", best, timings[best]]
-                    for addr in row["addresses"]:
-                        if addr[1] in timings:
-                            addr[2] = timings[addr[1]]
+                with transaction.atomic():
+                    current = Peer.objects.get(pk=peer.pk, user_id=peer.user_id)
+                    if current.name != remote["id"]:
+                        current.rename(remote["id"])
+                    current.status = "connected"
+                    current.last_seen = timezone.now()
+                    current.version = remote["version"]
+                    current.addresses = urls
+                    current.save()
             if not measure:
                 return
         except ERRORS:
             continue
+    if measure:
+        caches["progress"].set("latency:" + peer.pk.hex, timings, 40)
 
 
 def browse_dns(registry):
@@ -226,6 +229,10 @@ def advertise(directory, registry, data):
 
 
 def main(directory, bind, base, registry):
+    django.setup()
+    from .models import Peer
+
+    live.update(discovered={}, addresses=[])
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     listener = Listener(directory)
     tailnet = Tailnet()
@@ -233,6 +240,7 @@ def main(directory, bind, base, registry):
     local = host in ("127.0.0.1", "localhost", "::1")
     zc = Zeroconf(interfaces=["127.0.0.1"]) if local else Zeroconf()
     with state(directory) as data:
+        data.update(identity())
         data.pop("directoryAvailable", None)
         data["tailnetUrl"] = ""
         data["discovered"] = {}
@@ -246,8 +254,13 @@ def main(directory, bind, base, registry):
             while not stop.is_set():
                 now = time.time()
                 addresses, lan, public = interfaces(bind, base)
+                config = identity()
                 with state(directory) as data:
+                    if data["advertise"] != config["advertise"]:
+                        data["renew"] = 0
                     data.update(
+                        config,
+                        members=list(tailnet.members),
                         addresses=addresses,
                         local=local,
                         public=public,
@@ -260,15 +273,18 @@ def main(directory, bind, base, registry):
                         for k, p in data["discovered"].items()
                         if p["source"] == 0 or p["expires"] > now
                     }
+                    # Registration secrets are derived locally, never cached.
+                    public_data = {k: v for k, v in data.items() if k != "registration"}
+                    caches["progress"].set("peers:discovery", public_data, 15)
                 tailnet.update(directory, addresses, data["advertise"][2])
                 if not data["advertise"][0]:
                     lan = []
-                if lan != last:
+                if (lan, data["id"]) != last:
                     if announced:
                         zc.unregister_service(announced)
                         announced = None
                     if lan:
-                        name = data["id"] + "-" + data["key"][:8]
+                        name = data["id"][:52] + "-" + data["key"][:8]
                         announced = ServiceInfo(
                             SERVICE,
                             name + "." + SERVICE,
@@ -280,7 +296,7 @@ def main(directory, bind, base, registry):
                             other_ttl=30,
                         )
                         zc.register_service(announced)
-                    last = lan
+                    last = lan, data["id"]
                 for key, job in list(jobs.items()):
                     if job.done():
                         job.result()
@@ -299,16 +315,18 @@ def main(directory, bind, base, registry):
                         registry,
                         data,
                     )
-                for key, peer in data["peers"].items():
-                    if key not in jobs and peer["state"] in ("connected", "sent"):
+                viewing = caches["progress"].get("peers:measure")
+                for peer in Peer.objects.exclude(status="incoming"):
+                    key = peer.pk.hex
+                    if key not in jobs and peer.addresses:
                         jobs[key] = pool.submit(
                             sync,
                             directory,
                             data,
                             peer,
-                            now >= measure,
+                            now >= measure and viewing,
                         )
-                if now >= measure:
+                if now >= measure and viewing:
                     measure = now + 25
                 stop.wait(4)
     finally:
