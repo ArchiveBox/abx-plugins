@@ -1,29 +1,12 @@
-"""Exchange private DNS-SD announcements between ArchiveBox servers on Tailscale."""
+"""Identify addresses served on the local Tailscale interface."""
 
 import json
 import shutil
-import socket
 import subprocess
-import time
 from ipaddress import ip_address, ip_network
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from dns.flags import AA, QR
-import dns.exception
-import dns.message
-import dns.rdatatype
-import dns.rrset
-from dns.rdtypes.IN.SRV import SRV
-from dns.rdtypes.ANY.TXT import TXT
-
-from .protocol import identify
-from .state import profile, state
-
-# Multicast doesn't cross Tailscale. Send unsolicited DNS-SD answers on
-# ArchiveBox's UDP port, leaving the OS mDNS responder on 5353 alone.
-PORT = 5797
-SERVICE = "_archivebox._tcp.local."
 RANGES = (ip_network("100.64.0.0/10"), ip_network("fd7a:115c:a1e0::/48"))
 
 
@@ -84,130 +67,3 @@ def status(addresses):
         return candidates[local], members
     except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
         return "", set()
-
-
-def announcement(data, url, ttl):
-    parts = urlsplit(url)
-    name = data["id"] + "-" + data["key"][:8]
-    instance = name + "." + SERVICE
-    packet = dns.message.Message(id=0)
-    packet.flags = int(QR | AA)
-    packet.answer = [
-        dns.rrset.from_text(SERVICE, ttl, "IN", "PTR", instance),
-        dns.rrset.from_text(
-            instance,
-            ttl,
-            "IN",
-            "SRV",
-            f"0 0 {parts.port or 80} {name}.local.",
-        ),
-        dns.rrset.from_text(
-            instance,
-            ttl,
-            "IN",
-            "TXT",
-            " ".join(f'"{k}={v}"' for k, v in profile(data).items()),
-        ),
-    ]
-    return packet.to_wire()
-
-
-def read_announcement(packet, ip):
-    answers = dns.message.from_wire(packet).answer
-    srv = next(
-        rr
-        for rr in answers
-        if rr.rdtype == dns.rdatatype.SRV and rr.name.to_text().endswith("." + SERVICE)
-    )
-    txt = next(
-        rr for rr in answers if rr.name == srv.name and rr.rdtype == dns.rdatatype.TXT
-    )
-    service = next(value for value in srv if isinstance(value, SRV))
-    props = next(value for value in txt if isinstance(value, TXT))
-    identity = identify(dict(pair.decode().split("=", 1) for pair in props.strings))
-    if not service.port:
-        raise ValueError("Invalid port")
-    # The tailnet authenticates the datagram's source. Never trust a URL or
-    # DNS target in its payload to direct a request to another host.
-    host = f"[{ip}]" if ":" in ip else ip
-    return dict(
-        **identity,
-        url=f"http://{host}:{service.port}",
-        source=3,
-        state="available",
-        expires=time.time() + min(srv.ttl, 30),
-    )
-
-
-class Tailnet:
-    def __init__(self):
-        self.sock = None
-        self.url = ""
-        self.members = set()
-        self.next_update = 0
-        self.advertising = False
-
-    def close(self):
-        if self.sock:
-            self.sock.close()
-            self.sock = None
-        self.url = ""
-        self.advertising = False
-
-    def update(self, directory, addresses, enabled, *, browse):
-        now = time.time()
-        if now >= self.next_update or enabled != self.advertising and self.sock:
-            self.next_update = now + 12
-            url, self.members = status(addresses)
-            if url != self.url:
-                self.close()
-                if url:
-                    ip = ip_address(urlsplit(url).hostname or "")
-                    sock = socket.socket(
-                        socket.AF_INET6 if ip.version == 6 else socket.AF_INET,
-                        socket.SOCK_DGRAM,
-                    )
-                    try:
-                        sock.bind((str(ip), PORT))
-                        sock.setblocking(False)
-                        self.sock = sock
-                        self.url = url
-                    except OSError:
-                        sock.close()
-            with state(directory) as data:
-                data["tailnetUrl"] = self.url
-            if self.sock and (enabled or self.advertising):
-                packet = announcement(data, url, 30 if enabled else 0)
-                for address in self.members:
-                    try:
-                        self.sock.sendto(packet, (address, PORT))
-                    except OSError:
-                        continue
-                self.advertising = enabled
-        if not browse or not self.sock:
-            return
-        # Limit each batch so a busy tailnet cannot starve connection updates.
-        for _ in range(128):
-            try:
-                packet, source = self.sock.recvfrom(1500)
-            except OSError:
-                break
-            if source[0] not in self.members:
-                continue
-            try:
-                remote = read_announcement(packet, source[0])
-            except (
-                dns.exception.DNSException,
-                StopIteration,
-                ValueError,
-                TypeError,
-                KeyError,
-            ):
-                continue
-            key = remote["key"]
-            with state(directory) as data:
-                if (
-                    key != data["key"]
-                    and data["discovered"].get(key, {}).get("source") != 0
-                ):
-                    data["discovered"][key] = remote

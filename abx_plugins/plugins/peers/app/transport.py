@@ -1,4 +1,4 @@
-"""Bounded HTTP transport shared by the discovery worker and registry."""
+"""Bounded HTTP transport for direct peer requests."""
 
 import http.client
 import json
@@ -15,7 +15,6 @@ def fetch(
     *,
     public=False,
     loopback=False,
-    method=None,
     token=None,
     on_row=None,
 ):
@@ -65,7 +64,7 @@ def fetch(
         if token:
             headers["Authorization"] = "Bearer " + token
         conn.request(
-            method or ("POST" if body else "GET"),
+            "POST" if body else "GET",
             parts.path,
             json.dumps(body) if body else None,
             headers,

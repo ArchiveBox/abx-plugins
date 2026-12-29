@@ -350,7 +350,7 @@
         ? 'No peers found.'
         : 'Unable to fetch peer server list via mDNS, is the internet disconnected?'
     const rows = visible.map(peerRow).join('') || '<tr><td colspan="6" class="empty">' + empty + '</td></tr>'
-    // Leave focus and in-progress button clicks intact on periodic checks.
+    // Leave focus and in-progress button clicks intact when discovery finishes.
     if (rows !== lastRows) {
       hideAddressTip()
       list.innerHTML = rows
@@ -367,9 +367,9 @@
     refreshAvailable()
   }
 
-  setInterval(() => {
+  document.addEventListener('visibilitychange', () => {
     if (!document.hidden) api().catch(showError)
-  }, 4000)
+  })
   function openPanel(title, body, buttons = '') {
     hidePermissionTip()
     hideAddressTip()
@@ -898,4 +898,5 @@
   })
 
   render(initial)
+  api().catch(showError)
 })()

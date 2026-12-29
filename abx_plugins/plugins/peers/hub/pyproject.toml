@@ -1,5 +1,0 @@
-[project]
-name = "archivebox-peers"
-version = "0.1.0"
-requires-python = ">=3.13"
-dependencies = ["gunicorn==27.0.1", "dnspython==2.9.2"]

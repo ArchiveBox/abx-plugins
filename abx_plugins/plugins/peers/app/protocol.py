@@ -17,7 +17,7 @@ from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 
-from ..hub.transport import fetch
+from .transport import fetch
 from .state import HEX, hostname, offer, profile, state
 
 PATH = "/peers/v1/"
@@ -251,8 +251,18 @@ def update(peer, remote, *, used=None):
     peer.save(force_update=True)
 
 
+def routes(data, peer):
+    yield from peer.addresses
+    if peer.status == "connected":
+        from .discovery import resolve
+
+        for url in resolve(data, peer):
+            if url not in peer.addresses:
+                yield url
+
+
 def notify(peer, data, action):
-    for url in peer.addresses:
+    for url in routes(data, peer):
         try:
             # A callback address in an invitation is untrusted until the
             # corresponding service identifies itself to the approving admin.

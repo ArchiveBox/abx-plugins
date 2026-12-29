@@ -29,17 +29,22 @@ def authorize_snapshot_replay(access, snapshot):
 
 
 def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
-    from .protocol import ERRORS, exchange, state
+    from .protocol import ERRORS, exchange, routes, state
     from .models import Peer
 
     admin = user.is_superuser
     rows = SimpleQueue()
     directory = settings.ARCHIVEBOX_HOST.request_config()["DATA_DIR"]
     with state(directory) as current:
-        # Release the discovery lock before starting network requests.
         data = current.copy()
 
     def search(peer):
+        try:
+            run_search(peer)
+        finally:
+            connections.close_all()
+
+    def run_search(peer):
         received = False
 
         def publish(row):
@@ -66,7 +71,7 @@ def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
                 )
                 rows.put(hit)
 
-        for url in peer.addresses:
+        for url in routes(data, peer):
             if stop_event.is_set():
                 return
             try:
@@ -80,19 +85,15 @@ def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
                     mode=search_mode,
                 )
                 if url != peer.addresses[0]:
-                    # A concurrent edit or disconnect wins. Discovery records
-                    # must never become destinations for an existing API key.
-                    try:
-                        Peer.objects.filter(
-                            pk=peer.pk,
-                            status="connected",
-                            addresses=peer.addresses,
-                        ).update(
-                            addresses=[url, *(u for u in peer.addresses if u != url)],
-                            last_seen=timezone.now(),
-                        )
-                    finally:
-                        connections.close_all()
+                    # A concurrent edit or disconnect wins over this search.
+                    Peer.objects.filter(
+                        pk=peer.pk,
+                        status="connected",
+                        addresses=peer.addresses,
+                    ).update(
+                        addresses=[url, *(u for u in peer.addresses if u != url)],
+                        last_seen=timezone.now(),
+                    )
                 return
             except ERRORS:
                 # Retrying a partial stream on another interface duplicates hits.

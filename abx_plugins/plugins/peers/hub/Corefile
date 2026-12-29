@@ -1,6 +1,0 @@
-{$PEERS_DOMAIN}:1053 {
-    errors
-    file /status/zone {
-        reload 1s
-    }
-}

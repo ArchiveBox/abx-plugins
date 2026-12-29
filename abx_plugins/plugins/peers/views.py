@@ -1,10 +1,8 @@
 """Django admin UI and the separate, cookie-independent peer endpoint."""
 
-import hashlib
 import json
 import secrets
 from django.db import transaction
-from django.core.cache import caches
 from .app.models import Peer, Folder
 from copy import copy
 from pathlib import Path
@@ -40,12 +38,7 @@ def endpoint(request, *, host):
     directory = directory_for(host, request)
     if request.method == "GET":
         with state(directory) as data:
-            result = profile(data)
-            if data["advertise"][1] or data.get("published"):
-                result["registration"] = hashlib.sha256(
-                    data["registration"].encode(),
-                ).hexdigest()
-        return JsonResponse(result)
+            return JsonResponse(profile(data))
     if request.method != "POST":
         return HttpResponseNotAllowed(["GET", "POST"])
     try:
@@ -229,8 +222,15 @@ def admin(request, *, host):
         if entry:
             with state(directory) as data:
                 measure(data, entry)
-    caches["progress"].set("peers:browse", True, 6)
     with state(directory) as data:
+        if (
+            request.method == "GET"
+            and "data" in request.GET
+            and "measure" not in request.GET
+        ):
+            from .app.discovery import browse
+
+            browse(data)
         result = listing(data)
     if "data" in request.GET or request.method == "POST":
         return JsonResponse(result)

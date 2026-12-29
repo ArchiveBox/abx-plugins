@@ -1,36 +1,21 @@
-# Never enable public registration implicitly on an existing Hub.
+# A delegation and a public address for ns-peers.archivebox.io are required.
 x-hub-opt-in: true
-x-service: &service
-  build: .
-  user: "911:911"
-  restart: unless-stopped
-  environment:
-    PEERS_DOMAIN: ${PEERS_DOMAIN:?Set the public DNS-SD browsing domain}
-  read_only: true
-  tmpfs: [/tmp]
-  cap_drop: [ALL]
-  security_opt: [no-new-privileges:true]
-  cpus: 0.5
-  mem_limit: 128m
-  pids_limit: 32
-
 services:
-  peers:
-    <<: *service
-    labels:
-      org.opencontainers.image.title: ArchiveBox peers
-    volumes:
-      - ${HUB_DATA_DIR:-./data}/peers/registry:/data
-      - ${HUB_DATA_DIR:-./data}/peers/status:/status:ro
-    ports:
-      - name: peers
-        target: 8080
-        published: "5790"
-        app_protocol: http
   peers-dns:
-    <<: *service
-    command: ["uv", "run", "--no-sync", "-m", "hub.publish"]
+    image: cznic/knot:3.5@sha256:e0a345a681c71aef0b680db4139ad56882ef21303ce7df0f1cac12d157301cfe
+    command: ["sh", "-ec", "cp -n /etc/knot/peers.archivebox.io.zone /data/peers.zone && chown knot:knot /data /data/peers.zone && exec knotd -c /etc/knot/knot.conf"]
+    restart: unless-stopped
+    ports:
+      - "${PEERS_DNS_BIND:?Set the authoritative DNS address}:53:1053/udp"
+      - "${PEERS_DNS_BIND:?Set the authoritative DNS address}:53:1053/tcp"
     volumes:
-      - ${HUB_DATA_DIR:-./data}/peers/registry:/data:ro
-      - ${HUB_DATA_DIR:-./data}/peers/status:/status
-      - ${HUB_DATA_DIR:-./data}/peers/cloudflare:/run/cloudflare:ro
+      - ./knot.conf:/etc/knot/knot.conf:ro
+      - ./peers.archivebox.io.zone:/etc/knot/peers.archivebox.io.zone:ro
+      - peers-dns:/data
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 192m
+    pids_limit: 64
+
+volumes:
+  peers-dns:

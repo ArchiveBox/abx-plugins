@@ -1,7 +1,5 @@
-"""Publish enabled DNS-SD announcements and browse while the Peers page is open."""
+"""Browse on demand and publish DNS-SD when the local configuration changes."""
 
-import django
-from django.conf import settings
 import logging
 import signal
 import socket
@@ -12,22 +10,20 @@ from ipaddress import ip_address
 from threading import Event
 from urllib.parse import urlsplit
 
+import django
 import dns.exception
-import dns.resolver
-import dns.name
 import psutil
+from django.conf import settings
+from django.core.cache import caches
 from zeroconf import ServiceBrowser, ServiceInfo, ServiceListener, Zeroconf
 
-from .protocol import ERRORS, fetch, identify, lookup, origin, credential_url, PATH
-from django.core.cache import caches
-from .state import profile, state, live, identity
+from . import dnssd, tailnet
+from .protocol import ERRORS, fetch, identify, origin, credential_url, PATH
+from .state import profile, identity
+from .tailnet import tailscale_ip
 
-from .tailnet import SERVICE, Tailnet, tailscale_ip
-
+SERVICE = "_archivebox._tcp.local."
 stop = Event()
-# The supervisor can outlive an admin config change. Cancel queued work
-# and stop multi-address lookups when the current discovery cycle ends.
-paused = Event()
 
 
 def interfaces(bind, base):
@@ -72,45 +68,6 @@ def interfaces(bind, base):
     return addresses, lan, canonical if canonical.startswith("https://") else ""
 
 
-class Listener(ServiceListener):
-    def __init__(self, directory):
-        self.directory = directory
-        self.keys = {}
-
-    def add_service(self, zc, type_, name):
-        info = zc.get_service_info(type_, name, timeout=1500)
-        if not info:
-            return
-        try:
-            props = info.decoded_properties
-            remote = identify(props)
-            url = origin(props["url"])
-            if urlsplit(url).hostname not in info.parsed_addresses():
-                return
-            key = remote["key"]
-            with state(self.directory) as data:
-                if key != data["key"]:
-                    self.keys[name] = key
-                    data["discovered"][key] = dict(
-                        **remote,
-                        url=url,
-                        source=0,
-                        state="available",
-                        expires=time.time() + info.other_ttl,
-                    )
-        except ERRORS:
-            return
-
-    def update_service(self, zc, type_, name):
-        self.add_service(zc, type_, name)
-
-    def remove_service(self, zc, type_, name):
-        key = self.keys.pop(name, None)
-        with state(self.directory) as data:
-            if data["discovered"].get(key, {}).get("source") == 0:
-                del data["discovered"][key]
-
-
 def measure(data, peer):
     # Opening Manage is the only reason to time alternate addresses. A
     # read-only request must never modify the connection or its grants.
@@ -131,234 +88,167 @@ def measure(data, peer):
     caches["progress"].set("latency:" + peer.pk.hex, times, 300)
 
 
-def browse_dns(registry):
-    # A published lease can still be found via DNS-SD during a registry
-    # outage. Only follow instance names in this service's namespace.
-    service = dns.name.from_text(
-        "_archivebox._tcp." + urlsplit(registry).hostname + ".",
-    )
-    targets = set()
-    for record in list(dns.resolver.resolve(service, "PTR", lifetime=3))[:32]:
-        if paused.is_set():
-            break
-        if not record.target.is_subdomain(service):
-            continue
+class Listener(ServiceListener):
+    def __init__(self, data):
+        self.data = data
+
+    def add_service(self, zc, type_, name):
+        info = zc.get_service_info(type_, name, timeout=1000)
+        if not info:
+            return
         try:
-            for server in dns.resolver.resolve(record.target, "SRV", lifetime=3):
-                targets.add(
-                    f"{server.target.to_text(omit_final_dot=True)}:{server.port}",
+            remote = identify(info.decoded_properties)
+            url = origin(info.decoded_properties["url"])
+            ip = urlsplit(url).hostname
+            if ip not in info.parsed_addresses():
+                return
+            source = 3 if ip in self.data.get("members", ()) else 0
+            if remote["key"] != self.data["key"]:
+                self.data["discovered"][remote["key"]] = dict(
+                    **remote,
+                    url=url,
+                    source=source,
+                    state="available",
                 )
-        except dns.exception.DNSException:
-            continue
-    return targets
+        except ERRORS:
+            return
+
+    update_service = add_service
+
+    def remove_service(self, zc, type_, name):
+        pass
 
 
-def internet(directory, registry):
-    reachable = False
-    targets = set()
-    try:
-        directory_info = fetch(registry, public=True)
-        leases = directory_info["leases"]
-        if isinstance(leases, dict) and directory_info.get("publisher_healthy"):
-            targets = {
-                address
-                for address, expiry in list(leases.items())[:32]
-                if expiry > time.time()
-            }
-            reachable = True
-    except ERRORS:
-        logging.debug("Peer directory unavailable", exc_info=True)
-    if not reachable and not paused.is_set():
+def browse(data):
+    # LAN replies arrive asynchronously. Give the initial multicast query
+    # time to finish even when the WAN resolver answers immediately.
+    data["discovered"] = {}
+    local = data.get("local", False)
+    with Zeroconf(interfaces=["127.0.0.1"]) if local else Zeroconf() as zc:
+        browser = ServiceBrowser(zc, SERVICE, Listener(data))
+        started = time.monotonic()
         try:
-            targets = browse_dns(registry)
-            reachable = bool(targets)
-        except dns.exception.DNSException:
-            logging.debug("Peer DNS-SD unavailable", exc_info=True)
-    with state(directory) as data:
-        data["directoryAvailable"] = reachable
-    # DNS already keeps the hostname current. Resolve only newly advertised
-    # services for display, never refresh connected servers individually.
-    from .models import Peer
+            for item in dnssd.browse():
+                if item["key"] != data["key"]:
+                    data["discovered"].setdefault(item["key"], item)
+            data["directoryAvailable"] = True
+        except (OSError, dns.exception.DNSException):
+            data["directoryAvailable"] = False
+        finally:
+            stop.wait(max(0, 1 - (time.monotonic() - started)))
+            browser.cancel()
+    caches["progress"].set(
+        "peers:browse", (data["discovered"], data["directoryAvailable"]), 60
+    )
 
-    known = {
-        url for urls in Peer.objects.values_list("addresses", flat=True) for url in urls
+
+def resolve(data, peer):
+    # Only called after the known routes failed. An unauthenticated service
+    # record must never redirect a bearer token to an unrelated TLS host.
+    name = dnssd.service_name(peer.name, peer.pk.hex)
+    hosts = {
+        urlsplit(url).hostname for url in peer.addresses if url.startswith("https://")
     }
-    urls = set()
-    for address in targets:
+    if hosts:
         try:
-            urls.add(origin("https://" + address))
-        except ERRORS:
-            continue
-    with state(directory) as data:
-        for record in data["discovered"].values():
-            if record["source"] == 1 and record["url"] in urls:
-                record["expires"] = time.time() + 30
-                known.add(record["url"])
-    for url in sorted(urls - known):
-        if paused.is_set() or not caches["progress"].get("peers:browse"):
-            break
-        try:
-            remote = lookup(url, 1)
-            with state(directory) as data:
-                key = remote["key"]
-                if key != data["key"] and data["discovered"].get(key, {}).get(
-                    "source",
-                ) not in (0, 3):
-                    data["discovered"][key] = remote
-        except ERRORS:
-            continue
+            for url in dnssd.resolve(
+                name + "." + dnssd.SERVICE.to_text(), dnssd.authority()
+            ):
+                if urlsplit(url).hostname in hosts:
+                    yield url
+        except (OSError, dns.exception.DNSException):
+            pass
+    if data.get("local") or data.get("members"):
+        with (
+            Zeroconf(interfaces=["127.0.0.1"]) if data.get("local") else Zeroconf()
+        ) as zc:
+            info = zc.get_service_info(SERVICE, name + "." + SERVICE, timeout=1500)
+            if info and info.decoded_properties.get("key") == peer.pk.hex:
+                for ip in info.parsed_addresses():
+                    if ip in data.get("members", ()) or (
+                        data.get("local") and ip == "127.0.0.1"
+                    ):
+                        yield f"http://{'[' + ip + ']' if ':' in ip else ip}:{info.port}"
 
 
-def advertise(directory, registry, data):
-    enabled = data["advertise"][1]
-    url = urlsplit(data.get("published") or data.get("public", ""))
-    if not url.hostname:
-        return
-    try:
-        result = fetch(
-            f"{registry}/{url.hostname}/{url.port or 443}",
-            method="PUT" if enabled else "DELETE",
-            token=data["registration"],
-            public=True,
-        )
-        with state(directory) as current:
-            current.update(
-                published=url.geturl() if enabled else "",
-                renew=result["expires"] - 600 if enabled else 0,
-                error="",
-            )
-    except ERRORS:
-        with state(directory) as current:
-            current.update(
-                error="Could not update internet advertising.",
-                renew=time.time() + 60,
-            )
-
-
-def main(directory, bind, base, registry):
+def main(directory, bind, base):
     django.setup()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    while not stop.is_set():
-        # ArchiveBox resolves persisted values and environment overrides. A
-        # raw config string like "False" would be truthy in Python.
-        if settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]:
-            discover(directory, bind, base, registry)
-        else:
-            stop.wait(4)
-
-
-def discover(directory, bind, base, registry):
-    paused.clear()
-    live.update(discovered={}, addresses=[])
-    listener = Listener(directory)
-    tailnet = Tailnet()
-    host = bind.rsplit(":", 1)[0].strip("[]")
-    local = host in ("127.0.0.1", "localhost", "::1")
-    zc = Zeroconf(interfaces=["127.0.0.1"]) if local else Zeroconf()
-    with state(directory) as data:
-        data.update(identity())
-        data.pop("directoryAvailable", None)
-        data["tailnetUrl"] = ""
-        data["discovered"] = {}
-    browser = None
-    jobs = {}
-    announced = None
-    last = None
-    scan = 0
+    local = bind.rsplit(":", 1)[0].strip("[]") in ("127.0.0.1", "localhost", "::1")
+    announced = []
+    published = previous = None
     try:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            while not stop.is_set():
-                now = time.time()
-                addresses, lan, public = interfaces(bind, base)
-                config = identity()
-                with state(directory) as data:
-                    if data["advertise"] != config["advertise"]:
-                        data["renew"] = 0
-                    data.update(
-                        config,
-                        members=list(tailnet.members),
-                        addresses=addresses,
-                        local=local,
-                        public=public,
-                        lanUrl=lan[0] if lan else "",
-                    )
-                    # Zeroconf refreshes unchanged records silently. Its removal
-                    # callback, not the initial record TTL, ends a LAN listing.
-                    data["discovered"] = {
-                        k: p
-                        for k, p in data["discovered"].items()
-                        if p["source"] == 0 or p["expires"] > now
-                    }
-                    # Registration secrets are derived locally, never cached.
-                    public_data = {k: v for k, v in data.items() if k != "registration"}
-                    caches["progress"].set("peers:discovery", public_data, 15)
-                # Keep publishing this server independently of any open tabs.
-                # The page's existing refresh is the only trigger for browsing.
-                viewing = bool(caches["progress"].get("peers:browse"))
-                tailnet.update(
-                    directory,
-                    addresses,
-                    data["advertise"][2],
-                    browse=viewing,
-                )
-                if not data["advertise"][0]:
-                    lan = []
-                if (lan, data["id"]) != last:
-                    if announced:
-                        zc.unregister_service(announced)
-                        announced = None
-                    if lan:
-                        name = data["id"][:52] + "-" + data["key"][:8]
-                        announced = ServiceInfo(
-                            SERVICE,
-                            name + "." + SERVICE,
-                            port=int(bind.rsplit(":", 1)[1]),
-                            server=name + ".local.",
-                            parsed_addresses=[urlsplit(url).hostname for url in lan],
-                            properties=dict(profile(data), url=lan[0]),
-                            host_ttl=30,
-                            other_ttl=30,
+        while not stop.is_set():
+            enabled = settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]
+            addresses, lan, public = interfaces(bind, base)
+            data = identity()
+            # This compares only local settings and interfaces. An unchanged
+            # server never sends an UPDATE or queries other ArchiveBox hosts.
+            current = enabled, data, addresses
+            if current != previous:
+                previous = current
+                for zc in announced:
+                    zc.close()
+                announced.clear()
+                tail, members = tailnet.status(addresses) if enabled else ("", set())
+                advertise_lan, internet, advertise_tail = data["advertise"]
+                details = profile(data)
+                name = dnssd.service_name(data["id"], data["key"])
+                if enabled:
+                    for urls in (
+                        lan if advertise_lan else [],
+                        [tail] if tail and advertise_tail else [],
+                    ):
+                        if not urls:
+                            continue
+                        ips = [str(urlsplit(u).hostname) for u in urls]
+                        zc = Zeroconf(interfaces=ips)
+                        announced.append(zc)
+                        zc.register_service(
+                            ServiceInfo(
+                                SERVICE,
+                                name + "." + SERVICE,
+                                server=name + ".local.",
+                                port=int(bind.rsplit(":", 1)[1]),
+                                parsed_addresses=ips,
+                                properties=dict(details, url=urls[0]),
+                            )
                         )
-                        zc.register_service(announced)
-                    last = lan, data["id"]
-                for key, job in list(jobs.items()):
-                    if job.done():
-                        job.result()
-                        del jobs[key]
-                if viewing and browser is None:
-                    browser = ServiceBrowser(zc, SERVICE, listener)
-                elif not viewing and browser is not None:
-                    browser.cancel()
-                    browser = None
-                    with state(directory) as data:
-                        data["discovered"].clear()
-                if viewing and now >= scan and "browse" not in jobs:
-                    jobs["browse"] = pool.submit(internet, directory, registry)
-                    scan = now + 10
-                if (
-                    "advertise" not in jobs
-                    and (data["advertise"][1] or data.get("published"))
-                    and now >= data.get("renew", 0)
-                ):
-                    jobs["advertise"] = pool.submit(
-                        advertise,
-                        directory,
-                        registry,
-                        data,
+                wanted = (details, public) if enabled and internet and public else None
+                error = ""
+                try:
+                    if published and published != wanted:
+                        dnssd.publish(*published, remove=True)
+                        published = None
+                    if wanted and wanted != published:
+                        dnssd.publish(*wanted)
+                        published = wanted
+                except (OSError, ValueError, dns.exception.DNSException):
+                    logging.exception("DNS UPDATE failed")
+                    error = "Could not update internet advertising."
+                if enabled:
+                    caches["progress"].set(
+                        "peers:discovery",
+                        dict(
+                            addresses=addresses,
+                            members=list(members),
+                            local=local,
+                            public=public,
+                            lanUrl=lan[0] if lan else "",
+                            tailnetUrl=tail,
+                            error=error,
+                        ),
+                        None,
                     )
-                if (
-                    stop.wait(4)
-                    or not settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]
-                ):
-                    paused.set()
-                    break
+                else:
+                    caches["progress"].delete_many(["peers:discovery", "peers:browse"])
+            stop.wait(4)
     finally:
-        tailnet.close()
-        if browser:
-            browser.cancel()
-        zc.close()
-        live.clear()
-        caches["progress"].delete("peers:discovery")
+        for zc in announced:
+            zc.close()
+        caches["progress"].delete_many(["peers:discovery", "peers:browse"])
+        if published:
+            dnssd.publish(*published, remove=True)
 
 
 if __name__ == "__main__":

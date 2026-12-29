@@ -6,7 +6,7 @@ import sys
 from functools import partial
 
 
-def prepare(directory, bind, base, registry):
+def prepare(directory, bind, base):
     return {
         "name": "worker_peers",
         "command": shlex.join(
@@ -17,7 +17,6 @@ def prepare(directory, bind, base, registry):
                 directory,
                 bind,
                 base,
-                registry,
             ],
         ),
         "environment": f'DJANGO_SETTINGS_MODULE="{os.environ["DJANGO_SETTINGS_MODULE"]}"',
@@ -44,10 +43,6 @@ def get_services(host, config):
                 str(host.request_config()["DATA_DIR"]),
                 str(values.get("BIND_ADDR", "127.0.0.1:5797")),
                 str(values.get("BASE_URL") or ""),
-                values.get(
-                    "PEERS_REGISTRY_URL",
-                    "https://peers.archivebox.io/v1/peers",
-                ),
             ),
         },
     )

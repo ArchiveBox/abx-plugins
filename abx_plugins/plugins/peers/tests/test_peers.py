@@ -1,85 +1,44 @@
-"""Real lease files and the DNS changes produced from them."""
+"""Verify the actual DNS UPDATE wire data sent by the plugin."""
 
-import hashlib
-import secrets
-import time
-
+import dns.message
+import dns.opcode
+import dns.rdataclass
 import pytest
 
-from abx_plugins.plugins.peers.hub.peers import (
-    LEASE,
-    active,
-    endpoint,
-    hostname,
-    proof,
-    update,
-)
-from abx_plugins.plugins.peers.hub.publish import changes, records
-
-DOMAIN = "peers.archivebox.io"
-ADDRESS = "web.archivebox.io:443"
+from abx_plugins.plugins.peers.app.dnssd import registration, SERVICE, ZONE
 
 
-def test_lease_lifecycle(tmp_path):
-    path = tmp_path / "leases.json"
-    start = time.time()
-    status, receipt = update(path, DOMAIN, ADDRESS, remove=False)
-    expires = receipt["expires"]
-    assert isinstance(expires, int)
-    assert status == "202 Accepted"
-    assert int(start) + LEASE <= expires <= int(time.time()) + LEASE
-    assert active(path, DOMAIN, expires - 1) == {ADDRESS: expires}
-    assert active(path, DOMAIN, expires) == {}
-    with pytest.raises(ValueError, match="domain mismatch"):
-        active(path, "archivebox.io", start)
-    status, renewed = update(path, DOMAIN, ADDRESS, remove=False)
-    assert isinstance(renewed["expires"], int)
-    assert status == "202 Accepted" and renewed["expires"] >= expires
-    assert active(path, DOMAIN, start) == {ADDRESS: renewed["expires"]}
-    assert update(path, DOMAIN, ADDRESS, remove=True)[1]["expires"] is None
-    assert active(path, DOMAIN, start) == {}
-
-
-def test_dns_sd_records_and_change_scope():
-    wanted = list(records(DOMAIN, [ADDRESS]))
-    assert changes(DOMAIN, [ADDRESS], []) == {"posts": wanted, "deletes": []}
-    ptr, srv, txt = wanted
-    assert [r["type"] for r in wanted] == ["PTR", "SRV", "TXT"]
-    assert ptr["name"] == "_archivebox._tcp.peers.archivebox.io"
-    assert ptr["content"] == srv["name"] == txt["name"]
-    assert srv["data"] == dict(
-        target="web.archivebox.io",
-        port=443,
-        priority=0,
-        weight=0,
+def test_wide_area_bonjour():
+    details = dict(
+        id="misty-river", key="01a2c066008171a5be5c64b3ee927cc5", version="v1.0.0rc12"
     )
-    assert txt["content"] == '"txtvers=1"'
-    assert all(r["ttl"] == 60 for r in wanted)
-    assert changes(DOMAIN, [ADDRESS], wanted) == {"posts": [], "deletes": []}
-    assert changes(DOMAIN, [], list(records("archivebox.io", [ADDRESS]))) == {
-        "posts": [],
-        "deletes": [],
+
+    def packet(url, remove=False):
+        request = registration(details, url, remove=remove)
+        message = dns.message.from_wire(request.to_wire())
+        assert message.opcode() == dns.opcode.UPDATE
+        assert message.question[0].name == ZONE
+        return message.authority
+
+    original = packet("https://web.archivebox.io")
+    moved = packet("https://archivebox.io:5797")
+    ptr, _, srv, _, txt = moved
+    assert ptr.name == SERVICE
+    assert ptr == original[0] and txt == original[4]
+    assert next(iter(ptr)).target == srv.name == txt.name == original[2].name
+    assert next(iter(srv)).target.to_text() == "archivebox.io."
+    assert next(iter(srv)).port == 5797 and next(iter(original[2])).port == 443
+    assert set(next(iter(txt)).strings) == {
+        f"{k}={v}".encode() for k, v in details.items()
     }
-    assert changes(DOMAIN, [], [dict(ptr, comment="")]) == {"posts": [], "deletes": []}
+
+    withdrawal = packet("https://archivebox.io:5797", remove=True)
+    assert withdrawal[0].deleting == dns.rdataclass.NONE
+    assert next(iter(withdrawal[0])).target == srv.name
+    assert [r.name for r in withdrawal[1:]] == [srv.name, txt.name]
+    assert all(r.deleting == dns.rdataclass.ANY for r in withdrawal[1:])
 
 
-def test_registration_proof_binds_domain_and_port():
-    key = secrets.token_hex(32)
-    digest = hashlib.sha256(key.encode()).hexdigest()
-    assert proof(DOMAIN, ADDRESS, key) == f"archivebox={DOMAIN} {ADDRESS} {digest}"
-    assert endpoint("WEB.archivebox.io.", 443) == ADDRESS
-
-
-@pytest.mark.parametrize(
-    "host",
-    ["localhost", "127.0.0.1", "::1", "web..archivebox.io", "web.archivebox.io/"],
-)
-def test_invalid_targets(host):
+def test_advertise_requires_https():
     with pytest.raises(ValueError):
-        hostname(host)
-
-
-@pytest.mark.parametrize("port", [-1, 0, 65536, True])
-def test_invalid_ports(port):
-    with pytest.raises(ValueError):
-        endpoint("web.archivebox.io", port)
+        registration({}, "http://archivebox.io")

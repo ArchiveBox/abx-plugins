@@ -1,7 +1,6 @@
 """Per-collection identity and independent, per-peer sharing decisions."""
 
 import random
-import threading
 import re
 import time
 from contextlib import contextmanager
@@ -10,7 +9,6 @@ from importlib.metadata import PackageNotFoundError, version
 from django.core.cache import caches
 
 from django.apps import apps
-from django.utils.crypto import salted_hmac
 
 try:
     VERSION = "v" + version("archivebox")
@@ -43,31 +41,25 @@ def identity() -> dict[str, Any]:
     noun = rng.choice(
         "heron willow otter cedar fern wren hazel maple fox hawk river birch dune lark oak finch".split(),
     )
-    proof = salted_hmac("peers.registration", key, algorithm="sha256")
     return dict(
         id=config.get("PEERS_NAME") or f"{adjective}-{noun}",
         key=key,
-        registration=proof.hexdigest(),
         advertise=[config.get(key, d) for key, d in zip(METHODS, (True, False, True))],
     )
 
 
 METHODS = ("PEERS_LAN", "PEERS_INTERNET", "PEERS_TAILNET")
-live: dict[str, Any] = {}
-lock = threading.RLock()
 
 
 @contextmanager
 def state(directory):
-    # Only the discovery worker updates the live list. Share a short-lived
-    # snapshot with HTTP workers via the collection's existing scratch cache.
-    if live:
-        with lock:
-            yield live
-        return
-    empty = dict(discovered={}, addresses=[], directoryAvailable=False)
-    data: dict[str, Any] = caches["progress"].get("peers:discovery", empty)
-    yield data | identity()
+    data = caches["progress"].get("peers:discovery", {})
+    peers, available = caches["progress"].get("peers:browse", ({}, None))
+    yield dict(
+        {"addresses": []} | data | identity(),
+        discovered=peers,
+        directoryAvailable=available,
+    )
 
 
 def profile(data):
@@ -112,12 +104,6 @@ def listing(data):
         saved[key] = row
     peers = []
     for key, peer in (data["discovered"] | saved).items():
-        if (
-            peer["state"] == "available"
-            and peer["source"] != 0
-            and peer["expires"] < time.time()
-        ):
-            continue
         row = {k: v for k, v in peer.items() if k not in ("session", "seen", "expires")}
         row["color"] = ("teal", "violet", "ochre", "sky", "rose")[int(key[-2:], 16) % 5]
         if peer["state"] == "connected":
