@@ -35,8 +35,15 @@
 <div class="sub flex" id="serverId" hidden><span></span><button data-action="copy" class="plain" aria-label="Copy server ID" title="Copy server ID"><i data-i="copy"></i></button></div>
 <span class="sub" id="myVersion"></span></div>
 <div class="section"><h2>Advertising</h2><p class="lead">Choose where other servers can find you.</p>
-<div class="block"><i data-i="wifi"></i><div class="grow"><h3>On the local network</h3></div><button aria-label="Advertise on the local network" class="toggle" role="switch" aria-checked="true" data-action="advertise"></button></div>
-<div class="block"><i data-i="globe"></i><div class="grow"><h3>Across the internet</h3></div><button aria-label="Advertise across the internet" class="toggle" role="switch" aria-checked="false" data-action="advertise"></button></div>
+<div class="block"><i data-i="wifi"></i><div class="grow"><h3>On the local network</h3></div><button aria-label="Advertise on the local network" class="toggle" role="switch" aria-checked="true" data-action="advertise" data-index="0"></button></div>
+<div class="block" id="tailnet">
+  <i data-i="tailscale"></i><div class="grow"><h3>On your tailnet</h3></div>
+  <button aria-label="Advertise on your tailnet" class="toggle" role="switch" aria-checked="false" data-action="advertise" data-index="2"></button>
+  <a hidden href="https://archivebox.io/guide/tailscale" target="_blank" rel="noopener noreferrer" aria-label="Set up Tailscale" aria-describedby="tailnetTip">
+    <span role="tooltip" id="tailnetTip">No tailnet detected. Set up Tailscale ↗</span>
+  </a>
+</div>
+<div class="block"><i data-i="globe"></i><div class="grow"><h3>Across the internet</h3></div><button aria-label="Advertise across the internet" class="toggle" role="switch" aria-checked="false" data-action="advertise" data-index="1"></button></div>
 </div>
 <p class="section" id="peerIdentity">Servers use anonymous IDs and no data is shared by default. Choose specific peers to share content with on the left.</p>
 </aside></div>

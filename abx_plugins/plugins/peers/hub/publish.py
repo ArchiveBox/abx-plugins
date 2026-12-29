@@ -1,6 +1,8 @@
 """Reconcile only this registry's DNS-SD records in a Cloudflare zone."""
 
 import hashlib
+from typing import Any
+from collections.abc import Iterator
 import json
 import os
 from pathlib import Path
@@ -10,12 +12,12 @@ import traceback
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from peers import HEARTBEAT, REGISTRY, active, hostname
+from .peers import HEARTBEAT, REGISTRY, active, hostname
 
 MARKER = "ArchiveBox peers v1"
 
 
-def records(domain, leases):
+def records(domain, leases) -> Iterator[dict[str, Any]]:
     service = f"_archivebox._tcp.{domain}"
     for address in sorted(leases):
         host, port = address.rsplit(":", 1)
@@ -65,7 +67,7 @@ def changes(domain, leases, existing):
             if not instance.fullmatch(record["content"].rstrip(".")):
                 continue
         elif record["type"] not in ("TXT", "SRV") or not instance.fullmatch(
-            record["name"]
+            record["name"],
         ):
             continue
         if not wanted.pop(identity(record), None):
@@ -100,7 +102,7 @@ def sync(domain):
             "comment.exact": MARKER,
             "name.endswith": "_archivebox._tcp." + domain,
             "per_page": 200,
-        }
+        },
     )
     result = cloudflare("?" + query)
     existing = result["result"]

@@ -1,17 +1,20 @@
 """Real lease files and the DNS changes produced from them."""
 
 import hashlib
-from pathlib import Path
 import secrets
-import sys
 import time
 
 import pytest
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "hub"))
-
-from peers import LEASE, active, endpoint, hostname, proof, update
-from publish import changes, records
+from abx_plugins.plugins.peers.hub.peers import (
+    LEASE,
+    active,
+    endpoint,
+    hostname,
+    proof,
+    update,
+)
+from abx_plugins.plugins.peers.hub.publish import changes, records
 
 DOMAIN = "peers.archivebox.io"
 ADDRESS = "web.archivebox.io:443"
@@ -22,6 +25,7 @@ def test_lease_lifecycle(tmp_path):
     start = time.time()
     status, receipt = update(path, DOMAIN, ADDRESS, remove=False)
     expires = receipt["expires"]
+    assert isinstance(expires, int)
     assert status == "202 Accepted"
     assert int(start) + LEASE <= expires <= int(time.time()) + LEASE
     assert active(path, DOMAIN, expires - 1) == {ADDRESS: expires}
@@ -29,6 +33,7 @@ def test_lease_lifecycle(tmp_path):
     with pytest.raises(ValueError, match="domain mismatch"):
         active(path, "archivebox.io", start)
     status, renewed = update(path, DOMAIN, ADDRESS, remove=False)
+    assert isinstance(renewed["expires"], int)
     assert status == "202 Accepted" and renewed["expires"] >= expires
     assert active(path, DOMAIN, start) == {ADDRESS: renewed["expires"]}
     assert update(path, DOMAIN, ADDRESS, remove=True)[1]["expires"] is None
@@ -43,7 +48,10 @@ def test_dns_sd_records_and_change_scope():
     assert ptr["name"] == "_archivebox._tcp.peers.archivebox.io"
     assert ptr["content"] == srv["name"] == txt["name"]
     assert srv["data"] == dict(
-        target="web.archivebox.io", port=443, priority=0, weight=0
+        target="web.archivebox.io",
+        port=443,
+        priority=0,
+        weight=0,
     )
     assert txt["content"] == '"txtvers=1"'
     assert all(r["ttl"] == 60 for r in wanted)

@@ -286,6 +286,44 @@
     width: 19px;
     height: 19px;
   }
+  #tailnet {
+    position: relative;
+  }
+  #tailnet:has(a:not([hidden])) .toggle {
+    opacity: 0.5;
+  }
+  #tailnet a {
+    position: absolute;
+    inset: 0;
+    border-radius: 6px;
+  }
+  #tailnetTip {
+    visibility: hidden;
+    position: absolute;
+    bottom: calc(100% - 3px);
+    right: 0;
+    background: #202e44;
+    color: white;
+    border-radius: 8px;
+    padding: 9px 12px;
+    box-shadow: 0 4px 14px #13263b26;
+    font-size: 12.5px;
+    line-height: 1.45;
+    pointer-events: none;
+  }
+  #tailnetTip:after {
+    content: '';
+    position: absolute;
+    bottom: -4px;
+    right: 14px;
+    width: 9px;
+    height: 9px;
+    background: inherit;
+    transform: rotate(45deg);
+  }
+  #tailnet a:is(:hover, :focus-visible) #tailnetTip {
+    visibility: visible;
+  }
   .block h3 {
     font-size: 13px;
   }

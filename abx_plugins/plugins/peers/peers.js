@@ -18,7 +18,16 @@
     directoryAvailable = data.directoryAvailable
     peers = data.peers
     localAddresses = data.addresses
-    switches.forEach((el, i) => el.setAttribute('aria-checked', data.advertise[i]))
+    // The guide covers the whole row so disabled controls work with touch
+    // and keyboard navigation, including when the tailnet disappears mid-session.
+    root.querySelector('#tailnet a').hidden = data.tailnet
+    for (const el of switches) {
+      const index = Number(el.dataset.index)
+      const unavailable = index === 2 && !data.tailnet
+      el.disabled = unavailable || !isSuperuser
+      el.setAttribute('aria-checked', !unavailable && data.advertise[index])
+      if (el.parentElement.classList.contains('restricted')) el.parentElement.tabIndex = unavailable ? -1 : 0
+    }
     notice.textContent = data.error
     notice.hidden = !data.error
     refreshAvailable()
@@ -63,6 +72,23 @@
     warning.textContent = error.message
   }
   const paths = {
+    tailscale:
+      '<g fill="currentColor" stroke="none">' +
+      [4, 12, 20]
+        .flatMap((y) =>
+          [4, 12, 20].map(
+            (x) =>
+              '<circle cx="' +
+              x +
+              '" cy="' +
+              y +
+              '" r="3" opacity="' +
+              (y === 12 || (x === 12 && y === 20) ? 1 : 0.32) +
+              '"/>'
+          )
+        )
+        .join('') +
+      '</g>',
     inbox: '<path d="M4 5h16l2 9v5H2v-5zM2 14h6l2 2h4l2-2h6M12 2v9m-3-3 3 3 3-3"/>',
     unlink: '<path d="m9.5 14.5 5-5M7 10l-3 3a5 5 0 0 0 7 7l3-3M10 7l3-3a5 5 0 0 1 7 7l-3 3M3 3l18 18"/>',
     shareArrow: '<path d="M3 12h18m-7-7 7 7-7 7"/>',
@@ -195,7 +221,7 @@
   restrictChanges($('overview'))
   let timer
   const label = (p) => esc(p.alias || p.id)
-  const source = (p) => ['On the local network', 'Across the internet', 'Server URL'][p.source]
+  const source = (p) => ['On the local network', 'Across the internet', 'Server URL', 'On your tailnet'][p.source]
   const action = (key, title, style = '', p) =>
     '<button class="' + style + '" data-action="' + key + '" data-id="' + (p?.key || '') + '">' + title + '</button>'
   const identity = (p, info = source(p), inlineId = false) =>
@@ -415,7 +441,7 @@
     addressTip.innerHTML = addressList(p.addresses, p.online ? p.lastAddress[1] : null, !p.online)
     addressTip.querySelector('h3').innerHTML =
       'Addresses<span>Discovered ' +
-      ['on the local network', 'across the internet', 'via server URL'][p.source] +
+      ['on the local network', 'across the internet', 'via server URL', 'on your tailnet'][p.source] +
       '</span>'
     addressTip.hidden = false
     button.setAttribute('aria-describedby', addressTip.id)
@@ -829,7 +855,7 @@
           break
         }
         case 'advertise':
-          await api({ action: a, index: switches.indexOf(btn), enabled: btn.getAttribute('aria-checked') === 'false' })
+          await api({ action: a, index: btn.dataset.index, enabled: btn.getAttribute('aria-checked') === 'false' })
           break
         case 'copy': {
           navigator.clipboard.writeText(mine).then(() => {

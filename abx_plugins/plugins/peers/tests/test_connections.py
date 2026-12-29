@@ -28,7 +28,9 @@ def test_independent_offers_and_private_identity(tmp_path):
     assert sender["key"] != recipient["key"]
     assert stat.S_IMODE((tmp_path / "sender/.peers/state.json").stat().st_mode) == 0o600
     assert set(profile(sender)) == {"id", "key", "version"}
-    assert not any(sender["advertise"])
+    # LAN and Tailscale start on. Internet publication always requires opt-in.
+    assert sender["advertise"] == [True, False, True]
+    assert not listing(sender)["tailnet"]
     peer = dict(
         **profile(recipient),
         session=secrets.token_hex(32),
@@ -36,7 +38,7 @@ def test_independent_offers_and_private_identity(tmp_path):
         **offer("specific", "domain:fastapi.tiangolo.com", "", 1),
     )
     cipher = box(sender, peer["key"])
-    request = dict(
+    request: dict = dict(
         message(sender, peer),
         action="invite",
         nonce=secrets.token_hex(32),
@@ -87,7 +89,10 @@ def test_empty_filter_cannot_expand_access():
     with pytest.raises(ValueError):
         offer("everything", "", "", 0)
     assert offer("none", "domain:fastapi.tiangolo.com", "", 1) == dict(
-        share="none", query="", shownAs="", count=0
+        share="none",
+        query="",
+        shownAs="",
+        count=0,
     )
 
 

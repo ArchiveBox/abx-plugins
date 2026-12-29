@@ -4,13 +4,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
-sys.path.append(str(Path(__file__).resolve().parents[1] / "hub"))
-
-from local import zone_data
-from peers import active, update
-from publish import records
+from abx_plugins.plugins.peers.hub.local import zone_data
+from abx_plugins.plugins.peers.hub.peers import active, update
+from abx_plugins.plugins.peers.hub.publish import records
 
 DOMAIN = "peers.archivebox.io"
 
@@ -20,6 +17,7 @@ def test_local_dns_sd_lease(tmp_path):
     address = "squash.peers.archivebox.io:5797"
     hosts = "squash IN A 127.0.0.1\n"
     _, receipt = update(path, DOMAIN, address, remove=False)
+    assert isinstance(receipt["expires"], int)
     leases = active(path, DOMAIN, receipt["expires"] - 1)
     zone = zone_data(DOMAIN, leases, hosts)
     ptr, _, _ = records(DOMAIN, leases)

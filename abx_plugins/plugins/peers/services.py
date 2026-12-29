@@ -12,12 +12,12 @@ def prepare(directory, bind, base, registry):
             [
                 sys.executable,
                 "-m",
-                __package__ + ".discovery",
+                __name__.rsplit(".", 1)[0] + ".discovery",
                 directory,
                 bind,
                 base,
                 registry,
-            ]
+            ],
         ),
         "autostart": "true",
         "autorestart": "true",
@@ -43,7 +43,8 @@ def get_services(host, config):
                 str(values.get("BIND_ADDR", "127.0.0.1:5797")),
                 str(values.get("BASE_URL") or ""),
                 values.get(
-                    "PEERS_REGISTRY_URL", "https://peers.archivebox.io/v1/peers"
+                    "PEERS_REGISTRY_URL",
+                    "https://peers.archivebox.io/v1/peers",
                 ),
             ),
         },

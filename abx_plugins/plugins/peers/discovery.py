@@ -12,13 +12,15 @@ from urllib.parse import urlsplit
 
 import dns.exception
 import dns.resolver
+import dns.name
 import psutil
-from zeroconf import ServiceBrowser, ServiceInfo, Zeroconf
+from zeroconf import ServiceBrowser, ServiceInfo, ServiceListener, Zeroconf
 
 from .protocol import ERRORS, apply, exchange, fetch, identify, lookup, origin
 from .state import profile, state
 
-SERVICE = "_archivebox._tcp.local."
+from .tailnet import SERVICE, Tailnet, tailscale_ip
+
 stop = Event()
 
 
@@ -49,13 +51,13 @@ def interfaces(bind, base):
     return [[name, url] for url, name in seen.items()][:16]
 
 
-class Listener:
+class Listener(ServiceListener):
     def __init__(self, directory):
         self.directory = directory
         self.keys = {}
 
-    def add_service(self, zc, kind, name):
-        info = zc.get_service_info(kind, name, timeout=1500)
+    def add_service(self, zc, type_, name):
+        info = zc.get_service_info(type_, name, timeout=1500)
         if not info:
             return
         try:
@@ -78,9 +80,10 @@ class Listener:
         except ERRORS:
             return
 
-    update_service = add_service
+    def update_service(self, zc, type_, name):
+        self.add_service(zc, type_, name)
 
-    def remove_service(self, zc, kind, name):
+    def remove_service(self, zc, type_, name):
         key = self.keys.pop(name, None)
         with state(self.directory) as data:
             if data["discovered"].get(key, {}).get("source") == 0:
@@ -113,7 +116,7 @@ def sync(directory, data, peer, measure):
                     return
                 apply(row, remote)
                 if row["state"] == "connected":
-                    best = min(timings, key=timings.get)
+                    best = min(timings, key=timings.__getitem__)
                     row["url"] = best
                     row["lastAddress"] = ["", best, timings[best]]
                     for addr in row["addresses"]:
@@ -129,7 +132,7 @@ def browse_dns(registry):
     # A published lease can still be found via DNS-SD during a registry
     # outage. Only follow instance names in this service's namespace.
     service = dns.name.from_text(
-        "_archivebox._tcp." + urlsplit(registry).hostname + "."
+        "_archivebox._tcp." + urlsplit(registry).hostname + ".",
     )
     targets = set()
     for record in list(dns.resolver.resolve(service, "PTR", lifetime=3))[:32]:
@@ -138,7 +141,7 @@ def browse_dns(registry):
         try:
             for server in dns.resolver.resolve(record.target, "SRV", lifetime=3):
                 targets.add(
-                    f"{server.target.to_text(omit_final_dot=True)}:{server.port}"
+                    f"{server.target.to_text(omit_final_dot=True)}:{server.port}",
                 )
         except dns.exception.DNSException:
             continue
@@ -173,10 +176,9 @@ def internet(directory, registry):
             remote = lookup("https://" + address, 1)
             with state(directory) as data:
                 key = remote["key"]
-                if (
-                    key != data["key"]
-                    and data["discovered"].get(key, {}).get("source") != 0
-                ):
+                if key != data["key"] and data["discovered"].get(key, {}).get(
+                    "source",
+                ) not in (0, 3):
                     data["discovered"][key] = remote
         except ERRORS:
             continue
@@ -203,18 +205,21 @@ def advertise(directory, registry, data):
     except ERRORS:
         with state(directory) as current:
             current.update(
-                error="Could not update internet advertising.", renew=time.time() + 60
+                error="Could not update internet advertising.",
+                renew=time.time() + 60,
             )
 
 
 def main(directory, bind, base, registry):
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     listener = Listener(directory)
+    tailnet = Tailnet()
     host = bind.rsplit(":", 1)[0].strip("[]")
     local = host in ("127.0.0.1", "localhost", "::1")
     zc = Zeroconf(interfaces=["127.0.0.1"]) if local else Zeroconf()
     with state(directory) as data:
         data.pop("directoryAvailable", None)
+        data["tailnet"] = False
         data["discovered"] = {}
     browser = ServiceBrowser(zc, SERVICE, listener)
     jobs = {}
@@ -239,8 +244,16 @@ def main(directory, bind, base, registry):
                         for k, p in data["discovered"].items()
                         if p["source"] == 0 or p["expires"] > now
                     }
+                tailnet.update(directory, addresses, data["advertise"][2])
+                # Keep private Tailscale addresses out of multicast records even
+                # while the Tailscale daemon is restarting or advertising is off.
                 lan = (
-                    [url for name, url in addresses if name != "Server URL"]
+                    [
+                        url
+                        for name, url in addresses
+                        if name != "Server URL"
+                        and not tailscale_ip(urlsplit(url).hostname)
+                    ]
                     if data["advertise"][0]
                     else []
                 )
@@ -275,17 +288,25 @@ def main(directory, bind, base, registry):
                     and now >= data.get("renew", 0)
                 ):
                     jobs["advertise"] = pool.submit(
-                        advertise, directory, registry, data
+                        advertise,
+                        directory,
+                        registry,
+                        data,
                     )
                 for key, peer in data["peers"].items():
                     if key not in jobs and peer["state"] in ("connected", "sent"):
                         jobs[key] = pool.submit(
-                            sync, directory, data, peer, now >= measure
+                            sync,
+                            directory,
+                            data,
+                            peer,
+                            now >= measure,
                         )
                 if now >= measure:
                     measure = now + 25
                 stop.wait(4)
     finally:
+        tailnet.close()
         browser.cancel()
         zc.close()
 

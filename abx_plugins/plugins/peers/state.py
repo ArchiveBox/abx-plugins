@@ -8,6 +8,8 @@ import secrets
 import tempfile
 import time
 from contextlib import contextmanager
+from collections.abc import Generator
+from typing import Any
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -30,13 +32,13 @@ def hostname(name):
     return name
 
 
-def identity():
+def identity() -> dict[str, Any]:
     # The friendly ID can collide. Only the public key identifies a connection.
     adjective = secrets.choice(
-        "quiet bright silver amber soft blue coral snowy small calm green sunny swift misty rosy hazel".split()
+        "quiet bright silver amber soft blue coral snowy small calm green sunny swift misty rosy hazel".split(),
     )
     noun = secrets.choice(
-        "heron willow otter cedar fern wren hazel maple fox hawk river birch dune lark oak finch".split()
+        "heron willow otter cedar fern wren hazel maple fox hawk river birch dune lark oak finch".split(),
     )
     key = PrivateKey.generate()
     return dict(
@@ -45,7 +47,7 @@ def identity():
         secret=bytes(key).hex(),
         registration=secrets.token_hex(32),
         name="",
-        advertise=[False, False],
+        advertise=[True, False, True],
         peers={},
         discovered={},
         addresses=[],
@@ -54,7 +56,7 @@ def identity():
 
 
 @contextmanager
-def state(directory):
+def state(directory) -> Generator[dict[str, Any], None, None]:
     # Supervisor and Django run separately. Lock the stable sibling, never the
     # file we replace. All network and search work happens outside this block.
     folder = Path(directory) / ".peers"
@@ -64,11 +66,17 @@ def state(directory):
         fcntl.flock(lock, fcntl.LOCK_EX)
         original = path.read_text() if path.exists() else ""
         data = json.loads(original) if original else identity()
+        # Keep the original LAN and Internet indices, including any explicit
+        # opt-out. Inserting Tailscale between them could publish a server.
+        if len(data["advertise"]) == 2:
+            data["advertise"].append(True)
         yield data
         content = json.dumps(data)
         if content != original:
             with tempfile.NamedTemporaryFile(
-                dir=folder, mode="w", delete=False
+                dir=folder,
+                mode="w",
+                delete=False,
             ) as file:
                 file.write(content)
                 file.flush()
@@ -82,7 +90,7 @@ def profile(data):
     return dict(id=data["id"], key=data["key"], version=VERSION)
 
 
-def offer(scope, query, name, count):
+def offer(scope, query, name, count) -> dict[str, Any]:
     if scope not in ("none", "public", "specific", "all"):
         raise ValueError("Choose a sharing option.")
     if scope == "specific" and (
@@ -120,6 +128,7 @@ def listing(data):
         "peers": peers,
         "name": data["name"],
         "advertise": data["advertise"],
+        "tailnet": data.get("tailnet", False),
         "addresses": data["addresses"],
         "error": data.get("error", ""),
         "directoryAvailable": data.get("directoryAvailable"),

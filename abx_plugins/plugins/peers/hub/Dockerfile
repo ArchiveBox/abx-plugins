@@ -5,5 +5,5 @@ WORKDIR /app
 ENV UV_CACHE_DIR=/tmp/uv PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY pyproject.toml .
 RUN uv sync --no-dev
-COPY peers.py publish.py transport.py ./
-CMD ["uv","run","--no-sync","gunicorn","--no-control-socket","--bind=0.0.0.0:8080","--threads=4","peers:application"]
+COPY peers.py publish.py transport.py ./hub/
+CMD ["uv","run","--no-sync","gunicorn","--no-control-socket","--bind=0.0.0.0:8080","--threads=4","hub.peers:application"]

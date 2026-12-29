@@ -5,6 +5,7 @@ import http.client
 import json
 import secrets
 import time
+from typing import Any
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
@@ -67,11 +68,15 @@ def identify(details):
     return dict(key=key, id=name, version=version)
 
 
-def lookup(url, source=2, *, local=False):
+def lookup(url, source=2, *, local=False) -> dict[str, Any]:
     url = origin(url)
     remote = identify(fetch(url + PATH, public=source == 1, loopback=local))
     return dict(
-        **remote, state="available", url=url, source=source, expires=time.time() + 30
+        **remote,
+        state="available",
+        url=url,
+        source=source,
+        expires=time.time() + 30,
     )
 
 
@@ -89,8 +94,12 @@ def unpack(cipher, value):
     return json.loads(cipher.decrypt(base64.b64decode(value, validate=True)))
 
 
-def message(data, peer):
-    content = dict(**profile(data), session=peer["session"], state=peer["state"])
+def message(data, peer) -> dict[str, Any]:
+    content: dict[str, Any] = dict(
+        **profile(data),
+        session=peer["session"],
+        state=peer["state"],
+    )
     if peer["state"] in ("sent", "connected"):
         content["offer"] = {k: peer[k] for k in ("share", "query", "shownAs", "count")}
     if peer["state"] == "connected":
@@ -107,7 +116,10 @@ def apply(peer, remote):
     if remote["state"] in ("sent", "connected"):
         choice = remote["offer"]
         validated = offer(
-            choice["share"], choice["query"], choice["shownAs"], choice["count"]
+            choice["share"],
+            choice["query"],
+            choice["shownAs"],
+            choice["count"],
         )
         peer.update(
             offered=validated["share"],

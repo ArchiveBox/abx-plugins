@@ -18,7 +18,9 @@ def fetch(url, body=None, *, public=False, loopback=False, method=None, token=No
     port = parts.port or (443 if tls else 80)
     conn = http.client.HTTPConnection(parts.hostname, port, timeout=3)
     for family, kind, proto, _, addr in socket.getaddrinfo(
-        parts.hostname, port, type=socket.SOCK_STREAM
+        parts.hostname,
+        port,
+        type=socket.SOCK_STREAM,
     ):
         ip = ip_address(addr[0])
         ip = getattr(ip, "ipv4_mapped", None) or ip
@@ -37,7 +39,8 @@ def fetch(url, body=None, *, public=False, loopback=False, method=None, token=No
             sock.connect(addr)
             conn.sock = (
                 ssl.create_default_context().wrap_socket(
-                    sock, server_hostname=parts.hostname
+                    sock,
+                    server_hostname=parts.hostname,
                 )
                 if tls
                 else sock

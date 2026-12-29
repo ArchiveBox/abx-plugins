@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from transport import fetch
+from .transport import fetch
 
 
 LEASE = 3600
@@ -50,7 +50,8 @@ def verify(domain, host, port, key):
     # A public server demonstrates control by serving its own registration
     # digest over HTTPS. Only connect to public IPs on the fixed peer path.
     # The bearer key stays between the initiating worker and this registry.
-    if not os.environ.get("PEERS_LOCAL_DNS"):
+    local = os.environ.get("PEERS_LOCAL_DNS")
+    if not local:
         try:
             identity = fetch(f"https://{host}:{port}/peers/v1/", public=True)
             digest = identity.get("registration")
@@ -58,7 +59,8 @@ def verify(domain, host, port, key):
                 isinstance(digest, str)
                 and digest.isascii()
                 and hmac.compare_digest(
-                    digest, hashlib.sha256(key.encode()).hexdigest()
+                    digest,
+                    hashlib.sha256(key.encode()).hexdigest(),
                 )
             )
         except (ValueError, OSError, http.client.HTTPException, RecursionError):
@@ -66,7 +68,6 @@ def verify(domain, host, port, key):
 
     # The isolated Compose authority uses its own offline DNS zone.
     resolver = dns.resolver.Resolver(configure=False)
-    local = os.environ.get("PEERS_LOCAL_DNS")
     if not host.endswith("." + domain):
         return False
     resolver.nameservers = [socket.gethostbyname(local)]
@@ -174,7 +175,7 @@ def request(env):
         return "503 Service Unavailable", {"error": "DNS verification unavailable"}
     if not verified and not os.environ.get("PEERS_LOCAL_DNS"):
         return "403 Forbidden", {
-            "error": "Server is not advertising this registration."
+            "error": "Server is not advertising this registration.",
         }
     if not verified:
         return "403 Forbidden", {

@@ -5,8 +5,8 @@ import socket
 import time
 from pathlib import Path
 
-from peers import HEARTBEAT, REGISTRY, active, hostname
-from publish import records
+from .peers import HEARTBEAT, REGISTRY, active, hostname
+from .publish import records
 
 ZONE = Path("/status/zone")
 HOSTS = Path("/hosts/zone")
@@ -45,13 +45,15 @@ def main():
     import dns.message
     import dns.query
     import dns.zone
+    from dns.rdtypes.ANY.SOA import SOA
 
     domain = hostname(os.environ["PEERS_DOMAIN"])
     previous = None
     serial = int(time.time())
     if ZONE.exists():
         zone = dns.zone.from_file(str(ZONE), origin=domain + ".", allow_include=False)
-        serial = zone.get_rdataset("@", "SOA")[0].serial
+        soa = zone.find_rdataset("@", "SOA")
+        serial = next(record.serial for record in soa if isinstance(record, SOA))
     HEARTBEAT.unlink(missing_ok=True)
     query = dns.message.make_query(domain + ".", "SOA")
     while True:
@@ -71,9 +73,15 @@ def main():
         # reload. Only advertise health once the live zone matches disk.
         try:
             reply = dns.query.udp(
-                query, socket.gethostbyname("coredns"), port=1053, timeout=1
+                query,
+                socket.gethostbyname("coredns"),
+                port=1053,
+                timeout=1,
             )
-            if reply.answer and reply.answer[0][0].serial == serial:
+            if reply.answer and any(
+                isinstance(record, SOA) and record.serial == serial
+                for record in reply.answer[0]
+            ):
                 HEARTBEAT.touch()
         except (dns.exception.DNSException, OSError):
             HEARTBEAT.unlink(missing_ok=True)

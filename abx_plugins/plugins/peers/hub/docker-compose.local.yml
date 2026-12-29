@@ -10,12 +10,12 @@ services:
       - ${HUB_DATA_DIR:-./data}/peers-local/registry:/data
       - ${HUB_DATA_DIR:-./data}/peers-local/status:/status:ro
   peers-dns:
-    command: ["uv", "run", "--no-sync", "local.py"]
+    command: ["uv", "run", "--no-sync", "-m", "hub.local"]
     healthcheck:
       test: ["CMD", "test", "-s", "/status/zone"]
       interval: 1s
     volumes: !override
-      - ./local.py:/app/local.py:ro
+      - ./local.py:/app/hub/local.py:ro
       - ${HUB_DATA_DIR:-./data}/peers-local/registry:/data:ro
       - ${HUB_DATA_DIR:-./data}/peers-local/status:/status
       - ${HUB_DATA_DIR:-./data}/peers-local/hosts:/hosts:ro

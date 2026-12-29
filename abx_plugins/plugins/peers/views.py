@@ -39,7 +39,7 @@ def endpoint(request, *, host):
             result = profile(data)
             if data["advertise"][1] or data.get("published"):
                 result["registration"] = hashlib.sha256(
-                    data["registration"].encode()
+                    data["registration"].encode(),
                 ).hexdigest()
         return JsonResponse(result)
     if request.method != "POST":
@@ -87,9 +87,10 @@ def refresh_counts(directory, host, request):
             and p["share"] != "none"
             and p.get("counted", 0) < time.time() - 60
         }
-    totals = {(p["share"], p["query"]): None for p in pending.values()}
-    for scope, query in totals:
-        totals[scope, query] = count(host, request, scope, query)
+    criteria = {(p["share"], p["query"]) for p in pending.values()}
+    totals = {
+        (scope, query): count(host, request, scope, query) for scope, query in criteria
+    }
     if pending:
         with state(directory) as current:
             for key, previous in pending.items():
@@ -98,7 +99,8 @@ def refresh_counts(directory, host, request):
                     previous[k] == peer[k] for k in ("session", "share", "query")
                 ):
                     peer.update(
-                        count=totals[peer["share"], peer["query"]], counted=time.time()
+                        count=totals[peer["share"], peer["query"]],
+                        counted=time.time(),
                     )
 
 
@@ -116,10 +118,13 @@ def change(directory, request, host):
             enabled = args["enabled"] == "true"
             if index == 1 and enabled and not data.get("public"):
                 raise ValueError("Set BASE_URL to your public HTTPS server URL first.")
-            if index not in (0, 1):
+            if index == 2 and not data.get("tailnet"):
+                raise ValueError("No tailnet detected.")
+            if index not in (0, 1, 2):
                 raise ValueError
             data["advertise"][index] = enabled
-            data.update(renew=0, error="")
+            if index == 1:
+                data.update(renew=0, error="")
             return
     if action == "lookup":
         remote = lookup(args["url"], local=data.get("local", False))
@@ -137,6 +142,8 @@ def change(directory, request, host):
     if action not in expected or (peer and peer["state"]) != expected[action]:
         raise ValueError("This connection has changed. Refresh the page.")
     if action in ("remove", "cancel", "decline"):
+        if peer is None:
+            raise ValueError("Unknown peer.")
         with state(directory) as current:
             if current["peers"][key]["session"] != peer["session"]:
                 raise ValueError
@@ -171,12 +178,17 @@ def change(directory, request, host):
         reply, _ = exchange(data, remote, remote["url"], "invite")
         if reply["state"] != "incoming":
             raise ValueError("Request was not accepted.")
-    with state(directory) as current:
-        if action == "send" and key not in current["peers"]:
+        with state(directory) as current:
+            if key in current["peers"]:
+                raise ValueError("This connection has changed.")
             current["peers"][key] = remote
-        elif peer and current["peers"][key]["session"] == peer["session"]:
+        return
+    with state(directory) as current:
+        if peer and current["peers"][key]["session"] == peer["session"]:
             current["peers"][key].update(
-                choice, state="connected", local=data.get("local", False)
+                choice,
+                state="connected",
+                local=data.get("local", False),
             )
         else:
             raise ValueError("This connection has changed.")
@@ -201,7 +213,7 @@ def admin(request, *, host):
                 {
                     "error": str(exc)
                     if type(exc) is ValueError and str(exc)
-                    else "Could not update this connection."
+                    else "Could not update this connection.",
                 },
                 status=400,
             )
@@ -213,9 +225,12 @@ def admin(request, *, host):
         return JsonResponse(
             {
                 "count": count(
-                    host, request, request.GET["count"], request.GET.get("q", "")[:4096]
-                )
-            }
+                    host,
+                    request,
+                    request.GET["count"],
+                    request.GET.get("q", "")[:4096],
+                ),
+            },
         )
     if request.method == "GET" and user.is_superuser:
         refresh_counts(directory, host, request)
@@ -233,5 +248,5 @@ def admin(request, *, host):
     return HttpResponse(
         engines["django"]
         .from_string((ROOT / "templates/index.html").read_text())
-        .render(context, request)
+        .render(context, request),
     )

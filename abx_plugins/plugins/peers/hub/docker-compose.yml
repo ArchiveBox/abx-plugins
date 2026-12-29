@@ -29,7 +29,7 @@ services:
         app_protocol: http
   peers-dns:
     <<: *service
-    command: ["uv", "run", "--no-sync", "publish.py"]
+    command: ["uv", "run", "--no-sync", "-m", "hub.publish"]
     volumes:
       - ${HUB_DATA_DIR:-./data}/peers/registry:/data:ro
       - ${HUB_DATA_DIR:-./data}/peers/status:/status
