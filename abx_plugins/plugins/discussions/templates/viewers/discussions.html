@@ -6,7 +6,7 @@
   <div class="results">
 {% endif %}
 {% plugin_ui "jsonld" "sources" as sources_list %}
-{% snapshot_related_files page sources_list as sources %}
+{% snapshot_related_files page sources_list filetype="article" as sources %}
 <div data-snapshot-rows class="abx-posts">
   {% for source in sources %}
     {% with snapshot=source.snapshot %}

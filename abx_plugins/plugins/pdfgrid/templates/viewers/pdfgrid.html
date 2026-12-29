@@ -1,6 +1,6 @@
 {% load core_tags static %}
 {% plugin_ui "jsonld" "sources" as sources %}
-{% snapshot_files page filetype="paper" related="pdftoppm,"|add:sources as papers %}
+{% snapshot_files page filetype="paper" badges=True related="pdftoppm,"|add:sources as papers %}
 {% if not streaming %}
   <link rel="stylesheet" href="{% static 'articlegrid/articlegrid.css' %}">
   <link rel="stylesheet" href="{% static 'pdfgrid/pdfgrid.css' %}">

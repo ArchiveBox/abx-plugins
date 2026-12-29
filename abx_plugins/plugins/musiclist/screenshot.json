@@ -3,7 +3,7 @@
   "app_page": {
     "path": "/admin/core/snapshot/?viewer=musiclist&q=filetype%3Amusic",
     "source": "templates/viewers/musiclist.html",
-    "wait_for_selector": "body:has(.music-album:nth-child(5) .music-cover img)",
+    "wait_for_selector": "body:has(.music-album:nth-child(5) .music-cover img):has(.music-album .music-row[data-path] button[data-src])",
     "plugins": [
       "ytdlp",
       "title"

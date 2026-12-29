@@ -1,1 +1,3 @@
-VIEWERS = {"vidgrid": {"title": "Video Grid", "query": "filetype:video"}}
+VIEWERS = {
+    "vidgrid": {"display_order": 2, "title": "Video Grid", "query": "filetype:video"},
+}

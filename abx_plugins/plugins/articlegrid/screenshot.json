@@ -3,7 +3,7 @@
   "app_page": {
     "path": "/admin/core/snapshot/?viewer=articlegrid&q=filetype%3Aarticle",
     "source": "templates/viewers/articlegrid.html",
-    "wait_for_selector": "body:has(.articlegrid .card-thumbnail iframe):has(.article-cover):has(abx-article-author:not(:empty))",
+    "wait_for_selector": "body:has(.articlegrid .card-thumbnail iframe):has(.article-cover):has(abx-article-author:not(:empty)):has(.articlegrid [data-snapshot-id] .card-title a[href*='content.html'])",
     "plugins": [
       "title",
       "seo",

@@ -3,7 +3,6 @@
   "title": "Base",
   "description": "Provide shared utilities, helpers, and test support used by other plugins.",
   "previewers": {
-    "article": [".html", ".htm", ".md", ".markdown", "text/html", "text/markdown"],
     "image": ["image"],
     "audio": ["audio"],
     "video": ["video"],

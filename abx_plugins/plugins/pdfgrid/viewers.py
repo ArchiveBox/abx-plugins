@@ -1,1 +1,1 @@
-VIEWERS = {"pdfgrid": {"title": "PDFs", "query": "filetype:paper"}}
+VIEWERS = {"pdfgrid": {"display_order": 6, "title": "PDFs", "query": "filetype:paper"}}
