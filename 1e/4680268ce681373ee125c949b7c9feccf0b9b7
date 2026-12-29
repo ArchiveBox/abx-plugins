@@ -1,0 +1,100 @@
+abx_plugins/plugins/whosampled/on_Snapshot__92_whosampled.py
+  s_cad17d8a303d4d::t_1ff53a4d957c60 18-24,32-36,79-80,84,92,97-100
+  s_cad17d8a303d4d::t_02d434ae46bcc8 1-17,25-31,37-78,81-82,89-91,93-96,101-109
+  s_cad17d8a303d4d::t_04c2b3704406c0 83,85-88
+abx_plugins/plugins/whosampled/templates/tracks.html
+  s_cad17d8a303d4d::t_b5d78b5aefd31f 1,3-23
+  s_cad17d8a303d4d::t_04c2b3704406c0 2
+abx_plugins/plugins/twocaptcha/tests/test_twocaptcha_api.py
+  s_cad17d8a303d4d::t_04c2b3704406c0 6,23,144-195
+  s_cad17d8a303d4d::t_dc8303d21df9b2 196
+abx_plugins/plugins/shazam/templates/tracks.html
+  s_cad17d8a303d4d::t_b5d78b5aefd31f 1,3-12
+  s_cad17d8a303d4d::t_04c2b3704406c0 2
+abx_plugins/plugins/shazam/tests/test_shazam.py
+  s_cad17d8a303d4d::t_7ca74c9b7133e6 1-125
+  s_cad17d8a303d4d::t_844541e141c9d9 126-135
+abx_plugins/plugins/whosampled/tests/test_whosampled.py
+  s_cad17d8a303d4d::t_7f136234fd0fa7 8-9,15-30,40-42
+  s_cad17d8a303d4d::t_aa489a32f01193 1-7,10-14,31-39,43-104
+abx_plugins/plugins/whosampled/config.json
+  s_cad17d8a303d4d::t_a030999d275cea 1-86
+abx_plugins/plugins/twocaptcha/on_Snapshot__14_twocaptcha.daemon.bg.js
+  s_cad17d8a303d4d::t_fe7cad75907709 78-82,151,163,166-180,183,229,232-233,237-238,248,252
+  s_cad17d8a303d4d::t_183144c8039735 85-97,116-117,149-150,152-154,157-162,164-165,181-182,184-185,187-191,197,200-201,215,227-228,230-231,235,239-243,245-247,249-250,261
+  s_cad17d8a303d4d::t_39b111f5099e3b 234,251,262,266-267
+abx_plugins/plugins/whosampled/samples.py
+  s_cad17d8a303d4d::t_02d434ae46bcc8 284-286
+  s_cad17d8a303d4d::t_ad21e5600d84a3 313-318,324-326
+  s_cad17d8a303d4d::t_04c2b3704406c0 45,51-53,108,112-114,120,131-133,179,252,272-273,299-300,304-305,319-322,380-381,398,475-476,483-484,498,528-529,531,551-552,581-582
+  s_cad17d8a303d4d::t_3f7bac4550270a 1-44,46-50,54-107,109-111,115-119,121-130,134-178,180-212,214-217,219-227,234-250,254-255,261-268,270,275,281-283,287-298,301-303,306-309,327-357,363-379,382-397,399-460,463-471,474,477-482,485-497,499-527,530,532-550,553-568
+  s_cad17d8a303d4d::t_e5e3e673553775 213,310-312,323,580,583
+  s_cad17d8a303d4d::t_1ff53a4d957c60 218,228-233,251,253,256-260,269,271,274,276-280,358-362,461-462,472-473,569-579,584-587
+abx_plugins/plugins/whosampled/screenshot.json
+  s_cad17d8a303d4d::t_02d434ae46bcc8 1-5
+abx_plugins/plugins/whosampled/tests/fixtures/1571689.html
+  s_cad17d8a303d4d::t_aa489a32f01193 1-71
+abx_plugins/plugins/base/audio.py
+  s_cad17d8a303d4d::t_b5d78b5aefd31f 1-178
+abx_plugins/plugins/musiclist/templates/tracklist.html
+  s_cad17d8a303d4d::t_02d434ae46bcc8 1-126,128-134,136-138,140-143
+  s_cad17d8a303d4d::t_04c2b3704406c0 127,135,139
+abx_plugins/plugins/twocaptcha/on_CrawlSetup__95_twocaptcha_config.js
+  s_cad17d8a303d4d::t_cd4a48ff83a84e 195-198,233,250,252,270,285,306-307,325,415-416,444-445,462-463
+abx_plugins/plugins/shazam/config.json
+  s_cad17d8a303d4d::t_8563331b0d3ece 1-66
+abx_plugins/plugins/shazam/on_Snapshot__91_shazam.py
+  s_cad17d8a303d4d::t_f66e778a86b342 1-68
+abx_plugins/plugins/shazam/recognition.py
+  s_cad17d8a303d4d::t_6bddb8b06cc916 1-189
+abx_plugins/plugins/shazam/screenshot.json
+  s_cad17d8a303d4d::t_98f9b78cc1c982 1-5
+abx_plugins/plugins/shazam/templates/card.html
+  s_cad17d8a303d4d::t_c902511ed36b63 1-5
+abx_plugins/plugins/shazam/templates/full.html
+  s_cad17d8a303d4d::t_e19785acd98010 1-2
+abx_plugins/plugins/shazam/templates/icon.html
+  s_5322c8a721b9a7::t_c2c42c52a26d97 1
+abx_plugins/plugins/shazam/templates/tracklist_icon.html
+  s_cad17d8a303d4d::t_03cb51f1d327fd 1-2
+abx_plugins/plugins/shazam/tests/fixtures/liberty-bell.json
+  s_cad17d8a303d4d::t_73987c27c6a163 1-27
+abx_plugins/plugins/whosampled/lookup.js
+  s_cad17d8a303d4d::t_ef1b28f1da8f88 1-73
+abx_plugins/plugins/whosampled/templates/card.html
+  s_cad17d8a303d4d::t_21d64bb1a69769 1-5
+abx_plugins/plugins/whosampled/templates/full.html
+  s_cad17d8a303d4d::t_75df54fec3040a 1-2
+abx_plugins/plugins/whosampled/templates/icon.html
+  s_5322c8a721b9a7::t_3f37add9bb28d4 1
+abx_plugins/plugins/whosampled/templates/tracklist_icon.html
+  s_cad17d8a303d4d::t_f94325c7948f6d 1-2
+abx_plugins/plugins/whosampled/tests/fixtures/GBDUW0000059.json
+  s_cad17d8a303d4d::t_b88402441d191b 1-47
+abx_plugins/plugins/whosampled/tests/fixtures/USJ3V2105912.json
+  s_cad17d8a303d4d::t_aeb5fea84f6f8e 1-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1e4680268ce681373ee125c949b7c9feccf0b9b7",
+  "prompts": {},
+  "sessions": {
+    "s_5322c8a721b9a7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b4b2-f7a1-7e02-b74c-0356f28aa81f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cad17d8a303d4d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b8f0-2d54-7941-b96e-44ff959da85f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
