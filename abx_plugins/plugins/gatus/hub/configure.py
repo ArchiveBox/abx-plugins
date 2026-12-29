@@ -56,6 +56,10 @@ def configure(endpoints: list[dict], base: str, output: Path) -> None:
         },
         "endpoints": checks,
     }
+    # Gatus merges endpoint lists across YAML files, but rejects duplicate
+    # scalar settings. A mounted site config owns the UI and storage settings.
+    if output.with_name("custom.yaml").is_file():
+        gatus = {"endpoints": checks}
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(gatus, indent=2) + "\n")
 
