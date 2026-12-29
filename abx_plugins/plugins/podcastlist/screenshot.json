@@ -1,7 +1,7 @@
 {
   "view": "Podcasts",
   "app_page": {
-    "path": "/admin/core/snapshot/?viewer=podcastlist&q=filetype%3Apodcast",
+    "path": "/admin/core/snapshot/?viewer=podcastlist",
     "source": "templates/viewers/podcastlist.html",
     "wait_for_selector": "body:has(.music-album:nth-child(3) .music-cover img):has(.music-player:not([hidden]) .music-speed-ticks span:nth-child(11)):has(.music-album .music-row[data-path] button[data-src])",
     "plugins": [

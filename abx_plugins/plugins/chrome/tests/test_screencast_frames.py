@@ -39,7 +39,7 @@ def test_screencast_limits_native_frame_acquisition(tmp_path, httpserver):
                 r"""
 const fs=require('fs'),path=require('path');
 const utils=require(process.argv[1]);
-const {startPageScreencast}=require(path.join(path.dirname(process.argv[1]),'../chrome_screencast/screencast.js'));
+const {startPageScreencast}=require(path.join(path.dirname(process.argv[1]),'screencast.js'));
 (async()=>{
   const {browser,page}=await utils.connectToPage({chromeSessionDir:process.argv[2]});
   let stop,frames=0,bytes=0,times=[];
@@ -112,7 +112,7 @@ def test_screencast_delivers_static_frame_after_paint_burst(tmp_path, httpserver
 const fs = require('fs');
 const path = require('path');
 const utils = require(process.argv[1]);
-const {startPageScreencast} = require(path.join(path.dirname(process.argv[1]), '../chrome_screencast/screencast.js'));
+const {startPageScreencast} = require(path.join(path.dirname(process.argv[1]), 'screencast.js'));
 (async () => {
   const {browser, page} = await utils.connectToPage({chromeSessionDir:process.argv[2]});
   let stop, latest, delivered = 0;
@@ -192,7 +192,7 @@ def test_screencast_follows_navigation_from_another_connection(tmp_path, httpser
 const {spawn} = require('child_process');
 const path = require('path');
 const utils = require(process.argv[1]);
-const {startPageScreencast} = require(path.join(path.dirname(process.argv[1]), '../chrome_screencast/screencast.js'));
+const {startPageScreencast} = require(path.join(path.dirname(process.argv[1]), 'screencast.js'));
 (async () => {
   const {browser, page} = await utils.connectToPage({chromeSessionDir:process.argv[2]});
   const events = [];

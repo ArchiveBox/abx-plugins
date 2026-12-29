@@ -10,7 +10,7 @@ def podcast_results(results, role_names):
     return results.filter(status="succeeded", plugin__in=("podcast_archiver", "ytdlp"))
 
 
-def is_podcast(path, filetypes):
+def is_podcast(path):
     from django.db.models import BooleanField, Case, Q, Value, When
     from django.db.models.lookups import IRegex
 
@@ -45,5 +45,8 @@ FILETYPES = {
         "kind": "audio",
         "exclude_mimetype": "text/%",
         "match": is_podcast,
+        # An episode can share a playlist with songs. Exclude just its
+        # matching files without making the Music player depend on Podcasts.
+        "exclude_from": ("music",),
     },
 }

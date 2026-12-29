@@ -41,13 +41,10 @@ def test_library_view_has_marketplace_and_screenshot_metadata(mode):
     )
     url = urlsplit(page["path"])
     assert url.path == "/admin/core/snapshot/"
-    # The admin applies a default search only when the viewer supplies one.
-    # Unfiltered viewers must open the whole selection without adding q.
-    expected = {"viewer": [mode.stem]}
+    # A viewer scopes the results even when opened from an empty search.
     if "query" in viewer:
         assert viewer["query"].strip()
-        expected["q"] = [viewer["query"]]
-    assert parse_qs(url.query, keep_blank_values=True) == expected
+    assert parse_qs(url.query, keep_blank_values=True) == {"viewer": [mode.stem]}
 
 
 @pytest.mark.parametrize(

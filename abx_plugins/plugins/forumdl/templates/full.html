@@ -12,7 +12,7 @@
 {% load core_tags static %}
 {% plugin_ui "base" "snapshot_head" %}
 {% if STATIC_EXPORT %}{% plugin_ui "forumdl" "static_forum" %}{% else %}
-<link rel="stylesheet" href="{% static 'discussions/discussions.css' %}">
+<link rel="stylesheet" href="{% static 'jsonld/discussions.css' %}">
 {% endif %}
 <script>
 (async () => {
@@ -108,7 +108,7 @@ function forum(records) {
         return r.text();
       }).then(parseLines),
       {% endif %}
-      import(modules.discussions || "{% static 'discussions/discussions.js' %}"),
+      import(modules.discussions || "{% static 'jsonld/discussions.js' %}"),
     ]);
     const rows = forum(records);
     if (!rows.length) throw new Error('No posts');

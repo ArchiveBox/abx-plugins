@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const { writeFileAtomic } = require("../base/utils.js");
 const { getTargetIdFromTarget: idOf, getChromeSessionPaths } = require("./chrome_utils.js");
-const { startPageScreencast } = require("../chrome_screencast/screencast.js");
+const { startPageScreencast } = require("./screencast.js");
 
 // tabs.json is rewritten on every tab title/focus/navigation event and frame
 // mailboxes up to 10x/second per viewed tab. Crawl/persona dirs may be slow

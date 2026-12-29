@@ -7,8 +7,8 @@
 render(async data=>{
   const modules=window.archiveboxThreadModules || {};
   const [{discussions},{preview}]=await Promise.all([
-    import(modules.posts || "{% static 'discussions/posts.js' %}"),
-    import(modules.discussions || "{% static 'discussions/discussions.js' %}")
+    import(modules.posts || "{% static 'jsonld/posts.js' %}"),
+    import(modules.discussions || "{% static 'jsonld/discussions.js' %}")
   ]);
   const rows=await discussions({"{{ output_path_raw|escapejs }}":data},undefined,location.href);
   for(const row of rows)post.append(preview(row,location.href));

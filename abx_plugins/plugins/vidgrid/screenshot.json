@@ -1,7 +1,7 @@
 {
   "view": "Video Grid",
   "app_page": {
-    "path": "/admin/core/snapshot/?viewer=vidgrid&q=filetype%3Avideo",
+    "path": "/admin/core/snapshot/?viewer=vidgrid",
     "source": "templates/viewers/vidgrid.html",
     "wait_for_selector": "body:has(.vidgrid > div:nth-child(8) video)",
     "plugins": [

@@ -22,11 +22,11 @@ const observer = new IntersectionObserver(async entries => {
             files[path] = url.href;
         }
     }
-    const {discussions} = await import(modules.posts || './posts.js');
+    const {discussions} = await import(modules.posts || '../jsonld/posts.js');
     const rows = await discussions(files, new AbortController().signal, source).catch(() => []);
     const row = rows.find(row => row.url === source && row.replies.length) || rows.find(row=>row.replies.length);
     if (!row?.replies.length) return footer.remove();
-    const {preview} = await import(modules.discussions || './discussions.js');
+    const {preview} = await import(modules.discussions || '../jsonld/discussions.js');
     const panel = preview(row, source, null, files,true);
     // A long thread can push the entire page out of view. Keep its
     // subject and reply count together in the expandable summary in the header.

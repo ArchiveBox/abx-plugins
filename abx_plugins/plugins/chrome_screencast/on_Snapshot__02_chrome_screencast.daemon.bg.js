@@ -11,7 +11,7 @@
 
 const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShutdownSignals();
 
-const { startPageScreencast } = require("./screencast.js");
+const { startPageScreencast } = require("../chrome/screencast.js");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");

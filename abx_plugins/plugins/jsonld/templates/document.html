@@ -1,9 +1,9 @@
 {% load core_tags static %}
 {% plugin_ui "base" "snapshot_head" %}
 {% if STATIC_EXPORT %}
-{% plugin_ui "discussions" "static_threads" %}
+{% plugin_ui "jsonld" "static_threads" %}
 {% else %}
-<link rel="stylesheet" href="{% static 'discussions/discussions.css' %}">
+<link rel="stylesheet" href="{% static 'jsonld/discussions.css' %}">
 {% endif %}
 {% if not standalone %}{% snapshot_results snapshot 'seo' as captures %}{% endif %}
 <style>
@@ -74,8 +74,8 @@ async function comments(value, parent, commentCount) {
   parent.append(container);
   const modules = window.archiveboxThreadModules || {};
   const [{post}, {preview}] = await Promise.all([
-    import(modules.posts || "{% static 'discussions/posts.js' %}"),
-    import(modules.discussions || "{% static 'discussions/discussions.js' %}"),
+    import(modules.posts || "{% static 'jsonld/posts.js' %}"),
+    import(modules.discussions || "{% static 'jsonld/discussions.js' %}"),
   ]);
   const panel = preview(post({comment:value, commentCount}), "{{ snapshot.url|escapejs }}", null, {},true);
   if (panel) {

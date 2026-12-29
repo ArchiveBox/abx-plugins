@@ -1,7 +1,7 @@
 {
   "view": "PDFs",
   "app_page": {
-    "path": "/admin/core/snapshot/?viewer=pdfgrid&q=filetype%3Apaper",
+    "path": "/admin/core/snapshot/?viewer=pdfgrid",
     "source": "templates/viewers/pdfgrid.html",
     "wait_for_selector": "body:has(.pdfgrid .card-thumbnail img):has(.paper-authors:not(:empty)):has(.pdfgrid abx-papers[data-snapshot-id] .card[data-path])",
     "plugins": [

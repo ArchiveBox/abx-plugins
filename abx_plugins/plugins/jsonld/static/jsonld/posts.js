@@ -1,4 +1,4 @@
-const {list,objects,types,names,select,mediaPaths} = await import(window.archiveboxThreadModules?.records || "../jsonld/records.js");
+const {list,objects,types,names,select,mediaPaths} = await import(window.archiveboxThreadModules?.records || "./records.js");
 const accepted = new Set(["DiscussionForumPosting","SocialMediaPosting","Comment","Question","Answer","Review","BlogPosting"]);
 
 export function post(node, resolve=value=>value, seen=new Set()) {

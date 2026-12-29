@@ -525,6 +525,6 @@ also preserve Chrome's session files. An exported storage snapshot cannot retain
 arbitrary JavaScript heap state; attaching to the running browser does.
 
 In ArchiveBox, that same owner publishes `tabs.json` and serves optional viewer
-demand through the shared `chrome_screencast/screencast.js` subscription. These
+demand through the shared `chrome/screencast.js` subscription. These
 artifacts are optional: missing/malformed metadata disables the viewer, not
 capture or other components. Standalone abx-dl does not load the observer.
