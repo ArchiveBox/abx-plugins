@@ -1,0 +1,67 @@
+abx_plugins/plugins/claudechrome/README.md
+  s_52394cca06c6f3::t_b4f845a413cea3 32,34,38,103,105
+abx_plugins/plugins/claudechrome/computer_use.js
+  s_52394cca06c6f3::t_44baed8a4937b0 6,14
+abx_plugins/plugins/claudechrome/config.json
+  s_52394cca06c6f3::t_ecb6113d40a982 39-43,55
+abx_plugins/plugins/claudechrome/on_CrawlSetup__80_claudechrome_prepare.py
+  s_52394cca06c6f3::t_141617bef53efe 10-19
+abx_plugins/plugins/claudechrome/on_CrawlSetup__96_claudechrome_config.js
+  s_cad17d8a303d4d::t_28c38feeaf7615 27-41,75
+abx_plugins/plugins/claudechrome/on_Snapshot__47_claudechrome.js
+  s_52394cca06c6f3::t_bed31931290e29 24,39-54,360,706
+abx_plugins/plugins/claudechrome/screenshot.json
+  s_cad17d8a303d4d::t_b449de62055673 2-5
+abx_plugins/plugins/claudechrome/tests/test_claudechrome.py
+  s_52394cca06c6f3::t_2d7e674a34080e 11,108,110-115,129-135,214,217-221,282-291,293-329,331-332,336-338,345,385
+abx_plugins/plugins/claudecode/claudecode_utils.py
+  s_52394cca06c6f3::t_9b4103ee480c7c 57-67,321-322,345,412-423
+abx_plugins/plugins/claudecode/config.json
+  s_52394cca06c6f3::t_c255e43e06db90 77
+abx_plugins/plugins/claudecode/tests/test_claudecode.py
+  s_52394cca06c6f3::t_93c39295e6fbfc 29,102-119
+abx_plugins/plugins/claudecodecleanup/README.md
+  s_52394cca06c6f3::t_10184113f052b2 5,12,16,21,26
+abx_plugins/plugins/claudecodecleanup/config.json
+  s_52394cca06c6f3::t_84b225ebf41ac4 30-34,41
+abx_plugins/plugins/claudecodecleanup/on_Snapshot__92_claudecodecleanup.py
+  s_cad17d8a303d4d::t_b32ed88912aa8a 39,54,101-108
+abx_plugins/plugins/claudecodecleanup/screenshot.json
+  s_52394cca06c6f3::t_6fe06f8a6e77ee 4-5
+abx_plugins/plugins/claudecodecleanup/tests/test_claudecodecleanup.py
+  s_52394cca06c6f3::t_7331f9bbaa2762 9,184,187-192,565-606,634-636
+abx_plugins/plugins/claudecodeextract/README.md
+  s_52394cca06c6f3::t_05a57a167fc709 5,12,16,21,26,47,57
+abx_plugins/plugins/claudecodeextract/config.json
+  s_52394cca06c6f3::t_8d4fdc666760cf 30-34,41
+abx_plugins/plugins/claudecodeextract/on_Snapshot__58_claudecodeextract.py
+  s_cad17d8a303d4d::t_d93cf44431b680 37,45,75-82
+abx_plugins/plugins/claudecodeextract/screenshot.json
+  s_cad17d8a303d4d::t_b50427e8a7b4c2 4-5
+abx_plugins/plugins/claudecodeextract/tests/test_claudecodeextract.py
+  s_52394cca06c6f3::t_3a302e09af654a 8,92,95-99,163-204,232-234,256,259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "74639857c671caed963fa3f1fb3d508b26ef6b06",
+  "prompts": {},
+  "sessions": {
+    "s_52394cca06c6f3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c33f-a54e-7ec2-a242-041e5c21fc71",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cad17d8a303d4d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b8f0-2d54-7941-b96e-44ff959da85f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
