@@ -1,0 +1,67 @@
+abx_plugins/plugins/articlegrid/screenshot.json
+  s_295407bc7af648::t_52f6a0e37fd23e 4
+abx_plugins/plugins/chrome/README.md
+  s_295407bc7af648::t_315607eced0ab2 528
+abx_plugins/plugins/chrome/browser_observer.js
+  s_295407bc7af648::t_1db3a4aaf6d348 9
+abx_plugins/plugins/chrome/tests/test_screencast_frames.py
+  s_295407bc7af648::t_eea1e89895a28b 42,115,195
+abx_plugins/plugins/chrome_screencast/on_Snapshot__02_chrome_screencast.daemon.bg.js
+  s_295407bc7af648::t_5c63c92f73f7c4 14
+abx_plugins/plugins/discussions/app/__init__.py
+  s_295407bc7af648::t_1643fdee63b813 1-3,9-21
+abx_plugins/plugins/discussions/screenshot.json
+  s_295407bc7af648::t_b1c56b50ab18b1 4
+abx_plugins/plugins/discussions/static/discussions/discussion.js
+  s_295407bc7af648::t_581f919f912a1f 25,29
+abx_plugins/plugins/discussions/static/discussions/discussions.js
+  s_295407bc7af648::t_3f25ed7d178e33 1-2,88
+abx_plugins/plugins/discussions/templates/previewers/discussions.html
+  s_295407bc7af648::t_c5676b83536306 10-11
+abx_plugins/plugins/discussions/templates/snapshot_footer.html
+  s_295407bc7af648::t_2d1c7c138b4724 5,8
+abx_plugins/plugins/discussions/templates/viewers/discussions.html
+  s_295407bc7af648::t_fc87346b9a7747 3
+abx_plugins/plugins/discussions/viewers.py
+  s_295407bc7af648::t_7d6ce07f219369 2
+abx_plugins/plugins/forumdl/templates/full.html
+  s_295407bc7af648::t_ac0d41d2b050d3 15,111
+abx_plugins/plugins/forumdl/templates/static_forum.html
+  s_295407bc7af648::t_a43eaffa9ef76e 1
+abx_plugins/plugins/jsonld/cards.py
+  s_295407bc7af648::t_489d29bbb78c84 4-5,47-64,66-88
+abx_plugins/plugins/jsonld/static/jsonld/discussions.js
+  s_295407bc7af648::t_afbd90b69168ad 1-240
+abx_plugins/plugins/jsonld/static/jsonld/posts.js
+  s_295407bc7af648::t_26fe3cc337ec52 1
+abx_plugins/plugins/jsonld/templates/document.html
+  s_295407bc7af648::t_5c576faa932d72 4,6,77-78
+abx_plugins/plugins/musiclist/screenshot.json
+  s_295407bc7af648::t_19bacda3367f86 4
+abx_plugins/plugins/pdfgrid/screenshot.json
+  s_295407bc7af648::t_698c2ed0cf95a3 4
+abx_plugins/plugins/podcastlist/app/__init__.py
+  s_295407bc7af648::t_229bd4d771ae8c 13,48-50
+abx_plugins/plugins/podcastlist/screenshot.json
+  s_295407bc7af648::t_1064b78f8c2aae 4
+abx_plugins/plugins/vidgrid/screenshot.json
+  s_295407bc7af648::t_8051c4d3bfcc4e 4
+tests/test_snapshot_list_views.py
+  s_295407bc7af648::t_72859252649b08 44,47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1624cec1af2185e862fcf8193ccacab77ea9c92b",
+  "prompts": {},
+  "sessions": {
+    "s_295407bc7af648": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c3e4-3cac-7133-815a-950c0aa0bd44",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
