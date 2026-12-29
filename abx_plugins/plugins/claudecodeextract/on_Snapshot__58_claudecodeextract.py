@@ -23,7 +23,6 @@ Environment variables:
 """
 
 import sys
-import os
 from pathlib import Path
 
 import rich_click as click
@@ -35,6 +34,7 @@ from abx_plugins.plugins.base.utils import (
 )
 from abx_plugins.plugins.claudecode.claudecode_utils import (
     build_system_prompt,
+    claude_code_auth,
     run_claude_code,
 )
 
@@ -42,20 +42,12 @@ from abx_plugins.plugins.claudecode.claudecode_utils import (
 # Extractor metadata
 PLUGIN_NAME = "claudecodeextract"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
-CONFIG = load_config()
+CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 CRAWL_DIR = Path(CONFIG.CRAWL_DIR or SNAP_DIR.parent).resolve()
 OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
 # NOTE: OUTPUT_DIR is created after building the system prompt so that
 # get_snapshot_metadata() doesn't list our own empty dir as an extractor output
-
-DEFAULT_PROMPT = (
-    "Read all the previously extracted outputs in this snapshot directory "
-    "(readability/, mercury/, defuddle/, htmltotext/, dom/, singlefile/, etc.). "
-    "Using the best available source, generate a clean, well-formatted Markdown "
-    "representation of the page content. Save the output as content.md in your "
-    "output directory."
-)
 
 
 @click.command(
@@ -80,26 +72,17 @@ def main(url: str, snapshot_id: str):
             emit_archive_result_record("skipped", "CLAUDECODEEXTRACT_ENABLED=False")
             sys.exit(0)
 
-        # Check for real Claude Code auth before doing expensive prompt setup.
-        # The CLI accepts either the API key path or the OAuth token path used
-        # by the official GitHub Action; do not force one credential type.
-        api_key = str(CONFIG.ANTHROPIC_API_KEY or "")
-        oauth_token = str(
-            getattr(CONFIG, "CLAUDE_CODE_OAUTH_TOKEN", "")
-            or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
-            or "",
-        )
-        if not api_key and not oauth_token:
-            print(
-                "ERROR: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN not set",
-                file=sys.stderr,
-            )
-            emit_archive_result_record("failed", "Claude Code auth not set")
-            sys.exit(1)
+        # Enabling a plugin alone must never authorize an agent task.
+        user_prompt = (CONFIG.CLAUDECODEEXTRACT_PROMPT or "").strip()
+        if not user_prompt:
+            emit_archive_result_record("skipped", "CLAUDECODEEXTRACT_PROMPT not set")
+            return
+        if not claude_code_auth(CONFIG):
+            emit_archive_result_record("skipped", "Claude Code auth not set")
+            return
 
         print("Claude Code extraction started", flush=True)
         # Get configuration
-        user_prompt = str(CONFIG.CLAUDECODEEXTRACT_PROMPT or DEFAULT_PROMPT)
         timeout = int(CONFIG.CLAUDECODEEXTRACT_TIMEOUT)
         model = str(CONFIG.CLAUDECODEEXTRACT_MODEL)
         max_turns = int(CONFIG.CLAUDECODEEXTRACT_MAX_TURNS)

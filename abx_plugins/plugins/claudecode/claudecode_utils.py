@@ -54,6 +54,17 @@ def _write_text_within_directory(root: Path, path: Path, content: str) -> None:
         os.close(directory_fd)
 
 
+def claude_code_auth(config) -> dict[str, str]:
+    """Use the same credential for the hook check and the Claude subprocess."""
+    # CI can have an exhausted API key alongside a valid OAuth token. Pass
+    # only one credential so the CLI cannot select a different one.
+    for key in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"):
+        value = (getattr(config, key) or "").strip()
+        if value:
+            return {key: value}
+    return {}
+
+
 def _resolve_claude_code_binary(config) -> tuple[str, dict[str, str]]:
     """Resolve Node and Claude Code through the plugin's abxpkg declarations."""
     from abxpkg import BinProvider
@@ -307,6 +318,8 @@ def run_claude_code(
     # Filter out sensitive env vars to avoid leaking secrets into the agent session
     DENIED_ENV_VARS = {
         # Secrets and credentials that should not be passed to the agent
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
         "AWS_SECRET_ACCESS_KEY",
         "AWS_SESSION_TOKEN",
         "GITHUB_TOKEN",
@@ -329,21 +342,7 @@ def run_claude_code(
     }
     env = {k: v for k, v in binary_env.items() if k not in DENIED_ENV_VARS}
 
-    oauth_token = str(
-        config.CLAUDE_CODE_OAUTH_TOKEN
-        or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
-        or "",
-    )
-    if oauth_token:
-        # Claude Code checks multiple auth env vars. CI can have an exhausted
-        # API key inherited from older jobs alongside a valid OAuth token, so
-        # keep exactly one credential in the child env and prefer OAuth.
-        env["CLAUDE_CODE_OAUTH_TOKEN"] = oauth_token
-        env.pop("ANTHROPIC_API_KEY", None)
-    else:
-        api_key = str(config.ANTHROPIC_API_KEY or "")
-        if api_key:
-            env["ANTHROPIC_API_KEY"] = api_key
+    env.update(claude_code_auth(config))
 
     print(
         f"[*] Model: {model}, Max turns: {max_turns}, Timeout: {timeout}s",
@@ -410,6 +409,18 @@ def run_claude_code(
                             elif isinstance(content, str):
                                 text_response += content
                 elif isinstance(session_data, dict):
+                    # A structured CLI error is a failed run even when the
+                    # process returned successfully and wrote a session log.
+                    if session_data.get("is_error"):
+                        return (
+                            "",
+                            str(
+                                session_data.get("result")
+                                or result.stderr
+                                or "Claude Code failed",
+                            ),
+                            1,
+                        )
                     if json_schema and isinstance(
                         session_data.get("structured_output"),
                         dict,

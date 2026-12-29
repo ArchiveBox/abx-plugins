@@ -7,6 +7,16 @@ import os
 import json
 from pathlib import Path
 
+from abx_plugins.plugins.base.utils import PROCESS_EXIT_SKIPPED, load_config
+
+config = load_config(hydrate_binaries=False, hydrate_user_agent=False)
+if not config.CLAUDECHROME_ENABLED:
+    print("CLAUDECHROME_ENABLED=False")
+    raise SystemExit(PROCESS_EXIT_SKIPPED)
+for key in ("CLAUDECHROME_PROMPT", "ANTHROPIC_API_KEY"):
+    if not (getattr(config, key) or "").strip():
+        print(f"{key} not set")
+        raise SystemExit(PROCESS_EXIT_SKIPPED)
 
 EXTENSION_NAME = "claudechrome"
 

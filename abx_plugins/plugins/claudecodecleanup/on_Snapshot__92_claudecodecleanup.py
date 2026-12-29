@@ -25,7 +25,6 @@ Environment variables:
 
 import sys
 import json
-import os
 from pathlib import Path
 
 import rich_click as click
@@ -37,6 +36,7 @@ from abx_plugins.plugins.base.utils import (
 )
 from abx_plugins.plugins.claudecode.claudecode_utils import (
     build_system_prompt,
+    claude_code_auth,
     run_claude_code,
 )
 from abx_plugins.plugins.claudecodecleanup.cleanup_utils import (
@@ -51,22 +51,12 @@ from abx_plugins.plugins.claudecodecleanup.cleanup_utils import (
 # Extractor metadata
 PLUGIN_NAME = "claudecodecleanup"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
-CONFIG = load_config()
+CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 CRAWL_DIR = Path(CONFIG.CRAWL_DIR or SNAP_DIR.parent).resolve()
 OUTPUT_DIR = SNAP_DIR / PLUGIN_DIR
 # NOTE: OUTPUT_DIR is created after building the system prompt so that
 # get_snapshot_metadata() doesn't list our own empty dir as an extractor output
-
-DEFAULT_PROMPT = (
-    "Use the deterministic inventory supplied below; do not inventory the "
-    "snapshot again. From that evidence, keep the best output in each redundant group and "
-    "select deletion ids only for clearly inferior duplicates, incomplete or failed outputs, "
-    "and empty directories; when uncertain, keep the output. Never request deletion of "
-    "hashes/, claudecodecleanup/, JSON metadata, or ArchiveBox process-control files. "
-    "Return a concise report naming every extractor directory considered, every requested "
-    "deletion, and every retained duplicate group."
-)
 
 DELETION_PLAN_SCHEMA: dict[str, object] = {
     "type": "object",
@@ -108,22 +98,14 @@ def main(url: str, snapshot_id: str):
             emit_archive_result_record("skipped", "CLAUDECODECLEANUP_ENABLED=False")
             sys.exit(0)
 
-        # Check for real Claude Code auth before doing expensive prompt setup.
-        # The CLI accepts either the API key path or the OAuth token path used
-        # by the official GitHub Action; do not force one credential type.
-        api_key = str(CONFIG.ANTHROPIC_API_KEY or "")
-        oauth_token = str(
-            getattr(CONFIG, "CLAUDE_CODE_OAUTH_TOKEN", "")
-            or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
-            or "",
-        )
-        if not api_key and not oauth_token:
-            print(
-                "ERROR: ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN not set",
-                file=sys.stderr,
-            )
-            emit_archive_result_record("failed", "Claude Code auth not set")
-            sys.exit(1)
+        # Enabling a plugin alone must never authorize an agent task.
+        user_prompt = (CONFIG.CLAUDECODECLEANUP_PROMPT or "").strip()
+        if not user_prompt:
+            emit_archive_result_record("skipped", "CLAUDECODECLEANUP_PROMPT not set")
+            return
+        if not claude_code_auth(CONFIG):
+            emit_archive_result_record("skipped", "Claude Code auth not set")
+            return
 
         print("Claude Code cleanup started", flush=True)
         _snap_dir, allowed_directories = validate_snapshot_ledger(
@@ -133,7 +115,6 @@ def main(url: str, snapshot_id: str):
         )
 
         # Get configuration
-        user_prompt = str(CONFIG.CLAUDECODECLEANUP_PROMPT or DEFAULT_PROMPT)
         timeout = int(CONFIG.CLAUDECODECLEANUP_TIMEOUT)
         model = str(CONFIG.CLAUDECODECLEANUP_MODEL)
         max_turns = int(CONFIG.CLAUDECODECLEANUP_MAX_TURNS)

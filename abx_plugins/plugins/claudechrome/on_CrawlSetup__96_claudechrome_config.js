@@ -22,10 +22,23 @@ const fs = require("fs");
 const {
   PROCESS_EXIT_SKIPPED,
   ensureNodeModuleResolution,
-  getEnv,
-  getEnvBool,
   loadConfig,
 } = require("../base/utils.js");
+const hookConfig = loadConfig(path.join(__dirname, "config.json"), {
+  hydrateUserAgent: false,
+});
+if (!hookConfig.CLAUDECHROME_ENABLED) {
+  console.log("CLAUDECHROME_ENABLED=False");
+  process.exit(PROCESS_EXIT_SKIPPED);
+}
+// Never inject credentials for an unconfigured task.
+for (const key of ["CLAUDECHROME_PROMPT", "ANTHROPIC_API_KEY"]) {
+  if (!hookConfig[key]?.trim()) {
+    console.log(key + " not set");
+    process.exit(PROCESS_EXIT_SKIPPED);
+  }
+}
+
 ensureNodeModuleResolution(module);
 
 const {
@@ -35,16 +48,9 @@ const {
   resolvePuppeteerModule,
 } = require("../chrome/chrome_utils.js");
 
-// Check if enabled
-if (!getEnvBool("CLAUDECHROME_ENABLED", false)) {
-  console.log("CLAUDECHROME_ENABLED=False");
-  process.exit(PROCESS_EXIT_SKIPPED);
-}
-
 const puppeteer = resolvePuppeteerModule();
 
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const CRAWL_DIR = path.resolve((hookConfig.CRAWL_DIR || ".").trim());
 const OUTPUT_DIR = path.join(CRAWL_DIR, PLUGIN_DIR);
 if (!fs.existsSync(OUTPUT_DIR)) {
@@ -66,16 +72,8 @@ async function configureClaudeChrome() {
     return { success: true, skipped: true };
   }
 
-  const apiKey = getEnv("ANTHROPIC_API_KEY");
-  if (!apiKey) {
-    console.warn(
-      "[!] ANTHROPIC_API_KEY not set, skipping Claude for Chrome config"
-    );
-    return { success: false, error: "ANTHROPIC_API_KEY not set" };
-  }
-
+  const apiKey = hookConfig.ANTHROPIC_API_KEY.trim();
   console.error("[*] Configuring Claude for Chrome extension...");
-  console.error(`[*]   API Key: ${apiKey.slice(0, 8)}...${apiKey.slice(-4)}`);
 
   try {
     const chromeSession = await waitForChromeSessionState(CHROME_SESSION_DIR, {

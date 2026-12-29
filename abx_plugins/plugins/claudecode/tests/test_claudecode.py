@@ -26,6 +26,7 @@ from abx_plugins.plugins.base.utils import (
 )
 from abx_plugins.plugins.claudecode.claudecode_utils import (
     build_system_prompt,
+    claude_code_auth,
     get_crawl_metadata,
     get_snapshot_metadata,
     run_claude_code,
@@ -96,6 +97,24 @@ def test_claude_code_model_default_and_explicit_overrides(plugin):
         configured_model({key: "claude-haiku-4-5-20251001"})
         == "claude-haiku-4-5-20251001"
     )
+
+
+@pytest.mark.parametrize(
+    ("key", "oauth", "expected"),
+    [
+        ("", "  ", {}),
+        (" API key ", "  ", {"ANTHROPIC_API_KEY": "API key"}),
+        ("", " OAuth token ", {"CLAUDE_CODE_OAUTH_TOKEN": "OAuth token"}),
+        ("API key", "OAuth token", {"CLAUDE_CODE_OAUTH_TOKEN": "OAuth token"}),
+    ],
+)
+def test_claude_code_uses_one_configured_credential(key, oauth, expected):
+    config = load_config(
+        PLUGIN_DIR / "config.json",
+        environ={"ANTHROPIC_API_KEY": key, "CLAUDE_CODE_OAUTH_TOKEN": oauth},
+        hydrate_binaries=False,
+    )
+    assert claude_code_auth(config) == expected
 
 
 def test_claude_code_helper_defaults_to_sonnet():

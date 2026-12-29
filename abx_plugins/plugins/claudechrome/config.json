@@ -36,7 +36,11 @@
     },
     "CLAUDECHROME_PROMPT": {
       "type": "string",
-      "default": "Look at the current page. If there are any \"expand\", \"show more\", \"load more\", or similar buttons/links, click them all to reveal hidden content. Report what you did.",
+      "default": "",
+      "examples": [
+        "Expand collapsed sections before capture.",
+        "Look at the current page. If there are any \"expand\", \"show more\", \"load more\", or similar buttons/links, click them all to reveal hidden content. Report what you did."
+      ],
       "description": "Prompt for Claude to execute on the page. Claude can click buttons, fill forms, download files, and interact with any page element."
     },
     "CLAUDECHROME_TIMEOUT": {
@@ -48,7 +52,7 @@
     },
     "CLAUDECHROME_MODEL": {
       "type": "string",
-      "default": "claude-sonnet-5-5",
+      "default": "claude-sonnet-5-6",
       "description": "Anthropic model for browser computer use (sonnet, opus, haiku, or a supported Opus, Sonnet or Haiku model ID)."
     },
     "CLAUDECHROME_MAX_ACTIONS": {

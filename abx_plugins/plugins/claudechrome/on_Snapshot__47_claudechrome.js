@@ -21,7 +21,7 @@
  *     CLAUDECHROME_ENABLED: Enable/disable (default: false)
  *     CLAUDECHROME_PROMPT: Prompt for Claude to execute on the page
  *     CLAUDECHROME_TIMEOUT: Timeout in seconds (default: 120)
- *     CLAUDECHROME_MODEL: Claude model to use (default: claude-sonnet-5-5)
+ *     CLAUDECHROME_MODEL: Claude model to use (default: claude-sonnet-5-6)
  *     CLAUDECHROME_MAX_ACTIONS: Max agentic loop iterations (default: 15)
  *     ANTHROPIC_API_KEY: API key for Anthropic
  */
@@ -32,11 +32,26 @@ const {
   ensureNodeModuleResolution,
   emitArchiveResultRecord,
   getEnv,
-  getEnvBool,
   getEnvInt,
   loadConfig,
   parseArgs,
 } = require("../base/utils.js");
+const hookConfig = loadConfig(path.join(__dirname, "config.json"), {
+  hydrateUserAgent: false,
+});
+if (!hookConfig.CLAUDECHROME_ENABLED) {
+  emitArchiveResultRecord("skipped", "CLAUDECHROME_ENABLED=False");
+  process.exit(0);
+}
+const prompt = (hookConfig.CLAUDECHROME_PROMPT || "").trim();
+if (!prompt || !hookConfig.ANTHROPIC_API_KEY?.trim()) {
+  emitArchiveResultRecord(
+    "skipped",
+    !prompt ? "CLAUDECHROME_PROMPT not set" : "ANTHROPIC_API_KEY not set"
+  );
+  process.exit(0);
+}
+
 ensureNodeModuleResolution(module);
 const {
   connectToPage,
@@ -45,25 +60,10 @@ const {
   resolveChromeLaunchOptions,
 } = require("../chrome/chrome_utils.js");
 
-// Check if enabled BEFORE requiring puppeteer
-if (!getEnvBool("CLAUDECHROME_ENABLED", false)) {
-  console.error("Skipping Claude for Chrome (CLAUDECHROME_ENABLED=False)");
-  emitArchiveResultRecord("skipped", "CLAUDECHROME_ENABLED=False");
-  process.exit(0);
-}
-
-// Check for API key BEFORE requiring puppeteer (so tests can run without node deps)
-if (!getEnv("ANTHROPIC_API_KEY")) {
-  console.error("ERROR: ANTHROPIC_API_KEY not set");
-  emitArchiveResultRecord("failed", "ANTHROPIC_API_KEY not set");
-  process.exit(1);
-}
-
 const puppeteer = resolvePuppeteerModule();
 const { spawnSync } = require("child_process");
 
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const chromeLaunchOptions = resolveChromeLaunchOptions(hookConfig);
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
@@ -75,10 +75,6 @@ process.chdir(OUTPUT_DIR);
 const CHROME_SESSION_DIR = "../chrome";
 const DOWNLOADS_DIR = chromeLaunchOptions.CHROME_DOWNLOADS_DIR;
 
-const DEFAULT_PROMPT =
-  'Look at the current page. If there are any "expand", "show more", ' +
-  '"load more", or similar buttons/links, click them all to reveal hidden content. ' +
-  "Report what you did.";
 const PLACEHOLDER_SCREENSHOT_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wn8m0sAAAAASUVORK5CYII=";
 
@@ -361,7 +357,7 @@ async function executeAction(page, cdpClient, action, viewport) {
  * while curl respects HTTP_PROXY/HTTPS_PROXY environment variables universally.
  */
 function callAnthropicAPI(body, options = {}) {
-  const apiKey = getEnv("ANTHROPIC_API_KEY");
+  const apiKey = hookConfig.ANTHROPIC_API_KEY.trim();
   const bodyJson = JSON.stringify(body);
   const maxTimeSeconds = Math.max(
     5,
@@ -699,9 +695,6 @@ async function main() {
     process.exit(1);
   }
 
-  const prompt =
-    hookConfig.CLAUDECHROME_PROMPT ||
-    getEnv("CLAUDECHROME_PROMPT", DEFAULT_PROMPT);
   const timeout =
     parseInt(hookConfig.CLAUDECHROME_TIMEOUT, 10) ||
     getEnvInt("CLAUDECHROME_TIMEOUT", 120);
@@ -710,7 +703,7 @@ async function main() {
     getEnvInt("CLAUDECHROME_MAX_ACTIONS", 15);
   const modelInput =
     hookConfig.CLAUDECHROME_MODEL ||
-    getEnv("CLAUDECHROME_MODEL", "claude-sonnet-5-5");
+    getEnv("CLAUDECHROME_MODEL", "claude-sonnet-5-6");
   const model = modelID(modelInput);
 
   let browser = null;

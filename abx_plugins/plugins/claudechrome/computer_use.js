@@ -3,7 +3,7 @@
 // The direct Anthropic Messages API changed the computer-use wire format.
 // https://platform.claude.com/docs/en/agents-and-tools/tool-use/computer-use-tool
 const MODEL_ALIASES = new Map([
-  ["sonnet", "claude-sonnet-5-5"],
+  ["sonnet", "claude-sonnet-5-6"],
   ["haiku", "claude-haiku-5-5"],
   ["opus", "claude-opus-5-5"],
 ]);
@@ -11,6 +11,7 @@ const TOOLSET_MODELS = new Set([
   ...MODEL_ALIASES.values(),
   "claude-opus-5",
   "claude-opus-4-8",
+  "claude-sonnet-5-5",
   "claude-sonnet-5",
 ]);
 const NOVEMBER_MODELS = /^(claude-(?:sonnet-4-6|opus-4-[567])|claude-opus-4-5-20251101)$/;

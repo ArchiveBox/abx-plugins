@@ -74,7 +74,7 @@
     "CLAUDECODE_MODEL": {
       "type": "string",
       "default": "sonnet",
-      "description": "Claude model to use (e.g. sonnet, opus, haiku, or a full model ID such as claude-sonnet-5-5)"
+      "description": "Claude model to use (e.g. sonnet, opus, haiku, or a full model ID such as claude-sonnet-5-6)"
     },
     "CLAUDECODE_MAX_TURNS": {
       "type": "integer",

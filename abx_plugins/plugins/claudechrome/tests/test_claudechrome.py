@@ -8,7 +8,7 @@ Tests verify:
 1. Hook scripts exist (install, config, snapshot)
 2. Config schema is valid and declares chrome dependency
 3. Snapshot hook skips when disabled
-4. Snapshot hook fails gracefully when API key is missing
+4. Snapshot hook skips when credentials or instructions are missing
 5. Snapshot hook fails gracefully without Chrome session
 6. Templates exist
 7. Full integration: launches Chrome, runs Claude computer-use, produces output files
@@ -105,9 +105,14 @@ class TestClaudeChromePlugin:
         path = PLUGIN_DIR / "config.json"
         assert (
             load_config(path, environ={}, hydrate_binaries=False).CLAUDECHROME_MODEL
-            == "claude-sonnet-5-5"
+            == "claude-sonnet-5-6"
         )
-        for model in ("haiku", "opus", "claude-haiku-4-5-20251001"):
+        for model in (
+            "haiku",
+            "opus",
+            "claude-sonnet-5-5",
+            "claude-haiku-4-5-20251001",
+        ):
             config = load_config(
                 path,
                 environ={"CLAUDECHROME_MODEL": model},
@@ -121,9 +126,13 @@ class TestClaudeChromePlugin:
 const assert = require("node:assert/strict");
 const wire = require(process.argv[1]);
 const viewport = { width: 1280, height: 720 };
-for (const family of ["sonnet", "opus", "haiku"]) {
-  const model = `claude-${family}-5-5`;
-  assert.equal(wire.modelID(family), model);
+for (const [selection, model] of [
+  ["sonnet", "claude-sonnet-5-6"],
+  ["claude-sonnet-5-5", "claude-sonnet-5-5"],
+  ["opus", "claude-opus-5-5"],
+  ["haiku", "claude-haiku-5-5"],
+]) {
+  assert.equal(wire.modelID(selection), model);
   const protocol = wire.computerProtocol(model, viewport);
   assert.equal(protocol.beta, undefined);
   const [tool] = protocol.fields.tools;
@@ -202,13 +211,14 @@ assert.equal(wire.screenshotOptions(viewport, 2).clip.scale, 1568 / 2560);
         )
         assert result.returncode == 0, result.stderr
 
-    def test_config_has_default_prompt(self):
-        """Config should have a sensible default prompt."""
+    def test_config_has_example_prompt(self):
         config_path = PLUGIN_DIR / "config.json"
         config = json.loads(config_path.read_text())
-        default_prompt = config["properties"]["CLAUDECHROME_PROMPT"]["default"]
-        assert len(default_prompt) > 30, "Default prompt should be meaningful"
-        assert "expand" in default_prompt.lower() or "click" in default_prompt.lower()
+        prompt = config["properties"]["CLAUDECHROME_PROMPT"]
+        assert prompt["default"] == ""
+        example = prompt["examples"][0]
+        assert len(example) > 30, "Example prompt should be meaningful"
+        assert "expand" in example.lower() or "click" in example.lower()
 
     def test_templates_exist(self):
         """Template files should exist."""
@@ -269,34 +279,70 @@ assert.equal(wire.screenshotOptions(viewport, 2).clip.scale, 1568 / 2560);
             assert result is not None, f"Expected JSONL output, got: {stdout}"
             assert result["status"] == "skipped"
 
-    def test_snapshot_hook_fails_without_api_key(self):
-        """Snapshot hook should fail when ANTHROPIC_API_KEY is not set."""
+    @pytest.mark.parametrize(
+        ("prompt", "key", "reason"),
+        [
+            (None, "", "CLAUDECHROME_PROMPT"),
+            (None, "invalid-key-for-authentication-rejection", "CLAUDECHROME_PROMPT"),
+            ("  ", "invalid-key-for-authentication-rejection", "CLAUDECHROME_PROMPT"),
+            ("Summarize the page.", "  ", "ANTHROPIC_API_KEY"),
+        ],
+    )
+    def test_hook_skips_incomplete_configuration(self, tmp_path, prompt, key, reason):
         env = get_test_env()
-        env["CLAUDECHROME_ENABLED"] = "true"
-        env.pop("ANTHROPIC_API_KEY", None)
+        env.update(
+            SNAP_DIR=str(tmp_path),
+            CLAUDECHROME_ENABLED="true",
+            ANTHROPIC_API_KEY=key,
+            CLAUDE_CODE_OAUTH_TOKEN="  ",
+        )
+        env.pop("CLAUDECHROME_PROMPT", None)
+        if prompt is not None:
+            env["CLAUDECHROME_PROMPT"] = prompt
+        code, stdout, stderr = run_hook(
+            SNAPSHOT_HOOK,
+            TEST_URL,
+            "test-snapshot",
+            cwd=tmp_path,
+            env=env,
+            timeout=30,
+        )
+        assert code == 0, stdout + stderr
+        result = parse_jsonl_output(stdout)
+        assert result is not None, stdout
+        assert result["status"] == "skipped"
+        assert reason in result["output_str"]
+        assert not (tmp_path / "claudechrome").exists()
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            env["SNAP_DIR"] = tmpdir
-            returncode, stdout, stderr = run_hook(
-                SNAPSHOT_HOOK,
+    @pytest.mark.parametrize("missing", ["ANTHROPIC_API_KEY", "CLAUDECHROME_PROMPT"])
+    def test_setup_skips_incomplete_configuration(self, tmp_path, missing):
+        env = get_test_env()
+        env.update(
+            CRAWL_DIR=str(tmp_path),
+            CLAUDECHROME_ENABLED="true",
+            CLAUDECHROME_PROMPT="Summarize the page.",
+            ANTHROPIC_API_KEY="invalid-key-for-authentication-rejection",
+        )
+        env[missing] = "  "
+        for hook in sorted(PLUGIN_DIR.glob("on_CrawlSetup__*")):
+            code, stdout, stderr = run_hook(
+                hook,
                 TEST_URL,
-                "test-snapshot",
-                cwd=tmpdir,
+                "test-setup",
+                cwd=tmp_path,
                 env=env,
                 timeout=30,
             )
-
-            assert returncode == 1
-            result = parse_jsonl_output(stdout)
-            assert result is not None, f"Expected JSONL output, got: {stdout}"
-            assert result["status"] == "failed"
-            assert "ANTHROPIC_API_KEY" in result["output_str"]
+            assert code == 10, stdout + stderr
+            assert missing in stdout
+        assert not (tmp_path / "claudechrome").exists()
 
     def test_snapshot_hook_fails_without_chrome_session(self):
         """Snapshot hook should fail gracefully when no Chrome session exists."""
         env = get_test_env()
         env["CLAUDECHROME_ENABLED"] = "true"
         env["ANTHROPIC_API_KEY"] = "sk-ant-test-key"
+        env["CLAUDECHROME_PROMPT"] = "Summarize the page."
 
         with tempfile.TemporaryDirectory() as tmpdir:
             env["SNAP_DIR"] = tmpdir
@@ -336,6 +382,7 @@ def test_api_rejection_fails_and_preserves_capture(tmp_path, claudechrome_test_u
         env.update(
             CLAUDECHROME_ENABLED="true",
             ANTHROPIC_API_KEY="invalid-key-for-authentication-rejection",
+            CLAUDECHROME_PROMPT="Summarize the page.",
             CLAUDECHROME_MAX_ACTIONS="1",
             CLAUDECHROME_TIMEOUT="30",
         )

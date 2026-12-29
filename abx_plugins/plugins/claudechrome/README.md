@@ -29,13 +29,13 @@ The snapshot hook runs an agentic loop:
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `CLAUDECHROME_ENABLED` | bool | `false` | Enable Claude for Chrome. |
-| `CLAUDECHROME_PROMPT` | string | *(see below)* | The prompt telling Claude what to do on each page. |
+| `CLAUDECHROME_PROMPT` | string | `""` | The prompt telling Claude what to do on each page. |
 | `CLAUDECHROME_TIMEOUT` | int | `120` | Timeout in seconds per page. |
-| `CLAUDECHROME_MODEL` | string | `claude-sonnet-5-5` | Claude model to use. The `sonnet`, `haiku` and `opus` aliases select the corresponding Claude 5.5 model; full IDs are also accepted for the supported Opus, Sonnet and Haiku versions. |
+| `CLAUDECHROME_MODEL` | string | `claude-sonnet-5-6` | Claude model to use. The `sonnet` alias selects Sonnet 5.6. The `haiku` and `opus` aliases select version 5.5. You can also specify a supported model ID. |
 | `CLAUDECHROME_MAX_ACTIONS` | int | `15` | Maximum agentic loop iterations per page. |
 | `ANTHROPIC_API_KEY` | string | *(required)* | Anthropic API key. |
 
-**Default prompt:**
+**Example prompt**
 > Look at the current page. If there are any "expand", "show more", "load more", or similar buttons/links, click them all to reveal hidden content. Report what you did.
 
 ## Hooks
@@ -100,7 +100,7 @@ trap 'rm -rf -- "$snap_dir"' EXIT
 grep -q '"status":"skipped"' "$snap_dir/result.jsonl"
 ```
 
-For a live run, set `CLAUDECHROME_ENABLED=true`, provide
+For a live run, set `CLAUDECHROME_ENABLED=true`, supply `CLAUDECHROME_PROMPT` and
 `ANTHROPIC_API_KEY`, and invoke the same hook inside the Chrome plugin's active
-snapshot session. `CLAUDECHROME_PROMPT`, `CLAUDECHROME_MODEL`,
+snapshot session. `CLAUDECHROME_MODEL`,
 `CLAUDECHROME_MAX_ACTIONS`, and `CLAUDECHROME_TIMEOUT` customize the interaction.

@@ -27,14 +27,18 @@
     },
     "CLAUDECODEEXTRACT_PROMPT": {
       "type": "string",
-      "default": "Create content.md in your output directory. Prefer readability/content.txt when it exists; otherwise read dom/output.html. Write clean Markdown for the archived page content. Stop after content.md has been written.",
+      "default": "",
+      "examples": [
+        "Save the article as clean Markdown in the file content.md.",
+        "Create content.md in your output directory. Prefer readability/content.txt when it exists; otherwise read dom/output.html. Write clean Markdown for the archived page content. Stop after content.md has been written."
+      ],
       "description": "Custom prompt for Claude Code extraction. Use this to define what Claude should extract or generate from the snapshot."
     },
     "CLAUDECODEEXTRACT_MODEL": {
       "type": "string",
       "default": "sonnet",
       "x-fallback": "CLAUDECODE_MODEL",
-      "description": "Claude model to use for extraction (e.g. sonnet, opus, haiku, or a full model ID such as claude-sonnet-5-5)"
+      "description": "Claude model to use for extraction (e.g. sonnet, opus, haiku, or a full model ID such as claude-sonnet-5-6)"
     },
     "CLAUDECODEEXTRACT_MAX_TURNS": {
       "type": "integer",
