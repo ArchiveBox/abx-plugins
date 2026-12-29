@@ -39,6 +39,67 @@ class Page(StructuredPage):
             self.cover = self.cover or fields.get("content") or ""
 
 
+def plain(value, limit):
+    # Repeated Open Graph properties are ordered by preference.
+    if isinstance(value, list) and value:
+        value = value[0]
+    if not isinstance(value, str):
+        return ""
+    parser = _Text()
+    parser.feed(value)
+    text = " ".join("".join(parser.parts).split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def first_plain(*values):
+    return next((text for value in values if (text := plain(value, 300))), "")
+
+
+def article_fields(seo):
+    # The reader should never present a capture timestamp, snapshot title,
+    # or screenshot as the publisher's own article metadata.
+    author = first_plain(
+        seo.get("author"),
+        seo.get("article:author"),
+        seo.get("citation_author"),
+    )
+    if author.startswith(("http://", "https://")):
+        author = ""
+    published = ""
+    for key in (
+        "article:published_time",
+        "datePublished",
+        "pubdate",
+        "citation_publication_date",
+    ):
+        if not (value := first_plain(seo.get(key))):
+            continue
+        try:
+            # Citation metadata also uses YYYY/MM/DD. Keep the publisher's
+            # calendar day without applying a timezone conversion.
+            published = date.fromisoformat(value[:10].replace("/", "-")).isoformat()
+            break
+        except ValueError:
+            continue
+    fields = {
+        "title": first_plain(seo.get("og:title"), seo.get("title")),
+        "author": author,
+        "published": published,
+        "alt": first_plain(seo.get("og:image:alt")),
+    }
+    return {key: value for key, value in fields.items() if value}
+
+
+def read_article(data, url):
+    if len(data) > 262144:
+        return {}
+    value = json.loads(data)
+    return article_fields(value) if isinstance(value, dict) else {}
+
+
+snapshot_preview_metadata = {"seo/seo.json": read_article}
+
+
 def template_context(slot, context):
     outputs = []
     if slot == "snapshot_header":
@@ -58,6 +119,33 @@ def template_context(slot, context):
             for suffix in (".html", ".md", ".txt"):
                 if stem + suffix in context["output_files"] and stem + suffix != output:
                     outputs.append(stem + suffix)
+        if context.get("STATIC_EXPORT") is False:
+            # The outer page must not open any article files. A cold host
+            # knows the same output names as the capturing host. Only the
+            # selected reader may ask for the saved metadata through the
+            # authorized preview endpoint. Exports have no such endpoint.
+            image = next(
+                (
+                    name
+                    for name in context["output_files"]
+                    if name.startswith("seo/featured-image.")
+                ),
+                "",
+            )
+            return {"article_outputs": json.dumps(outputs), "article": {"image": image}}
+    elif (
+        slot == "snapshot_head"
+        and context.get("archive_remote")
+        and not context.get("STATIC_EXPORT")
+    ):
+        # A web node's local cache is partial. Never probe it to build
+        # the document head or delay every card on object storage.
+        return {
+            "social": {
+                "title": context["title"] or context["url"],
+                "description": context["url"],
+            },
+        }
     elif slot not in {"snapshot_head", "snapshot_thumbnail"}:
         return {}
     root = Path(context["output_dir"])
@@ -104,20 +192,6 @@ def template_context(slot, context):
         except (ValueError, RecursionError):
             return {}
 
-    def plain(value, limit):
-        # Repeated Open Graph properties are ordered by preference.
-        if isinstance(value, list) and value:
-            value = value[0]
-        if not isinstance(value, str):
-            return ""
-        parser = _Text()
-        parser.feed(value)
-        text = " ".join("".join(parser.parts).split())
-        return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
-
-    def first_plain(*values):
-        return next((text for value in values if (text := plain(value, 300))), "")
-
     @cache
     def article():
         # Most pages already have both social fields; only read the saved
@@ -132,31 +206,6 @@ def template_context(slot, context):
     if outputs:
         if not seo:
             return {}
-        # The reader should never present a capture timestamp, snapshot title,
-        # or screenshot as the publisher's own article metadata.
-        author = first_plain(
-            seo.get("author"),
-            seo.get("article:author"),
-            seo.get("citation_author"),
-        )
-        if author.startswith(("http://", "https://")):
-            author = ""
-        published = ""
-        for key in (
-            "article:published_time",
-            "datePublished",
-            "pubdate",
-            "citation_publication_date",
-        ):
-            if not (value := first_plain(seo.get(key))):
-                continue
-            try:
-                # Citation metadata also uses YYYY/MM/DD. Keep the publisher's
-                # calendar day without applying a timezone conversion.
-                published = date.fromisoformat(value[:10].replace("/", "-")).isoformat()
-                break
-            except ValueError:
-                continue
         image = next(
             (path for path in files if path.startswith("seo/featured-image.")),
             "",
@@ -180,20 +229,10 @@ def template_context(slot, context):
                 if path in files:
                     image = path
                     break
-        fields = {
-            "title": title,
-            "author": author,
-            "published": published,
-            "image": image,
-        }
+        fields = article_fields(seo)
         if image:
-            fields["alt"] = first_plain(
-                seo.get("og:image:alt"),
-            )
-        return {
-            "article": {key: value for key, value in fields.items() if value},
-            "article_outputs": json.dumps(outputs),
-        }
+            fields["image"] = image
+        return {"article": fields, "article_outputs": json.dumps(outputs)}
     title = title or first_plain(
         article().get("headline"),
         context["title"],

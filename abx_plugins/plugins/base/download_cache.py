@@ -24,28 +24,22 @@ def cache_filename(persona, identifier, *options) -> str:
     return hashlib.sha256(key.encode()).hexdigest() + ".json"
 
 
-def cached_snapshot_dirs(config, url: str):
+def cached_snapshot_dirs(config, url: str, providers):
     """Return untrusted locations for the host's scoped query, never authorization."""
-    from abx_plugins.plugins.git import normalize_git_url
-    from abx_plugins.plugins.papersdl import direct_paper_identifier
-
-    for plugin in ("gallerydl", "ytdlp", "git", "papersdl", "citationgraph"):
+    # Cache identity follows the provider's download options. Asking discovered
+    # modules for it keeps this helper independent of specific plugins and SDKs.
+    for plugin, provider in providers.items():
         prefix = plugin.upper()
         if not config.get(f"{prefix}_ENABLED") or not config.get(f"{prefix}_CACHE_TTL"):
             continue
-        identifier = url
-        options = []
-        if plugin == "git":
-            identifier = normalize_git_url(url, config["GIT_DOMAINS"])
-        elif plugin == "citationgraph":
-            options = [bool(config.get("CITATIONGRAPH_INCLUDE_REFERENCES"))]
-        elif plugin == "papersdl":
-            identifier = direct_paper_identifier(url)
-            options = [config["PAPERSDL_ARGS"], config["PAPERSDL_ARGS_EXTRA"]]
-        else:
-            options.append([*config[f"{prefix}_ARGS"], *config[f"{prefix}_ARGS_EXTRA"]])
-            if plugin == "ytdlp":
-                options.append(config["YTDLP_MAX_SIZE"])
+        if not hasattr(provider, "cache_key"):
+            continue
+        # A provider can be unavailable in a partially configured
+        # collection. Its missing options must not discard other candidates.
+        try:
+            identifier, options = provider.cache_key(config, url)
+        except (KeyError, TypeError, ValueError):
+            continue
         if not identifier:
             continue
         entry = (
@@ -72,17 +66,23 @@ def _shared_roots(data: str, candidates: str) -> frozenset[Path]:
     )
 
 
+# Only installed downloaders that own a cache key may share files. Never
+# infer this permission from a snapshot directory, config value or symlink
+# controlled by captured content. The host still scopes every candidate.
+_CACHE_OWNERS = frozenset(
+    path.parent.name
+    for path in Path(__file__).parent.parent.glob("*/download_cache.py")
+    if path.parent != Path(__file__).parent
+    and not path.is_symlink()
+    and not path.parent.is_symlink()
+)
+
+
 def shared_file_metadata(path: Path, env: Mapping[str, str]):
     """Only a direct reference to the same inventoried plugin file can cross snapshots."""
     try:
         plugin = path.parent.name
-        if plugin not in {
-            "citationgraph",
-            "gallerydl",
-            "git",
-            "papersdl",
-            "ytdlp",
-        } or path.name.startswith((".", "on_Snapshot__")):
+        if plugin not in _CACHE_OWNERS or path.name.startswith((".", "on_Snapshot__")):
             return None
         data = Path(env["DATA_DIR"]).resolve(strict=True)
         roots = _shared_roots(str(data), env["CACHE_CANDIDATES"])
@@ -174,7 +174,7 @@ def share_file(source: Path, staged: Path, destination: Path) -> None:
 
 def detach_shared_files(output: Path) -> None:
     # A retry may rewrite an existing media file or sidecar in place. Give
-    # the hook its own inode before it can change a previous capture.
+    # the downloader its own inode before it can change a previous capture.
     for path in output.iterdir():
         if path.is_symlink():
             path.unlink()
@@ -208,12 +208,12 @@ class DownloadCache:
         )
 
     @classmethod
-    def for_media(cls, output: Path, config, url: str, *options):
+    def for_media(cls, output: Path, config, key):
+        # The capture and the host must hash exactly the same options.
+        # Only the downloader knows which format/size settings change bytes.
+        identifier, options = key
+        args = options[0]
         plugin = output.name.upper()
-        args = [
-            *getattr(config, f"{plugin}_ARGS"),
-            *getattr(config, f"{plugin}_ARGS_EXTRA"),
-        ]
         ttl = getattr(config, f"{plugin}_CACHE_TTL")
         if any(
             arg
@@ -227,9 +227,9 @@ class DownloadCache:
             for arg in args
         ):
             ttl = 0
-        cache = cls(output, ttl, url, args, *options)
+        cache = cls(output, ttl, identifier, *options)
         # Native archives must see the live feed even on a cache hit. Merge
-        # retained files only after the hook has finished writing new ones.
+        # retained files only after the downloader has finished writing new ones.
         cache.feed = any(
             arg == "--download-archive" or "archive=" in arg for arg in args
         )

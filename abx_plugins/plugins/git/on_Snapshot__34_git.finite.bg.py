@@ -39,6 +39,7 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from abx_plugins.plugins.git import normalize_git_url
 
+from abx_plugins.plugins.git.download_cache import cache_key
 from abx_plugins.plugins.base.download_cache import DownloadCache, share_file
 from abx_plugins.plugins.base.utils import emit_archive_result_record, load_config
 
@@ -481,7 +482,7 @@ def main(url: str):
     error = ""
 
     try:
-        git_url = normalize_git_url(url, CONFIG.GIT_DOMAINS)
+        git_url, _ = cache_key(CONFIG.model_dump(), url)
         if git_url is None:
             print(f"Skipping git clone for non-git URL: {url}", file=sys.stderr)
             emit_archive_result_record("noresults", "Not a git URL")

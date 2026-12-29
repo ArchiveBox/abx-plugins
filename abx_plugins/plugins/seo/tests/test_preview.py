@@ -78,3 +78,31 @@ def test_article_preview_only_uses_saved_seo_fields(tmp_path):
     # no article to display above the JSON viewer.
     context["archiveresults"] = [{"path": "readability/article.json"}]
     assert not preview()
+
+
+def test_live_reader_requests_seo_only_after_selection(tmp_path):
+    from abx_plugins.plugins.seo.cards import snapshot_preview_metadata
+
+    context = {
+        "url": "https://dotat.at/@/2026-12-02-approx-count.html",
+        "output_dir": tmp_path,
+        "output_files": {"seo/seo.json": {}, "readability/content.html": {}},
+        "archiveresults": [{"path": "readability/content.html"}],
+        "STATIC_EXPORT": False,
+    }
+    # No local copy on a web node. The manifest alone must enable the
+    # selected article to request its own fields via the preview endpoint.
+    header = template_context("snapshot_header", context)
+    assert header["article_outputs"] == '["readability/content.html"]'
+    read = snapshot_preview_metadata["seo/seo.json"]
+    assert read(
+        b'{"title":"<em>Counting</em>","author":"Tony Finch","pubdate":"2026/12/02","unused":42}',
+        context["url"],
+    ) == {
+        "title": "Counting",
+        "author": "Tony Finch",
+        "published": "2026-12-02",
+    }
+    assert not read(b"[]", context["url"])
+    context["output_files"].pop("seo/seo.json")
+    assert template_context("snapshot_header", context) == {}

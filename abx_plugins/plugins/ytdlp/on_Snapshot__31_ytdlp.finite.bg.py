@@ -51,6 +51,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import psutil
 
+from abx_plugins.plugins.ytdlp.download_cache import cache_key
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     captured_document_path,
@@ -618,7 +619,11 @@ def main(url: str):
             emit_archive_result_record("succeeded", "staticfile already handled")
             sys.exit(0)
 
-        cache = DownloadCache.for_media(OUTPUT_DIR, config, url, config.YTDLP_MAX_SIZE)
+        cache = DownloadCache.for_media(
+            OUTPUT_DIR,
+            config,
+            cache_key(config.model_dump(), url),
+        )
         if reused := cache.restore():
             save_media_graph()
             emit_archive_result_record(

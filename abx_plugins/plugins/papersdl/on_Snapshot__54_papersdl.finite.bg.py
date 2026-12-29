@@ -60,6 +60,7 @@ from abx_plugins.plugins.papersdl import (
 )
 from urllib.request import urlopen
 
+from abx_plugins.plugins.papersdl.download_cache import cache_key
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
@@ -400,13 +401,10 @@ def main(url: str):
                 errors.append(f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
                 break
             # Re-scan citations on every visit. Only the individual paper is reusable.
-            cache = DownloadCache(
-                OUTPUT_DIR,
-                CONFIG.PAPERSDL_CACHE_TTL,
-                identifier,
-                CONFIG.PAPERSDL_ARGS,
-                CONFIG.PAPERSDL_ARGS_EXTRA,
-            )
+            key, options = cache_key(CONFIG.model_dump(), url, identifier=identifier)
+            if not key:
+                raise ValueError("Missing paper cache identifier")
+            cache = DownloadCache(OUTPUT_DIR, CONFIG.PAPERSDL_CACHE_TTL, key, *options)
             if reused := cache.restore():
                 downloaded_count += len(reused)
                 continue

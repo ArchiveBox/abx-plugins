@@ -550,18 +550,24 @@ def main(url: str, depth: int):
         cache = None
         cached = False
         if dois:
+            from abx_plugins.plugins.citationgraph.download_cache import cache_key
             from abx_plugins.plugins.base.download_cache import DownloadCache
 
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
             # The host supplies owner/persona/visibility-checked candidates.
             # A moving page can point at a different DOI on its next capture.
-            options = [CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES]
-            if not paper_doi(url):
-                options.extend((dois, primary))
+            key, options = cache_key(
+                CONFIG.model_dump(),
+                url,
+                dois=dois,
+                primary=primary,
+            )
+            if not key:
+                raise ValueError("Missing paper cache identifier")
             cache = DownloadCache(
                 OUTPUT_DIR,
                 CONFIG.CITATIONGRAPH_CACHE_TTL,
-                url,
+                key,
                 *options,
             )
             if PAPERS_FILE in cache.restore():

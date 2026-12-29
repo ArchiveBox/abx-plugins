@@ -28,6 +28,7 @@ import threading
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from abx_plugins.plugins.gallerydl.download_cache import cache_key
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     write_text_atomic,
@@ -378,7 +379,11 @@ def main(url: str):
             emit_archive_result_record("noresults", "staticfile already handled")
             sys.exit(0)
 
-        cache = DownloadCache.for_media(OUTPUT_DIR, config, url)
+        cache = DownloadCache.for_media(
+            OUTPUT_DIR,
+            config,
+            cache_key(config.model_dump(), url),
+        )
         if reused := cache.restore():
             save_media_graph(url)
             emit_archive_result_record(
