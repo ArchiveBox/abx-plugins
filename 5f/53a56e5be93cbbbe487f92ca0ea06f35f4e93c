@@ -1,0 +1,19 @@
+abx_plugins/plugins/shazam/templates/tracks.html
+  s_cad17d8a303d4d::t_6457330a1bda77 3-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5f53a56e5be93cbbbe487f92ca0ea06f35f4e93c",
+  "prompts": {},
+  "sessions": {
+    "s_cad17d8a303d4d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b8f0-2d54-7941-b96e-44ff959da85f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
