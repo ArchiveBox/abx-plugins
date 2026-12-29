@@ -1,0 +1,23 @@
+abx_plugins/plugins/shazam/recognition.py
+  s_cad17d8a303d4d::t_e8d13be154cbee 19,119,126,139-141,146,151-156,161,166,265-267,289-292
+  s_cad17d8a303d4d::t_d3db85550e3847 293-296,301-304
+abx_plugins/plugins/shazam/tests/test_shazam.py
+  s_cad17d8a303d4d::t_e02d184314c802 4,9,11,48,54,56,59,70,74-76,80
+  s_cad17d8a303d4d::t_30c69f2ca264ec 61-69,71-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "82d5ffb8fc220a38d2fba76da09da81f6beb87cd",
+  "prompts": {},
+  "sessions": {
+    "s_cad17d8a303d4d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b8f0-2d54-7941-b96e-44ff959da85f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
