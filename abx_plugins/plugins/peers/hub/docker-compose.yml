@@ -1,21 +1,12 @@
-# A delegation and a public address for ns-peers.archivebox.io are required.
-x-hub-opt-in: true
 services:
   peers-dns:
-    image: cznic/knot:3.5@sha256:e0a345a681c71aef0b680db4139ad56882ef21303ce7df0f1cac12d157301cfe
-    command: ["sh", "-ec", "cp -n /etc/knot/peers.archivebox.io.zone /data/peers.zone && chown knot:knot /data /data/peers.zone && exec knotd -c /etc/knot/knot.conf"]
-    restart: unless-stopped
-    ports:
-      - "${PEERS_DNS_BIND:?Set the authoritative DNS address}:53:1053/udp"
-      - "${PEERS_DNS_BIND:?Set the authoritative DNS address}:53:1053/tcp"
+    # Hub reads the entry point before Compose expands variables. Inherit
+    # the profile so only a Hub with a DNS listener runs the authority.
+    extends:
+      file: knot.yml
+      service: peers-dns
+    labels:
+      org.opencontainers.image.title: Knot DNS
+      org.opencontainers.image.source: https://github.com/ArchiveBox/abx-plugins/tree/main/abx_plugins/plugins/peers/hub
     volumes:
-      - ./knot.conf:/etc/knot/knot.conf:ro
-      - ./peers.archivebox.io.zone:/etc/knot/peers.archivebox.io.zone:ro
-      - peers-dns:/data
-    read_only: true
-    tmpfs: [/tmp]
-    mem_limit: 192m
-    pids_limit: 64
-
-volumes:
-  peers-dns:
+      - ${HUB_DATA_DIR:-./data}/peers:/data
