@@ -3,9 +3,13 @@
 import http.client
 from hashlib import sha256
 from uuid import UUID
+from django.conf import settings
 from django.core.cache import caches
+from django.core.serializers.json import DjangoJSONEncoder
+import json
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import transaction, IntegrityError
+from django.utils import timezone
 import secrets
 import time
 from typing import Any
@@ -106,7 +110,7 @@ QUERIES = {
 def message(data, peer):
     query, matches = peer.selection()
     scope = next((k for k, v in QUERIES.items() if v == query), "specific")
-    # A heartbeat needs a recent count. Authorization always uses the live queryset.
+    # The table can cache counts. Authorization always uses the live queryset.
     key = f"peer-count:{peer.folder_id}:" + sha256(query.encode()).hexdigest()
     count = caches["progress"].get_or_set(key, matches.count, 20)
     choice = offer(scope, query, "", count)
@@ -120,7 +124,7 @@ def remember(remote):
     details = identify(remote)
     choice = remote["offer"]
     valid = offer(choice["share"], choice["query"], "", choice["count"])
-    caches["progress"].set("offer:" + details["key"], valid, 300)
+    caches["progress"].set("offer:" + details["key"], valid, None)
 
 
 def connect(remote, status, key, addresses):
@@ -134,7 +138,7 @@ def connect(remote, status, key, addresses):
     peer.api_key, peer.version = remote["token"], details["version"]
     peer.rename(details["id"])
     peer.save(force_insert=True)
-    # A key authenticates polls before approval. Search additionally needs
+    # A key authenticates approval and cancellation. Search also needs
     # connected status and a live Viewer grant to this exact folder.
     token = APIToken.objects.create(created_by=peer.user, token=key, restricted=True)
     permissions = Permission.objects.filter(content_type__app_label="core")
@@ -159,7 +163,7 @@ def receive(directory, remote, request):
                 raise ValueError
             token = secrets.token_hex(16)
             with transaction.atomic():
-                connect(remote, "incoming", token, [])
+                connect(remote, "incoming", token, [origin(remote["reply"])])
                 remember(remote)
             return dict(**profile(data), state="incoming", token=token)
         peer = Peer.objects.filter(
@@ -179,33 +183,105 @@ def receive(directory, remote, request):
             peer.revoke()
             return dict(**profile(data), state="gone")
         if action == "search":
-            view = token.permissions.filter(codename="view_snapshot")
+            view = token.permissions.filter(
+                content_type__app_label="core",
+                codename="view_snapshot",
+            )
             if peer.status != "connected" or not view.exists():
                 raise ValueError
             _, allowed = peer.selection()
-            hits = allowed.search(query=remote["q"], search=remote["mode"], limit=50)
-            fields = ("id", "title", "url", "permissions", "created_at")
-            return {"items": list(hits.values(*fields))}
-        if action != "sync":
+            query, mode = remote["q"], remote["mode"]
+            if (
+                not isinstance(query, str)
+                or len(query) > 4096
+                or not isinstance(mode, str)
+            ):
+                raise ValueError
+            host = settings.ARCHIVEBOX_HOST
+
+            def export_row(pk):
+                # Reapply the share to each hit, even when an index has stale
+                # IDs. The API key itself never enters a result or browser URL.
+                fields = ("id", "title", "url", "permissions", "created_at")
+                row = allowed.filter(pk=pk).values(*fields).first()
+                if not row:
+                    return None
+                grant = dict(
+                    snapshot_id=str(row["id"]),
+                    provider="peers",
+                    access=str(token.pk),
+                )
+                row["thumbnail"] = host.snapshot_replay_grant(**grant, thumbnail=True)
+                if row["permissions"] == "private":
+                    row["grant"] = host.snapshot_replay_grant(**grant)
+                return json.dumps(row, cls=DjangoJSONEncoder) + "\n"
+
+            return host.stream_snapshot_search(
+                request,
+                allowed,
+                query,
+                mode,
+                export_row=export_row,
+                limit=50,
+            )
+        if action != "update" or peer.status not in ("sent", "connected"):
             raise ValueError
-        remember(remote)
-        if peer.status == remote["state"] == "connected":
-            urls = [origin(u) for u in remote["addresses"][:16]]
-            preferred = peer.addresses[:1]
-            if preferred and preferred[0] in urls:
-                urls = list(dict.fromkeys(preferred + urls))
-            if urls and urls != peer.addresses:
-                Peer.objects.filter(pk=key, user_id=peer.user_id).update(addresses=urls)
+        update(peer, remote)
         return message(data, peer)
 
 
-def exchange(data, peer, url, action="sync", **args):
-    body = message(data, peer) if action == "sync" else profile(data)
+def update(peer, remote, *, used=None):
+    # Only an authenticated approval or direct change may supply addresses.
+    # An announcement with a matching name cannot redirect a saved API key.
+    if remote["state"] != "connected":
+        raise ValueError
+    details = identify(remote)
+    remember(remote)
+    urls = [origin(u) for u in remote["addresses"][:16]]
+    preferred = used or next((u for u in peer.addresses if u in urls), None)
+    if preferred:
+        urls.insert(0, preferred)
+    if urls:
+        peer.addresses = list(dict.fromkeys(urls))
+    if peer.name != details["id"]:
+        peer.rename(details["id"])
+    peer.status = "connected"
+    peer.last_seen = timezone.now()
+    peer.version = details["version"]
+    peer.save(force_update=True)
+
+
+def notify(peer, data, action):
+    for url in peer.addresses:
+        try:
+            # A callback address in an invitation is untrusted until the
+            # corresponding service identifies itself to the approving admin.
+            if not peer.last_seen and len(peer.addresses) == 1:
+                details = lookup(
+                    credential_url(url, data),
+                    local=data.get("local", False),
+                )
+                if details["key"] != peer.pk.hex:
+                    continue
+            reply, ms = exchange(data, peer, url, action)
+            if action == "update":
+                update(peer, reply, used=url)
+                caches["progress"].set("latency:" + peer.pk.hex, {url: ms}, 60)
+            return
+        except ERRORS:
+            continue
+    if action == "update":
+        raise ValueError("Could not reach the other server.")
+
+
+def exchange(data, peer, url, action, *, on_row=None, **args):
+    body = message(data, peer) if action == "update" else profile(data)
     start = time.monotonic()
     reply = fetch(
         credential_url(url, data) + PATH,
         dict(body, action=action, **args),
         token=peer.api_key,
+        on_row=on_row,
         loopback=data.get("local", False),
     )
     if action != "search" and identify(reply)["key"] != peer.pk.hex:

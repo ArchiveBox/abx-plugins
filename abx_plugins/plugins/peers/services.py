@@ -1,4 +1,4 @@
-"""Start one discovery worker alongside the web server, including with no tabs open."""
+"""Publish the server’s configured DNS-SD advertisements."""
 
 import os
 import shlex

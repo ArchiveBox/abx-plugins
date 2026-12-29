@@ -14,6 +14,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import (
     Http404,
     HttpResponse,
+    StreamingHttpResponse,
     HttpResponseForbidden,
     HttpResponseNotAllowed,
     JsonResponse,
@@ -21,7 +22,7 @@ from django.http import (
 from django.template import engines
 from django.urls import reverse
 
-from .app.protocol import ERRORS, exchange, lookup, receive
+from .app.protocol import ERRORS, notify, lookup, receive
 from .app.protocol import credential_url, connect, fetch, PATH, QUERIES
 from .app.state import hostname, listing, offer, profile, state, METHODS
 
@@ -53,7 +54,12 @@ def endpoint(request, *, host):
             and int(request.META.get("CONTENT_LENGTH") or 0) <= 65536
             and len(request.body) <= 65536
         ):
-            return JsonResponse(receive(directory, json.loads(request.body), request))
+            result = receive(directory, json.loads(request.body), request)
+            return (
+                result
+                if isinstance(result, StreamingHttpResponse)
+                else JsonResponse(result)
+            )
     except ERRORS:
         pass
     return HttpResponse(status=400)
@@ -120,11 +126,7 @@ def change(directory, request, host):
     if action in ("remove", "cancel", "decline"):
         if peer is None:
             raise ValueError("Unknown peer.")
-        if peer.addresses:
-            try:
-                exchange(data, peer, peer.addresses[0], "remove")
-            except ERRORS:
-                pass
+        notify(peer, data, "remove")
         peer.revoke()
         return
     choice = offer(args["share"], args.get("query", ""), "", 0)
@@ -144,7 +146,24 @@ def change(directory, request, host):
             Folder(rules={"query": query}, name="Shares").clean()
         token = secrets.token_hex(16)
         choice["count"] = count(host, request, choice["share"], choice["query"])
-        body = dict(**profile(data), action="invite", token=token, offer=choice)
+        # Provide one return address so approval can be delivered immediately.
+        # Only connected peers exchange the full address list.
+        reply_url = (
+            data.get("public")
+            if url.startswith("https:")
+            else data.get("tailnetUrl") or data.get("lanUrl")
+        )
+        if data.get("local"):
+            reply_url = data.get("lanUrl")
+        if not reply_url:
+            raise ValueError("Set a reachable server URL before connecting.")
+        body = dict(
+            **profile(data),
+            action="invite",
+            token=token,
+            offer=choice,
+            reply=reply_url,
+        )
         reply = fetch(url + PATH, body, loopback=data.get("local", False))
         if reply["state"] != "incoming" or reply["key"] != key:
             raise ValueError("Request was not accepted.")
@@ -154,6 +173,9 @@ def change(directory, request, host):
         with transaction.atomic():
             peer.status = "connected"
             peer.grant(query, request.user)
+        # The remote side calls back with its share, so never hold a database
+        # transaction open across the network request.
+        notify(peer, data, "update")
 
 
 def admin(request, *, host):
@@ -194,7 +216,20 @@ def admin(request, *, host):
                 ),
             },
         )
-    caches["progress"].set("peers:measure", True, 10)
+    if request.method == "GET" and "measure" in request.GET:
+        from .app.discovery import measure
+        from .app.state import HEX
+
+        if not HEX.fullmatch(request.GET["measure"]):
+            raise Http404
+        entry = Peer.objects.filter(
+            pk=request.GET["measure"],
+            status="connected",
+        ).first()
+        if entry:
+            with state(directory) as data:
+                measure(data, entry)
+    caches["progress"].set("peers:browse", True, 6)
     with state(directory) as data:
         result = listing(data)
     if "data" in request.GET or request.method == "POST":

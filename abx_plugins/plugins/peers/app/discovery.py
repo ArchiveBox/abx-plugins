@@ -1,8 +1,7 @@
-"""Browse DNS-SD, renew opt-in advertisements and refresh approved peers."""
+"""Publish enabled DNS-SD announcements and browse while the Peers page is open."""
 
 import django
-from django.db import transaction
-from django.utils import timezone
+from django.conf import settings
 import logging
 import signal
 import socket
@@ -19,13 +18,16 @@ import dns.name
 import psutil
 from zeroconf import ServiceBrowser, ServiceInfo, ServiceListener, Zeroconf
 
-from .protocol import ERRORS, exchange, fetch, identify, lookup, origin, remember
+from .protocol import ERRORS, fetch, identify, lookup, origin, credential_url, PATH
 from django.core.cache import caches
 from .state import profile, state, live, identity
 
 from .tailnet import SERVICE, Tailnet, tailscale_ip
 
 stop = Event()
+# The supervisor can outlive an admin config change. Cancel queued work
+# and stop multi-address lookups when the current discovery cycle ends.
+paused = Event()
 
 
 def interfaces(bind, base):
@@ -109,41 +111,24 @@ class Listener(ServiceListener):
                 del data["discovered"][key]
 
 
-def sync(directory, data, peer, measure):
-    from .models import Peer
-
-    timings = {}
-    for url in peer.addresses:
+def measure(data, peer):
+    # Opening Manage is the only reason to time alternate addresses. A
+    # read-only request must never modify the connection or its grants.
+    def latency(url):
+        start = time.monotonic()
         try:
-            remote, ms = exchange(data, peer, url)
-            if not timings and remote["state"] == "gone":
-                peer.revoke()
-                return
-            timings[url] = ms
-            if remote["state"] == "connected" and len(timings) == 1:
-                remember(remote)
-                urls = [origin(u) for u in remote["addresses"][:16]]
-                urls = list(dict.fromkeys([url, *urls]))
-                # Heartbeats must not rewrite a connection on every poll.
-                seen = peer.last_seen.timestamp() if peer.last_seen else 0
-                same = urls == peer.addresses and remote["id"] == peer.name
-                if same and not measure and time.time() - seen < 20:
-                    return
-                with transaction.atomic():
-                    current = Peer.objects.get(pk=peer.pk, user_id=peer.user_id)
-                    if current.name != remote["id"]:
-                        current.rename(remote["id"])
-                    current.status = "connected"
-                    current.last_seen = timezone.now()
-                    current.version = remote["version"]
-                    current.addresses = urls
-                    current.save()
-            if not measure:
-                return
+            reply = fetch(
+                credential_url(url, data) + PATH,
+                loopback=data.get("local", False),
+            )
+            if identify(reply)["key"] == peer.pk.hex:
+                return url, max(1, round(1000 * (time.monotonic() - start)))
         except ERRORS:
-            continue
-    if measure:
-        caches["progress"].set("latency:" + peer.pk.hex, timings, 40)
+            pass
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        times = dict(result for result in pool.map(latency, peer.addresses) if result)
+    caches["progress"].set("latency:" + peer.pk.hex, times, 300)
 
 
 def browse_dns(registry):
@@ -154,6 +139,8 @@ def browse_dns(registry):
     )
     targets = set()
     for record in list(dns.resolver.resolve(service, "PTR", lifetime=3))[:32]:
+        if paused.is_set():
+            break
         if not record.target.is_subdomain(service):
             continue
         try:
@@ -181,7 +168,7 @@ def internet(directory, registry):
             reachable = True
     except ERRORS:
         logging.debug("Peer directory unavailable", exc_info=True)
-    if not reachable:
+    if not reachable and not paused.is_set():
         try:
             targets = browse_dns(registry)
             reachable = bool(targets)
@@ -189,9 +176,29 @@ def internet(directory, registry):
             logging.debug("Peer DNS-SD unavailable", exc_info=True)
     with state(directory) as data:
         data["directoryAvailable"] = reachable
-    for address in sorted(targets):
+    # DNS already keeps the hostname current. Resolve only newly advertised
+    # services for display, never refresh connected servers individually.
+    from .models import Peer
+
+    known = {
+        url for urls in Peer.objects.values_list("addresses", flat=True) for url in urls
+    }
+    urls = set()
+    for address in targets:
         try:
-            remote = lookup("https://" + address, 1)
+            urls.add(origin("https://" + address))
+        except ERRORS:
+            continue
+    with state(directory) as data:
+        for record in data["discovered"].values():
+            if record["source"] == 1 and record["url"] in urls:
+                record["expires"] = time.time() + 30
+                known.add(record["url"])
+    for url in sorted(urls - known):
+        if paused.is_set() or not caches["progress"].get("peers:browse"):
+            break
+        try:
+            remote = lookup(url, 1)
             with state(directory) as data:
                 key = remote["key"]
                 if key != data["key"] and data["discovered"].get(key, {}).get(
@@ -230,10 +237,19 @@ def advertise(directory, registry, data):
 
 def main(directory, bind, base, registry):
     django.setup()
-    from .models import Peer
-
-    live.update(discovered={}, addresses=[])
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    while not stop.is_set():
+        # ArchiveBox resolves persisted values and environment overrides. A
+        # raw config string like "False" would be truthy in Python.
+        if settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]:
+            discover(directory, bind, base, registry)
+        else:
+            stop.wait(4)
+
+
+def discover(directory, bind, base, registry):
+    paused.clear()
+    live.update(discovered={}, addresses=[])
     listener = Listener(directory)
     tailnet = Tailnet()
     host = bind.rsplit(":", 1)[0].strip("[]")
@@ -244,13 +260,13 @@ def main(directory, bind, base, registry):
         data.pop("directoryAvailable", None)
         data["tailnetUrl"] = ""
         data["discovered"] = {}
-    browser = ServiceBrowser(zc, SERVICE, listener)
+    browser = None
     jobs = {}
     announced = None
     last = None
-    scan = measure = 0
+    scan = 0
     try:
-        with ThreadPoolExecutor(max_workers=8) as pool:
+        with ThreadPoolExecutor(max_workers=2) as pool:
             while not stop.is_set():
                 now = time.time()
                 addresses, lan, public = interfaces(bind, base)
@@ -276,7 +292,15 @@ def main(directory, bind, base, registry):
                     # Registration secrets are derived locally, never cached.
                     public_data = {k: v for k, v in data.items() if k != "registration"}
                     caches["progress"].set("peers:discovery", public_data, 15)
-                tailnet.update(directory, addresses, data["advertise"][2])
+                # Keep publishing this server independently of any open tabs.
+                # The page's existing refresh is the only trigger for browsing.
+                viewing = bool(caches["progress"].get("peers:browse"))
+                tailnet.update(
+                    directory,
+                    addresses,
+                    data["advertise"][2],
+                    browse=viewing,
+                )
                 if not data["advertise"][0]:
                     lan = []
                 if (lan, data["id"]) != last:
@@ -301,7 +325,14 @@ def main(directory, bind, base, registry):
                     if job.done():
                         job.result()
                         del jobs[key]
-                if now >= scan and "browse" not in jobs:
+                if viewing and browser is None:
+                    browser = ServiceBrowser(zc, SERVICE, listener)
+                elif not viewing and browser is not None:
+                    browser.cancel()
+                    browser = None
+                    with state(directory) as data:
+                        data["discovered"].clear()
+                if viewing and now >= scan and "browse" not in jobs:
                     jobs["browse"] = pool.submit(internet, directory, registry)
                     scan = now + 10
                 if (
@@ -315,24 +346,19 @@ def main(directory, bind, base, registry):
                         registry,
                         data,
                     )
-                viewing = caches["progress"].get("peers:measure")
-                for peer in Peer.objects.exclude(status="incoming"):
-                    key = peer.pk.hex
-                    if key not in jobs and peer.addresses:
-                        jobs[key] = pool.submit(
-                            sync,
-                            directory,
-                            data,
-                            peer,
-                            now >= measure and viewing,
-                        )
-                if now >= measure and viewing:
-                    measure = now + 25
-                stop.wait(4)
+                if (
+                    stop.wait(4)
+                    or not settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]
+                ):
+                    paused.set()
+                    break
     finally:
         tailnet.close()
-        browser.cancel()
+        if browser:
+            browser.cancel()
         zc.close()
+        live.clear()
+        caches["progress"].delete("peers:discovery")
 
 
 if __name__ == "__main__":

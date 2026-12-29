@@ -50,10 +50,10 @@
         if (selected?.key === p.key && modal.open) showAddresses(p)
       })
   }
-  async function api(params) {
+  async function api(params, measure) {
     const generation = ++revision
     const response = await fetch(
-      params ? './' : '?data=1',
+      params ? './' : measure ? '?data=1&measure=' + encodeURIComponent(measure) : '?data=1',
       params
         ? {
             method: 'POST',
@@ -292,7 +292,7 @@
         controls = action('cancel', 'Cancel', '', p)
         break
       case 'connected':
-        indicator = '<i class="dot" title="' + (p.online ? 'Online' : 'Offline') + '"></i>'
+        indicator = p.online == null ? '' : '<i class="dot" title="' + (p.online ? 'Online' : 'Offline') + '"></i>'
         controls =
           action('edit', isSuperuser ? 'Manage' : 'View', '', p) +
           '<button data-action="disconnect" data-id="' +
@@ -310,7 +310,7 @@
     return (
       '<tr class="peer ' +
       p.state +
-      (connected && !p.online ? ' offline' : '') +
+      (connected && p.online === false ? ' offline' : '') +
       '" data-id="' +
       p.key +
       '">' +
@@ -321,7 +321,7 @@
       indicator +
       status +
       '</span>' +
-      (connected && !p.online ? '<small>Offline</small>' : '') +
+      (connected && p.online === false ? '<small>Offline</small>' : '') +
       '</td>' +
       '<td class="shared">' +
       peerTotal(outgoing ? p.count || 0 : null, true) +
@@ -447,7 +447,7 @@
     addressTrigger?.removeAttribute('aria-describedby')
     addressTrigger = button
     const p = peers.find((p) => p.key === button.closest('tr').dataset.id)
-    addressTip.innerHTML = addressList(p.addresses, p.online ? p.lastAddress[1] : null, !p.online)
+    addressTip.innerHTML = addressList(p.addresses, p.online ? p.lastAddress[1] : null, p.online === false)
     addressTip.querySelector('h3').innerHTML =
       'Addresses<span>Discovered ' +
       ['on the local network', 'across the internet', 'via server URL', 'on your tailnet'][p.source] +
@@ -517,7 +517,7 @@
       block.innerHTML =
         side === 'local'
           ? addressList(local, p.online ? p.active : null, false)
-          : addressList(p.addresses, p.online ? p.lastAddress[1] : null, !p.online)
+          : addressList(p.addresses, p.online ? p.lastAddress[1] : null, p.online === false)
     }
   }
   function sharing(p, hasOffer) {
@@ -798,6 +798,7 @@
         case 'review':
         case 'ask':
           request(p, a)
+          if (a === 'edit') api(null, p.key).catch(showError)
           break
         case 'send':
         case 'accept':

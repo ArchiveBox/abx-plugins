@@ -121,7 +121,15 @@ def listing(data):
         row = {k: v for k, v in peer.items() if k not in ("session", "seen", "expires")}
         row["color"] = ("teal", "violet", "ochre", "sky", "rose")[int(key[-2:], 16) % 5]
         if peer["state"] == "connected":
-            row["online"] = time.time() - peer.get("lastSeen", 0) < 35
+            # Silence between user actions is not evidence of an outage.
+            # Only show Offline after an explicit check failed on every route.
+            timings = peer.get("timings")
+            if timings is not None:
+                row["online"] = bool(timings)
+            elif (
+                key in data["discovered"] or time.time() - peer.get("lastSeen", 0) < 35
+            ):
+                row["online"] = True
         peers.append(row)
     return {
         **profile(data),

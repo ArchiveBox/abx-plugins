@@ -4,11 +4,21 @@ import http.client
 import json
 import socket
 import ssl
+import time
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 
-def fetch(url, body=None, *, public=False, loopback=False, method=None, token=None):
+def fetch(
+    url,
+    body=None,
+    *,
+    public=False,
+    loopback=False,
+    method=None,
+    token=None,
+    on_row=None,
+):
     # Resolve once and connect to that exact address. No redirects, proxy
     # credentials or cookies can cross the boundary to a discovered server.
     parts = urlsplit(url)
@@ -63,6 +73,23 @@ def fetch(url, body=None, *, public=False, loopback=False, method=None, token=No
         reply = conn.getresponse()
         if reply.status not in (200, 202):
             raise ValueError("Server unavailable.")
+        if on_row is not None:
+            if reply.headers.get_content_type() != "application/x-ndjson":
+                raise ValueError("Invalid search response.")
+            # Bound the stream even when a remote server keeps sending heartbeats.
+            deadline = time.monotonic() + 30
+            count = 0
+            while count < 50 and time.monotonic() < deadline:
+                line = reply.readline(65537)
+                if not line:
+                    break
+                if len(line) > 65536:
+                    raise ValueError("Invalid search result.")
+                if line.strip():
+                    count += 1
+                    if on_row(json.loads(line)) is False:
+                        break
+            return {}
         value = json.loads(reply.read(65537))
         if not isinstance(value, dict):
             raise ValueError("Invalid response.")

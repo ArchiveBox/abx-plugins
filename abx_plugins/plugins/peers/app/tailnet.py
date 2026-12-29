@@ -154,7 +154,7 @@ class Tailnet:
         self.url = ""
         self.advertising = False
 
-    def update(self, directory, addresses, enabled):
+    def update(self, directory, addresses, enabled, *, browse):
         now = time.time()
         if now >= self.next_update or enabled != self.advertising and self.sock:
             self.next_update = now + 12
@@ -184,7 +184,7 @@ class Tailnet:
                     except OSError:
                         continue
                 self.advertising = enabled
-        if not self.sock:
+        if not browse or not self.sock:
             return
         # Limit each batch so a busy tailnet cannot starve connection updates.
         for _ in range(128):
