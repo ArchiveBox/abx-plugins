@@ -1,0 +1,20 @@
+abx_plugins/plugins/ytdlp/on_Snapshot__31_ytdlp.finite.bg.py
+  s_cad17d8a303d4d::t_b17e6d82ac2670 54,171-172,225,227-249
+  s_cad17d8a303d4d::t_c8825bc935c4fd 250-251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b7db623c32a78c27734cb7acea8e9151073465d9",
+  "prompts": {},
+  "sessions": {
+    "s_cad17d8a303d4d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b8f0-2d54-7941-b96e-44ff959da85f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
