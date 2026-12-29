@@ -76,7 +76,13 @@ function buildUniqueFilename({ timestamp, method, url, extension }) {
 // Both hooks need exactly the same alias. A trailing slash makes the last
 // component a directory, even for a PDF or JSON main document.
 function getResponseAliasPath(url, extension) {
-  const { protocol, hostname, pathname } = new URL(url);
+  const parsed = new URL(url);
+  const { protocol } = parsed;
+  // Windows, NTFS and SMB copies cannot store these. The URL parser already
+  // escapes <, > and " in paths, and wget's windows mode writes %XX too.
+  const [hostname, pathname] = [parsed.hostname, parsed.pathname].map((part) =>
+    part.replace(/[:|*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+  );
   const alias = hostname + pathname;
   // Opaque and oversized URLs have only the canonical body and index entry.
   // Staticfile must never wait for an alias that responses cannot create.

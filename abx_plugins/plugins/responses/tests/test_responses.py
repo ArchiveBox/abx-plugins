@@ -43,6 +43,38 @@ RESPONSES_HOOK = get_hook_script(PLUGIN_DIR, "on_Snapshot__*_responses.*")
 FILENAME_UTILS = PLUGIN_DIR / "filename_utils.js"
 
 
+@pytest.mark.parametrize(
+    "url,alias",
+    [
+        ("https://example.com/callback:6761", "example.com/callback%3A6761"),
+        ("https://example.com/a|b*c.js", "example.com/a%7Cb%2Ac.js"),
+        ("https://[2001:db8::1]/x.png", "[2001%3Adb8%3A%3A1]/x.png"),
+        ("https://example.com:8443/plain.js", "example.com/plain.js"),
+    ],
+)
+def test_alias_path_has_no_characters_windows_refuses(url, alias):
+    node_binary = os.environ.get("NODE_BINARY")
+    assert node_binary and Path(node_binary).is_file(), (
+        "NODE_BINARY was not resolved by abxpkg"
+    )
+
+    result = subprocess.run(
+        [
+            node_binary,
+            "-e",
+            "const { getResponseAliasPath } = require(process.argv[1]);"
+            "console.log(getResponseAliasPath(process.argv[2], ''));",
+            str(FILENAME_UTILS),
+            url,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=20,
+    )
+    assert result.stdout.strip() == alias
+
+
 def test_chrome_error_page_resources_are_not_saved(tmp_path):
     url = "http://archivebox-unreachable.invalid/"
     with chrome_session(
