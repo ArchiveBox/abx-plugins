@@ -175,7 +175,7 @@ class Tailnet:
                     except OSError:
                         sock.close()
             with state(directory) as data:
-                data["tailnet"] = bool(self.sock)
+                data["tailnetUrl"] = self.url
             if self.sock and (enabled or self.advertising):
                 packet = announcement(data, url, 30 if enabled else 0)
                 for address in self.members:

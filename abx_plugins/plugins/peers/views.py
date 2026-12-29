@@ -118,7 +118,7 @@ def change(directory, request, host):
             enabled = args["enabled"] == "true"
             if index == 1 and enabled and not data.get("public"):
                 raise ValueError("Set BASE_URL to your public HTTPS server URL first.")
-            if index == 2 and not data.get("tailnet"):
+            if index == 2 and not data.get("tailnetUrl"):
                 raise ValueError("No tailnet detected.")
             if index not in (0, 1, 2):
                 raise ValueError

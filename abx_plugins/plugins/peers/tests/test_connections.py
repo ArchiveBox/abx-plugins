@@ -30,7 +30,7 @@ def test_independent_offers_and_private_identity(tmp_path):
     assert set(profile(sender)) == {"id", "key", "version"}
     # LAN and Tailscale start on. Internet publication always requires opt-in.
     assert sender["advertise"] == [True, False, True]
-    assert not listing(sender)["tailnet"]
+    assert not listing(sender)["advertiseUrls"][2]
     peer = dict(
         **profile(recipient),
         session=secrets.token_hex(32),
@@ -108,3 +108,18 @@ def test_empty_filter_cannot_expand_access():
 def test_connections_require_server_origins(url):
     with pytest.raises(ValueError):
         origin(url)
+
+
+def test_advertising_addresses(tmp_path):
+    from abx_plugins.plugins.peers.discovery import interfaces
+
+    bind = "127.0.0.1:15873"
+    canonical = "http://localhost:15873"
+    local = "http://" + bind
+    with state(tmp_path) as data:
+        assert listing(data)["advertiseUrls"] == ["", "", ""]
+    addresses, lan, public = interfaces(bind, f"{canonical}/, {local}")
+    assert addresses[0] == ["Server URL", canonical]
+    assert [url for _, url in addresses] == [canonical, local]
+    assert lan == [local]
+    assert public == ""

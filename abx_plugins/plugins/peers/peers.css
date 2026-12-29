@@ -327,6 +327,27 @@
   .block h3 {
     font-size: 13px;
   }
+  .block:has(.advertiseUrl:not([hidden])) {
+    align-items: flex-start;
+    padding-bottom: 9px;
+  }
+  .advertiseUrl {
+    max-width: 100%;
+    min-height: 22px;
+    padding: 0;
+    gap: 6px;
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .advertiseUrl span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .advertiseUrl svg {
+    width: 14px;
+    height: 14px;
+  }
   .toggle {
     width: 34px;
     height: 20px;

@@ -128,7 +128,11 @@ def listing(data):
         "peers": peers,
         "name": data["name"],
         "advertise": data["advertise"],
-        "tailnet": data.get("tailnet", False),
+        "advertiseUrls": [
+            data.get("lanUrl", ""),
+            data.get("public", ""),
+            data.get("tailnetUrl", ""),
+        ],
         "addresses": data["addresses"],
         "error": data.get("error", ""),
         "directoryAvailable": data.get("directoryAvailable"),

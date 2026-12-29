@@ -20,12 +20,17 @@
     localAddresses = data.addresses
     // The guide covers the whole row so disabled controls work with touch
     // and keyboard navigation, including when the tailnet disappears mid-session.
-    root.querySelector('#tailnet a').hidden = data.tailnet
+    root.querySelector('#tailnet a').hidden = Boolean(data.advertiseUrls[2])
     for (const el of switches) {
       const index = Number(el.dataset.index)
-      const unavailable = index === 2 && !data.tailnet
+      const url = data.advertiseUrls[index]
+      const unavailable = index === 2 && !url
       el.disabled = unavailable || !isSuperuser
       el.setAttribute('aria-checked', !unavailable && data.advertise[index])
+      const copy = el.closest('.block').querySelector('.advertiseUrl')
+      copy.hidden = !data.advertise[index] || !url
+      copy.title = copy.hidden ? '' : url
+      copy.firstElementChild.textContent = copy.title
       if (el.parentElement.classList.contains('restricted')) el.parentElement.tabIndex = unavailable ? -1 : 0
     }
     notice.textContent = data.error
@@ -198,6 +203,15 @@
   }
 
   $('myVersion').textContent = 'ArchiveBox ' + localVersion
+  for (const el of switches) {
+    const label = el.closest('.block').querySelector('.grow')
+    const copy = document.createElement('button')
+    copy.className = 'plain advertiseUrl'
+    copy.dataset.action = 'copy'
+    copy.setAttribute('aria-label', 'Copy server URL ' + label.textContent.trim().toLowerCase())
+    copy.innerHTML = '<span></span>' + icon('copy')
+    label.append(copy)
+  }
   // Renaming the local server must never disclose that name to an existing or new peer.
   const serverId = $('serverId'),
     copyId = serverId.querySelector('button')
@@ -858,10 +872,21 @@
           await api({ action: a, index: btn.dataset.index, enabled: btn.getAttribute('aria-checked') === 'false' })
           break
         case 'copy': {
-          navigator.clipboard.writeText(mine).then(() => {
-            btn.innerHTML = icon('check')
-            setTimeout(() => (btn.innerHTML = icon('copy')), 1400)
-          })
+          const text = btn === copyId ? mine : btn.title
+          if (navigator.clipboard) await navigator.clipboard.writeText(text)
+          else {
+            // Browsers omit the Clipboard API on plain HTTP LAN and tailnet origins.
+            const input = document.createElement('textarea')
+            input.value = text
+            input.style.position = 'fixed'
+            root.append(input)
+            input.select()
+            const copied = document.execCommand('copy')
+            input.remove()
+            if (!copied) throw new Error('Could not copy to clipboard.')
+          }
+          btn.querySelector('svg').outerHTML = icon('check')
+          setTimeout(() => (btn.querySelector('svg').outerHTML = icon('copy')), 1400)
           break
         }
       }

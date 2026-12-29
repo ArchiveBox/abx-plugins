@@ -27,9 +27,16 @@ stop = Event()
 def interfaces(bind, base):
     host, port = bind.rsplit(":", 1)
     host = host.strip("[]")
+    # The first origin is canonical. Extra origins are useful for an approved
+    # peer reconnecting on a different network, never for public registration.
     items = []
-    if base:
-        items.append(["Server URL", origin(base)])
+    for entry in base.split(","):
+        url = entry.strip()
+        if url:
+            items.append(
+                ["Server URL", origin(url if "://" in url else "http://" + url)],
+            )
+    canonical = items[0][1] if items else ""
     for name, entries in psutil.net_if_addrs().items():
         for entry in entries:
             if entry.family not in (socket.AF_INET, socket.AF_INET6):
@@ -48,7 +55,15 @@ def interfaces(bind, base):
     seen = {}
     for name, url in items:
         seen[url] = name
-    return [[name, url] for url, name in seen.items()][:16]
+    addresses = [[name, url] for url, name in seen.items()][:16]
+    # Keep Tailscale addresses out of multicast records even when the client
+    # is restarting. The copy button must use the same URL as the LAN record.
+    lan = [
+        url
+        for name, url in addresses
+        if name != "Server URL" and not tailscale_ip(urlsplit(url).hostname)
+    ]
+    return addresses, lan, canonical if canonical.startswith("https://") else ""
 
 
 class Listener(ServiceListener):
@@ -219,7 +234,7 @@ def main(directory, bind, base, registry):
     zc = Zeroconf(interfaces=["127.0.0.1"]) if local else Zeroconf()
     with state(directory) as data:
         data.pop("directoryAvailable", None)
-        data["tailnet"] = False
+        data["tailnetUrl"] = ""
         data["discovered"] = {}
     browser = ServiceBrowser(zc, SERVICE, listener)
     jobs = {}
@@ -230,12 +245,13 @@ def main(directory, bind, base, registry):
         with ThreadPoolExecutor(max_workers=8) as pool:
             while not stop.is_set():
                 now = time.time()
-                addresses = interfaces(bind, base)
+                addresses, lan, public = interfaces(bind, base)
                 with state(directory) as data:
                     data.update(
                         addresses=addresses,
                         local=local,
-                        public=base if base.startswith("https://") else "",
+                        public=public,
+                        lanUrl=lan[0] if lan else "",
                     )
                     # Zeroconf refreshes unchanged records silently. Its removal
                     # callback, not the initial record TTL, ends a LAN listing.
@@ -245,18 +261,8 @@ def main(directory, bind, base, registry):
                         if p["source"] == 0 or p["expires"] > now
                     }
                 tailnet.update(directory, addresses, data["advertise"][2])
-                # Keep private Tailscale addresses out of multicast records even
-                # while the Tailscale daemon is restarting or advertising is off.
-                lan = (
-                    [
-                        url
-                        for name, url in addresses
-                        if name != "Server URL"
-                        and not tailscale_ip(urlsplit(url).hostname)
-                    ]
-                    if data["advertise"][0]
-                    else []
-                )
+                if not data["advertise"][0]:
+                    lan = []
                 if lan != last:
                     if announced:
                         zc.unregister_service(announced)
