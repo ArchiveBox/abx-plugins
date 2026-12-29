@@ -1,0 +1,35 @@
+abx_plugins/plugins/shazam/recognition.py
+  s_cad17d8a303d4d::t_24420c054defb6 9,11,166-197,206,211-215
+  s_cad17d8a303d4d::t_c093789c29ed86 216-224
+abx_plugins/plugins/shazam/on_Snapshot__91_shazam.py
+  s_cad17d8a303d4d::t_24420c054defb6 16,30-34,47,60-63
+abx_plugins/plugins/shazam/config.json
+  s_cad17d8a303d4d::t_24420c054defb6 40-41
+abx_plugins/plugins/whosampled/samples.py
+  s_cad17d8a303d4d::t_ad19be4cfae897 413-431,433-440,442-444,446-456
+  s_cad17d8a303d4d::t_6888e86d3e1256 432,560-561
+abx_plugins/plugins/base/audio.py
+  s_cad17d8a303d4d::t_19a4bccc70e71f 12,28-31,38-39,46-54,60-66,75-80,83-89,91-94,97-98,207,210
+  s_cad17d8a303d4d::t_e266b470b65f02 32-37,40-45,55-59,67-74,81-82,95-96
+abx_plugins/plugins/whosampled/on_Snapshot__92_whosampled.py
+  s_cad17d8a303d4d::t_ad19be4cfae897 10,74-82,84-86
+  s_cad17d8a303d4d::t_c45501e8dff0ef 87-90,106
+abx_plugins/plugins/whosampled/config.json
+  s_cad17d8a303d4d::t_e266b470b65f02 4,60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "692e64885cc7c5974749d122b648a8cb4ba925ab",
+  "prompts": {},
+  "sessions": {
+    "s_cad17d8a303d4d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b8f0-2d54-7941-b96e-44ff959da85f",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
