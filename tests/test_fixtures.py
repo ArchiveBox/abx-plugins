@@ -637,9 +637,50 @@ ensure_chromium_and_puppeteer_installed = pytest.fixture(scope="session")(
 )
 
 
+def skip_if_claude_out_of_credits(*errors: str) -> None:
+    # Match only the API and CLI credit messages on failed calls. Other billing,
+    # authentication and rate-limit errors still need the original assertions.
+    for error in errors:
+        message = error.lower()
+        if (
+            "your credit balance is too low to access the anthropic api" in message
+            or "credit balance too low" in message
+        ):
+            pytest.skip("Claude credits exhausted")
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Your credit balance is too low to access the Anthropic API.",
+        "Credit balance too low · Add funds: https://platform.claude.com/spending/billing",
+    ],
+)
+def test_claude_credit_errors_skip_live_tests(message):
+    with pytest.raises(pytest.skip.Exception, match="Claude credits exhausted"):
+        skip_if_claude_out_of_credits(message)
+
+
+def test_claude_authentication_errors_do_not_skip_live_tests():
+    try:
+        skip_if_claude_out_of_credits(
+            "API error: authentication_error: invalid x-api-key",
+        )
+    except pytest.skip.Exception:
+        pytest.fail("Invalid credentials must fail the integration test")
+
+
 @pytest.fixture(scope="session")
 def installed_claude_code_prereqs(tmp_path_factory):
     """Install Claude Code once without changing the pytest process environment."""
+    # Check for credentials before installing the CLI. A configured CLI must
+    # actually run to distinguish a rejected credential from exhausted credits.
+    if not (
+        os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
+    ):
+        pytest.skip("Claude Code requires ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN")
+
     from abxpkg import BinProvider
     from abx_plugins.plugins.base.utils import load_required_binary_from_config
 
@@ -683,16 +724,6 @@ def installed_claude_code_prereqs(tmp_path_factory):
     )
     exec_env["CLAUDECODE_BINARY"] = claude_bin
 
-    # Check auth. Claude Code accepts both API-key auth and the OAuth token used
-    # by the official action; plugin tests should exercise either real path.
-    api_key = exec_env.get("ANTHROPIC_API_KEY", "")
-    oauth_token = exec_env.get("CLAUDE_CODE_OAUTH_TOKEN", "")
-    if not api_key and not oauth_token:
-        raise AssertionError(
-            "ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN not set. Claude Code "
-            "integration tests require real Claude Code auth.",
-        )
-
     # Smoke-test the exact environment that dependent tests will receive.
     result = subprocess.run(
         [claude_bin, "--version"],
@@ -733,10 +764,7 @@ def ensure_anthropic_api_key():
 
     Used by plugins that call the Anthropic API directly (e.g. claudechrome).
     """
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not api_key:
-        raise AssertionError(
-            "ANTHROPIC_API_KEY not set.  Integration tests that call the "
-            "Anthropic API require a valid API key.",
-        )
+        pytest.skip("Anthropic API requires ANTHROPIC_API_KEY")
     return api_key

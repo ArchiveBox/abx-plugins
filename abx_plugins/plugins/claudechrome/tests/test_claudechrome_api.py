@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_fixtures import skip_if_claude_out_of_credits
+
 from abx_plugins.plugins.base.testing import (
     get_hook_script,
     get_plugin_dir,
@@ -28,7 +30,7 @@ def claudechrome_test_url(chrome_test_urls):
     return chrome_test_urls["claudechrome_url"]
 
 
-@pytest.mark.usefixtures("ensure_chrome_test_prereqs", "ensure_anthropic_api_key")
+@pytest.mark.usefixtures("ensure_anthropic_api_key", "ensure_chrome_test_prereqs")
 class TestClaudeChromeIntegration:
     """Integration tests requiring Chrome session and ANTHROPIC_API_KEY."""
 
@@ -69,6 +71,8 @@ class TestClaudeChromeIntegration:
                 assert result is not None, (
                     f"Expected JSONL output.\nStdout: {stdout}\nStderr: {stderr}"
                 )
+                if result["status"] == "failed":
+                    skip_if_claude_out_of_credits(result.get("output_str", ""))
                 assert result["status"] == "succeeded", (
                     f"Hook should succeed: {result}\nStderr: {stderr}"
                 )

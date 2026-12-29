@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_fixtures import skip_if_claude_out_of_credits
+
 from abx_plugins.plugins.base.testing import (
     get_plugin_dir,
 )
@@ -164,7 +166,6 @@ class TestClaudeCodeUtils:
 
 
 @pytest.mark.usefixtures("ensure_claude_code_prereqs")
-@pytest.mark.skip(reason="api key is out of credits")
 class TestClaudeCodeIntegration:
     """Integration tests that actually run Claude Code CLI.
 
@@ -183,6 +184,8 @@ class TestClaudeCodeIntegration:
                 model="haiku",
             )
 
+            if returncode != 0:
+                skip_if_claude_out_of_credits(stderr, stdout)
             assert returncode == 0, (
                 f"Claude Code failed (rc={returncode}): "
                 f"stdout={stdout[:1000]!r} stderr={stderr[:1000]!r}"
@@ -217,6 +220,8 @@ class TestClaudeCodeIntegration:
                 allowed_tools=["Read"],
             )
 
+            if returncode != 0:
+                skip_if_claude_out_of_credits(stderr, stdout)
             assert returncode == 0, (
                 f"Claude Code failed (rc={returncode}): "
                 f"stdout={stdout[:1000]!r} stderr={stderr[:1000]!r}"
@@ -244,6 +249,8 @@ class TestClaudeCodeIntegration:
                 allowed_tools=["Write"],
             )
 
+            if returncode != 0:
+                skip_if_claude_out_of_credits(stderr, stdout)
             assert returncode == 0, (
                 f"Claude Code failed (rc={returncode}): "
                 f"stdout={stdout[:1000]!r} stderr={stderr[:1000]!r}"

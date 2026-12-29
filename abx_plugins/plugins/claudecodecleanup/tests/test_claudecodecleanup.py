@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.test_fixtures import skip_if_claude_out_of_credits
+
 from abx_plugins.plugins.base.testing import (
     get_plugin_dir,
     get_hook_script,
@@ -606,8 +608,8 @@ class TestClaudeCodeCleanupPlugin:
         assert not (tmp_path / "claudecodecleanup").exists()
 
 
-@pytest.mark.usefixtures("ensure_claude_code_prereqs")
-@pytest.mark.skip(reason="api key is out of credits")
+# Check credentials before pytest builds the session-scoped HTML snapshot.
+@pytest.mark.usefixtures("installed_claude_code_prereqs", "ensure_claude_code_prereqs")
 class TestClaudeCodeCleanupIntegration:
     """Integration tests that run the full cleanup pipeline with real Claude Code.
 
@@ -649,6 +651,8 @@ class TestClaudeCodeCleanupIntegration:
 
             result = parse_jsonl_output(stdout)
             assert result is not None, f"No ArchiveResult. stderr: {stderr[:500]}"
+            if result["status"] == "failed":
+                skip_if_claude_out_of_credits(result.get("output_str", ""))
             assert result["status"] == "succeeded", (
                 f"Cleanup should succeed. status={result['status']}, "
                 f"output={result.get('output_str', '')}, stderr: {stderr[:500]}"
@@ -707,6 +711,8 @@ class TestClaudeCodeCleanupIntegration:
 
             result = parse_jsonl_output(stdout)
             assert result is not None, f"No ArchiveResult. stderr: {stderr[:500]}"
+            if result["status"] == "failed":
+                skip_if_claude_out_of_credits(result.get("output_str", ""))
             assert result["status"] == "succeeded", f"Should succeed: {stderr[:500]}"
 
             assert not (snap_dir / "htmltotext" / "htmltotext.txt").exists(), (
