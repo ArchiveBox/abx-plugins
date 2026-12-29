@@ -235,7 +235,7 @@
   const source = (p) => ['On the local network', 'Across the internet', 'Server URL', 'On your tailnet'][p.source]
   const action = (key, title, style = '', p) =>
     '<button class="' + style + '" data-action="' + key + '" data-id="' + (p?.key || '') + '">' + title + '</button>'
-  const identity = (p, info = source(p), inlineId = false) =>
+  const identity = (p, info = source(p)) =>
     '<div class="identity"><div class="avatar ' +
     p.color +
     '">' +
@@ -315,7 +315,7 @@
       p.key +
       '">' +
       '<td>' +
-      identity(p, info, true) +
+      identity(p, info) +
       '</td>' +
       '<td class="status"><span class="flex">' +
       indicator +
