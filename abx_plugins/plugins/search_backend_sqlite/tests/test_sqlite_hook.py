@@ -228,6 +228,30 @@ def test_hook_upgrades_existing_index_and_replaces_exact_snapshot(
         ]
 
 
+def test_scan_recovers_after_fts_table_loss(tmp_path: Path) -> None:
+    from uuid import uuid4
+    from abx_plugins.plugins.search_backend_sqlite.app import get_update_jobs
+
+    (job,) = get_update_jobs(None)
+    env = {"DATA_DIR": str(tmp_path), "SEARCH_BACKEND_SQLITE_DB": "search.sqlite3"}
+    source = tmp_path / "title" / "title.txt"
+    source.parent.mkdir()
+    source.write_text("Preserved article title")
+    ids = [uuid4().hex, uuid4().hex]
+    for pk in ids:
+        assert run_hook(tmp_path, snapshot_id=pk).returncode == 0
+    assert job["scan"](env, ids) == []
+    with sqlite3.connect(tmp_path / "search.sqlite3") as conn:
+        conn.execute("DROP TABLE search_index")
+    assert job["scan"](env, ids) == ids
+    # FTS5 reuses rowids when rebuilding in a different order. The old
+    # lookup cannot be allowed to point to a different capture.
+    for pk in reversed(ids):
+        result = run_hook(tmp_path, snapshot_id=pk)
+        assert result.returncode == 0, result.stderr
+    assert job["scan"](env, ids) == []
+
+
 @pytest.mark.parametrize("component", ["a" * 115, "a" * 120, "界" * 50])
 def test_hook_indexes_long_source_paths_without_losing_links(
     tmp_path: Path,

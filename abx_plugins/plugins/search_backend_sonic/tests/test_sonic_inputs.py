@@ -339,14 +339,10 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             assert "Installing sonic-client" not in result.stderr
             assert not managed.exists()
             assert search("metatitleuniqueneedle", environ=env) == ["explicit-sonic-id"]
-            from abx_plugins.plugins.search_backend_sonic.update import missing_ids
-            from abx_plugins.plugins.search_backend_sonic.daemon import (
-                load_sonic_config,
-            )
+            from abx_plugins.plugins.search_backend_sonic.update import scan
 
-            cfg = load_sonic_config(env)
             ids = ["explicit-sonic-id", "reflection-only"]
-            assert missing_ids(cfg, ids, None)[0] == ["reflection-only"]
+            assert scan(env, ids) == ["reflection-only"]
             outside = tmp_path / ".scope-test"
             (outside / "article").mkdir(parents=True)
             (outside / "article/text.txt").write_text("metatitleuniqueneedle")
@@ -544,7 +540,7 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
             assert search(tail_term, environ=env) == ["explicit-sonic-id"]
             assert "buffer overflow" not in (tmp_path / "sonic-test.log").read_text()
             flush(["explicit-sonic-id"], environ=env)
-            assert missing_ids(cfg, ids, None)[0] == ids
+            assert scan(env, ids) == ids
             assert search("Lotto889", environ=env) == []
             assert search(tail_term, environ=env) == []
 

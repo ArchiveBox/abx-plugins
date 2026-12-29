@@ -310,6 +310,9 @@ def ensure_index_schema(conn: sqlite3.Connection, tokenizers: str) -> None:
     existing_columns = [row[1] for row in rows]
     if existing_columns and existing_columns != expected_columns:
         conn.execute("DROP TABLE IF EXISTS search_index")
+    if existing_columns != expected_columns:
+        # A lost FTS table can leave the lookup behind. Its rowids cannot
+        # identify documents in a new index rebuilt in a different order.
         conn.execute("DROP TABLE IF EXISTS search_index_lookup")
 
     conn.execute(f"""

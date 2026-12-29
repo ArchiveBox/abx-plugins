@@ -81,13 +81,14 @@ def search_word_hits(word, *, environ, timeout, observe=None):
 def get_update_jobs(host):
     from abx_plugins.plugins.base.search_index import index_job
 
-    from .update import follow, run
+    from .update import scan
 
     return (
         index_job(
             "on_Snapshot__99_index_sonic.py",
-            run,
+            label="Updating Sonic index",
+            scan=scan,
+            scan_batch_size=1,
             service="worker_sonic",
-            follow=follow,
         ),
     )
