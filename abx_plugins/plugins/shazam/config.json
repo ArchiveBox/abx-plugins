@@ -1,7 +1,7 @@
 {
   "name": "shazam",
   "title": "Shazam",
-  "description": "Identify tracks throughout saved audio and video between 5 seconds and 3 hours using Shazam fingerprints.",
+  "description": "Identify songs in saved audio and video and jump to each match.\nSends audio/metadata to 3rd party service to look up music.",
   "category": "metadata",
   "display_order": 91,
   "required_binaries": [
@@ -43,7 +43,7 @@
     "SHAZAM_ENABLED": {
       "type": "boolean",
       "default": false,
-      "description": "Identify tracks throughout saved audio and video between 5 seconds and 3 hours using Shazam fingerprints."
+      "description": "Use Shazam to identify songs in saved audio and video from 5 seconds to 3 hours long.\nSends audio/metadata to 3rd party service to look up music."
     },
     "SHAZAM_TIMEOUT": {
       "type": "integer",

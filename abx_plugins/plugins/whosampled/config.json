@@ -1,7 +1,7 @@
 {
   "name": "whosampled",
   "title": "WhoSampled",
-  "description": "Find samples on saved WhoSampled pages and in recordings between 30 seconds and 30 minutes using saved MusicRecording metadata or audio tags.",
+  "description": "Find the original tracks a song samples and who recorded them.\nSends audio/metadata to 3rd party service to look up music.",
   "category": "metadata",
   "display_order": 92,
   "required_plugins": ["chrome"],
@@ -56,7 +56,7 @@
     "WHOSAMPLED_ENABLED": {
       "type": "boolean",
       "default": false,
-      "description": "Find samples on saved WhoSampled pages and in recordings between 30 seconds and 30 minutes using saved MusicRecording metadata or audio tags."
+      "description": "Look up samples on saved WhoSampled pages or use track metadata from recordings 30 seconds to 30 minutes long.\nSends audio/metadata to 3rd party service to look up music."
     },
     "WHOSAMPLED_TIMEOUT": {
       "type": "integer",
