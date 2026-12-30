@@ -169,7 +169,10 @@ def http_get(
                     with open_request(request, deadline - time.monotonic()) as response:
                         status = int(response.getcode() or 0)
                         # Origins sometimes return their HTML landing page for a missing icon.
-                        if not icon or response.headers.get_content_type().startswith("image/"):
+                        if not icon or response.headers.get_content_type() not in (
+                            "text/html",
+                            "application/xhtml+xml",
+                        ):
                             body = response.read()
                 except HTTPError as err:
                     status = int(err.code)
