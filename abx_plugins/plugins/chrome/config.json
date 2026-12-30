@@ -387,9 +387,20 @@
     }
   },
   "category": "page_setup",
-  "hooks": {"navigate": {"after": ["twocaptcha/Snapshot/twocaptcha"]}},
+  "hooks": {
+    "navigate": {
+      "after": [
+        "twocaptcha/Snapshot/twocaptcha"
+      ]
+    }
+  },
   "canonical_outputs": [
-    {"@type": "DataDownload", "name": "navigation", "position": 0, "contentUrl": "navigation.json"}
+    {
+      "@type": "DataDownload",
+      "name": "navigation",
+      "position": 0,
+      "contentUrl": "navigation.json"
+    }
   ],
   "display_order": 10,
   "snapshot_files": true,
