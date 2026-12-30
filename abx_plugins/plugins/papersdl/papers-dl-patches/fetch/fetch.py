@@ -46,18 +46,16 @@ def match_available_providers(
     providers, available_providers: Iterable[str] | None = None
 ) -> list[str]:
     "Find the providers that are included in available_providers"
-    if not available_providers:
-        available_providers = all_providers
+    if available_providers is None:
+        return [provider for provider in providers if provider in all_providers]
+    # Custom mirrors may be specified as hostnames without their scheme.
     matching_providers = []
     for provider in providers:
-        if provider in available_providers:
-            matching_providers.append(provider)
-            continue
-        for available_provider in available_providers:
-            # a user-supplied provider might be a substring of a supported
-            # provider (e.g. sci-hub.ee instead of https://sci-hub.ee)
-            if provider in available_provider:
-                matching_providers.append(available_provider)
+        if not provider:
+            raise ValueError("Empty provider")
+        for mirror in available_providers:
+            if provider == mirror or provider == urlsplit(mirror).hostname:
+                matching_providers.append(mirror)
     return matching_providers
 
 
@@ -81,7 +79,9 @@ async def get_urls(session, identifier, providers, *, downloaded=None):
         if mp == "medrxiv":
             urls.extend(await medrxiv.get_urls(session, identifier))
         if mp == "publisher":
-            urls.extend(await publisher.get_urls(session, identifier, downloaded=downloaded))
+            urls.extend(
+                await publisher.get_urls(session, identifier, downloaded=downloaded)
+            )
         if mp == "pmc":
             urls.extend(await pmc.get_urls(session, identifier))
         if mp == "zenodo":
@@ -104,7 +104,9 @@ async def get_urls(session, identifier, providers, *, downloaded=None):
     # user input, we only use those
     # Retired provider names must never trigger a mirror directory request.
     specific_providers = [
-        p for p in providers if p and p not in matching_providers and p.casefold() != "scidb"
+        p
+        for p in providers
+        if p and p not in matching_providers and p.casefold() != "scidb"
     ]
     if "scihub" not in providers and specific_providers:
         matching_scihub_urls = match_available_providers(
@@ -123,6 +125,7 @@ async def get_urls(session, identifier, providers, *, downloaded=None):
 
 async def fetch(session, identifier, providers) -> tuple | None:
     errors = []
+
     # catch exceptions so that they don't cancel the task group
     async def get_wrapper(url):
         try:
@@ -137,9 +140,7 @@ async def fetch(session, identifier, providers) -> tuple | None:
                 headers = {
                     "User-Agent": session.headers.get("User-Agent", pmc.USER_AGENT)
                 }
-            async with session.get(
-                url, timeout=TIMEOUT, headers=headers
-            ) as response:
+            async with session.get(url, timeout=TIMEOUT, headers=headers) as response:
                 response.raise_for_status()
                 content = await response.read()
                 source = str(response.url)
@@ -171,6 +172,13 @@ async def fetch(session, identifier, providers) -> tuple | None:
         if providers == "all"
         else [p.strip() for p in providers.split(",")]
     )
+    # Validate the entire selection before starting any provider lookup.
+    for provider in selected:
+        if provider in all_providers or provider.casefold() == "scidb":
+            continue
+        mirror = urlsplit(provider if "://" in provider else "//" + provider)
+        if not mirror.hostname or "." not in mirror.hostname:
+            raise ValueError(f"Unknown provider: {provider!r}")
     if any(p.casefold() == "scidb" for p in selected):
         logger.warning("scidb is disabled")
         selected = [p for p in selected if p and p.casefold() != "scidb"]
@@ -209,7 +217,12 @@ async def fetch(session, identifier, providers) -> tuple | None:
                 try:
                     urls = await lookup
                 except (aiohttp.ClientError, asyncio.TimeoutError) as error:
-                    logger.error("{} discovery failed: {}: {}", provider, type(error).__name__, error)
+                    logger.error(
+                        "{} discovery failed: {}: {}",
+                        provider,
+                        type(error).__name__,
+                        error,
+                    )
                     errors.append(error)
                     continue
                 # Publisher discovery can itself return a PDF. Reuse those
@@ -228,7 +241,9 @@ async def fetch(session, identifier, providers) -> tuple | None:
             await asyncio.gather(*lookups.values(), return_exceptions=True)
     if errors:
         kinds = ", ".join(dict.fromkeys(type(error).__name__ for error in errors))
-        raise RuntimeError(f"No PDF downloaded; {len(errors)} provider request(s) failed ({kinds})") from errors[0]
+        raise RuntimeError(
+            f"No PDF downloaded; {len(errors)} provider request(s) failed ({kinds})"
+        ) from errors[0]
     return None
 
 
@@ -295,7 +310,9 @@ def rename(out_dir, path, name=None, identifier=None) -> str:
                 # Object stores may accept names that a local VFS cache cannot.
                 # Keep complete UTF-8 characters and distinguish shared prefixes.
                 suffix = f"-{hashlib.sha256(encoded_name).hexdigest()[:12]}.pdf"
-                name = encoded_name[:255 - len(suffix)].decode("utf-8", errors="ignore")
+                name = encoded_name[: 255 - len(suffix)].decode(
+                    "utf-8", errors="ignore"
+                )
             name += suffix
             new_path = os.path.join(out_dir, name)
             os.rename(path, new_path)

@@ -279,6 +279,45 @@ def test_citations_without_downloads_do_not_load_pdf_libraries(command):
         assert result.stdout.strip() == "No papers found"
 
 
+def test_parse_jsonl_empty_and_unreadable_input(tmp_path):
+    command = [require_papersdl_binary(), "parse", "--format", "jsonl"]
+    env = {**os.environ, "PYTHONPATH": str(PLUGIN_DIR / "papers-dl-patches")}
+    empty = subprocess.run(
+        command, env=env, capture_output=True, input="", text=True, timeout=30
+    )
+    assert empty.returncode == 0, empty.stderr
+    assert empty.stdout == ""
+    unreadable = subprocess.run(
+        [*command, "--path", str(tmp_path)],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert unreadable.returncode != 0
+    assert unreadable.stdout == ""
+    assert "IsADirectoryError" in unreadable.stderr
+
+
+@pytest.mark.parametrize("provider", ["publisher,", "unknown"])
+def test_reject_invalid_provider_selection(provider):
+    result = subprocess.run(
+        [
+            require_papersdl_binary(),
+            "fetch",
+            "10.21105/joss.01112",
+            "--providers",
+            provider,
+        ],
+        env={**os.environ, "PYTHONPATH": str(PLUGIN_DIR / "papers-dl-patches")},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode != 0
+    assert "Unknown provider" in result.stderr
+
+
 def test_hook_script_exists():
     """Verify on_Snapshot hook exists."""
     assert PAPERSDL_HOOK.exists(), f"Hook not found: {PAPERSDL_HOOK}"
