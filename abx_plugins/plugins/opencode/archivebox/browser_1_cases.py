@@ -170,7 +170,14 @@ async function classifyUnavailable(response) {
     assert.ok(links.length, 'OpenCode must expose session navigation');
     for (const href of links) assert.ok(href.startsWith('/admin/agent/opencode/'), href);
     const initialSessionUrl = frame.url();
-    await frame.locator('::-p-aria(New session[role="button"])').click();
+    // The draft editor can appear before OpenCode knows which agent will
+    // handle Send. An early click leaves the text in place without a POST.
+    const [agents] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === '/admin/agent/opencode/agent'),
+      frame.locator('::-p-aria(New session[role="button"])').click(),
+    ]);
+    assert.ok(agents.ok(), 'Draft agents: ' + agents.status());
+    await agents.json();
     await frame.waitForFunction(previous => location.href !== previous, {}, initialSessionUrl);
     await frame.waitForSelector('[contenteditable="true"]');
     let navigation;

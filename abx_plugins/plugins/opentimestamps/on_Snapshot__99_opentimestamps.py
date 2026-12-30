@@ -78,7 +78,9 @@ def main(url: str) -> None:
         output.mkdir(parents=True, exist_ok=True)
         # ots refuses an existing proof; work outside the snapshot until success.
         stage = Path(tempfile.mkdtemp(prefix="abx-opentimestamps-"))
-        (stage / "hashes.json").symlink_to(snap_dir / "hashes/hashes.json")
+        # Freeze the verified bytes. A subsequent hashes run can replace its
+        # own copy even while the client is reading this submission.
+        (stage / "hashes.json").write_bytes(manifest)
         command = [
             config.OPENTIMESTAMPS_BINARY,
             "--no-cache",
@@ -156,7 +158,7 @@ def main(url: str) -> None:
 
         pending_manifest = output / ".hashes.json.tmp"
         pending_manifest.unlink(missing_ok=True)
-        pending_manifest.symlink_to("../hashes/hashes.json")
+        pending_manifest.write_bytes(manifest)
         pending_manifest.replace(output / "hashes.json")
         pending_proof = output / ".hashes.json.ots.tmp"
         pending_proof.write_bytes(proof.read_bytes())

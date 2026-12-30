@@ -1,0 +1,25 @@
+{
+  "view": "WebTorrent",
+  "app_page": {
+    "path": "/admin/peers/",
+    "source": "tracker.py",
+    "wait_for_selector": "#peers:has(#peerRows tr[data-adapter='webtorrent'] .controls button)",
+    "outputs": [
+      {
+        "name": "WebTorrent peer configuration",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #trackerChoices:not([hidden]) #trackerChoice:has(option:checked)"
+      },
+      {
+        "name": "tracker.openwebtorrent.com lookup",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='tracker.openwebtorrent.com'] .field-title_str a[href*='/admin/peers/'])"
+      },
+      {
+        "name": "tracker.webtorrent.dev lookup",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='tracker.webtorrent.dev'] .field-title_str a[href*='/admin/peers/'])"
+      }
+    ]
+  }
+}

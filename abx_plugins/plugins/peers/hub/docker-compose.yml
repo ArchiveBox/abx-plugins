@@ -1,0 +1,12 @@
+services:
+  peers-dns:
+    # Hub reads the entry point before Compose expands variables. Inherit
+    # the profile so only a Hub with a DNS listener runs the authority.
+    extends:
+      file: knot.yml
+      service: peers-dns
+    labels:
+      org.opencontainers.image.title: Knot DNS
+      org.opencontainers.image.source: https://github.com/ArchiveBox/abx-plugins/tree/main/abx_plugins/plugins/peers/hub
+    volumes:
+      - ${HUB_DATA_DIR:-./data}/peers:/data

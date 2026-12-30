@@ -1,0 +1,65 @@
+{
+  "name": "shazam",
+  "title": "Shazam",
+  "description": "Identify songs in saved audio and video and jump to each match.\nSends audio/metadata to 3rd party service to look up music.",
+  "category": "metadata",
+  "display_order": 91,
+  "required_binaries": [
+    {
+      "name": "{FFMPEG_BINARY}",
+      "binproviders": "env,apt,brew",
+      "min_version": null
+    },
+    {
+      "name": "shazamio",
+      "binproviders": "env,uv",
+      "min_version": null,
+      "overrides": {
+        "env": {
+          "library_names": [
+            "shazamio"
+          ]
+        },
+        "uv": {
+          "postinstall_scripts": true,
+          "library_names": [
+            "shazamio"
+          ],
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/shazamio",
+          "install_args": [
+            "shazamio==0.9.0"
+          ]
+        }
+      }
+    }
+  ],
+  "snapshot_output_group": "metadata",
+  "output_mimetypes": [
+    "application/json",
+    "application/ld+json"
+  ],
+  "default_output_path": "shazam.json",
+  "properties": {
+    "SHAZAM_ENABLED": {
+      "type": "boolean",
+      "default": false,
+      "description": "Use Shazam to identify songs in saved audio and video from 5 seconds to 3 hours long.\nSends audio/metadata to 3rd party service to look up music."
+    },
+    "SHAZAM_TIMEOUT": {
+      "type": "integer",
+      "default": 7200,
+      "minimum": 5,
+      "description": "Shazam timeout in seconds."
+    },
+    "FFMPEG_BINARY": {
+      "type": "string",
+      "default": "ffmpeg",
+      "description": "Path to ffmpeg for decoding saved audio."
+    }
+  },
+  "hooks": {
+    "shazam": {
+      "run": "all"
+    }
+  }
+}

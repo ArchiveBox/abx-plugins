@@ -42,7 +42,7 @@ def test_runtime_loads_sdk_from_configured_library_root(tmp_path):
                 sdk = load_required_binary_from_config(
                     "sentry_sdk", CONFIG_PATH, global_config=settings, environ={}, install=True,
                 )
-                assert str(sdk.loaded_version) == "2.75.0"
+                assert str(sdk.loaded_version) == "3.1.0"
                 assert sdk.loaded_abspath.is_relative_to(library)
                 assert find_spec("opentelemetry") is None
                 django_settings.configure(MIDDLEWARE=[])
@@ -51,7 +51,13 @@ def test_runtime_loads_sdk_from_configured_library_root(tmp_path):
                 assert wrapped is not application
                 import sentry_sdk
                 assert Path(sentry_sdk.__file__).is_relative_to(library), sentry_sdk.__file__
-                assert sentry_sdk.VERSION == "2.75.0"
+                assert sentry_sdk.VERSION == "3.1.0"
+                options = sentry_sdk.get_client().options
+                assert options["data_collection"]["user_info"] is False
+                assert options["data_collection"]["stack_frame_variables"] is False
+                assert options["data_collection"]["http_bodies"] == []
+                assert options["before_send_log"]({}, {}) is None
+                assert options["before_send_metric"]({}, {}) is None
                 assert set(sentry_sdk.get_client().options["in_app_include"]) >= {
                     "archivebox", "abx_plugins", "abx_dl", "abxpkg", "abxbus",
                 }

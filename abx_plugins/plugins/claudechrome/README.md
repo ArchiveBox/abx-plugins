@@ -21,7 +21,7 @@ The snapshot hook runs an agentic loop:
 |---|---|---|
 | Chrome/Chromium | [`chrome`](../chrome/) plugin | Required (declared in `required_plugins`) |
 | `puppeteer-core` | [`chrome`](../chrome/) plugin | Used for CDP interaction |
-| `curl` | System | Used for Anthropic API calls (reliable proxy support) |
+| `curl` | env, apt, brew | Used for Anthropic API calls (reliable proxy support) |
 | `ANTHROPIC_API_KEY` | Environment | Required for API authentication |
 
 ## Configuration
@@ -29,20 +29,20 @@ The snapshot hook runs an agentic loop:
 | Variable | Type | Default | Description |
 |---|---|---|---|
 | `CLAUDECHROME_ENABLED` | bool | `false` | Enable Claude for Chrome. |
-| `CLAUDECHROME_PROMPT` | string | *(see below)* | The prompt telling Claude what to do on each page. |
+| `CLAUDECHROME_PROMPT` | string | `""` | The prompt telling Claude what to do on each page. |
 | `CLAUDECHROME_TIMEOUT` | int | `120` | Timeout in seconds per page. |
-| `CLAUDECHROME_MODEL` | string | `claude-sonnet-5-5` | Claude model to use. The `sonnet`, `haiku` and `opus` aliases select the corresponding Claude 5.5 model; full IDs are also accepted for the supported Opus, Sonnet and Haiku versions. |
+| `CLAUDECHROME_MODEL` | string | `claude-sonnet-5-6` | Claude model to use. The `sonnet` alias selects Sonnet 5.6. The `haiku` and `opus` aliases select version 5.5. You can also specify a supported model ID. |
 | `CLAUDECHROME_MAX_ACTIONS` | int | `15` | Maximum agentic loop iterations per page. |
 | `ANTHROPIC_API_KEY` | string | *(required)* | Anthropic API key. |
 
-**Default prompt:**
+**Example prompt**
 > Look at the current page. If there are any "expand", "show more", "load more", or similar buttons/links, click them all to reveal hidden content. Report what you did.
 
 ## Hooks
 
 | Hook | Event | Priority | Type | Description |
 |---|---|---|---|---|
-| `on_CrawlSetup__96_claudechrome_config.js` | `Crawl` | 96 | Foreground | (Optional) Injects `ANTHROPIC_API_KEY` into extension storage. |
+| `on_CrawlSetup__80_claudechrome_prepare.py` | `CrawlSetup` | 80 | Foreground | Checks the extension manifest for manual use. |
 | `on_Snapshot__47_claudechrome.js` | `Snapshot` | 47 | Foreground | Runs Claude computer-use on the page via CDP screenshots + Anthropic API. |
 
 The optional Claude for Chrome extension asset is resolved during orchestrator
@@ -67,7 +67,7 @@ This ordering means Claude's page modifications (expanded sections, downloaded f
 - **Read:** Takes screenshots of the current browser tab via CDP
 - **Write:** Final artifacts are stored in its own output directory (`SNAP_DIR/claudechrome/`); Chrome may temporarily write downloads under `chrome_downloads/` before they are moved
 - **Browser interaction:** Can click, type, scroll, and navigate within the current tab
-- Any files downloaded by Chrome during the interaction are moved from `chrome_downloads/` to the output directory
+- Files downloaded by the capture tab during the interaction are moved from `chrome_downloads/` to the output directory
 
 ## Output
 
@@ -100,7 +100,7 @@ trap 'rm -rf -- "$snap_dir"' EXIT
 grep -q '"status":"skipped"' "$snap_dir/result.jsonl"
 ```
 
-For a live run, set `CLAUDECHROME_ENABLED=true`, provide
+For a live run, set `CLAUDECHROME_ENABLED=true`, supply `CLAUDECHROME_PROMPT` and
 `ANTHROPIC_API_KEY`, and invoke the same hook inside the Chrome plugin's active
-snapshot session. `CLAUDECHROME_PROMPT`, `CLAUDECHROME_MODEL`,
+snapshot session. `CLAUDECHROME_MODEL`,
 `CLAUDECHROME_MAX_ACTIONS`, and `CLAUDECHROME_TIMEOUT` customize the interaction.

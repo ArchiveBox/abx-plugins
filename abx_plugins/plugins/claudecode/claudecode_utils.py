@@ -54,6 +54,17 @@ def _write_text_within_directory(root: Path, path: Path, content: str) -> None:
         os.close(directory_fd)
 
 
+def claude_code_auth(config) -> dict[str, str]:
+    """Use the same credential for the hook check and the Claude subprocess."""
+    # CI can have an exhausted API key alongside a valid OAuth token. Pass
+    # only one credential so the CLI cannot select a different one.
+    for key in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"):
+        value = (getattr(config, key) or "").strip()
+        if value:
+            return {key: value}
+    return {}
+
+
 def _resolve_claude_code_binary(config) -> tuple[str, dict[str, str]]:
     """Resolve Node and Claude Code through the plugin's abxpkg declarations."""
     from abxpkg import BinProvider
@@ -132,7 +143,7 @@ def get_snapshot_metadata(snap_dir: Path) -> SnapshotMetadata:
             if item.is_dir() and not item.name.startswith("."):
                 files: list[str] = []
                 try:
-                    files = [f.name for f in item.iterdir() if f.is_file()]
+                    files = sorted(f.name for f in item.iterdir() if f.is_file())
                 except OSError:
                     pass
                 extractor_dirs.append(
@@ -155,12 +166,11 @@ def build_system_prompt(
     parts = []
 
     parts.append(
-        "You are an AI agent running inside ArchiveBox, a self-hosted web archiving tool. "
-        "You have access to the filesystem and can read/write files.",
+        "You are an AI agent running inside ArchiveBox, a self-hosted web archiving tool.",
     )
 
     parts.append(
-        "\n## Directory Layout\n"
+        "\n## Snapshot Directory Layout\n"
         "ArchiveBox organizes archives in a two-level hierarchy:\n"
         "- **Crawl directory** (`CRAWL_DIR`): The top-level directory for a crawl job. "
         "Contains crawl-wide config, logs, and plugin outputs.\n"
@@ -191,28 +201,6 @@ def build_system_prompt(
                     file_list += f", ... (+{len(ext['files']) - 10} more)"
                 parts.append(f"- **{ext['name']}/**: {file_list}")
             parts.append("")
-
-    parts.append(
-        "\n## Snapshot Directory Layout\n"
-        "Each snapshot directory contains subdirectories for each extractor plugin:\n"
-        "```\n"
-        "<snap_dir>/\n"
-        "  favicon/           # Favicon files\n"
-        "  screenshot/        # Full-page screenshot PNG\n"
-        "  dom/               # Raw DOM HTML dump\n"
-        "  singlefile/        # SingleFile self-contained HTML\n"
-        "  readability/       # Readability article extraction (content.html, content.txt, article.json)\n"
-        "  mercury/           # Mercury parser extraction\n"
-        "  defuddle/          # Defuddle extraction\n"
-        "  htmltotext/        # HTML-to-text conversion\n"
-        "  wget/              # wget mirror of the page\n"
-        "  media/             # Media files (youtube-dl)\n"
-        "  pdf/               # PDF rendering of the page\n"
-        "  headers/           # HTTP headers\n"
-        "  hashes/            # File hashes (Merkle tree)\n"
-        "  ...\n"
-        "```\n",
-    )
 
     if extra_context:
         parts.append(f"\n## Additional Instructions\n{extra_context}\n")
@@ -307,6 +295,8 @@ def run_claude_code(
     # Filter out sensitive env vars to avoid leaking secrets into the agent session
     DENIED_ENV_VARS = {
         # Secrets and credentials that should not be passed to the agent
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
         "AWS_SECRET_ACCESS_KEY",
         "AWS_SESSION_TOKEN",
         "GITHUB_TOKEN",
@@ -329,21 +319,7 @@ def run_claude_code(
     }
     env = {k: v for k, v in binary_env.items() if k not in DENIED_ENV_VARS}
 
-    oauth_token = str(
-        config.CLAUDE_CODE_OAUTH_TOKEN
-        or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
-        or "",
-    )
-    if oauth_token:
-        # Claude Code checks multiple auth env vars. CI can have an exhausted
-        # API key inherited from older jobs alongside a valid OAuth token, so
-        # keep exactly one credential in the child env and prefer OAuth.
-        env["CLAUDE_CODE_OAUTH_TOKEN"] = oauth_token
-        env.pop("ANTHROPIC_API_KEY", None)
-    else:
-        api_key = str(config.ANTHROPIC_API_KEY or "")
-        if api_key:
-            env["ANTHROPIC_API_KEY"] = api_key
+    env.update(claude_code_auth(config))
 
     print(
         f"[*] Model: {model}, Max turns: {max_turns}, Timeout: {timeout}s",
@@ -410,6 +386,18 @@ def run_claude_code(
                             elif isinstance(content, str):
                                 text_response += content
                 elif isinstance(session_data, dict):
+                    # A structured CLI error is a failed run even when the
+                    # process returned successfully and wrote a session log.
+                    if session_data.get("is_error"):
+                        return (
+                            "",
+                            str(
+                                session_data.get("result")
+                                or result.stderr
+                                or "Claude Code failed",
+                            ),
+                            1,
+                        )
                     if json_schema and isinstance(
                         session_data.get("structured_output"),
                         dict,

@@ -59,6 +59,7 @@ def get_defuddle_binary_path() -> str | None:
 
     binary = install_required_binary_from_config(PLUGIN_DIR, "defuddle")
     if binary and binary.abspath:
+        assert install_required_binary_from_config(PLUGIN_DIR, "linkedom").abspath
         # The first script launch resolves the interpreter and the pinned
         # Node package too. Finish that work during real dependency setup
         # so the extraction deadline starts with an executable hook.
@@ -83,6 +84,12 @@ def test_crawl_hook_emits_defuddle_binary_request_record():
         "defuddle@0.19.13",
     ]
     assert binary.get("overrides", {}).get("pnpm", {}).get("version") == "0.19.13"
+    # Parsing the saved document needs linkedom even when Defuddle's
+    # optional dependencies were omitted by the package manager.
+    parser = get_hydrated_required_binary(PLUGIN_DIR, "linkedom")
+    assert parser["binproviders"] == "env,pnpm"
+    assert parser["overrides"]["env"]["library_names"] == ["linkedom"]
+    assert parser["overrides"]["pnpm"]["install_args"] == ["linkedom@0.18.13"]
 
 
 def test_verify_deps_with_abxpkg():

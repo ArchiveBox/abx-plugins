@@ -1,12 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "opencode",
   "title": "OpenCode Agent",
-  "app_module": "abx_plugins.plugins.opencode.app",
   "description": "Expose an admin-only embedded OpenCode web agent UI for ArchiveBox.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
-  "required_plugins": [],
   "required_binaries": [
     {
       "name": "{NODE_BINARY}",
@@ -38,20 +33,19 @@
     {
       "name": "{OPENCODE_BINARY}",
       "binproviders": "env,bash",
-      "min_version": "1.19.5",
+      "min_version": "1.19.6",
       "max_version": "1.999.999",
       "overrides": {
         "bash": {
           "install_root": "{ABXPKG_LIB_DIR}/bash/opencode",
           "abspath": "{ABXPKG_LIB_DIR}/bash/opencode/bin/opencode",
-          "install_args": ["opencode@1.19.5"],
+          "install_args": ["opencode@1.19.6"],
           "install": "\"$ABXPKG_PYTHON\" -m abx_plugins.plugins.opencode.install_native",
-          "docs_url": "https://github.com/anomalyco/opencode/releases/tag/v1.19.5"
+          "docs_url": "https://github.com/anomalyco/opencode/releases/tag/v1.19.6"
         }
       }
     }
   ],
-  "output_mimetypes": [],
   "properties": {
     "NODE_BINARY": {
       "type": "string",
@@ -64,6 +58,7 @@
       "description": "Path to Git binary used by OpenCode to inspect existing projects; ArchiveBox never initializes a repository"
     },
     "OPENCODE_ENABLED": {
+      "x-scope": "server",
       "type": "boolean",
       "default": false,
       "description": "Enable the admin-only /admin/agent OpenCode web UI route"
@@ -103,10 +98,5 @@
     }
   },
   "x-auto-run": false,
-  "hidden": true,
-  "commands": {
-    "configure-gallery": [
-      "runtime.py"
-    ]
-  }
+  "hidden": true
 }

@@ -1,21 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "protondocs",
   "title": "Proton Docs",
   "description": "Save Proton Docs as Markdown, HTML and Word documents.",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_protondocs": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": "docs.proton.me",
-      "noresults": "Not a Proton document"
-    }
-  },
+  "urls": ["https://*.docs.proton.me/*"],
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/json",
     "text/markdown",
@@ -39,6 +29,5 @@
   "category": "text",
   "display_order": 215,
   "snapshot_output_group": "embedded_media",
-  "default_output_path": "downloads.json",
-  "screenshot": "screenshot.json"
+  "default_output_path": "downloads.json"
 }

@@ -6,6 +6,7 @@
  * than in chrome_utils.js.
  */
 
+const fs = require("fs");
 const path = require("path");
 
 const chromeUtils = require("../chrome/chrome_utils.js");
@@ -40,52 +41,25 @@ function resolveAwpExtension(chromeSessionDir, crawlChromeDir = null) {
  * chrome.debugger.getTargets() returns a TargetInfo with both ``id`` (CDP
  * target id, same value as puppeteer's ``page.target()._targetId``) and
  * ``tabId`` (the chrome.tabs integer id) for ``type==='page'`` targets, so
- * the mapping is a direct lookup. Evaluate from the AWP popup page because
+ * the mapping is a direct lookup. Evaluate from the extension page because
  * MV3 service-worker targets are not guaranteed to be attachable in headless
  * Chrome even after Extensions.loadUnpacked returns the extension id.
  */
-async function getChromeTabIdForPage(browser, page, extensionId, timeoutMs) {
+async function getChromeTabIdForPage(helperPage, page) {
   const targetId = chromeUtils.getTargetIdFromPage(page);
   if (!targetId) return null;
-
-  console.error("[archivewebpage] start phase=opening tab-id popup");
-  // The debugger query does not use AWP's popup port. During concurrent
-  // collection starts the popup UI may be waiting on its own extension work;
-  // waiting for that port here can block tab-id resolution indefinitely.
-  const helperPage = await openAwpHelperTab(browser, extensionId, timeoutMs, {
-    requirePopupPort: false,
-  });
-  try {
-    console.error("[archivewebpage] start phase=querying debugger targets");
-    return await helperPage.evaluate(async (idToFind) => {
-      const targets = await new Promise((resolve, reject) => {
-        chrome.debugger.getTargets((targetInfos) => {
-          const error = chrome.runtime.lastError;
-          if (error) {
-            reject(new Error(error.message || String(error)));
-            return;
-          }
-          resolve(targetInfos || []);
-        });
-      });
-      const match = targets.find(
-        (target) => target.type === "page" && target.id === idToFind
-      );
-      return match?.tabId ?? null;
-    }, targetId);
-  } finally {
-    try {
-      console.error("[archivewebpage] start phase=closing tab-id popup");
-      if (helperPage && !helperPage.isClosed()) {
-        await chromeUtils.closeExtensionPage(helperPage);
-      }
-    } catch (error) {}
-  }
+  return await helperPage.evaluate(async (idToFind) => {
+    const targets = await chrome.debugger.getTargets();
+    const match = targets.find(
+      (target) => target.type === "page" && target.id === idToFind
+    );
+    return match?.tabId ?? null;
+  }, targetId);
 }
 
 /**
- * Open the AWP popup as a hidden helper tab. We use Target.createTarget at the
- * popup URL directly (rather than browser.newPage() which starts at
+ * Open a background extension tab. We use Target.createTarget at the
+ * extension URL directly (rather than browser.newPage() which starts at
  * about:blank) because AWP's tabs.onCreated handler treats new about:blank
  * tabs opened while a recording is running as candidates for auto-recording,
  * which triggers a Page.reload that destroys our evaluate() context.
@@ -96,8 +70,14 @@ async function openAwpHelperTab(
   timeoutMs = 5000,
   { requirePopupPort = true } = {}
 ) {
-  const helperUrl = `chrome-extension://${extensionId}/popup.html`;
-  const page = await chromeUtils.openExtensionPage(browser, helperUrl, timeoutMs);
+  // Isolated browsers can load the original Web Store package directly.
+  // Only the copy prepared at crawl setup has a separate recorder document.
+  const extensions = await browser.extensions();
+  const directory = extensions.get(extensionId)?.path;
+  const useHelper = !requirePopupPort && directory && fs.existsSync(path.join(directory, "helper.html"));
+  const documentName = useHelper ? "helper.html" : "popup.html";
+  const helperUrl = `chrome-extension://${extensionId}/${documentName}`;
+  const page = await chromeUtils.openExtensionPage(browser, helperUrl, timeoutMs, extensions);
   console.error("[archivewebpage] helper phase=page attached");
   const diagnosticTimer = setTimeout(() => {
     page.evaluate(() => ({
@@ -123,7 +103,7 @@ async function openAwpHelperTab(
         Boolean(chrome.runtime?.connect) &&
         Boolean(chrome.debugger?.getTargets) &&
         (!needsPopupPort || Boolean(document.querySelector("wr-popup-viewer")?.port)),
-      // The popup port is JS state, not a rendered element. Hidden helpers
+      // The popup port is JS state, not a rendered element. Background tabs
       // can stop receiving animation frames even after the port is ready.
       { timeout: Math.max(250, timeoutMs), polling: 100 },
       helperUrl,
@@ -166,8 +146,6 @@ function resolveChromeDirs(cwd, crawlDirEnv) {
     candidates,
   };
 }
-
-const fs = require("fs");
 
 function observePublishedFile(filePath, timeoutMs) {
   const directory = path.dirname(filePath);

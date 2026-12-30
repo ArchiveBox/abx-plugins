@@ -218,7 +218,7 @@ def test_extracts_mhtml_from_cross_site_iframe(
                 capture_output=True,
                 text=True,
                 timeout=120,
-                env=env,
+                env=env | {"CHROME_MHTML_TIMEOUT": "5"},
             )
 
         assert result.returncode == 0, f"Extraction failed: {result.stderr}"

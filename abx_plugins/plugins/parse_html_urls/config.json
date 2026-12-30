@@ -1,17 +1,12 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "parse_html_urls",
   "title": "Parse HTML URLs",
   "description": "Parse HTML documents and emit discovered links as JSONL snapshot records.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "3.8 s",
     "output_size": "16 KB",
     "error_rate": "0%"
   },
-  "required_plugins": [],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/x-ndjson"
   ],
@@ -26,8 +21,15 @@
     }
   },
   "x-accepts-internal-input": true,
-  "commands": {"parse_urls": ["on_Snapshot__70_parse_html_urls.py"]},
+  "hooks": {
+    "parse_html_urls": {
+      "inputs": {"mimetype": ["text/html", "application/xhtml+xml"], "primary": true},
+      "run": "each"
+    }
+  },
   "category": "postprocessing",
   "display_order": 20,
-  "snapshot_output_group": "metadata"
+  "snapshot_files": true,
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 12
 }

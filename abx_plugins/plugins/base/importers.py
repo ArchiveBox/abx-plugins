@@ -30,7 +30,7 @@ def read_request():
         dict,
     ):
         raise TypeError("Settings and checkpoint must be objects.")
-    if not isinstance(request.get("limit"), int) or not 1 <= request["limit"] <= 500:
+    if type(request.get("limit")) is not int or not 1 <= request["limit"] <= 500:
         raise ValueError("The item limit must be between 1 and 500.")
     return request
 

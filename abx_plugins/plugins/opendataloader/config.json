@@ -1,16 +1,12 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "opendataloader",
   "title": "OpenDataLoader",
   "description": "Extract structured text, tables, and metadata from PDFs using opendataloader-pdf. Supports OCR for scanned PDFs via hybrid backend.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "2.5 s",
     "error_rate": "0%"
   },
-  "required_plugins": [],
-  "wait_for_background_cleanup": true,
+  "hooks": {"opendataloader": {"run": "all"}},
   "required_binaries": [
     {
       "name": "{OPENDATALOADER_BINARY}",
@@ -20,8 +16,8 @@
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "opendataloader-pdf==2.6.0",
-            "--exclude-newer-package=opendataloader-pdf=2026-12-11T00:00:00Z"
+            "opendataloader-pdf==2.7.0",
+            "--exclude-newer-package=opendataloader-pdf=2026-12-18T00:00:00Z"
           ],
           "min_release_age": 0
         }

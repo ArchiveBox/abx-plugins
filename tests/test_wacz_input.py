@@ -76,7 +76,8 @@ def fixture(path, rows):
         )
 
 
-def test_exact_main_and_redirect(tmp_path):
+@pytest.mark.parametrize("kind", ["response", "revisit"])
+def test_exact_main_and_redirect(tmp_path, kind):
     path = tmp_path / "capture.wacz"
     original = "https://example.test/start"
     final = "https://example.test/article"
@@ -92,7 +93,7 @@ def test_exact_main_and_redirect(tmp_path):
                 [],
                 "response",
             ),
-            (original, 302, "text/html", b"", [("Location", "/article")], "response"),
+            (original, 302, "text/html", b"", [("Location", "/article")], kind),
             (final, 200, "text/html", body, [], "response"),
         ],
     )
@@ -119,13 +120,14 @@ def test_no_unrelated_or_unsuccessful_html(tmp_path, status, mime, kind):
         extract(path, "https://example.test/")
 
 
-def test_canonical_fixture_and_real_htmltotext(tmp_path):
+@pytest.mark.parametrize("producer", ["archivewebpage", "65_archivewebpage"])
+def test_canonical_fixture_and_real_htmltotext(tmp_path, producer):
     import shutil
 
     root = Path(__file__).resolve().parents[1]
     snapshot = tmp_path / "snapshot"
-    (snapshot / "archivewebpage").mkdir(parents=True)
-    archive = snapshot / "archivewebpage/archivewebpage.wacz"
+    (snapshot / producer).mkdir(parents=True)
+    archive = snapshot / producer / "archivewebpage.wacz"
     shutil.copyfile(root / "tests/fixtures/replay/iframetest.wacz", archive)
     body = extract(archive, "http://localhost:20000/")
     assert b"Outside iframe" in body
@@ -173,10 +175,11 @@ def test_latest_capture_and_integrity(tmp_path):
         extract(path, url)
 
 
-def test_redirect_cycle(tmp_path):
+@pytest.mark.parametrize("kind", ["response", "revisit"])
+def test_redirect_cycle(tmp_path, kind):
     path = tmp_path / "cycle.wacz"
     url = "https://example.test/"
-    fixture(path, [(url, 302, "text/html", b"", [("Location", url)], "response")])
+    fixture(path, [(url, 302, "text/html", b"", [("Location", url)], kind)])
     with pytest.raises(Unsupported, match="cycle"):
         extract(path, url)
 
@@ -299,7 +302,6 @@ def node_runtime_env():
     node = install_required_binary_from_config(chrome, "node")
     assert node and node.loaded_abspath
     env = os.environ.copy()
-    # Direct hook subprocesses bypass the launcher that projects binary paths.
     env["NODE_BINARY"] = str(node.loaded_abspath)
     env["PATH"] = os.pathsep.join(
         (str(node.loaded_abspath.parent), env.get("PATH", "")),
@@ -342,9 +344,11 @@ def test_real_browser_consumers_use_saved_wacz(
         snapshot / "archivewebpage/archivewebpage.wacz",
         [("https://example.test/article", 200, "text/html", body, [], "response")],
     )
+    # Use the hook launcher so separately declared Node libraries are on
+    # NODE_PATH even when the CLI has no copy in its own node_modules.
     hook = next(plugin_dir.glob("on_Snapshot__66_*.py"))
     result = subprocess.run(
-        [sys.executable, str(hook), "--url=https://example.test/article"],
+        [str(hook), "--url=https://example.test/article"],
         cwd=snapshot,
         env={
             **node_runtime_env,
@@ -391,7 +395,7 @@ def test_real_browser_consumers_use_saved_wacz(
                 ],
             )
             unavailable = subprocess.run(
-                [sys.executable, str(hook), f"--url={original}"],
+                [str(hook), f"--url={original}"],
                 cwd=snapshot,
                 env={
                     **node_runtime_env,

@@ -1,0 +1,184 @@
+"""Per-collection identity and independent, per-peer sharing decisions."""
+
+import random
+import re
+import time
+from itertools import chain
+from importlib.metadata import PackageNotFoundError, version
+from typing import Any
+from urllib.parse import urlsplit
+
+from django.apps import apps
+from django.conf import settings
+from django.core.cache import caches
+
+try:
+    VERSION = "v" + version("archivebox")
+except PackageNotFoundError:
+    VERSION = ""
+LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+HEX = re.compile("[0-9a-f]{32}")
+
+
+def hostname(name):
+    if isinstance(name, str) and len(name) <= 253:
+        name = name.lower()
+        if not name or all(LABEL.fullmatch(part) for part in name.split(".")):
+            return name
+    raise ValueError("Enter a valid hostname.")
+
+
+def identity() -> dict[str, Any]:
+    # Every node behind the same API origin must answer with the key
+    # published by the advertising node. The toggles still belong to each machine.
+    machine = apps.get_model("machine.Machine").current_readonly(
+        fields=["id", "config"],
+    )
+    key, config = settings.ARCHIVEBOX_COLLECTION_ID, machine.config or {}
+    rng = random.Random(key)
+    adjective = rng.choice(
+        "quiet bright silver amber soft blue coral snowy small calm green sunny swift misty rosy hazel".split(),
+    )
+    noun = rng.choice(
+        "heron willow otter cedar fern wren hazel maple fox hawk river birch dune lark oak finch".split(),
+    )
+    return dict(
+        id=config.get("PEERS_NAME") or f"{adjective}-{noun}",
+        key=key,
+        advertise=[config.get(key, d) for key, d in zip(METHODS, (True, False, True))],
+    )
+
+
+METHODS = ("PEERS_LAN", "PEERS_INTERNET", "PEERS_TAILNET")
+
+
+def state():
+    cache = caches["progress"]
+    peers, available = cache.get("peers:browse", ({}, None))
+    data = cache.get("peers:discovery", {"addresses": []})
+    return dict(data, **identity(), discovered=peers, directoryAvailable=available)
+
+
+def profile(data):
+    return dict(id=data["id"], key=data["key"], version=VERSION)
+
+
+def offer(scope, query, name, count) -> dict[str, Any]:
+    if scope not in ("none", "public", "specific", "all"):
+        raise ValueError("Choose a sharing option.")
+    if scope == "specific" and (
+        not isinstance(query, str) or not query.strip() or len(query) > 4096
+    ):
+        raise ValueError("Enter a snapshot search.")
+    if type(count) is not int or not 0 <= count < 2**53:
+        raise ValueError("Invalid count.")
+    return dict(
+        share=scope,
+        query=query.strip() if scope == "specific" else "",
+        shownAs=hostname(name),
+        count=count if scope != "none" else 0,
+    )
+
+
+def removable(peer, defaults):
+    from . import bittorrent
+
+    # Disabling a built-in source returns it to Available. Only user-added
+    # connections have credentials or settings that can be removed.
+    return (
+        peer.adapter in ("kiwix", "browsertrix", "linkwarden")
+        and peer.pk.hex not in defaults
+    ) or bittorrent.custom(peer)
+
+
+def listing(data, trackers, defaults):
+    from . import adapters, kiwix
+    from .archivebox import message
+    from .discovery import reachable
+    from .models import Peer
+
+    cache = caches["progress"]
+    rows = data["discovered"].copy()
+    saved = Peer.objects.filter(adapter__in=[*adapters(), *trackers]).select_related(
+        "folder",
+    )
+    # Saved decisions override the available entries with the same ID.
+    for peer in chain(defaults.values(), saved):
+        key = peer.pk.hex
+        if peer.adapter != "archivebox":
+            title = "Web archive"
+            if peer.adapter == "bittorrent":
+                title = "BitTorrent / BitTorrent v2"
+            elif peer.adapter == "kiwix":
+                title = (
+                    "Internet-in-a-Box · Wikipedia"
+                    if peer.addresses[0] == kiwix.IIAB
+                    else "Kiwix · " + peer.addresses[0].partition("/content/")[0]
+                )
+            elif peer.adapter == "browsertrix":
+                title = "Browsertrix · " + urlsplit(peer.addresses[0]).netloc
+            elif peer.adapter == "linkwarden":
+                title = "Linkwarden"
+            # Describe what can be queried without exposing catalog URLs or keys.
+            access = {
+                "archiveorg": "Catalog search",
+                "arquivo": "Full-text and URL search",
+                "archivetoday": "URL lookup",
+                "ghostarchive": "Archive search",
+                "kiwix": "Full-text search",
+                "browsertrix": "Page and URL search",
+                "linkwarden": "Bookmark search",
+            }.get(peer.adapter, "Info hash lookup")
+            if peer.adapter == "bittorrent" and peer.catalog_url:
+                access = "Catalog search and info hash lookup"
+            if tracker := trackers.get(peer.adapter):
+                title = tracker.title
+            rows[key] = dict(
+                key=key,
+                id=peer.name,
+                state=peer.status,
+                adapter=peer.adapter,
+                removable=removable(peer, defaults),
+                title=title,
+                access=access,
+            )
+            continue
+        source = rows.get(key, {}).get("source", 2)
+        row = dict(
+            key=key,
+            id=peer.name,
+            state=peer.status,
+            source=source,
+            version=peer.version,
+            remote=cache.get("offer:" + key),
+        )
+        if peer.status != "incoming":
+            row.update(message(data, peer)["offer"])
+        if peer.status == "connected":
+            # Only an explicit measurement can establish that every route failed.
+            times = cache.get("latency:" + key)
+            row.update(urls=peer.addresses, timings=times)
+            if times is not None:
+                row["online"] = bool(times)
+            elif key in rows or (
+                peer.last_seen and time.time() - peer.last_seen.timestamp() < 35
+            ):
+                row["online"] = True
+        rows[key] = row
+    colors = ("teal", "violet", "ochre", "sky", "rose")
+    for key, row in rows.items():
+        row["color"] = colors[int(key[-2:], 16) % len(colors)]
+    return dict(
+        **profile(data),
+        peers=list(rows.values()),
+        advertise=data["advertise"],
+        localhostUrl=reachable(data, data.get("localhostUrl")),
+        advertiseUrls=[
+            next((url for url in data.get("lanUrls", ()) if reachable(data, url)), ""),
+            data.get("public", ""),
+            reachable(data, data.get("tailnetUrl")),
+        ],
+        addresses=data["addresses"],
+        error=data.get("error", ""),
+        directoryAvailable=data["directoryAvailable"],
+    )

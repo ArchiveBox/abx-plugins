@@ -1,14 +1,16 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "claudechrome",
   "title": "Claude Chrome",
   "description": "Use Claude computer-use to interact with pages in Chrome via CDP screenshots and the Anthropic API.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": [
     "chrome"
   ],
   "required_binaries": [
+    {
+      "name": "curl",
+      "binproviders": "env,apt,brew",
+      "min_version": null
+    },
     {
       "name": "claudechrome",
       "binproviders": "env,chromewebstore",
@@ -35,11 +37,15 @@
       "x-aliases": [
         "USE_CLAUDECHROME"
       ],
-      "description": "Enable Claude for Chrome browser extension for AI-driven page interaction"
+      "description": "Enable Claude computer use on the capture tab"
     },
     "CLAUDECHROME_PROMPT": {
       "type": "string",
-      "default": "Look at the current page. If there are any \"expand\", \"show more\", \"load more\", or similar buttons/links, click them all to reveal hidden content. Report what you did.",
+      "default": "",
+      "examples": [
+        "Expand collapsed sections before capture.",
+        "Look at the current page. If there are any \"expand\", \"show more\", \"load more\", or similar buttons/links, click them all to reveal hidden content. Report what you did."
+      ],
       "description": "Prompt for Claude to execute on the page. Claude can click buttons, fill forms, download files, and interact with any page element."
     },
     "CLAUDECHROME_TIMEOUT": {
@@ -51,7 +57,7 @@
     },
     "CLAUDECHROME_MODEL": {
       "type": "string",
-      "default": "claude-sonnet-5-5",
+      "default": "claude-sonnet-5-6",
       "description": "Anthropic model for browser computer use (sonnet, opus, haiku, or a supported Opus, Sonnet or Haiku model ID)."
     },
     "CLAUDECHROME_MAX_ACTIONS": {

@@ -6,7 +6,6 @@
  * - CLI argument parsing (parseArgs)
  * - JSONL record emission (emitArchiveResultRecord, emitSnapshotRecord)
  * - Atomic file writing (writeFileAtomic)
- * - Sibling plugin output checking (hasStaticFileOutput)
  */
 
 const fs = require("fs");
@@ -18,8 +17,6 @@ const { isDeepStrictEqual } = require("node:util");
 const BASE_CONFIG_PATH = path.join(__dirname, "config.json");
 const PROCESS_EXIT_SKIPPED = 10;
 const configCache = new Map();
-const contextKeys = ["ACTIVE_PERSONA", "PERSONAS_DIR", "DATA_DIR", "CRAWL_DIR", "SNAP_DIR"];
-let configContext;
 
 function writeFdFully(fd, text) {
   const buffer = Buffer.from(text, "utf8");
@@ -211,7 +208,7 @@ function normalizeUrl(url) {
   }
 }
 
-function maybeSkipUnsupportedSnapshotUrl(schema) {
+function maybeSkipUnsupportedSnapshotUrl() {
   const scriptName = path.basename(process.argv[1] || process.argv[0] || "");
   const url = argvUrl();
   if (!scriptName.startsWith("on_Snapshot__") || !url) return;
@@ -352,50 +349,54 @@ function hydrateUserAgent(config, properties) {
 
 function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = true } = {}) {
   const pluginConfigPath = resolveConfigPath(configPath);
-  const pluginMtime = fs.statSync(pluginConfigPath).mtimeMs;
-  const baseMtime = fs.statSync(BASE_CONFIG_PATH).mtimeMs;
-  // Long-lived callers can switch profiles without changing either schema.
-  // Drop all resolved values together so helper and plugin lookups cannot
-  // disagree about the current persona, even after switching back.
-  if (!configContext || contextKeys.some(key => process.env[key] !== configContext[key])) {
-    configCache.clear();
-    configContext = Object.fromEntries(contextKeys.map(key => [key, process.env[key]]));
-  }
-  const cacheKey = pluginConfigPath;
-  const cached = configCache.get(cacheKey);
+  const cached = configCache.get(pluginConfigPath);
   if (
     cached &&
-    cached.pluginMtime === pluginMtime &&
-    cached.baseMtime === baseMtime
+    cached.manifests.every(([filename, mtime]) => fs.statSync(filename).mtimeMs === mtime) &&
+    cached.environment.every(([key, value]) => process.env[key] === value)
   ) {
     return hydrateIdentity ? hydrateUserAgent({ ...cached.config }, cached.properties) : { ...cached.config };
   }
 
-  const baseSchema = JSON.parse(fs.readFileSync(BASE_CONFIG_PATH, "utf8"));
-  const pluginSchema =
-    pluginConfigPath === BASE_CONFIG_PATH
-      ? baseSchema
-      : JSON.parse(fs.readFileSync(pluginConfigPath, "utf8"));
-  maybeSkipUnsupportedSnapshotUrl(pluginSchema);
-
-  const properties =
-    pluginConfigPath === BASE_CONFIG_PATH
-      ? baseSchema.properties || {}
-      : {
-          ...(baseSchema.properties || {}),
-          ...(pluginSchema.properties || {}),
-        };
+  // Match Python's dependency-first merge. A changed dependency can supply
+  // new aliases and defaults even when the calling hook's manifest is unchanged.
+  const manifests = new Map();
+  const properties = {};
+  function visit(filename) {
+    if (manifests.has(filename)) return;
+    manifests.set(filename, fs.statSync(filename).mtimeMs);
+    const schema = JSON.parse(fs.readFileSync(filename, "utf8"));
+    for (const name of schema.required_plugins || []) {
+      const dependency = path.join(__dirname, "..", name, "config.json");
+      if (fs.existsSync(dependency)) visit(dependency);
+    }
+    Object.assign(properties, schema.properties);
+    return schema;
+  }
+  if (pluginConfigPath !== BASE_CONFIG_PATH) visit(BASE_CONFIG_PATH);
+  const pluginSchema = visit(pluginConfigPath);
+  maybeSkipUnsupportedSnapshotUrl();
 
   const config = {};
   const explicitConfigKeys = new Set();
+  // A long-lived hook can change settings without changing persona or files.
+  // Include absent keys too: adding one can override an alias or fallback.
+  // Chrome and the default personas path also depend on non-schema inputs.
+  const envKeys = new Set(["IN_DOCKER", "HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"]);
   // Only templates and fallback chains depend on previous passes. Resolve
   // environment aliases and parse JSON (including ABX_INSTALL_CACHE) once.
   const inputs = Object.entries(properties).map(([name, prop]) => {
     const fallback = prop["x-fallback"];
     const choices = [name, ...(prop["x-aliases"] || [])];
     if (fallback) choices.push(fallback);
+    for (const choice of choices) envKeys.add(choice);
     const key = choices.find((choice) => Object.hasOwn(process.env, choice));
     const raw = key === undefined ? undefined : process.env[key];
+    // The static schema default would otherwise look like an explicit true
+    // to direct Chrome hooks. A headless host can still use the sandbox.
+    if (name === "CHROME_SANDBOX" && raw === undefined) {
+      return [name, !parseConfigValue(process.env.IN_DOCKER, { type: "boolean" }), false];
+    }
     if (raw !== undefined) explicitConfigKeys.add(name);
     return [name, parseConfigValue(raw, prop), raw === undefined && fallback];
   });
@@ -427,11 +428,12 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
   if (!config.PERSONAS_DIR) {
     config.PERSONAS_DIR = path.join(getPlatformUserConfigDir(), "personas");
   }
-  configCache.set(cacheKey, {
+  configCache.set(pluginConfigPath, {
+    environment: Array.from(envKeys, key => [key, process.env[key]]),
     config,
     properties,
-    pluginMtime,
-    baseMtime,
+    pluginSchema,
+    manifests: Array.from(manifests),
   });
   return hydrateIdentity ? hydrateUserAgent({ ...config }, properties) : { ...config };
 }
@@ -647,8 +649,11 @@ function getTestEnv() {
 
 function ensureNodeModuleResolution(moduleRef = module) {
   const Module = require("module");
-  const nodeModulesDir = getNodeModulesDir();
   const nodePaths = getProviderNodeModulePaths();
+  // Disabled hooks only need the interpreter to report their skip. There
+  // are no provider paths to project until dependencies have been loaded.
+  if (!nodePaths.length) return;
+  const nodeModulesDir = getNodeModulesDir();
   if (!nodePaths.includes(nodeModulesDir)) {
     nodePaths.unshift(nodeModulesDir);
   }
@@ -760,7 +765,36 @@ function mergeExtraContext(record) {
   return { ...extraContext, ...record };
 }
 
+function emitProcessReady(outputStr = "") {
+  const record = { type: "Process", status: "ready" };
+  if (outputStr) record.output_str = outputStr;
+  writeFdFully(1, `${JSON.stringify(record)}\n`);
+}
+
 function emitArchiveResultRecord(status, outputStr, extra = {}) {
+  // Use the emitting hook's own schema. Dependency settings and JSON-LD
+  // embedded by the archived site must never register local outputs.
+  const script = process.argv[1] || "";
+  if (status === "succeeded" && path.basename(script).startsWith("on_Snapshot__") && !extra.output_json) {
+    const dir = path.dirname(path.resolve(script));
+    const configPath = path.join(dir, "config.json");
+    const schema = configCache.get(configPath)?.pluginSchema ??
+      (fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : null);
+    if (schema?.canonical_outputs) {
+      const prefix = path.basename(dir) + "/";
+      const file = schema.output_str_type === "text" ? schema.default_output_path :
+        outputStr.startsWith(prefix) ? outputStr.slice(prefix.length) : outputStr;
+      const graph = [];
+      for (const node of schema.canonical_outputs) {
+        const contentUrl = node.contentUrl || file;
+        if (!contentUrl || (node.encodingFormat === "text/html" && !/\.(html?|xhtml)$/i.test(contentUrl))) continue;
+        // A successful hook may report a count instead of a saved file.
+        if (!fs.existsSync(contentUrl)) continue;
+        graph.push({...node, contentUrl});
+      }
+      if (graph.length) extra = {...extra, output_json: {"@context": "https://schema.org", "@graph": graph}};
+    }
+  }
   writeFdFully(
     1,
     `${JSON.stringify(
@@ -799,10 +833,33 @@ function writeFileAtomic(filePath, contents) {
 // Sibling plugin output checking
 // ---------------------------------------------------------------------------
 
+function navigationOutputPath(snapshotDir) {
+  // Match Python's producer lookup. Only inspect outputs present in this
+  // snapshot, giving configured plugin directories precedence over bundled ones.
+  const roots = (process.env.ABX_PLUGINS_DIR || "").split(path.delimiter).filter(Boolean).reverse()
+    .map(root => root.replace(/^~(?=\/|$)/, os.homedir()));
+  roots.push(path.dirname(__dirname));
+  const candidates = [];
+  for (const directory of fs.readdirSync(snapshotDir).sort()) {
+    const name = directory.replace(/^\d+_/, "");
+    const config = roots.map(root => path.join(root, name, "config.json")).find(file => fs.existsSync(file));
+    if (!config) continue;
+    const schema = configCache.get(config)?.pluginSchema ?? JSON.parse(fs.readFileSync(config, "utf8"));
+    for (const node of schema.canonical_outputs || []) {
+      if (node.name === "navigation" && node.contentUrl) {
+        candidates.push({position: node.position, file: path.join(snapshotDir, directory, node.contentUrl)});
+      }
+    }
+  }
+  return candidates.sort((a, b) => a.position - b.position).find(({file}) => fs.existsSync(file))?.file;
+}
+
 // Match Python's has_failed_source_navigation for optional sibling metadata.
 function hasFailedSourceNavigation(url, snapshotDir) {
   try {
-    const navigation = JSON.parse(fs.readFileSync(path.join(snapshotDir, "chrome/navigation.json"), "utf8"));
+    const file = navigationOutputPath(snapshotDir);
+    if (!file) return false;
+    const navigation = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!navigation || navigation.url !== url) return false;
     return (Number.isInteger(navigation.status) && navigation.status >= 400 && navigation.status < 600) ||
       (navigation.status == null && /net::ERR_|Navigation timeout of /.test(navigation.error || ""));
@@ -812,8 +869,10 @@ function hasFailedSourceNavigation(url, snapshotDir) {
 }
 
 // Match Python's is_non_html_document, including 2xx attachment navigations.
-function isNonHtmlDocument(navigationPath = "../chrome/navigation.json") {
+function isNonHtmlDocument(navigationPath) {
   try {
+    navigationPath ??= navigationOutputPath("..");
+    if (!navigationPath) return false;
     const navigation = JSON.parse(fs.readFileSync(navigationPath, "utf8"));
     if (!navigation || typeof navigation.content_type !== "string") return false;
     if (
@@ -830,58 +889,6 @@ function isNonHtmlDocument(navigationPath = "../chrome/navigation.json") {
   } catch (error) {
     return false;
   }
-}
-
-function hasStaticFileOutput(staticfileDir = "../staticfile") {
-  if (!fs.existsSync(staticfileDir)) return false;
-  const resultPath = path.join(staticfileDir, "result.json");
-  if (fs.existsSync(resultPath)) {
-    try {
-      const result = JSON.parse(fs.readFileSync(resultPath, "utf8"));
-      if (result?.type !== "ArchiveResult" || result.status !== "succeeded" ||
-          typeof result.output_str !== "string" || path.isAbsolute(result.output_str)) return false;
-      const snapshot = fs.realpathSync(path.resolve(staticfileDir, ".."));
-      const output = fs.realpathSync(path.resolve(snapshot, result.output_str));
-      const relative = path.relative(snapshot, output);
-      if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return false;
-      const stat = fs.statSync(output);
-      return stat.isFile() && stat.size > 0;
-    } catch (_) {
-      return false;
-    }
-  }
-  const stdoutPath = path.join(staticfileDir, "stdout.log");
-  if (!fs.existsSync(stdoutPath)) return false;
-  const stdout = fs.readFileSync(stdoutPath, "utf8");
-  for (const line of stdout.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed.startsWith("{")) continue;
-    try {
-      const record = JSON.parse(trimmed);
-      if (record.type === "ArchiveResult" && record.status === "succeeded") {
-        return true;
-      }
-    } catch (e) {}
-  }
-  return false;
-}
-
-function iterStaticfileTextInputs(snapDir = null) {
-  const base = path.resolve(snapDir || process.env.SNAP_DIR || ".");
-  const staticfileDir = path.join(base, "staticfile");
-  if (!fs.existsSync(staticfileDir)) return [];
-  return fs
-    .readdirSync(staticfileDir)
-    .filter((name) => name.endsWith(".txt"))
-    .map((name) => path.join(staticfileDir, name))
-    .filter((filePath) => {
-      try {
-        return fs.statSync(filePath).isFile() && fs.statSync(filePath).size > 0;
-      } catch (error) {
-        return false;
-      }
-    })
-    .sort();
 }
 
 module.exports = {
@@ -907,13 +914,12 @@ module.exports = {
   ensureNodeModuleResolution,
   parseArgs,
   normalizeUrl,
+  emitProcessReady,
   emitArchiveResultRecord,
   emitSnapshotRecord,
   writeFileAtomic,
-  hasStaticFileOutput,
   isNonHtmlDocument,
   hasFailedSourceNavigation,
-  iterStaticfileTextInputs,
 };
 
 if (require.main === module) {

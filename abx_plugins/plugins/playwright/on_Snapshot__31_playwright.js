@@ -7,14 +7,14 @@ const {
   loadConfig,
   emitArchiveResultRecord,
   ensureNodeModuleResolution,
-  PROCESS_EXIT_SKIPPED,
 } = require("../base/utils.js");
 const config = loadConfig(path.join(__dirname, "config.json"), {
   hydrateUserAgent: false,
 });
 const script = config.PLAYWRIGHT_SCRIPT.trim();
 if (!config.PLAYWRIGHT_ENABLED || !script) {
-  process.exit(PROCESS_EXIT_SKIPPED);
+  emitArchiveResultRecord("skipped", config.PLAYWRIGHT_ENABLED ? "No script configured" : "PLAYWRIGHT_ENABLED=False");
+  process.exit(0);
 }
 ensureNodeModuleResolution(module);
 const {
@@ -22,28 +22,35 @@ const {
   confirmMainWorld,
   summaryExpression,
 } = require("../chrome/snapshot.js");
+const { connectToSnapshotDriver } = require("../chrome/chrome_utils.js");
 const { writeDownloadsIndex } = require("../base/downloads.js");
 const outputDir = path.join(path.resolve(config.SNAP_DIR || "."), "playwright");
 fs.mkdirSync(outputDir, { recursive: true });
 process.chdir(outputDir);
 const timeoutMs = config.PLAYWRIGHT_TIMEOUT * 1000;
-let connection, browser, page, client, evaluate, disconnect;
+let connection, browser, page, evaluate, disconnect;
 let timer;
 
 async function run() {
   connection = await attachSnapshot(config, timeoutMs);
   const { chromium } = require("playwright");
-  browser = await chromium.connectOverCDP(connection.browser.wsEndpoint(), {
-    noDefaults: true,
-    timeout: timeoutMs,
+  browser = await connectToSnapshotDriver({
+    connection,
+    connect: endpoint => chromium.connectOverCDP(endpoint, {
+      noDefaults: true,
+      timeout: timeoutMs,
+    }),
   });
   disconnect = () => browser.close();
-  for (const context of browser.contexts()) {
+  contexts: for (const context of browser.contexts()) {
     for (const candidate of context.pages()) {
       const session = await context.newCDPSession(candidate);
       try {
         const { targetInfo } = await session.send("Target.getTargetInfo");
-        if (targetInfo.targetId === connection.targetId) page = candidate;
+        if (targetInfo.targetId === connection.targetId) {
+          page = candidate;
+          break contexts;
+        }
       } finally {
         await session.detach();
       }
@@ -52,35 +59,29 @@ async function run() {
   if (!page) throw new Error("Snapshot tab is no longer available");
   evaluate = (expression) => page.evaluate(expression);
   await confirmMainWorld(evaluate, connection);
-  if (script) {
-    const AsyncFunction = Object.getPrototypeOf(
-      async function () {},
-    ).constructor;
-    const scriptResult = await new AsyncFunction(
-      "browser",
-      "page",
-      "config",
-      "client",
-      "outputDir",
-      script,
-    )(browser, page, config, client, outputDir);
-    if (scriptResult?.status === "skipped") {
-      return {
-        status: "skipped",
-        reason:
-          typeof scriptResult.reason === "string"
-            ? scriptResult.reason
-            : "Script skipped",
-      };
-    }
-  } else {
-    throw new Error("A script is required");
+  const AsyncFunction = Object.getPrototypeOf(
+    async function () {},
+  ).constructor;
+  const scriptResult = await new AsyncFunction(
+    "browser",
+    "page",
+    "config",
+    "client",
+    "outputDir",
+    script,
+  )(browser, page, config, undefined, outputDir);
+  if (scriptResult?.status === "skipped") {
+    return {
+      status: "skipped",
+      reason:
+        typeof scriptResult.reason === "string"
+          ? scriptResult.reason
+          : "Script skipped",
+    };
   }
   const result = await evaluate(summaryExpression);
-  const output = outputDir;
-  fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(
-    path.join(output, "result.log"),
+    path.join(outputDir, "result.log"),
     JSON.stringify(
       { target_id: connection.targetId, title: result.title, url: result.url },
       null,
@@ -117,7 +118,6 @@ Promise.race([
       await cleanup();
       if (output?.status === "skipped") {
         emitArchiveResultRecord("skipped", output.reason);
-        process.exitCode = PROCESS_EXIT_SKIPPED;
       } else {
         emitArchiveResultRecord("succeeded", output);
       }

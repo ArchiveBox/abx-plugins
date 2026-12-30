@@ -45,9 +45,9 @@ def terminate_hook_process(process: subprocess.Popen, timeout: int = 5):
 
 
 def read_closed_count(process: subprocess.Popen[str]) -> int:
-    """Read one production progress event from the hook's stdout stream."""
-    assert process.stdout is not None
-    line = process.stdout.readline()
+    """Read one production progress event from the hook's stderr stream."""
+    assert process.stderr is not None
+    line = next((line for line in process.stderr if line[:1].isdigit()), "")
     assert line, "Modalcloser exited without publishing a progress event"
     token = line.strip().split(maxsplit=1)[0]
     assert token.isdigit(), f"Invalid modalcloser progress event: {line!r}"
@@ -120,7 +120,7 @@ def _plain_page_url(httpserver, *, hidden_dialogs=False) -> str:
   <meta charset="utf-8">
   <title>Plain Fixture</title>
 </head>
-<body>
+<body class="overflow-hidden" style="overflow: hidden; position: relative;">
   <div class="pb-[max(0px,calc(var(--x-cookie-banner-clearance)-var(--safe-area-bottom)))]">
     <button class="bottom-[var(--cookie-banner-height)]">Back to top</button>
     <main><h1>Plain Fixture</h1><p>No modal elements are present here.</p></main>
@@ -181,6 +181,8 @@ const chromeSessionDir = process.argv[2];
         container: visible('.cky-consent-container'),
         overlay: visible('.cky-overlay'),
         bodyOverflow: window.getComputedStyle(document.body).overflow,
+        bodyPosition: document.body.style.position,
+        bodyOverflowClass: document.body.classList.contains('overflow-hidden'),
         bodyHasModalClass: document.body.classList.contains('modal-open'),
       };
     });
@@ -332,6 +334,12 @@ def test_background_script_handles_sigterm(httpserver):
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
                 assert read_closed_count(modalcloser_process) > 0
 
@@ -417,11 +425,23 @@ def test_background_script_reports_noresults_when_nothing_closed(
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
 
                 # Observe multiple real default polling cycles: a hidden dialog
                 # must not be counted repeatedly as a successful dismissal.
                 time.sleep(1.2)
+                # Full-window layouts use these even without a dialog. A zero
+                # count must also mean the observer left the layout alone.
+                state = _inspect_cookieyes_state(snapshot_chrome_dir, env)
+                assert state["bodyOverflow"] == "hidden", state
+                assert state["bodyPosition"] == "relative", state
+                assert state["bodyOverflowClass"] is True, state
                 stdout, stderr = terminate_hook_process(modalcloser_process)
                 returncode = modalcloser_process.returncode
                 modalcloser_process = None
@@ -488,6 +508,12 @@ def test_dialog_handler_logs_dialogs(httpserver, delay):
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
 
                 result = subprocess.run(
@@ -576,6 +602,12 @@ def test_default_poll_cycle_closes_modal(httpserver, download_active, modal_kind
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
                 if download_active:
                     # Watch the real DOM across multiple default 500ms polling
@@ -706,6 +738,12 @@ def test_hides_cookieyes_consent_with_real_hook(httpserver):
                     start_new_session=True,
                 )
 
+                assert modalcloser_process.stdout is not None
+                assert json.loads(modalcloser_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "modal observer attached",
+                }
                 assert read_closed_count(modalcloser_process) == 0
                 assert read_closed_count(modalcloser_process) >= 2
 

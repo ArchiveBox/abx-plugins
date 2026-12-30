@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const fs = require("fs");
@@ -135,13 +135,16 @@ async function main() {
       )
         throw new Error("Invalid tldraw SVG export");
     }
+    for (const format of ["tldr", "svg"]) {
+      if (!downloads.some(item => path.extname(item.suggestedFilename).toLowerCase() === "." + format.toLowerCase()))
+        throw new Error(`Missing ${format} export`);
+    }
     await saveDownloads(
       path.join(snapshotDir, "tldraw"),
       await page.title(),
       downloads,
       { timeoutMs: remaining() },
     );
-    emitArchiveResultRecord("succeeded", "tldraw/downloads.json");
   } finally {
     if (page !== sourcePage)
       await closeExportPage({
@@ -154,6 +157,7 @@ async function main() {
       });
     await browser.disconnect();
   }
+  emitArchiveResultRecord("succeeded", "tldraw/downloads.json");
 }
 main().catch((error) => {
   console.error(error.message);

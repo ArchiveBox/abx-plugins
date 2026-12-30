@@ -51,8 +51,8 @@ AD_SERVICE_URLS = (
 
 def read_blocking_progress(process: subprocess.Popen[str]) -> tuple[int, int]:
     """Read one production progress event from the uBlock snapshot hook."""
-    assert process.stdout is not None
-    line = process.stdout.readline()
+    assert process.stderr is not None
+    line = next((line for line in process.stderr if line[:1].isdigit()), "")
     assert line, "uBlock hook exited without publishing a progress event"
     blocked_str, hidden_str = line.strip().split(" | ")
     return int(blocked_str.split()[0]), int(hidden_str.split()[0])
@@ -319,13 +319,14 @@ def test_large_extension_size():
         )
 
 
-def test_snapshot_hook_reports_skipped_when_disabled(httpserver):
+@pytest.mark.parametrize("hook", [SNAPSHOT_CONFIG_HOOK, SNAPSHOT_HOOK])
+def test_snapshot_hook_reports_skipped_when_disabled(httpserver, hook):
     test_url = httpserver.url_for("/ublock-disabled")
     env = os.environ.copy()
     env["UBLOCK_ENABLED"] = "false"
 
     result = subprocess.run(
-        [str(SNAPSHOT_HOOK), f"--url={test_url}"],
+        [str(hook), f"--url={test_url}"],
         capture_output=True,
         text=True,
         env=env,
@@ -403,6 +404,12 @@ def test_snapshot_hook_reports_live_blocking_counts(httpserver):
             )
 
             try:
+                assert hook_process.stdout is not None
+                assert json.loads(hook_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "request observer attached",
+                }
                 assert read_blocking_progress(hook_process) == (0, 0)
                 navigate = subprocess.run(
                     [

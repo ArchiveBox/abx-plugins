@@ -1,17 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "importer_readwise",
   "title": "Readwise Reader",
   "description": "Import saved Reader documents with their original URLs, titles, dates, and tags.",
-  "type": "object",
-  "additionalProperties": false,
   "category": "importers",
   "display_order": 40,
-  "screenshot": "screenshot.json",
-  "output_mimetypes": [],
   "x-auto-run": false,
   "required_plugins": ["base"],
-  "required_binaries": [],
-  "commands": {"import": ["importer.py"]},
   "icon": "icons/readwise.svg",
   "importers": {
     "documents": {

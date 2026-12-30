@@ -77,6 +77,7 @@ def test_blocked_document_has_noresults(
                 "type": "ArchiveResult",
                 "status": "failed",
                 "output_str": f"HTTP {status}: document request failed",
+                "output_json": {"status": status, "final_url": URL},
             }
             navigation = json.loads((chrome / "navigation.json").read_text())
             assert navigation["status"] == status

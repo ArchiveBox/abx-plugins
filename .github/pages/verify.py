@@ -257,7 +257,7 @@ def verify(output, evidence):
                         expect(page.locator("#plugin-modal")).to_be_hidden()
                         expect(page.locator("#git > .plugin-body")).to_be_hidden()
                         page.goto(f"{origin}/#wget")
-                        expect(page.locator("#plugin-modal-title")).to_have_text("wget")
+                        expect(page.locator("#plugin-modal-title")).to_have_text("Wget")
                         page.locator("#plugin-modal-close").click()
                         expect(page.locator(".plugin-card[open]")).to_have_count(0)
                 assert not errors, errors

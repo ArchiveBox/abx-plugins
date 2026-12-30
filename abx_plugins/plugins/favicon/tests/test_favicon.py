@@ -60,7 +60,8 @@ def _run_favicon_hook(tmpdir: Path, url: str, env: dict[str, str]):
     )
 
 
-def test_extracts_linked_favicon_from_httpserver_page(httpserver):
+@pytest.mark.parametrize("mime", ["image/png", "application/octet-stream"])
+def test_extracts_linked_favicon_from_httpserver_page(httpserver, mime):
     """Test full workflow: extract linked favicon from deterministic local page."""
     httpserver.expect_request("/").respond_with_data(
         '<html><head><link rel="icon" href="/assets/favicon.ico"></head><body></body></html>',
@@ -68,7 +69,7 @@ def test_extracts_linked_favicon_from_httpserver_page(httpserver):
     )
     httpserver.expect_request("/assets/favicon.ico").respond_with_data(
         TEST_ICON_BYTES,
-        content_type="image/png",
+        content_type=mime,
     )
 
     with tempfile.TemporaryDirectory() as tmpdir:

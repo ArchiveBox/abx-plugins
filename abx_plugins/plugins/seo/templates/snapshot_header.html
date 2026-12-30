@@ -1,0 +1,64 @@
+{% load core_tags %}
+{% if article.title or article.author or article.published or article.image %}
+<style>
+    #snapshot-article {
+        box-sizing: border-box;
+        max-width: 76ch;
+        margin: 0 auto;
+        padding: 20px 0 0;
+        color: inherit;
+        background: transparent;
+        font: 18px/1.4 Georgia, 'Times New Roman', serif;
+        overflow-wrap: anywhere;
+    }
+    #snapshot-article .link-preview {
+        display: flex;
+        align-items: center;
+        gap: clamp(12px, 2vw, 18px);
+    }
+    #snapshot-article .link-copy { min-width: 0; }
+    #snapshot-article h2 {
+        margin: 0;
+        font: bold clamp(20px, 3vw, 28px)/1.2 Georgia, 'Times New Roman', serif;
+        letter-spacing: -.015em;
+        text-wrap: balance;
+        color: inherit;
+    }
+    #snapshot-article h2:not(:last-child) { margin-bottom: 6px; }
+    #snapshot-article :is(span, time) {
+        font: 14px/1.4 var(--font-family-primary, system-ui, sans-serif);
+        opacity: .78;
+    }
+    #snapshot-article time { white-space: nowrap; }
+    #snapshot-article span + time::before { content: " · "; }
+    #snapshot-article img {
+        flex: none;
+        width: clamp(64px, 18vw, 120px);
+        height: auto;
+        aspect-ratio: 5 / 3;
+        object-fit: cover;
+        border-radius: 6px;
+    }
+    #snapshot-article::after {
+        content: "";
+        display: block;
+        width: min(48%, 15rem);
+        margin: 20px auto;
+        border-bottom: 1px solid currentColor;
+        opacity: .22;
+    }
+    @media (max-width: 500px) {
+        #snapshot-article img { aspect-ratio: 1; }
+        #snapshot-article :is(span, time) { font-size: 13px; }
+    }
+</style>
+<div id="snapshot-article">
+    <div class="link-preview">
+        {% if article.image %}<img src="{% snapshot_url snapshot article.image %}" alt="{{ article.alt|default:'' }}">{% endif %}
+        <div class="link-copy">
+            {% if article.title %}<h2>{{ article.title }}</h2>{% endif %}
+            {% if article.author %}<span>{{ article.author }}</span>{% endif %}{% if article.published %}<time datetime="{{ article.published }}">{{ article.published }}</time>{% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}

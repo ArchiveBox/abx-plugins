@@ -1,0 +1,60 @@
+{
+  "name": "mastodon",
+  "title": "Mastodon",
+  "description": "Save Mastodon posts, earlier messages, replies, favourites and boosts.",
+  "urls": [
+    "https://*.mastodon.social/*",
+    "https://*.mastodon.online/*",
+    "https://*.fosstodon.org/*",
+    "https://*.infosec.exchange/*",
+    "https://*.hachyderm.io/*",
+    "https://*.mastodon.world/*",
+    "https://*.mstdn.social/*",
+    "https://*.mastodon.cloud/*",
+    "https://*.mas.to/*",
+    "https://*.mastodon.art/*",
+    "https://*.techhub.social/*",
+    "https://*.social.lol/*",
+    "https://*.mastodon.uno/*",
+    "https://*.mstdn.jp/*",
+    "https://*.mastodon.xyz/*",
+    "https://*.hcommons.social/*",
+    "https://*.sfba.social/*",
+    "https://*.chaos.social/*",
+    "https://*.social.coop/*",
+    "https://*.toot.community/*",
+    "https://*.toot.cafe/*",
+    "https://*.ruby.social/*",
+    "https://*.social.tchncs.de/*",
+    "https://*.mastodon.de/*",
+    "https://*.mastodon.scot/*",
+    "https://*.front-end.social/*",
+    "https://*.masto.ai/*",
+    "https://*.universeodon.com/*",
+    "https://*.mamot.fr/*",
+    "https://*.kolektiva.social/*",
+    "https://*.journa.host/*"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "MASTODON_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save Mastodon posts, earlier messages, replies, favourites and boosts."
+    },
+    "MASTODON_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "x-fallback": "TIMEOUT",
+      "description": "Time limit in seconds for the entire capture"
+    }
+  },
+  "category": "text",
+  "display_order": 267,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "SocialMediaPosting.jsonld"
+}

@@ -5,7 +5,7 @@ Tests verify:
 1. Hook script exists
 2. Config schema is valid and declares claudecode dependency
 3. Hook skips when disabled
-4. Hook fails gracefully when API key is missing
+4. Hook skips when credentials or instructions are missing
 5. Full extraction pipeline runs against real snapshot data (integration, requires Claude Code auth)
 """
 
@@ -16,6 +16,8 @@ import tempfile
 from pathlib import Path
 
 import pytest
+
+from tests.test_fixtures import skip_if_claude_out_of_credits
 
 from abx_plugins.plugins.base.testing import (
     get_plugin_dir,
@@ -76,22 +78,28 @@ class TestClaudeCodeExtractPlugin:
         config_path = PLUGIN_DIR / "config.json"
         assert config_path.exists(), "config.json not found"
 
-        config = json.loads(config_path.read_text())
+        from abx_plugins.plugins.base.utils import _load_schema
+
+        config = _load_schema(config_path)
+        assert config["type"] == "object"
+        assert config["additionalProperties"] is False
         assert config.get("$schema") == "http://json-schema.org/draft-07/schema#"
         assert "claudecode" in config.get("required_plugins", [])
+        assert config["hooks"]["claudecodeextract"]["run"] == "all"
         assert "CLAUDECODEEXTRACT_ENABLED" in config["properties"]
         assert "CLAUDECODEEXTRACT_PROMPT" in config["properties"]
         assert "CLAUDECODEEXTRACT_MODEL" in config["properties"]
         assert "CLAUDECODEEXTRACT_TIMEOUT" in config["properties"]
         assert "CLAUDECODEEXTRACT_MAX_TURNS" in config["properties"]
 
-    def test_config_has_default_prompt(self):
-        """Config should have a sensible default prompt."""
+    def test_config_has_example_prompt(self):
         config_path = PLUGIN_DIR / "config.json"
         config = json.loads(config_path.read_text())
-        default_prompt = config["properties"]["CLAUDECODEEXTRACT_PROMPT"]["default"]
-        assert len(default_prompt) > 50, "Default prompt should be meaningful"
-        assert "markdown" in default_prompt.lower() or "Markdown" in default_prompt
+        prompt = config["properties"]["CLAUDECODEEXTRACT_PROMPT"]
+        assert prompt["default"] == ""
+        example = prompt["examples"][0]
+        assert len(example) > 50, "Example prompt should be meaningful"
+        assert "markdown" in example.lower() or "Markdown" in example
 
     def test_templates_exist(self):
         """Template files should exist."""
@@ -99,6 +107,26 @@ class TestClaudeCodeExtractPlugin:
         assert (templates_dir / "icon.html").exists()
         assert (templates_dir / "card.html").exists()
         assert (templates_dir / "full.html").exists()
+
+    def test_hook_skips_when_claudecode_disabled(self, tmp_path):
+        code, stdout, stderr = run_hook(
+            EXTRACT_HOOK,
+            TEST_URL,
+            None,
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "SNAP_DIR": str(tmp_path),
+                "CLAUDECODE_ENABLED": "false",
+                "CLAUDECODEEXTRACT_ENABLED": "true",
+            },
+            timeout=30,
+        )
+        assert code == 0, stderr
+        result = parse_jsonl_output(stdout)
+        assert result is not None, f"Expected JSONL output, got: {stdout}"
+        assert result["status"] == "skipped"
+        assert result["output_str"] == "CLAUDECODE_ENABLED=False"
 
     def test_hook_skips_when_disabled(self):
         """Hook should skip when CLAUDECODEEXTRACT_ENABLED=false."""
@@ -155,38 +183,57 @@ class TestClaudeCodeExtractPlugin:
             assert result["status"] == "skipped"
             assert result["snapshot_id"] == "ctx-snapshot"
 
-    def test_hook_fails_without_api_key(self):
-        """Hook should fail when no Claude Code credential is set."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            snap_dir = Path(tmpdir) / "snap"
-            snap_dir.mkdir()
-            output_dir = snap_dir / "claudecodeextract"
-            output_dir.mkdir()
+    @pytest.mark.parametrize(
+        ("prompt", "key", "reason"),
+        [
+            (None, "", "CLAUDECODEEXTRACT_PROMPT"),
+            (
+                None,
+                "invalid-key-for-authentication-rejection",
+                "CLAUDECODEEXTRACT_PROMPT",
+            ),
+            (
+                "  ",
+                "invalid-key-for-authentication-rejection",
+                "CLAUDECODEEXTRACT_PROMPT",
+            ),
+            ("Summarize the page.", "  ", "auth"),
+        ],
+    )
+    def test_hook_skips_incomplete_configuration(self, tmp_path, prompt, key, reason):
+        env = os.environ.copy()
+        env.update(
+            SNAP_DIR=str(tmp_path),
+            CLAUDECODE_ENABLED="true",
+            CLAUDECODEEXTRACT_ENABLED="true",
+            ANTHROPIC_API_KEY=key,
+            CLAUDE_CODE_OAUTH_TOKEN="  ",
+        )
+        env.pop("CLAUDECODEEXTRACT_PROMPT", None)
+        if prompt is not None:
+            env["CLAUDECODEEXTRACT_PROMPT"] = prompt
+        code, stdout, stderr = run_hook(
+            EXTRACT_HOOK,
+            TEST_URL,
+            "test-snapshot",
+            cwd=tmp_path,
+            env=env,
+            timeout=30,
+        )
+        assert code == 0, stdout + stderr
+        result = parse_jsonl_output(stdout)
+        assert result is not None, stdout
+        assert result["status"] == "skipped"
+        assert reason in result["output_str"]
+        assert not (tmp_path / "claudecodeextract").exists()
 
-            env = os.environ.copy()
-            env["SNAP_DIR"] = str(snap_dir)
-            env["CLAUDECODEEXTRACT_ENABLED"] = "true"
-            env.pop("ANTHROPIC_API_KEY", None)
-            env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
 
-            returncode, stdout, stderr = run_hook(
-                EXTRACT_HOOK,
-                TEST_URL,
-                "test-snapshot",
-                cwd=output_dir,
-                env=env,
-                timeout=30,
-            )
-
-            assert returncode == 1
-            result = parse_jsonl_output(stdout)
-            assert result is not None, f"Expected JSONL output, got: {stdout}"
-            assert result["status"] == "failed"
-            assert "auth" in result["output_str"]
-
-
-@pytest.mark.usefixtures("ensure_claude_code_prereqs", "ensure_chrome_test_prereqs")
-@pytest.mark.skip(reason="api key is out of credits")
+# Check credentials before pytest installs the session-scoped Chrome dependencies.
+@pytest.mark.usefixtures(
+    "installed_claude_code_prereqs",
+    "ensure_claude_code_prereqs",
+    "ensure_chrome_test_prereqs",
+)
 class TestClaudeCodeExtractIntegration:
     """Integration tests that run the full extract pipeline with real Claude Code.
 
@@ -209,7 +256,11 @@ class TestClaudeCodeExtractIntegration:
             env = os.environ.copy()
             env["SNAP_DIR"] = str(snap_dir)
             env["CRAWL_DIR"] = str(Path(tmpdir) / "crawl")
+            env["CLAUDECODE_ENABLED"] = "true"
             env["CLAUDECODEEXTRACT_ENABLED"] = "true"
+            env["CLAUDECODEEXTRACT_PROMPT"] = json.loads(
+                (PLUGIN_DIR / "config.json").read_text(),
+            )["properties"]["CLAUDECODEEXTRACT_PROMPT"]["examples"][-1]
             env["CLAUDECODEEXTRACT_MODEL"] = "haiku"
             env["CLAUDECODEEXTRACT_TIMEOUT"] = "90"
 
@@ -226,15 +277,19 @@ class TestClaudeCodeExtractIntegration:
             assert result is not None, (
                 f"No ArchiveResult in output. stderr: {stderr[:500]}"
             )
+            if result["status"] == "failed":
+                skip_if_claude_out_of_credits(result.get("output_str", ""))
             assert result["status"] == "succeeded", (
                 f"Extract should succeed. status={result['status']}, "
                 f"output={result.get('output_str', '')}, stderr: {stderr[:500]}"
             )
 
-            # Default prompt should generate content.md with markdown from snapshot
+            # Example prompt should generate content.md with markdown from snapshot
+            assert result["output_str"] == "claudecodeextract/content.md"
+            assert "content.md" in result["output_files"]
             content_md = output_dir / "content.md"
             assert content_md.exists(), (
-                f"Default prompt should create content.md. "
+                f"Example prompt should create content.md. "
                 f"Dir contents: {list(output_dir.iterdir())}"
             )
             md_text = content_md.read_text()
@@ -258,6 +313,7 @@ class TestClaudeCodeExtractIntegration:
             env = os.environ.copy()
             env["SNAP_DIR"] = str(snap_dir)
             env["CRAWL_DIR"] = str(Path(tmpdir) / "crawl")
+            env["CLAUDECODE_ENABLED"] = "true"
             env["CLAUDECODEEXTRACT_ENABLED"] = "true"
             env["CLAUDECODEEXTRACT_MODEL"] = "haiku"
             env["CLAUDECODEEXTRACT_TIMEOUT"] = "90"
@@ -278,11 +334,15 @@ class TestClaudeCodeExtractIntegration:
 
             result = parse_jsonl_output(stdout)
             assert result is not None, f"No ArchiveResult. stderr: {stderr[:500]}"
+            if result["status"] == "failed":
+                skip_if_claude_out_of_credits(result.get("output_str", ""))
             assert result["status"] == "succeeded", (
                 f"Custom prompt extraction should succeed: {stderr[:500]}"
             )
 
             # Verify the custom output file was created
+            assert result["output_str"] == "claudecodeextract/extracted.json"
+            assert "extracted.json" in result["output_files"]
             extracted_file = output_dir / "extracted.json"
             assert extracted_file.exists(), (
                 f"Custom prompt should create extracted.json. "

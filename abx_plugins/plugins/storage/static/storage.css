@@ -1,24 +1,24 @@
 #content:has(#storage-ui) { padding: 0; }
-#storage-ui { --bg: #f5f7fa; --panel: #ffffff; --line: #d7dee6; --text: #17212f; --muted: #526174; --accent: #226aa0; color-scheme: light; background: var(--bg); color: var(--text); padding: 18px 22px; min-height: calc(100vh - 140px); font: 14px/1.5 system-ui, sans-serif; }
+#storage-ui { --bg: light-dark(#f5f7fa, #181818); --panel: light-dark(#fff, #1e1e1e); --line: light-dark(#d7dee6, #313131); --text: light-dark(#17212f, #f4f0e6); --muted: light-dark(#526174, #bcb8b0); --accent: light-dark(#226aa0, #9fc6ee); background: var(--bg); color: var(--text); padding: 18px 22px; min-height: calc(100vh - 140px); font: 14px/1.5 system-ui, sans-serif; }
 #storage-ui * { box-sizing: border-box; }
 #storage-ui button, #storage-ui input, #storage-ui select { font: inherit; color: inherit; }
 #storage-ui button { background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 7px 12px; cursor: pointer; }
-#storage-ui button:hover { background: #e7edf3; }
+#storage-ui button:hover { background: light-dark(#e7edf3, #2a2a2a); }
 #storage-ui button:focus-visible, #storage-ui input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #storage-ui button:disabled { opacity: .5; cursor: default; }
 #storage-ui [hidden] { display: none !important; }
 #storage-ui .storage-toolbar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 8px 0 16px; }
 #storage-path { display: flex; flex: 1; flex-wrap: wrap; align-items: center; min-width: 90px; gap: 3px; overflow: hidden; }
 #storage-path button { border: 0; color: var(--accent); padding: 4px; max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#storage-status { color: #276239; font: 12px ui-monospace, monospace; }
+#storage-status { color: light-dark(#276239, #81d7aa); font: 12px ui-monospace, monospace; }
 #storage-ui .storage-segments { display: flex; }
 #storage-ui .storage-segments button { border-radius: 0; }
 #storage-ui .storage-segments button:first-child { border-radius: 5px 0 0 5px; }
 #storage-ui .storage-segments button:last-child { border-radius: 0 5px 5px 0; }
-#storage-ui .storage-segments [aria-pressed="true"] { background: var(--accent); color: #ffffff; }
-#storage-filter { width: 190px; min-width: 100px; padding: 7px 10px; background: #ffffff; border: 1px solid #98a6b5; border-radius: 5px; }
+#storage-ui .storage-segments [aria-pressed="true"] { background: #226aa0; color: #ffffff; }
+#storage-filter { width: 190px; min-width: 100px; padding: 7px 10px; background: var(--panel); border: 1px solid light-dark(#98a6b5, #525252); border-radius: 5px; }
 #storage-filter::placeholder { color: var(--muted); opacity: 1; }
-#storage-ui .storage-tabs { border-bottom: 1px solid #bac5d1; padding-bottom: 10px; margin-bottom: 16px; }
+#storage-ui .storage-tabs { border-bottom: 1px solid light-dark(#bac5d1, #313131); padding-bottom: 10px; margin-bottom: 16px; }
 #storage-ui .storage-tabs button { border: 0; border-radius: 0; color: var(--muted); }
 #storage-ui .storage-tabs [aria-pressed="true"] { border-bottom: 3px solid var(--accent); color: var(--text); }
 #storage-ui kbd { color: var(--accent); margin-right: 5px; font: inherit; }
@@ -28,7 +28,7 @@
 #storage-ui .storage-workspace { display: flex; gap: 16px; }
 #storage-panel { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 #storage-map { height: max(360px, calc(100vh - 370px)); position: relative; overflow: hidden; }
-#storage-map button { position: absolute; overflow: hidden; text-align: left; border: 3px solid var(--panel); border-radius: 7px; color: #17212c; padding: 9px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; }
+#storage-map button { position: absolute; overflow: hidden; text-align: left; border: 3px solid var(--panel); border-radius: 7px; color: light-dark(#17212c, #f4f0e6); padding: 9px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; }
 #storage-map button:hover { filter: brightness(1.12); }
 #storage-map button[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: -4px; }
 #storage-map strong { font-size: 14px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -40,7 +40,7 @@
 #storage-ui #storage-files th:first-child, #storage-ui #storage-files td:first-child { text-align: left; width: 60%; max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
 #storage-ui #storage-files th { color: var(--muted); font-size: 12px; font-weight: 600; }
 #storage-ui #storage-files td:not(:first-child) { font: 12px ui-monospace, monospace; }
-#storage-ui #storage-files tr[aria-selected="true"] { background: #e3f0fa; }
+#storage-ui #storage-files tr[aria-selected="true"] { background: light-dark(#e3f0fa, #43232e); }
 #storage-ui #storage-files td button { border: 0; padding: 0; text-align: left; }
 #storage-ui #storage-files .storage-bar { display: block; height: 3px; margin-top: 5px; background: var(--accent); border-radius: 2px; }
 #storage-details { width: 260px; flex-shrink: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; overflow-wrap: anywhere; }
@@ -49,10 +49,10 @@
 #storage-details dd { margin: 2px 0 0; font-family: ui-monospace, monospace; }
 #storage-close { float: right; }
 #storage-open { margin-top: 20px; }
-#storage-ui .storage-footer { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; color: var(--muted); border-top: 1px solid #bac5d1; margin-top: 20px; padding-top: 16px; font-size: 12px; }
+#storage-ui .storage-footer { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; color: var(--muted); border-top: 1px solid light-dark(#bac5d1, #313131); margin-top: 20px; padding-top: 16px; font-size: 12px; }
 #storage-selection { overflow-wrap: anywhere; }
 #storage-meter { width: 110px; height: 10px; accent-color: var(--accent); }
-#storage-error { color: #805800; padding: 12px; border: 1px solid #d0a341; border-radius: 5px; margin-bottom: 14px; overflow-wrap: anywhere; }
+#storage-error { color: light-dark(#805800, #edd195); padding: 12px; border: 1px solid #d0a341; border-radius: 5px; margin-bottom: 14px; overflow-wrap: anywhere; }
 #storage-empty { text-align: center; padding: 60px 10px; color: var(--muted); }
 #storage-more { margin: 10px; }
 @media (max-width: 700px) {

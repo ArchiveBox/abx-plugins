@@ -459,15 +459,24 @@ if __name__ == "__main__":
     try:
         # Linux enforces this before allocations, unlike an RSS sampler. macOS
         # does not enforce RLIMIT_AS; the supervising process checks group RSS.
+        limits = {resource.RLIMIT_FSIZE: 4 * 1024**3}
         if sys.platform == "linux":
-            resource.setrlimit(
-                resource.RLIMIT_AS,
-                (memory_arg * 4 * 1024**2, memory_arg * 4 * 1024**2),
-            )
-        resource.setrlimit(resource.RLIMIT_FSIZE, (4 * 1024**3, 4 * 1024**3))
+            limits[resource.RLIMIT_AS] = memory_arg * 4 * 1024**2
+        for kind, ceiling in limits.items():
+            # A service can impose tighter limits. Raising its hard limit
+            # requires privileges, and raising its soft limit defeats policy.
+            soft, hard = resource.getrlimit(kind)
+            if hard == resource.RLIM_INFINITY or hard > ceiling:
+                if soft == resource.RLIM_INFINITY or soft > ceiling:
+                    soft = ceiling
+                resource.setrlimit(kind, (soft, ceiling))
         # Yield CPU to captures and HTTP workers. Wall-clock limits apply to
         # each directory, so steady progress on a large collection can finish.
-        os.nice(10)
+        try:
+            os.nice(10)
+        except PermissionError:
+            # A service may prohibit even a voluntary priority reduction.
+            pass
         inventory(
             root_arg,
             binary_arg,

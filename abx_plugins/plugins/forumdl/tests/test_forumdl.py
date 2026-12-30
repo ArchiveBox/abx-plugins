@@ -157,7 +157,7 @@ def test_config_save_forumdl_false_skips(tmp_path):
 
 
 def test_downloader_error_is_not_noresults(tmp_path):
-    """A real downloader invocation error must not masquerade as an empty forum."""
+    """A forum-dl invocation error must not masquerade as an empty forum."""
     result = subprocess.run(
         [str(FORUMDL_HOOK), "--url=https://news.ycombinator.com/item?id=1"],
         cwd=tmp_path,
@@ -241,7 +241,7 @@ def test_config_timeout(local_http_base_url):
 
 
 def test_config_timeout_ends_unresponsive_connection(tmp_path):
-    """The hook deadline ends a real downloader waiting on a TCP peer."""
+    """The hook deadline ends forum-dl waiting on a TCP peer."""
     binary_path = require_forumdl_binary()
     # A listening socket completes TCP connection establishment, but without
     # an accepting reader it cannot answer HTTP. This exercises actual blocked
@@ -270,9 +270,7 @@ def test_config_timeout_ends_unresponsive_connection(tmp_path):
         listener.settimeout(1)
         with listener.accept()[0] as peer:
             peer.settimeout(1)
-            assert peer.recv(4096).startswith(b"GET /"), (
-                "Downloader never requested HTTP"
-            )
+            assert peer.recv(4096).startswith(b"GET /"), "forum-dl never requested HTTP"
     assert result.returncode != 0, (result.stdout, result.stderr)
     assert 10 <= elapsed < 20, elapsed
     assert parse_jsonl_output(result.stdout) == {
@@ -338,9 +336,10 @@ def test_real_forum_url():
         output_files = sorted(tmpdir.glob("**/*"))
         forum_files = [f for f in output_files if f.is_file()]
 
-        assert forum_files == [tmpdir / "forumdl" / "forum.jsonl"], (
-            f"Should have downloaded at least one forum file. Files: {output_files}"
-        )
+        assert forum_files == [
+            tmpdir / "forumdl" / "DiscussionForumPosting.jsonld",
+            tmpdir / "forumdl" / "forum.jsonl",
+        ], f"Should have downloaded at least one forum file. Files: {output_files}"
 
         # Verify the JSONL file has content
         jsonl_file = tmpdir / "forumdl" / "forum.jsonl"

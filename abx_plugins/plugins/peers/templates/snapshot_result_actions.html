@@ -1,0 +1,8 @@
+{% if row.plugin_data.magnet %}
+<a href="{{ row.plugin_data.magnet }}" title="Open in BitTorrent client" style="display:inline-flex;vertical-align:middle;margin-left:8px">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 3h6v10a3 3 0 0 0 6 0V3h6v10a9 9 0 0 1-18 0Z M3 8h6 M15 8h6"/>
+  </svg>
+  <span class="visually-hidden">Open in BitTorrent client</span>
+</a>
+{% endif %}

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -38,6 +38,7 @@ from abx_plugins.plugins.base.utils import (
     emit_snapshot_record,
     build_request,
     has_failed_source_navigation,
+    has_binary_source_navigation,
     load_config,
     read_file_url_text,
     write_text_atomic,
@@ -89,24 +90,6 @@ def split_comma_separated_urls(url: str):
         yield offset, url[: next_index - 1]
         offset += next_index
         url = url[next_index:]
-
-
-def find_all_urls(text: str):
-    """Find all URLs in a text string."""
-    skipped_starts = set()
-    for match in re.finditer(URL_REGEX, text):
-        if match.start() in skipped_starts:
-            continue
-
-        matched_url = fix_url_from_markdown(
-            match.group(1),
-            preceding_text=text[max(0, match.start(1) - 6) : match.start(1)],
-        )
-
-        for offset, url in split_comma_separated_urls(matched_url):
-            if offset:
-                skipped_starts.add(match.start() + offset)
-            yield url
 
 
 def get_output_file() -> Path:
@@ -229,6 +212,11 @@ def main(
     depth: int = 0,
 ):
     """Parse plain text and extract URLs."""
+    config = load_config()
+    if not config.PARSE_TXT_URLS_ENABLED:
+        emit_archive_result_record("skipped", "PARSE_TXT_URLS_ENABLED=False")
+        return
+
     urls_file = get_output_file()
     urls_found = set()
     bookmarks = {}
@@ -238,7 +226,10 @@ def main(
         if url.startswith("file://")
         else None
     )
-    print(f"parsing {len(source_paths) if source_paths else 1} files for urls...")
+    print(
+        f"parsing {len(source_paths) if source_paths else 1} files for urls...",
+        file=sys.stderr,
+    )
     try:
         if source_paths:
             readers = []
@@ -277,7 +268,7 @@ def main(
         # already saved text. Saved titles/documents must not hide its URLs.
         if (file_content := read_file_url_text(url)) is not None:
             assert input_path is not None
-            parser = load_config().PARSER.lower()
+            parser = config.PARSER.lower()
             input_format = parser
             if input_format not in {"csv", "tsv"}:
                 input_format = input_path.suffix.lower().lstrip(".")
@@ -328,8 +319,8 @@ def main(
             # Like the other importers, use saved documents first and avoid
             # repeating a failed capture's request just to find more links.
             and not has_failed_source_navigation(url, urls_file.parent.parent)
+            and not has_binary_source_navigation(url, urls_file.parent.parent)
         ):
-            config = load_config()
             timeout = config.TIMEOUT
             user_agent = config.USER_AGENT
 
@@ -351,7 +342,6 @@ def main(
             # document exists. Normal webpages, blocked requests, or transient
             # network errors should not make this parser hook look broken.
             status, output_str = persist_records([], urls_file)
-            print(output_str)
             emit_result(status, output_str)
             sys.exit(0)
         message = f"Failed to fetch {url}: {e}"
@@ -382,7 +372,6 @@ def main(
 
     # Emit ArchiveResult record to mark completion
     status, output_str = persist_records(records, urls_file)
-    print(output_str)
     emit_result(status, output_str)
     sys.exit(0)
 

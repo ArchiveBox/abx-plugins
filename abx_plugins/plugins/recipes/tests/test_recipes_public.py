@@ -15,7 +15,7 @@ def recipe_page(url):
     with urlopen(url, timeout=30) as response:
         html = response.read().decode()
     # Use the actual publisher's schema for expectations and references. The
-    # recipe plugin must also work independently of the SEO plugin release.
+    # recipe plugin must also work independently of the JSON-LD hook.
     blocks = []
     for text in re.findall(
         r"""<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
@@ -26,7 +26,7 @@ def recipe_page(url):
             value = json.loads(text)
         except json.JSONDecodeError:
             continue
-        # Match SEO's top-level array expansion so graph indexes stay aligned.
+        # Match JSON-LD's top-level array expansion so graph indexes stay aligned.
         items = value if isinstance(value, list) else [value]
         blocks.extend(item for item in items if isinstance(item, dict))
     return html, blocks
@@ -70,11 +70,11 @@ def test_saved_recipes(tmp_path):
     assert duration is not None
     assert original["total_time"] == int(duration[1] or 0) * 60 + int(duration[2] or 0)
 
-    graph = tmp_path / "seo/jsonld.json"
+    graph = tmp_path / "jsonld/graph.jsonld"
     graph.parent.mkdir()
     graph.write_text(json.dumps(blocks))
     compact = capture()
-    assert compact["isBasedOn"] == f"../seo/jsonld.json#/{blocks.index(recipe)}"
+    assert compact["isBasedOn"] == f"../jsonld/graph.jsonld#/{blocks.index(recipe)}"
     assert not {"title", "ingredients", "instructions_list"}.intersection(compact)
     assert compact["total_time"] == original["total_time"]
 

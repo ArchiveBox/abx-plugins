@@ -41,8 +41,7 @@ def _read_inventory(path, mtime_ns, size, ctime_ns):
     return files, hashlib.sha256(raw).hexdigest()
 
 
-def read_snapshot_inventory(snapshot_dir, *, verify=False):
-    path = Path(snapshot_dir) / "hashes" / "hashes.json"
+def read_inventory(path: Path, *, verify=False):
     try:
         info = path.stat()
     except FileNotFoundError:
@@ -55,7 +54,7 @@ def read_snapshot_inventory(snapshot_dir, *, verify=False):
     )
     if verify:
         try:
-            expected = path.with_name("hashes.sha256").read_text().strip()
+            expected = path.with_suffix(".sha256").read_text().strip()
         except OSError as error:
             raise ValueError("Hash inventory is incomplete or changed.") from error
         if not re.fullmatch("[0-9a-f]{64}", expected) or expected != digest:

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -11,6 +11,7 @@ import os
 import re
 import signal
 import sys
+import tempfile
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Thread
@@ -99,28 +100,37 @@ def candidates(script, url, timeout, headers):
 
 def scripts(index, response_dir, timeout):
     seen = set()
-    for order, line in enumerate(index.read_text().splitlines()):
-        entry = json.loads(line)
-        script_url = entry.get("url", "")
-        if entry.get("resourceType") != "script" or script_url in seen:
-            continue
-        seen.add(script_url)
-        script_parts = urlsplit(script_url)
-        if script_parts.scheme not in ("http", "https") or not script_parts.hostname:
-            continue
-        source = (response_dir / entry.get("path", "")).resolve()
-        if not source.is_relative_to(response_dir.resolve()) or not source.is_file():
-            continue
-        if source.stat().st_size > MAX_BYTES:
-            continue
-        references = candidates(
-            source.read_bytes(),
-            script_url,
-            timeout,
-            entry.get("headers"),
-        )
-        if references:
-            yield order, script_url, references
+    with index.open("rb") as stream:
+        for order, line in enumerate(stream):
+            try:
+                entry = json.loads(line)
+                if not isinstance(entry, dict) or entry.get("resourceType") != "script":
+                    continue
+                script_url = entry.get("url")
+                if not isinstance(script_url, str) or script_url in seen:
+                    continue
+                script_parts = urlsplit(script_url)
+                if (
+                    script_parts.scheme not in ("http", "https")
+                    or not script_parts.hostname
+                ):
+                    continue
+                source = (response_dir / entry["path"]).resolve()
+                if (
+                    not source.is_relative_to(response_dir.resolve())
+                    or not source.is_file()
+                ):
+                    continue
+                if not 0 < source.stat().st_size <= MAX_BYTES:
+                    continue
+                script = source.read_bytes()
+            except (ValueError, TypeError, KeyError, OSError):
+                # A corrupt index entry must not shadow a later saved copy.
+                continue
+            seen.add(script_url)
+            references = candidates(script, script_url, timeout, entry.get("headers"))
+            if references:
+                yield order, script_url, references
 
 
 def fetch_maps(index, response_dir, timeout):
@@ -157,6 +167,7 @@ def fetch_maps(index, response_dir, timeout):
                 if (
                     isinstance(parsed, dict)
                     and parsed.get("version") == 3
+                    and isinstance(parsed.get("sources", []), list)
                     and ("mappings" in parsed or "sections" in parsed)
                 ):
                     yield (
@@ -211,29 +222,41 @@ def main(url):
         if not index.is_file():
             raise FileNotFoundError("responses/index.jsonl is missing")
         records = {}
-        for order, script_url, raw, map_url, source_count in fetch_maps(
-            index,
-            response_dir,
-            min(timeout, 5),
-        ):
-            # Keep a single writer: different scripts can share a map and temp path.
-            filename = f"{hashlib.sha256(raw).hexdigest()}.map"
-            target = OUTPUT / filename
-            temp = target.with_suffix(".tmp")
-            temp.write_bytes(raw)
-            os.replace(temp, target)
-            records[order] = {
-                "script_url": script_url,
-                "map_url": map_url,
-                "path": filename,
-                "sources": source_count,
-            }
+        with tempfile.TemporaryDirectory(dir=OUTPUT) as directory:
+            stage = Path(directory)
+            for order, script_url, raw, map_url, source_count in fetch_maps(
+                index,
+                response_dir,
+                min(timeout, 5),
+            ):
+                filename = f"{hashlib.sha256(raw).hexdigest()}.map"
+                (stage / filename).write_bytes(raw)
+                records[order] = {
+                    "script_url": script_url,
+                    "map_url": map_url,
+                    "path": filename,
+                    "sources": source_count,
+                }
+
+            # Content-addressed maps permit publication before the index.
+            # Remove old maps only after a completed scan switches the index.
+            current = {row["path"] for row in records.values()}
+            for filename in current:
+                os.replace(stage / filename, OUTPUT / filename)
+            if records:
+                ordered = [records[key] for key in sorted(records)]
+                write_text_atomic(
+                    OUTPUT / "index.json",
+                    json.dumps(ordered, indent=2) + "\n",
+                )
+            else:
+                (OUTPUT / "index.json").unlink(missing_ok=True)
+            for old in OUTPUT.glob("*.map"):
+                if re.fullmatch("[0-9a-f]{64}", old.stem) and old.name not in current:
+                    old.unlink()
         if not records:
             emit_archive_result_record("noresults", "No source maps found")
             return
-        # Completion order depends on network latency. Keep the response index order.
-        ordered = [records[key] for key in sorted(records)]
-        write_text_atomic(OUTPUT / "index.json", json.dumps(ordered, indent=2) + "\n")
         emit_archive_result_record("succeeded", "sourcemaps/index.json")
     except CaptureDeadlineExceeded:
         print("Source map capture exceeded its total time budget", file=sys.stderr)

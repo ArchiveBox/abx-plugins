@@ -13,10 +13,14 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from abx_plugins.plugins.base.utils import write_text_atomic
+from abx_plugins.plugins.base.utils import load_config, write_text_atomic
 
 
 EXTENSION_NAME = "archivewebpage"
+
+config = load_config(hydrate_binaries=False, hydrate_user_agent=False)
+if not config.ARCHIVEWEBPAGE_ENABLED:
+    raise SystemExit(0)
 
 extensions_dir = Path(os.environ["CHROMEWEBSTORE_EXTENSIONS_DIR"])
 metadata_path = extensions_dir / f"{EXTENSION_NAME}.extension.json"
@@ -27,27 +31,40 @@ manifest_path = Path(metadata["unpacked_path"]) / "manifest.json"
 if not manifest_path.is_file():
     raise RuntimeError(f"Chrome extension manifest was not prepared: {manifest_path}")
 
-# The host already supplies the resolved crawl paths. This hook uses no
-# plugin settings, so avoid rebuilding Chrome's config model to read them.
 personas = Path(os.environ["PERSONAS_DIR"])
 crawl = Path(os.environ["CRAWL_DIR"])
 source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
-if version != "0.17.0":
-    raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.0")
-destination = personas / ".archivewebpage" / f"{version}-service-workers9"
+if version != "0.17.5":
+    raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.5")
+destination = personas / ".archivewebpage" / f"{version}-service-workers16"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
 # rebuilding the multi-megabyte script. Keep the full patch checks for
 # other installations of this version supplied through the env provider.
 with (source / "bg.js").open("rb") as worker:
     pinned = hashlib.file_digest(worker, "sha256").hexdigest() == (
-        "1a94bfb7c5094ff644a8ce8df1d17583d81e355bd10ee0e6084628419a123aa4"
+        "8f3d467f52d77e1e2026549dab005ff3d04181c5af8a3e989689600d000e5c51"
     )
 
 
 def prepare_extension() -> str:
     script = (source / "bg.js").read_text()
+    # ArchiveWeb.page 0.17.5 normalizes sha-256: to sha256: before looking
+    # up deduplicated bodies in IndexedDB. Store them under that same key
+    # or WACZ export silently drops responses larger than 1024 bytes.
+    # Inline responses otherwise get a different CDX label (sha-256:) at
+    # export than their WARC-Payload-Digest (sha256:). Set the digest here
+    # without changing the later size check for separate payload storage.
+    old_digest = 'e.payload&&e.payload.length>this.minDedupSize&&(e.digest||(e.digest=await(0,vt.Yl)(e.payload,"sha-256")))'
+    if script.count(old_digest) != 1:
+        raise RuntimeError(
+            "ArchiveWeb.page payload digest patch does not match pinned release",
+        )
+    script = script.replace(
+        old_digest,
+        'e.payload&&(e.digest||(e.digest=await(0,vt.Yl)(e.payload,"sha-256","sha256")))',
+    )
     # V8's crawl seed deliberately repeats Math.random() after a worker restart.
     # AWP uses that RNG for persistent collection IDs: a restarted worker can
     # overwrite an existing collection instead of creating a new one. Storage
@@ -80,14 +97,14 @@ def prepare_extension() -> str:
     # Worker-generated responses have no bytes transferred over the network, even
     # when their body is nonempty. AWP's wire-byte gate otherwise silently drops
     # these bodies from the WACZ after the live page has rendered successfully.
-    old_payload = 'e.encodedDataLength&&(r=yield this.fetchPayloads(e,t,i,"Network.getResponseBody"))'
+    old_payload = 't.encodedDataLength&&(n=yield this.fetchPayloads(t,e,r,"Network.getResponseBody"))'
     if script.count(old_payload) != 1:
         raise RuntimeError(
             "ArchiveWeb.page worker-response patch does not match pinned release",
         )
     script = script.replace(
         old_payload,
-        '(e.encodedDataLength||t.fromServiceWorker)&&(r=yield this.fetchPayloads(e,t,i,"Network.getResponseBody"))',
+        '(t.encodedDataLength||e.fromServiceWorker)&&(n=yield this.fetchPayloads(t,e,r,"Network.getResponseBody"))',
     )
     # A top-level worker response can commit its frame before loadingFinished,
     # without passing through Fetch interception. Removing that pending response
@@ -95,7 +112,7 @@ def prepare_extension() -> str:
     # running. Only commit an already acquired payload; leave the ordinary loading
     # completion path responsible for responses whose bodies are still pending.
     old_document = (
-        "const i=this.removeReqResp(this.loaderId);return i&&this.fullCommit(i,e),!0"
+        "const r=this.removeReqResp(this.loaderId);return r&&this.fullCommit(r,t),!0"
     )
     if script.count(old_document) != 1:
         raise RuntimeError(
@@ -103,21 +120,21 @@ def prepare_extension() -> str:
         )
     script = script.replace(
         old_document,
-        "const i=this.pendingReqResp(this.loaderId,!0);"
-        "return i&&i.payload&&(this.removeReqResp(this.loaderId),this.fullCommit(i,e)),!0",
+        "const r=this.pendingReqResp(this.loaderId,!0);"
+        "return r&&r.payload&&(this.removeReqResp(this.loaderId),this.fullCommit(r,t)),!0",
     )
     # CDP reuses the network request ID across redirects. The old response's empty
     # payload and Fetch flag must not masquerade as the next response's acquired
     # body. Keep the redirect record, then start a fresh request/response lifecycle.
     redirect_patches = (
         (
-            "const t=this.pendingReqResp(e.requestId);let i=null;",
-            "let t=this.pendingReqResp(e.requestId);let i=null;",
+            "const e=this.pendingReqResp(t.requestId);let r=null;",
+            "let e=this.pendingReqResp(t.requestId);let r=null;",
         ),
         (
-            "i=t.toDBRecord(null,this.pageInfo,this.archiveCookies)}t.fillRequest(e)",
-            "i=t.toDBRecord(null,this.pageInfo,this.archiveCookies);"
-            "this.removeReqResp(e.requestId);t=this.pendingReqResp(e.requestId)}t.fillRequest(e)",
+            "r=e.toDBRecord(null,this.pageInfo,this.archiveCookies)}e.fillRequest(t)",
+            "r=e.toDBRecord(null,this.pageInfo,this.archiveCookies);"
+            "this.removeReqResp(t.requestId);e=this.pendingReqResp(t.requestId)}e.fillRequest(t)",
         ),
     )
     for before, after in redirect_patches:
@@ -130,54 +147,92 @@ def prepare_extension() -> str:
     # closing either helper can strand the other handshake. Subscribe every live
     # popup independently; moving or disconnecting a popup removes only that port.
     popup_patches = (
+        # Only the two packaged extension documents may own a recorder port.
+        (
+            't.sender.url!==chrome.runtime.getURL("popup.html")',
+            't.sender.url!==chrome.runtime.getURL("popup.html")&&t.sender.url!==chrome.runtime.getURL("helper.html")',
+        ),
+        # The packaged helper arms a blank tab before the navigation hook.
+        # An inherited recorder can retain "about:blank" as its openUrl on
+        # reassignment. Replaying that navigation races the navigation hook.
+        # Keep real child navigations and interactive popup reloads intact.
+        # Downloads and redirect responses can arrive before Page.frameNavigated.
+        # AWP's toDBRecord drops them without a page ID. Reserve just the ID,
+        # so a download can be recorded without indexing a blank page.
+        (
+            "yield this.start(),this.failureMsg=null,this.openUrl?",
+            """this.abxBeforeNavigation = (!this.openUrl || this.openUrl === "about:blank") &&
+                this.port?.sender?.url === chrome.runtime.getURL("helper.html") &&
+                (yield chrome.tabs.get(this.tabId)).url === "about:blank";
+            if (this.abxBeforeNavigation && !this.pageInfo.id) this.pageInfo.id = this.newPageId();
+            yield this.start();
+            this.failureMsg = null;
+            if (this.abxBeforeNavigation) return;
+            this.openUrl?""",
+        ),
+        # sessionInit already disables the cache for the recorded target.
+        # Clearing the entire profile on each attach also evicts sibling
+        # tabs' cached responses and contends with their outstanding I/O.
+        (
+            'yield this.send("Network.clearBrowserCache",null,t)',
+            'this.abxBeforeNavigation||(yield this.send("Network.clearBrowserCache",null,t))',
+        ),
+        # _doAttach reports status while running is still false. Confirm
+        # readiness at the state transition instead of waiting for a later
+        # page event or periodic UI update in a busy extension renderer.
+        (
+            "yield this._doAttach(),this.running=!0,this.stopping=!1,",
+            "yield this._doAttach(),this.running=!0,this.stopping=!1,"
+            "this.abxBeforeNavigation&&this.doUpdateStatus(),",
+        ),
         # startUpdates can precede recorder creation. Another popup or an inherited
         # tab recorder can appear before startRecording, whose existing-recorder
         # branch otherwise ignores the requesting port and never acknowledges it.
         # Subscribe at the actual start operation and report the existing state;
         # callers can then stop/reassign an inherited collection without losing it.
         (
-            "let t=null;const{waitForTabUpdate:r}=i;",
-            """if (i.port) {
-            const recorder = self.recorders[e];
+            "let e=null;const{waitForTabUpdate:n}=r;",
+            """if (r.port) {
+            const recorder = self.recorders[t];
             recorder.popupPorts ??= new Set(recorder.port ? [recorder.port] : []);
-            recorder.popupPorts.add(i.port);
-            recorder.port = i.port;
+            recorder.popupPorts.add(r.port);
+            recorder.port = r.port;
             if (recorder.running) recorder.doUpdateStatus();
         }
-        let t=null;const{waitForTabUpdate:r}=i;""",
+        let e=null;const{waitForTabUpdate:n}=r;""",
         ),
         (
-            'case"startUpdates":i=r.tabId,self.recorders[i]&&(self.recorders[i].port=e,self.recorders[i].doUpdateStatus()),e.postMessage(yield og(pg));break;',
+            'case"startUpdates":r=n.tabId,self.recorders[r]&&(self.recorders[r].port=t,self.recorders[r].doUpdateStatus()),t.postMessage(yield lg(gg));break;',
             """case"startUpdates": {
-            const previous = self.recorders[i];
-            previous?.popupPorts?.delete(e);
-            if (previous?.port === e) previous.port = null;
-            i = r.tabId;
-            const recorder = self.recorders[i];
+            const previous = self.recorders[r];
+            previous?.popupPorts?.delete(t);
+            if (previous?.port === t) previous.port = null;
+            r = n.tabId;
+            const recorder = self.recorders[r];
             if (recorder) {
                 recorder.popupPorts ??= new Set(recorder.port ? [recorder.port] : []);
-                recorder.popupPorts.add(e);
-                recorder.port = e;
+                recorder.popupPorts.add(t);
+                recorder.port = t;
                 recorder.doUpdateStatus();
-            } else if (r.requireRecorder === true) {
-                e.postMessage({
+            } else if (n.requireRecorder === true) {
+                t.postMessage({
                     type: "status",
                     recording: false,
-                    failureMsg: `ArchiveWeb.page recorder no longer exists for tab ${i}`,
+                    failureMsg: `ArchiveWeb.page recorder no longer exists for tab ${r}`,
                 });
                 break;
             }
-            e.postMessage(yield og(pg));
+            if (!n.requireRecorder) t.postMessage(yield lg(gg));
             break;
         }""",
         ),
         (
-            "this.port){const t=this.getStatusMsg();this.port.postMessage(t)}",
-            "(this.popupPorts?.size||this.port)){const t=this.getStatusMsg();for(const p of this.popupPorts||[this.port])p.postMessage(t)}",
+            "this.port){const e=this.getStatusMsg();this.port.postMessage(e)}",
+            "(this.popupPorts?.size||this.port)){const e=this.getStatusMsg();for(const p of this.popupPorts||[this.port])p.postMessage(e)}",
         ),
         (
-            "self.recorders[i]&&(self.recorders[i].port=null)",
-            "self.recorders[i]?.popupPorts?.delete(e);if(self.recorders[i]?.port===e)self.recorders[i].port=null",
+            "self.recorders[r]&&(self.recorders[r].port=null)",
+            "self.recorders[r]?.popupPorts?.delete(t);if(self.recorders[r]?.port===t)self.recorders[r].port=null",
         ),
     )
     for before, after in popup_patches:
@@ -194,29 +249,29 @@ def prepare_extension() -> str:
     # recorders inherit the opener policy, and unconfigured recorders default safe.
     cookie_patches = (
         (
-            'n.headers.delete("cookie")',
-            '(n.headers.delete("cookie"),Object.keys(n.headersDict).forEach(k=>{'
-            'if(k.toLowerCase()==="cookie")delete n.headersDict[k]}))',
+            'i.headers.delete("cookie")',
+            '(i.headers.delete("cookie"),Object.keys(i.headersDict).forEach(k=>{'
+            'if(k.toLowerCase()==="cookie")delete i.headersDict[k]}))',
         ),
         (
-            "gg(i,{collId:t,port:e,autorun:n},r.url)",
-            "gg(i,{collId:t,port:e,autorun:n,archiveCookies:r.archiveCookies},r.url)",
+            "mg(r,{collId:e,port:t,autorun:i},n.url)",
+            "mg(r,{collId:e,port:t,autorun:i,archiveCookies:n.archiveCookies},n.url)",
         ),
         (
-            'this.archiveCookies="1"===(yield Ft("archiveCookies"))',
-            'this.archiveCookies=(yield Ft("archiveCookies"),this.abxArchiveCookies??!1)',
+            'this.archiveCookies="1"===(yield He("archiveCookies"))',
+            'this.archiveCookies=(yield He("archiveCookies"),this.abxArchiveCookies??!1)',
         ),
         (
-            "let t=null;const{waitForTabUpdate:r}=i;",
-            "self.recorders[e].abxArchiveCookies=i.archiveCookies??"
-            "self.recorders[e].abxArchiveCookies??!1;"
-            "self.recorders[e].archiveCookies=self.recorders[e].abxArchiveCookies;"
-            "let t=null;const{waitForTabUpdate:r}=i;",
+            "let e=null;const{waitForTabUpdate:n}=r;",
+            "self.recorders[t].abxArchiveCookies=r.archiveCookies??"
+            "self.recorders[t].abxArchiveCookies??!1;"
+            "self.recorders[t].archiveCookies=self.recorders[t].abxArchiveCookies;"
+            "let e=null;const{waitForTabUpdate:n}=r;",
         ),
         (
-            "gg(t.id,{waitForTabUpdate:n,collId:s,openUrl:i,autorun:ug})",
-            "gg(t.id,{waitForTabUpdate:n,collId:s,openUrl:i,autorun:ug,"
-            "archiveCookies:self.recorders[t.openerTabId]?.abxArchiveCookies??!1})",
+            "mg(e.id,{waitForTabUpdate:i,collId:s,openUrl:r,autorun:fg})",
+            "mg(e.id,{waitForTabUpdate:i,collId:s,openUrl:r,autorun:fg,"
+            "archiveCookies:self.recorders[e.openerTabId]?.abxArchiveCookies??!1})",
         ),
     )
     for before, after in cookie_patches:
@@ -236,6 +291,11 @@ def prepare_extension() -> str:
             staging = Path(temporary) / "extension"
             shutil.copytree(source, staging)
             (staging / "bg.js").write_text(script)
+            # The automation port needs extension APIs, not the popup UI.
+            # Avoid loading its bundle and subscribing to the foreground tab.
+            (staging / "helper.html").write_text(
+                "<!doctype html><title>ArchiveWeb.page</title>",
+            )
             try:
                 staging.rename(destination)
             except OSError as error:
@@ -255,7 +315,7 @@ if pinned:
         prepare_extension()
     with (destination / "bg.js").open("rb") as worker:
         matches = hashlib.file_digest(worker, "sha256").hexdigest() == (
-            "8a756caf7bdf71477620d1a74d018a0e4c15a8fd8863d2f41d4c4250bbebc9f1"
+            "091be30633c4b519f3d8517c0e666177bde2839a6754b5823a0d6394f5dcf2b7"
         )
 else:
     expected = prepare_extension()

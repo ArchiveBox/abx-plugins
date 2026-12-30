@@ -1,11 +1,8 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "sourcemaps",
   "title": "Source Maps",
   "description": "Save source maps for JavaScript loaded by the page.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": ["responses"],
-  "required_binaries": [],
   "output_mimetypes": ["application/json"],
   "properties": {
     "SOURCEMAPS_ENABLED": {
@@ -24,7 +21,6 @@
   },
   "category": "metadata",
   "display_order": 25,
-  "wait_for_background_cleanup": true,
-  "snapshot_output_group": "metadata",
-  "screenshot": "screenshot.json"
+  "hooks": {"sourcemaps": {"run": "all"}},
+  "snapshot_output_group": "metadata"
 }

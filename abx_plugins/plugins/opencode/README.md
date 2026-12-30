@@ -68,8 +68,8 @@ CI runs the runtime suite without requiring ArchiveBox or Django.
 `tests/test_collection_isolation.py` runs the real pinned OpenCode server against
 ancestor/nested Git repositories and verifies indexing exclusions and file reads.
 
-ArchiveBox's Dockerfile installs this plugin's dependencies in its app layers;
-the abx-dl downloader image does not include OpenCode.
+The ArchiveBox Dockerfile installs OpenCode and its dependencies after
+loading the `abx-dl` base image.
 The pnpm install omits optional packages because all four Linux x64 binary
 variants match the package's OS/CPU filters, installing about 1 GB of binaries
 even though only one is selected. OpenCode's required upstream postinstall selects and installs
@@ -163,8 +163,8 @@ the PNG with OpenCode's `read` tool before claiming visual verification. Evidenc
 lives under `opencode/screenshots/`, outside captured snapshot payloads.
 
 Dependency resolution preserves the host's Python environment. Browser clients
-use their own installed interpreters without projecting unrelated downloader
-packages into ArchiveBox CLI subprocesses.
+use their own installed interpreters so ArchiveBox CLI subprocesses
+keep their original Python package paths.
 
 
 ## Plugin agent tools and instructions

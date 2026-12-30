@@ -8,7 +8,6 @@ from pathlib import Path
 from abx_plugins.plugins.base.testing import (
     get_hook_script,
     install_required_binary_from_config,
-    load_plugin_config,
     parse_jsonl_output,
     run_hook,
 )
@@ -16,7 +15,7 @@ from abx_plugins.plugins.base.testing import (
 
 def test_reddit_embed(tmp_path):
     plugin = Path(__file__).resolve().parents[1]
-    recipe = json.loads((plugin / load_plugin_config(plugin)["screenshot"]).read_text())
+    recipe = json.loads((plugin / "screenshot.json").read_text())
     url = recipe["url"]
     wget = plugin.parent / "wget"
     binary = install_required_binary_from_config(wget, "wget")
@@ -30,7 +29,7 @@ def test_reddit_embed(tmp_path):
         record = parse_jsonl_output(out)
         assert record and record["status"] == "succeeded", out
         assert (tmp_path / record["output_str"]).is_file()
-    post = json.loads((tmp_path / "reddit/reddit.json").read_bytes())
+    post = json.loads((tmp_path / "reddit/SocialMediaPosting.jsonld").read_bytes())
     assert post["@type"] == "SocialMediaPosting"
     assert post["author"]["name"] == "PresidentObama"
     assert (

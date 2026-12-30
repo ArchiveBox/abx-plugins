@@ -1,0 +1,1 @@
+VIEWERS = {"graph": {"title": "Graph"}}

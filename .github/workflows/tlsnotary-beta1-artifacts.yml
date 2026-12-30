@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # Use a separate key pair to identify AWS activity from this repository.
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_ABX_PLUGINS }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_ABX_PLUGINS }}
+
 jobs:
   extension:
     name: Browser extension
@@ -130,7 +135,7 @@ jobs:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
-          version: '0.13.5'
+          version: '0.14.0'
           enable-cache: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -166,11 +171,16 @@ jobs:
             echo "TLSNOTARY_EXTENSION_DIR=$extension/unpacked"
             echo "TLSNOTARY_TEST_VERIFIER_IMAGE=$image"
           } >> "$GITHUB_ENV"
+      - name: Install locked test dependencies
+        run: uv sync --locked --dev --no-sources --no-cache
+      # Ubuntu restricts unprivileged user namespaces. Use the sandbox shipped
+      # with the same browser that abxpkg resolves for the Chrome plugin.
+      - name: Install the matching Chrome sandbox helper
+        run: uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install --check-launch
       - name: Require a real signed receipt for a public fixture
         env:
           CHROME_HEADLESS: 'True'
           ABX_CI_STAGE_NOBLE_FONT: 'true'
         run: |
-          uv sync --locked --dev --no-sources --no-cache
           uv run --no-sync --no-sources pytest -vs \
             abx_plugins/plugins/tlsnotary/tests/test_navigation_headers.py::test_real_proof_does_not_inherit_active_archivewebpage_recorder

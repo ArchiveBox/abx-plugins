@@ -140,6 +140,64 @@ def ytdlp_runtime_env(installed_ytdlp_runtime_env) -> dict[str, str]:
     return installed_ytdlp_runtime_env.copy()
 
 
+def test_ogv_is_primary_with_metadata(tmp_path, ytdlp_runtime_env):
+    source = tmp_path / "clip.ogv"
+    subprocess.run(
+        [
+            ytdlp_runtime_env["FFMPEG_BINARY"],
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=128x96:rate=10",
+            "-t",
+            "1",
+            "-c:v",
+            "libvpx",
+            "-f",
+            "ogg",
+            str(source),
+        ],
+        check=True,
+    )
+    result = subprocess.run(
+        [str(YTDLP_HOOK), f"--url={source.as_uri()}"],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            **ytdlp_runtime_env,
+            "SNAP_DIR": str(tmp_path),
+            "YTDLP_ARGS": json.dumps(
+                [
+                    "--ignore-config",
+                    "--enable-file-urls",
+                    "--write-info-json",
+                    "--output",
+                    "%(title)s.%(ext)s",
+                ],
+            ),
+        },
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(result.stdout.splitlines()[0]) == {
+        "type": "Process",
+        "status": "ready",
+        "output_str": "yt-dlp download started",
+    }
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded", result.stderr
+    assert record["output_str"] == "ytdlp/clip.ogv"
+    assert (tmp_path / record["output_str"]).read_bytes() == source.read_bytes()
+    assert json.loads((tmp_path / "ytdlp/clip.info.json").read_text())["ext"] == "ogv"
+    [medium] = json.loads((tmp_path / "ytdlp/VideoObject.jsonld").read_text())
+    assert medium["@type"] == "VideoObject"
+    assert medium["name"] == "clip"
+    assert "formats" not in medium and "http_headers" not in medium
+
+
 def test_hook_script_exists():
     """Verify on_Snapshot hook exists."""
     assert YTDLP_HOOK.exists(), f"Hook not found: {YTDLP_HOOK}"
@@ -864,6 +922,44 @@ def test_substack_newsletter_reports_noresults(
     assert not list((tmp_path / "ytdlp").iterdir())
 
 
+def test_generic_challenge_retries_with_impersonation(
+    tmp_path,
+    httpserver,
+    media_test_url,
+    ytdlp_runtime_env,
+):
+    # This response makes yt-dlp itself suggest generic:impersonate on stderr.
+    httpserver.expect_oneshot_request("/article").respond_with_data(
+        "Challenge",
+        status=403,
+        headers={"cf-mitigated": "challenge"},
+    )
+    httpserver.expect_oneshot_request("/article").respond_with_data(
+        f'<html><title>Clip</title><audio src="{media_test_url}"></audio></html>',
+        content_type="text/html",
+    )
+    result = subprocess.run(
+        [str(YTDLP_HOOK), "--url", httpserver.url_for("/article")],
+        cwd=tmp_path,
+        env={
+            **os.environ,
+            **ytdlp_runtime_env,
+            "SNAP_DIR": str(tmp_path),
+            "YTDLP_ARGS_EXTRA": '["--verbose", "--no-embed-metadata"]',
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "'--extractor-args', 'generic:impersonate'" in result.stderr
+    assert result.stdout.count('"ArchiveResult"') == 1
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded", result.stdout
+    assert (tmp_path / record["output_str"]).read_bytes() == _build_test_wav_bytes()
+    httpserver.check_assertions()
+
+
 @pytest.mark.parametrize("status", [403, 404])
 def test_http_failure_remains_failed(tmp_path, httpserver, ytdlp_runtime_env, status):
     """Actual HTTP failures must not become successful media-absence checks."""
@@ -884,6 +980,7 @@ def test_http_failure_remains_failed(tmp_path, httpserver, ytdlp_runtime_env, st
     record = parse_jsonl_output(result.stdout)
     assert record and record["status"] == "failed", result.stdout
     assert record["output_str"] == {403: "403 Forbidden", 404: "404 Not Found"}[status]
+    assert len(httpserver.log) == 1
     assert not list((tmp_path / "ytdlp").iterdir())
 
 
@@ -1170,6 +1267,40 @@ def test_extra_args_aliases_reach_real_download(
         )
 
 
+def test_direct_audio_rerun_keeps_completed_download(
+    tmp_path,
+    media_test_url,
+    ytdlp_runtime_env,
+):
+    env = {
+        **os.environ,
+        **ytdlp_runtime_env,
+        "SNAP_DIR": str(tmp_path),
+        "YTDLP_ARGS_EXTRA": '["--mtime", "--no-overwrites"]',
+    }
+    saved = tmp_path / "ytdlp" / "sample.wav"
+    timestamps = []
+    for _ in range(2):
+        result = subprocess.run(
+            [str(YTDLP_HOOK), "--url", media_test_url],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "succeeded", (
+            result.stdout,
+            result.stderr,
+        )
+        assert record["output_str"] == "ytdlp/sample.wav"
+        assert saved.read_bytes() == _build_test_wav_bytes()
+        timestamps.append(saved.stat().st_mtime_ns)
+    assert timestamps[0] == timestamps[1]
+
+
 def test_generic_rotating_gi_keeps_the_completed_html_response(
     tmp_path,
     httpserver,
@@ -1311,6 +1442,9 @@ def test_http_only_persona_cookies_reach_media_request(
     metadata_during_requests = []
 
     def serve_media(_request):
+        # An extension sync can replace the persona jar while yt-dlp is
+        # still downloading with the cookies it loaded at startup.
+        cookies.write_bytes(b"")
         # The second real media request follows yt-dlp's metadata write. No raw
         # sidecar may be public even while the subprocess has not finished yet.
         metadata_during_requests.append(list((tmp_path / "ytdlp").glob("*.info.json")))
@@ -1394,6 +1528,7 @@ def test_http_only_persona_cookies_reach_media_request(
     )
     httpserver.check_assertions()
     assert len(metadata_during_requests) >= 2
+    assert cookies.read_bytes() == b""
     assert all(not paths for paths in metadata_during_requests)
     sidecars = list((tmp_path / "ytdlp").glob("*.info.json"))
     assert len(sidecars) == 1
@@ -1497,8 +1632,6 @@ def test_extracts_local_media_url(media_test_url, ytdlp_runtime_env, httpserver)
         env["YTDLP_TIMEOUT"] = "60"
         env["SNAP_DIR"] = str(tmpdir)
 
-        env["DATA_DIR"] = str(tmpdir.parent)
-        env["PLUGIN_CACHE_DIR"] = str(tmpdir / "cache/users/reader/plugins")
         start_time = time.time()
         result = subprocess.run(
             [
@@ -1559,34 +1692,7 @@ def test_extracts_local_media_url(media_test_url, ytdlp_runtime_env, httpserver)
             f"Downloaded media is empty: {output_path}"
         )
 
-        requests = len(httpserver.log)
-        assert requests > 0
-        env["CACHE_CANDIDATES"] = json.dumps(
-            [{"snapdir": tmpdir.name, "url": media_test_url}],
-        )
-        for ttl in (7776000, -1, 0):
-            snap = tmpdir / str(ttl)
-            snap.mkdir()
-            repeat = subprocess.run(
-                [str(YTDLP_HOOK), "--url", media_test_url],
-                cwd=snap,
-                capture_output=True,
-                text=True,
-                env={**env, "SNAP_DIR": str(snap), "YTDLP_CACHE_TTL": str(ttl)},
-                timeout=90,
-            )
-            assert repeat.returncode == 0, repeat.stderr
-            record = parse_jsonl_output(repeat.stdout)
-            assert record is not None, repeat.stdout
-            assert record["status"] == "succeeded"
-            assert (
-                snap / record["output_str"]
-            ).read_bytes() == output_path.read_bytes()
-            if ttl:
-                assert len(httpserver.log) == requests
-            else:
-                assert len(httpserver.log) > requests
-
+        assert httpserver.log
         print(
             f"Successfully extracted {len(media_files)} file(s) in {elapsed_time:.2f}s",
         )

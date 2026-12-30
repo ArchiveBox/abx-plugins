@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -38,11 +38,11 @@ from abx_plugins.plugins.base.utils import (
     has_failed_source_navigation,
     has_binary_source_navigation,
     iri_to_uri,
-    iter_staticfile_text_inputs,
     load_config,
     read_file_url_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import iter_staticfile_text_inputs
 
 import rich_click as click
 
@@ -350,7 +350,7 @@ def persist_records(records: list[dict]) -> tuple[str, str]:
     return "noresults", NORESULTS_OUTPUT
 
 
-def iter_html_source_paths():
+def iter_html_source_paths(url: str):
     """Yield HTML source files from other extractors in the snapshot directory."""
     search_patterns = [
         "readability/content.html",
@@ -368,7 +368,7 @@ def iter_html_source_paths():
     ]
 
     seen_paths: set[Path] = set()
-    for source_path in iter_staticfile_text_inputs(SNAP_DIR):
+    for source_path in iter_staticfile_text_inputs(SNAP_DIR, url):
         resolved = source_path.resolve()
         if resolved not in seen_paths:
             seen_paths.add(resolved)
@@ -448,13 +448,19 @@ def resolve_root_url(url: str) -> str:
 )
 @click.option("--url", required=True, help="HTML URL to parse")
 @click.option("--source", type=click.Path(path_type=Path))
+@click.option("--source-index", type=int)
 @click.option("--depth", type=int, default=0, help="Current depth level")
 def main(
     url: str,
     source: Path | None = None,
+    source_index: int | None = None,
     depth: int = 0,
 ):
     """Parse HTML and extract href URLs."""
+    if not CONFIG.PARSE_HTML_URLS_ENABLED:
+        emit_archive_result_record("skipped", "PARSE_HTML_URLS_ENABLED=False")
+        return
+
     root_url = resolve_root_url(url)
 
     urls_found = Links(depth + 1)
@@ -474,72 +480,84 @@ def main(
             page.open(encoding="utf-8", errors="replace") as reader,
         ):
             extract_urls_from_reader(reader, root_url=root_url, urls_found=urls_found)
-        return
+        if source_index is None:
+            return
+        # The runner serializes sources for this hook. Start each attempt
+        # fresh, then merge pages and embedded resources into one sorted file.
+        if source_index and URLS_FILE.is_file():
+            with URLS_FILE.open(encoding="utf-8") as previous:
+                for line in previous:
+                    record = json.loads(line)
+                    link = record["url"]
+                    if link not in urls_found or not record.get("resourceType"):
+                        urls_found[link] = record.get("resourceType", "")
+    else:
+        source_paths = tuple(iter_html_source_paths(url))
+        print(
+            f"parsing {len(source_paths) if source_paths else 1} files for urls...",
+            file=sys.stderr,
+        )
+        try:
+            if source_paths:
+                for source_path in source_paths:
+                    with source_path.open(encoding="utf-8", errors="replace") as reader:
+                        extract_urls_from_reader(
+                            reader,
+                            root_url=root_url,
+                            urls_found=urls_found,
+                        )
+            elif (file_content := read_file_url_text(url)) is not None:
+                import io
 
-    source_paths = tuple(iter_html_source_paths())
-    print(f"parsing {len(source_paths) if source_paths else 1} files for urls...")
-    try:
-        if source_paths:
-            for source_path in source_paths:
-                with source_path.open(encoding="utf-8", errors="replace") as reader:
+                with io.StringIO(file_content) as reader:
                     extract_urls_from_reader(
                         reader,
                         root_url=root_url,
                         urls_found=urls_found,
                     )
-        elif (file_content := read_file_url_text(url)) is not None:
-            import io
-
-            with io.StringIO(file_content) as reader:
-                extract_urls_from_reader(
-                    reader,
-                    root_url=root_url,
-                    urls_found=urls_found,
-                )
-        elif url.startswith(
-            ("http://", "https://"),
-        ) and not (
-            has_failed_source_navigation(url, SNAP_DIR)
-            or has_binary_source_navigation(url, SNAP_DIR)
-        ):
-            timeout = CONFIG.TIMEOUT
-            user_agent = CONFIG.USER_AGENT
-
-            import io
-            import urllib.request
-
-            # IRIs (/über) and URL credentials need the shared request builder.
-            req = build_request(url, headers={"User-Agent": user_agent})
-            response = urllib.request.urlopen(req, timeout=timeout)
-            final_url = response.geturl()
-            if isinstance(final_url, str) and final_url.lower().startswith(
-                HTTP_PREFIXES,
+            elif url.startswith(
+                ("http://", "https://"),
+            ) and not (
+                has_failed_source_navigation(url, SNAP_DIR)
+                or has_binary_source_navigation(url, SNAP_DIR)
             ):
-                root_url = final_url
-            reader_cm = io.TextIOWrapper(
-                response,
-                encoding="utf-8",
-                errors="replace",
-            )
-            with reader_cm as reader:
-                extract_urls_from_reader(
-                    reader,
-                    root_url=root_url,
-                    urls_found=urls_found,
+                timeout = CONFIG.TIMEOUT
+                user_agent = CONFIG.USER_AGENT
+
+                import io
+                import urllib.request
+
+                # IRIs (/über) and URL credentials need the shared request builder.
+                req = build_request(url, headers={"User-Agent": user_agent})
+                response = urllib.request.urlopen(req, timeout=timeout)
+                final_url = response.geturl()
+                if isinstance(final_url, str) and final_url.lower().startswith(
+                    HTTP_PREFIXES,
+                ):
+                    root_url = final_url
+                reader_cm = io.TextIOWrapper(
+                    response,
+                    encoding="utf-8",
+                    errors="replace",
                 )
-        else:
-            pass
-    except Exception as e:
-        if not source_paths and url.startswith(("http://", "https://")):
-            # Snapshot URL fetching is only a fallback when no staticfile import
-            # artifact exists. Normal webpages, blocked requests, or transient
-            # network errors should not make this parser hook look broken.
-            status, output_str = persist_records([])
-            print(output_str)
-            emit_result(status, output_str)
-            sys.exit(0)
-        emit_result("failed", f"Failed to fetch {url}: {e}")
-        sys.exit(1)
+                with reader_cm as reader:
+                    extract_urls_from_reader(
+                        reader,
+                        root_url=root_url,
+                        urls_found=urls_found,
+                    )
+            else:
+                pass
+        except Exception as e:
+            if not source_paths and url.startswith(("http://", "https://")):
+                # Snapshot URL fetching is only a fallback when no staticfile import
+                # artifact exists. Normal webpages, blocked requests, or transient
+                # network errors should not make this parser hook look broken.
+                status, output_str = persist_records([])
+                emit_result(status, output_str)
+                sys.exit(0)
+            emit_result("failed", f"Failed to fetch {url}: {e}")
+            sys.exit(1)
 
     # Keep the saved byte order stable regardless of discovery order.
     records = []
@@ -557,7 +575,6 @@ def main(
 
     # Emit ArchiveResult record to mark completion
     status, output_str = persist_records(records)
-    print(output_str)
     emit_result(status, output_str)
     sys.exit(0)
 

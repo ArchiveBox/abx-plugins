@@ -1,14 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "claudecodecleanup",
   "title": "Claude Code Cleanup",
   "description": "Use Claude Code to deduplicate and clean up redundant snapshot extractor outputs.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": [
     "claudecode"
   ],
-  "required_binaries": [],
+  "hooks": {"claudecodecleanup": {"run": "all"}},
   "snapshot_output_group": "metadata",
   "output_mimetypes": [
     "text/plain"
@@ -31,14 +28,18 @@
     },
     "CLAUDECODECLEANUP_PROMPT": {
       "type": "string",
-      "default": "Use the deterministic inventory supplied below; do not inventory the snapshot again. From that evidence, keep the best output in each redundant group and select deletion ids only for clearly inferior duplicates, incomplete or failed outputs, and empty directories; when uncertain, keep the output. Never request deletion of hashes/, claudecodecleanup/, JSON metadata, or ArchiveBox process-control files. Return a concise report naming every extractor directory considered, every requested deletion, and every retained duplicate group.",
+      "default": "",
+      "examples": [
+        "Delete duplicate files and keep the best copy of each.",
+        "Use the deterministic inventory supplied below; do not inventory the snapshot again. From that evidence, keep the best output in each redundant group and select deletion ids only for clearly inferior duplicates, incomplete or failed outputs, and empty directories; when uncertain, keep the output. Never request deletion of hashes/, claudecodecleanup/, JSON metadata, or ArchiveBox process-control files. Return a concise report naming every extractor directory considered, every requested deletion, and every retained duplicate group."
+      ],
       "description": "Custom prompt for Claude Code cleanup. Defines what Claude should clean up and how to determine which duplicates to keep."
     },
     "CLAUDECODECLEANUP_MODEL": {
       "type": "string",
       "default": "sonnet",
       "x-fallback": "CLAUDECODE_MODEL",
-      "description": "Claude model to use for cleanup (e.g. sonnet, opus, haiku, or a full model ID such as claude-sonnet-5-5)"
+      "description": "Claude model to use for cleanup (e.g. sonnet, opus, haiku, or a full model ID such as claude-sonnet-5-6)"
     },
     "CLAUDECODECLEANUP_MAX_TURNS": {
       "type": "integer",

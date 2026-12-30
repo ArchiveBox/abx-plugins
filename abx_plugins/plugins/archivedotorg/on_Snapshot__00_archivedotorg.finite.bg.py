@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -11,24 +11,24 @@
 
 # Start before browser setup/recorders/navigation: this request needs only the
 # URL and waits mostly on a remote service, so its latency can overlap every
-# browser extractor. Other downloaders stay after navigation to avoid competing
+# browser extractor. Other network hooks stay after navigation to avoid competing
 # with browser startup. Grouping this lightweight submission with them delayed
 # it until ~40s after acceptance and put its remote wait on the sealing path.
 
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
-# shutdown signal before the hard SIGKILL deadline. This hook is a finite
-# downloader, so treating SIGTERM as "stop now" corrupts the normal contract:
-# an in-flight download becomes a failed ArchiveResult even though cleanup would
-# have allowed it to finish within the hook timeout. Installing SIG_IGN before
-# any heavy imports or network work makes cleanup mean "finish promptly if you
+# Snapshot cleanup sends SIGTERM to the whole hook process group before
+# the SIGKILL deadline. This finite background hook can still finish in
+# time. Exiting on SIGTERM would record a failed ArchiveResult.
+# Setting SIG_IGN before imports or network work makes cleanup mean "finish promptly if you
 # can"; the later SIGKILL deadline still enforces the hard stop.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
+from abx_plugins.plugins.base.utils import emit_process_ready
+
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("archive.org submission started", flush=True)
+    emit_process_ready("archive.org submission started")
 
 import os
 import re
@@ -51,7 +51,6 @@ import rich_click as click
 
 
 # Extractor metadata
-PLUGIN_NAME = "archivedotorg"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
@@ -119,11 +118,10 @@ def submit_to_archivedotorg(url: str) -> tuple[bool, str | None, str]:
     def log(message: str) -> None:
         print(f"[archivedotorg] {message}", file=sys.stderr)
 
-    config = load_config()
-    timeout = config.ARCHIVEDOTORG_TIMEOUT
-    user_agent = config.USER_AGENT
+    timeout = CONFIG.ARCHIVEDOTORG_TIMEOUT
+    user_agent = CONFIG.USER_AGENT
 
-    save_endpoint = config.ARCHIVEDOTORG_SAVE_URL
+    save_endpoint = CONFIG.ARCHIVEDOTORG_SAVE_URL
     # Save Page Now takes the target in the request path, so a non-ASCII
     # snapshot URL must become an ASCII URI or http.client refuses to send it.
     submit_url = f"{save_endpoint}{iri_to_uri(url)}"
@@ -169,14 +167,18 @@ def submit_to_archivedotorg(url: str) -> tuple[bool, str | None, str]:
                     save.hostname,
                     save.port or (443 if save.scheme == "https" else 80),
                 )
+                # A timestamped capture of another page is not proof that
+                # this URL was accepted. Fragments never enter the HTTP request.
+                replay = re.fullmatch(
+                    r"/web/[0-9]{14}(?:[a-z]+_)?/(https?://.+)",
+                    archived._replace(scheme="", netloc="", fragment="").geturl(),
+                )
                 confirmed = (
                     archived_origin == save_origin
                     and not archived.username
                     and not archived.password
-                    and re.match(
-                        r"^/web/[0-9]{14}(?:[a-z]+_)?/https?://[^/]+",
-                        archived.path,
-                    )
+                    and replay is not None
+                    and replay[1] == iri_to_uri(url).partition("#")[0]
                 )
                 # Replay proof is already in the headers/final URL. Read only
                 # the bounded diagnostic body when there is no confirmed output.
@@ -220,10 +222,8 @@ def submit_to_archivedotorg(url: str) -> tuple[bool, str | None, str]:
 def main(url: str):
     """Submit a URL to archive.org for archiving."""
 
-    config = load_config()
-
     # Check if feature is enabled
-    if not config.ARCHIVEDOTORG_ENABLED:
+    if not CONFIG.ARCHIVEDOTORG_ENABLED:
         print(
             "Skipping archive.org submission (ARCHIVEDOTORG_ENABLED=False)",
             file=sys.stderr,

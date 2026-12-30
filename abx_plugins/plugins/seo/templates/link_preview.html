@@ -1,0 +1,19 @@
+function linkPreview(preview, title, image, description) {
+    preview.className = 'link-preview';
+    const copy = document.createElement('div');
+    copy.className = 'link-copy';
+    const add = (tag, text) => {
+        const item = document.createElement(tag);
+        item.textContent = text;
+        copy.append(item);
+        return item;
+    };
+    if (title) add('h2', title);
+    if (description) add('p', description);
+    if (image) {
+        image.addEventListener('error', () => image.remove(), {once: true});
+        preview.append(image);
+    }
+    if (copy.childElementCount) preview.append(copy);
+    return preview;
+}

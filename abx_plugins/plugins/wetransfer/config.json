@@ -1,24 +1,14 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "wetransfer",
   "title": "WeTransfer",
   "description": "Save files or delivery ZIPs from WeTransfer download links.",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_wetransfer": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "wetransfer.com",
-        "we.tl"
-      ],
-      "noresults": "Not a WeTransfer download"
-    }
-  },
+  "urls": [
+    "https://*.wetransfer.com/*",
+    "https://*.we.tl/*"
+  ],
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/json",
     "application/octet-stream",
@@ -41,6 +31,5 @@
   "category": "media",
   "display_order": 212,
   "snapshot_output_group": "embedded_media",
-  "default_output_path": "downloads.json",
-  "screenshot": "screenshot.json"
+  "default_output_path": "downloads.json"
 }

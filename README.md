@@ -8,8 +8,8 @@ ArchiveBox-compatible plugin suite (hooks and config schemas).
 
 This package contains standalone plugin hook scripts and config schemas. A hook
 can be run directly as a CLI; runners such as [`abx-dl`](https://github.com/archiveBox/abx-dl)
-and [`archivebox`](https://github.com/archiveBox/ArchiveBox) add orchestration,
-environment setup, and cache projection around the same scripts.
+and [`archivebox`](https://github.com/archiveBox/ArchiveBox) add orchestration
+and environment setup around the same scripts.
 
 <img width="1000" height="1082" alt="Screenshot 2026-03-11 at 6 53 03 AM" src="https://github.com/user-attachments/assets/08c5f63b-05e2-4947-adca-f64e8c5ad8b3" />
 
@@ -24,20 +24,21 @@ without symlinks or environment-variable tricks.
 
 Each plugin lives under `plugins/<name>/` and may include:
 
-- `config.json` config schema
-- optional `config.json > screenshot` points to a plugin-owned JSON recipe, such as `"screenshot": "screenshot.json"`
+- `config.json` defines the plugin ID in `name` (matching the directory), its display and card title in `title`, and its description in `description`. Omit empty dependency lists, `output_mimetypes` and `properties`.
+- Executable files under `commands/` register by filename stem. For example, `commands/import.py` provides `import`.
+- optional `screenshot.json` supplies the gallery capture recipe
 - optional generic catalog metadata in `config.json`: `category`, `display_order`, `hidden`, and `x-auto-run` (set false for hooks that require explicit host selection)
-- optional `snapshot_thumbnail_cards` declarations in `config.json` identify ArchiveResult names whose existing `card.html` may represent a snapshot in list and grid views, with an explicit `order`
-- optional presentation metadata includes `snapshot_output_group`, `snapshot_output_order`, `snapshot_display_name`, `archive_result_aliases`, `default_output_path`, `icon_hidden`, `card_hidden`, `card_interactive`, `output_extension_preference`, `presentation_module`, and boolean `snapshot_<role>` declarations such as `snapshot_list_icon`, `snapshot_primary_preview`, and `snapshot_title_source`; hosts consume these declarations generically while plugin templates and presentation modules retain the rendering behavior
+- `canonical_outputs` registers Schema.org nodes for saved results. Successful hooks emit the nodes with local `contentUrl` values in `ArchiveResult.output_json` as a JSON-LD `@graph` with `@context` set to `https://schema.org`.
+- optional display metadata includes `snapshot_output_group`, `snapshot_output_order`, `archive_result_aliases`, `default_output_path`, `icon_hidden`, `card_hidden`, `card_interactive`, `output_extension_preference`, and `snapshot_files`. Plugin templates render the selected output.
 - ArchiveWeb.page replay optionally reads the sibling `chrome/navigation.json` artifact to select the recorded final navigation for the requested URL. Missing, malformed, unrelated, or unrecorded navigation metadata preserves selection from the WACZ page index alone.
 - ArchiveWeb.page defaults `ARCHIVEWEBPAGE_STRIP_COOKIES=true`: the native recorder cookie policy omits request `Cookie` and its `x-wabac-preset-cookie` replay copy. A guarded pinned-extension correction removes Cookie from the actual serialized header dictionary. Policy is snapshot-local, including inherited child recorders; concurrent captures cannot change each other through global extension settings. Set it to `false` only to intentionally retain cookies. In ArchiveBox, choose this setting in the persona editor’s ArchiveWeb.page plugin settings; the stored `Persona.config` override is `{"ARCHIVEWEBPAGE_STRIP_COOKIES": false}`. Persona-owned plugin overrides remain live unless a crawl or snapshot explicitly overrides them. Standalone abx-dl accepts the same setting through its normal runtime config/environment; selecting a persona directory alone does not load ArchiveBox’s persona database settings. Live authentication and persona cookies are unchanged. This is not general secret sanitization: response `Set-Cookie`, `Authorization`, URLs, bodies and browser storage may still contain secrets. It does not clean existing archives.
 - ArchiveWeb.page removes its temporary recorder collection only after the exact WACZ has finished downloading and reached the snapshot output path. Failed exports retain their recording; unrelated collections and persona state are untouched. This prevents every exported capture from remaining duplicated in the browser profile.
-- ArchiveWeb.page's pinned 0.17.0 replay worker uses a hash-validated Storage proxy correction so archived pages can remove the legacy `Object.prototype.__proto__` accessor. Only served worker bytes change; installed extension and archive bytes remain intact. Updating that dependency requires reviewing the worker hash and the three exact prototype-lookup replacements in `presentation.py`, then passing native replay Storage tests.
+- ArchiveWeb.page's pinned 0.17.5 replay worker uses a hash-validated Storage proxy correction so archived pages can remove the legacy `Object.prototype.__proto__` accessor. Only served worker bytes change; installed extension and archive bytes remain intact. Updating that dependency requires reviewing the worker hash and the three exact prototype-lookup replacements in `staticfiles.py`, then passing native replay Storage tests.
 - Chrome MHTML previews optionally use unambiguous saved font responses from the sibling `responses/index.jsonl` when native MHTML omits them. Native MIME parts take precedence; missing/malformed metadata or different font bodies for one URL leave the native preview unchanged. Downloaded MHTML bytes are never rewritten.
 - Chrome navigation retries a temporary HTTP 429/503 GET at most once, using `Retry-After` (seconds or HTTP date), or a 60-second cooldown when that hint is absent or invalid. The existing `CHROME_TIMEOUT` still bounds the entire navigation: a cooldown that cannot fit is never shortened and the response is reported as failed. POST responses, access challenges, and other HTTP errors are not retried. Browser identity remains unchanged. `chrome/navigation.json` preserves the HTTP status, attempt count, and failure reason; completed HTTP error pages are not reported as successful navigation.
 - Managed Chrome selects the IndexedDB `UseLevelDbForNewStores` rollout stage. Chromium's [SQLite key-path encoding](https://chromium.googlesource.com/chromium/src/+/157.0.8103.38/content/browser/indexed_db/instance/sqlite/database_connection.cc) turns one-element array key paths into strings after a browser restart, corrupting both object-store and index schemas. New origin databases use LevelDB; existing SQLite databases remain accessible. Disabling the rollout entirely would hide existing SQLite state in Chrome 157. This setting does not repair metadata already persisted incorrectly.
 - `config.json > required_binaries` binary dependency declarations (optional)
-- `on_CrawlSetup__...` crawl setup hook scripts (optional) - shared setup/process startup, emit no stdout JSONL records
+- `on_CrawlSetup__...` crawl setup hook scripts (optional) - shared setup and process startup. Background hooks signal readiness with a flushed `{"type":"Process","status":"ready"}` line.
 - `on_Snapshot__...` per-snapshot hooks - emit `ArchiveResult` and may also emit `Snapshot` / `Tag`
 
 ArchiveBox templates that need sibling output manifests should bind
@@ -55,18 +56,6 @@ Hooks run with:
 - **Crawl hook output** = `CRAWL_DIR/<plugin>/...`
 - **Other plugin outputs** can be read via `../<other-plugin>/...` from your own output dir
 
-Snapshot hooks may receive `CACHE_CANDIDATES`, a JSON list of records with
-`url`, `snapdir` (relative to `DATA_DIR`), and `created_at`. ArchiveBox provides
-sealed captures from the same owner, persona and visibility, preferring exact
-URLs and including nearby paths. Hints may be absent, stale or incomplete.
-When the host supplies `PLUGIN_CACHE_DIR`, `base.download_cache.DownloadCache`
-keeps references under `<PLUGIN_CACHE_DIR>/<plugin>/` and checks candidates
-before reusing files. Git, papers-dl, gallery-dl and yt-dlp use
-`<PLUGIN>_CACHE_TTL` in seconds (default 86400, zero disables recent reuse).
-A `same_schedule` hint lets Git and papers-dl omit a duplicate on a retained
-recurring root. Scheduled media feeds use native download history so each
-run still checks for new items.
-
 Git saves `git/repository.zip`, with the checkout, `.git`, shallow branch tips,
 and recursive submodules. ArchiveBox can browse the ZIP without extracting it.
 Git packages the checkout in `TMP_DIR` and publishes the ZIP rather than a
@@ -80,22 +69,20 @@ not import or require `archivebox` or `abx-dl`.
 
 | `config.json` key | Contract |
 | --- | --- |
-| `commands` | Command name → `[relative executable, ...arguments]`; JSON input/output follows the command's contract. |
+| `commands` | Aliases with fixed arguments map names to `[relative executable, ...arguments]`. |
 | `output_str_type` | `"path"` (default) or `"text"`; text results never identify output files. `default_output_path` identifies their saved artifact. |
 | `default_output_path` | Saved filename relative to the plugin output directory. |
 | `crawler_output_paths` | Exact plugin-relative `.html`/`.htm` files suitable for inexpensive crawler access; omitted means none. Hosts may allow identified crawlers to read only these stored bytes after normal authorization, without previews, rewrites, directory scans, or generated exports. This declaration does not grant access to private captures. |
 | `archive_result_aliases` | List of historical ArchiveResult plugin names owned by this plugin. |
-| `snapshot_output_group`, `snapshot_output_order`, `snapshot_display_name` | Card group (`html`, `article_text`, `images`, `embedded_media`, `metadata`, `other`), integer order, and label. |
-| `snapshot_thumbnail_cards` | List of `{archive_result_name, order}` entries selecting existing card templates for list/grid previews. |
+| `snapshot_output_group`, `snapshot_output_order` | Card group (`html`, `article_text`, `images`, `embedded_media`, `metadata`, `other`), and integer order. |
+| `canonical_outputs` | List of nodes such as `{"@type":"ImageObject","name":"thumbnail","position":0}`. Lower positions come first, then plugin name and its `archive_result_aliases`. The default `contentUrl` is the hook’s output path relative to its directory. A hook can emit multiple nodes for a role with different positions and saved paths. |
 | `icon_hidden`, `card_hidden`, `card_interactive` | Hide icons, hide cards, or allow interactive cards respectively; booleans default to `false`. |
 | `output_extension_preference` | Ordered lists of equivalent file extensions, e.g. `[[".html", ".htm"], [".txt"]]`. |
-| `snapshot_<role>` / `snapshot_<role>_order` | Boolean participation and integer priority (default `0`, lower first, then plugin name). Roles include `list_icon`, `primary_preview`, `title_source`, `html_replay`, `live_preview`, `file_inventory`. |
+| `snapshot_files` | Open the output in the file browser. By default, saved HTML and full cards have their own links. |
 | `snapshot_live_preview_route` | Registered Django URL name accepting `snapshot_id`. |
-| `replay_assets` | Format → relative asset paths; an export uses one provider's complete bundle. |
-| `replay_document_patterns` | MIME type → snapshot-relative path globs handled by `rewrite_replay_document`. |
+| `static_assets` | Format → relative asset paths; an export uses one provider's complete bundle. |
+| `document_patterns` | MIME type → snapshot-relative path globs handled by `rewrite_document`. |
 | `search_order`, `search_fallback`, `search_scan` | Integer priority (default `1000`), fallback eligibility, filesystem-scan flag (both default `false`). |
-| `presentation_module` | Importable module providing the presentation functions below. |
-| `app_module` | Importable `app.py` providing optional native application functions below; import must not require Django setup. |
 | `agent_tools` | `{scope, binaries, environment?}`; `environment` is `module:function(endpoint, binaries) -> dict[str, str]`. |
 | `agent_skills` | Section name → relative Markdown file, selected by `agent_tools.scope`. |
 
@@ -104,11 +91,14 @@ Presentation functions are optional:
 
 - `template_context(slot, context) -> dict`: additional template context. Snapshot details supply plain `url`, `title`, `output_dir`, `output_files`, and ordered `primary_preview_plugins`.
 - `extra_snapshot_output_cards(outputs) -> list[dict]`: output records include `output_files` metadata, without model instances.
-- `serve_replay_asset_response(path, config, response_factory) -> response | None`.
-- `render_full_response(filename, output_path, *, source_path=None, replay_base, fallback_url="", last_modified="", etag="", cache_control="", content_encoding="") -> (body, content_type, headers) | None`. A source `etag` enables persistent replay payload caching and reuse of parsed WACZ metadata; changing it invalidates both. It must not be returned as the generated viewer HTML's ETag.
-- `rewrite_replay_document(text, *, snapshot_root, rel_path, content_type, page_url=None, replay_url=None, source_text=None) -> (text, replacement_count)`.
-- `replay_roots(snapshot_root, url) -> list[str] | tuple[str, ...]`: relative directories inside the snapshot.
-- `replay_asset_path(snapshot_root, rel_path) -> str | None` returns the snapshot-relative path of a saved asset when a browser requests a missing sibling of a replayed file.
+- `serve_static_asset_response(path, config, response_factory) -> response | None`.
+- `render_full_response(filename, output_path, *, source_path=None, static_base, fallback_url="", last_modified="", etag="", cache_control="", content_encoding="") -> (body, content_type, headers) | None`. A source `etag` enables persistent replay payload caching and reuse of parsed WACZ metadata; changing it invalidates both. It must not be returned as the generated viewer HTML's ETag.
+- `rewrite_document(text, *, snapshot_root, rel_path, content_type, page_url=None, document_url=None, source_text=None) -> (text, replacement_count)`.
+- For HTML, emit a `MediaObject` named `html` with `encodingFormat` set to `text/html`. The original URL and HTML export use the same order. For older results, `documents.py` can define `get_snapshot_canonical_html(*, snapshot_root, url, output_str, output_files)` to yield saved paths in preference order. Otherwise ArchiveBox tries `output_str` and `default_output_path`.
+- `saved_page_roots(snapshot_root, url) -> list[str] | tuple[str, ...]`: relative directories inside the snapshot.
+- `saved_resource_path(snapshot_root, rel_path) -> str | None` returns the snapshot-relative path of a saved asset when a browser requests a missing sibling of a replayed file.
+
+ArchiveBox loads application hooks from `app.py` or `app/__init__.py`. Use `cards.py` for card and template context, `previewers.py` for file rendering, `viewers.py` for collection viewers, `staticfiles.py` for installed assets and `documents.py` for resolving saved pages.
 
 Application functions are optional. `host` implements
 [`base.host.Host`](abx_plugins/plugins/base/host.py); it supplies configuration,
@@ -116,52 +106,29 @@ authorized records, request handling, and collection CLI command arguments.
 `host.capture_context(request, *, snapshot_id=None, crawl_id=None)` requires
 exactly one ID and checks access before returning `output_dirs` and `tmp_dir`.
 Snapshot context also includes `id`, `url`, `title`, `crawl_id`, and `tags`.
-Collection UIs can stream `host.collection_records(request, after=None, limit=512)`
-(primary-key pages of domain, parent domain, size and archived favicon metadata) and
-`host.outlink_records(request, after=None, limit=32)` (capture directories and saved
-`<plugin>/urls.jsonl` paths), or read `host.domain_records(request, cursor=None, limit=16)`,
-`host.snapshot_records(request, domain=..., after=None, limit=16)`,
-`host.resolve_snapshot_urls(request, urls)`, and
+Collection UIs can read the active snapshot list with `host.collection_records(request,
+after=None, limit=1024)`. Filters select a domain, a capture and its immediate
+relatives, exact URLs, or captures with matching plugin results. The host also
+provides `host.outlink_records(request, ids=...)` for up to 32 captures,
+`host.domain_records(request)` for grouped counts and crawl relationships,
 `host.process_records(request, after=None, ids=(), limit=128)`, and
 `host.group_domains(request, hosts)` (up to 512 names, offline public suffix list). These require a collection
-administrator. Domain pages return registered names, scopes, counts, and an opaque
-cursor; snapshot pages return capture IDs, URLs, domains, output directories,
-parent/child domains, and a primary-key cursor. URL resolution accepts at most 256
-targets. Process pages contain current-machine lifecycle rows, crawl/snapshot/plugin
+administrator. Collection pages use primary-key cursors. Process pages contain current-machine lifecycle rows, crawl/snapshot/plugin
 relationships, recorded interface/local/public IPs, a cursor, and at most 16
 capture directories. Up to 128 tracked IDs refresh completed process metadata.
 The host owns database queries and domain grouping;
 plugins own routes, bounded artifact reads, OS sampling, and rendering.
 
-`networkgraph` registers `/admin/graph/` and uses the vendored Three.js-based
-3d-force-graph 1.80.2 bundle. Metadata streams in 512-row primary-key pages. The
-overview reads saved outlinks from the newest 50,000 captures, in 32-capture
-pages with a 64 KiB read budget per capture. Other captures are available from
-domain selection and expansion. Targets
-are grouped with captured sites by domain. Missing or malformed artifacts leave
-discovery relationships available. Weighted PageRank, Louvain link communities,
-and d3 layout run in a browser worker using vendored libraries. Unlinked sites
-are omitted from the canvas when there are more than 200, but remain searchable.
-W3C, Schema.org, Open Graph and WordPress metadata domains are excluded from nodes and edges.
-XFN profile URLs and Creative Commons license deeds, legal code and badges are
-also excluded from graph relationships. Other pages on those sites remain eligible.
-The graph skips script, stylesheet, and font assets, along with shared CDN
-endpoints, Bootstrap homepage references, and Disqus widget links.
-Nodes use recorded favicons, logarithmic snapshot counts and PageRank. The
-canvas draws up to 850 domains and 1,700 links, prioritizing the selected
-neighborhood. The 3D view lays out
-communities and their members in depth. Dragging a node pulls on springs along
-its links. Nearby nodes sway and settle into new positions for the session.
-Incoming and outgoing links use distinct colors and the same springs. Wheel
-zoom follows the cursor. Hide removes a node and its links until reload.
-Domain selection lazily loads capture details. Neither loading nor layout requires new backend workers,
-models, indexes or hooks.
+`networkgraph` registers `/admin/graph/` and the Graph snapshot list viewer.
+The overview groups domains with Leiden and shows overlapping clusters.
+Domain selection loads capture details. The snapshot view groups incoming
+and outgoing links by domain and distinguishes crawl history, archived
+page links and other indexed references. Layout runs in a browser worker.
 `bandwidth` registers `/admin/bandwidth/` and samples network I/O while the
 dashboard polls. It associates runner hook processes and their descendants with
 socket counters from macOS `nettop` or Linux TCP socket diagnostics. Plugins can
 also supply exact completed download bytes by implementing
-`completed_downloads(stderr) -> list[tuple[hostname, bytes]]` in their presentation
-module. The panel reads bounded tails of recent completed process logs and
+`completed_downloads(stderr) -> list[tuple[hostname, bytes]]` in `downloads.py`. The panel reads bounded tails of recent completed process logs and
 uses these measurements for history in place of socket byte deltas from the
 same plugin. Recorded DNS
 observations label peers when they identify a single site. Ambiguous traffic remains
@@ -177,18 +144,18 @@ background services, models, or migrations. Both stop polling in hidden tabs.
 
 | Function | Return value |
 | --- | --- |
-| `get_urlpatterns(host)` | Native Django URL patterns. |
+| `urls.py` → `urlpatterns` | Native Django URL patterns. |
 | `get_websocket_views(host)` | URL name → ASGI callable `(scope, receive, send)`. |
-| `get_api_routers(host)` | `(prefix, ninja.Router)` pairs. |
+| `api.py` → `routers` | `(prefix, ninja.Router)` pairs. |
 | `get_cli_commands(host)` | Native Click commands mounted at `archivebox plugin <plugin> <command>`. |
-| `get_services(host, config)` | Service dictionaries described below. |
+| `services.py` → `get_services(host, config)` | Service dictionaries described below. |
 | `register_eventbus(bus, config)` | `None`; register handlers, services or middleware on the supplied native `abxbus.EventBus`. |
 | `wrap_asgi(application, config)` | ASGI callable; wrap the complete host application, or return it unchanged when disabled. |
 | `enter_operation(name, config, *, attributes)` | Context manager for host work outside the bus, including scheduler passes and CLI commands; receives existing Process identity. |
 | `get_subprocess_env(config)` | Environment mapping for a child Process, captured within the active operation; disabled plugins return `{}`. |
 | `read_snapshot_inventory(snapshot_dir, *, verify=False)` | `None` when absent, otherwise `{path: {size, hash, is_dir}}`; invalid inventories raise `ValueError`. |
 
-`app.py` may export `AppConfig`, a native Django `AppConfig` subclass with a unique
+`apps.py` may export `AppConfig`, a native Django `AppConfig` subclass with a unique
 label. The host installs it at startup; models, migrations, management commands,
 and `ready()` use standard Django behavior. Register signals and logging filters
 there. App registration is independent of hook enable flags.
@@ -214,7 +181,7 @@ An `AppConfig` may implement synchronous `shutdown() -> None` to flush or close
 resources during HTTP worker shutdown. It runs off the event loop; failures are
 logged without skipping other apps. Disabled apps must keep cleanup a no-op.
 
-An `app_module` may export synchronous `register_eventbus(bus, config) -> None`
+The plugin’s `app.py` may export synchronous `register_eventbus(bus, config) -> None`
 to attach native `bus.on(...)` handlers, services or `bus.middlewares`. ArchiveBox
 calls it once before dispatch on each crawl, binary-resolution and install bus,
 using the operation's resolved config, including applicable crawl/persona and
@@ -224,7 +191,7 @@ Use `load_config(..., global_config=config, environ={})` to preserve host-resolv
 settings. Registration errors fail the operation; the host owns bus teardown.
 Process-wide initialization must tolerate multiple bus registrations.
 
-An `app_module` may export synchronous `wrap_asgi(application, config)`. ArchiveBox
+The plugin’s `app.py` may export synchronous `wrap_asgi(application, config)`. ArchiveBox
 calls it once per HTTP worker after Django setup, with resolved machine/collection
 configuration. Wrappers compose in catalog order (first plugin outermost), around
 HTTP and WebSocket dispatch, including request-body reads, response streaming and
@@ -234,7 +201,7 @@ disabled plugins return the original callable before importing optional runtime
 dependencies. Registration errors fail startup. This hook does not wrap individual
 views or create a second Django middleware stack.
 
-An `app_module` may export `enter_operation(name, config, *, attributes)` returning
+The plugin’s `app.py` may export `enter_operation(name, config, *, attributes)` returning
 a synchronous context manager. ArchiveBox enters it around finite CLI commands,
 scheduler/importer iterations and background deletion. Existing Process UUID,
 parent UUID, process/worker types and any known crawl UUID are passed as attributes.
@@ -243,8 +210,7 @@ errors and clean up on exit; idle waits remain outside the operation.
 
 ArchiveBox's `workers.runner.create_bus(config=..., **bus_options)` registers
 apps immediately; crawl runners defer registration until their config is loaded.
-Standalone abx-dl does not call these application hooks. No separate EventBus
-metadata is needed beyond `app_module`. See the [Sentry app](abx_plugins/plugins/sentry/app.py)
+Standalone abx-dl does not call these application hooks. See the [Sentry app](abx_plugins/plugins/sentry/app.py)
 for an opt-in example; plugins must not import ArchiveBox or abx-dl.
 
 Call `abx_plugins.plugins.base.django.register_webhooks(model, *, events=None, status_events=None)`
@@ -263,14 +229,16 @@ Optional fields: `ready() -> bool`, `bind: (host, port)`, `process_name`,
 `templates/<slot>.html` contributes UI through `{% plugin_ui slot %}`;
 `{% plugin_ui plugin slot %}` selects one plugin. Collection slots: `navigation`,
 `add`, `importers_actions`, `importer_sessions`, `snapshot_head`,
-`admin_archive_results_cards`, `admin_environment_cards`.
+`admin_archive_results_cards`, `admin_machine_cards`, `admin_storage_cards`,
+`admin_network_cards`, `admin_environment_cards`.
 Output slots: `icon`, `card`, `full`. Static assets stay inside the plugin.
 Templates and `template_context` receive the existing context, including Django
 models and `request` when supplied by the view.
 
 ### Candidate-scoped search
 
-A search provider registers `search` and `flush` in `config.json > commands`.
+A search provider supplies `search` and `flush`. Several aliases can share
+an executable, for example `"search": ["search.py", "search"]`.
 It can also register `"search_candidates": ["search.py", "search_candidates"]`
 to evaluate content predicates against an authorized page of snapshot IDs.
 For indexed providers ArchiveBox sends snapshot IDs. A provider declaring
@@ -280,7 +248,7 @@ URLs. Each candidate includes its authorized snapshot path under `archive_root`.
 File, byte and wall-clock budgets are shared across the query. A scanner must
 treat an incomplete read as unknown, including in a connected stream.
 
-An indexed provider's optional `app_module.search_word_hits(word, *, environ, timeout)`
+An indexed provider's optional `app.search_word_hits(word, *, environ, timeout)`
 can return a bounded, ranked iterable of confirmed snapshot IDs for a lowercase
 word. This avoids launching a command for a single cheap index lookup. It must
 honor the supplied timeout, use the resolved environment, and require no archive
@@ -371,8 +339,7 @@ of its default example snapshot at desktop, tablet, and mobile sizes. The market
 automatically uses `snapshot-view-<plugin-name>-<profile>.png` (underscores become
 hyphens). Enabled plugins with visible output templates must appear in the gallery.
 
-For a plugin that needs a different source, add `"screenshot": "screenshot.json"`
-to its `config.json` and keep the recipe beside it:
+Place the gallery capture recipe in `screenshot.json` beside `config.json`:
 
 ```json
 {
@@ -394,9 +361,9 @@ Set `"enabled": true` to include an optional plugin in the default capture.
 Ordinary plugins need no recipe.
 
 The yt-dlp example uses a public HTML video demo so its gallery does not depend on
-YouTube allowing anonymous CI downloads. TLSNotary uses the small Example Domain
-response so the gallery can show a complete verified proof within its normal
-response-size budget. Both still require real successful captures.
+YouTube allowing anonymous CI downloads. TLSNotary uses the [ArchiveBox test
+page](https://archivebox.io/tests/) so the entire response fits within the
+proof size limit. Both require successful captures.
 
 Recipes travel in the plugin package. Neither website needs a plugin allowlist,
 and adding an example requires no workflow changes or separate screenshot job.
@@ -495,15 +462,15 @@ State/OS:
 Lifecycle:
 
 - optional binary preflight can run before crawl setup, but hook scripts also resolve declared binaries through shared config helpers when run directly
-- `on_CrawlSetup__*` runs before snapshot extraction; background setup hooks use their first stdout line as readiness and emit no stdout JSONL records
+- `on_CrawlSetup__*` runs before snapshot extraction; background hooks signal readiness with a flushed `{"type":"Process","status":"ready"}` record
 - Extension setup hooks can publish `CRAWL_DIR/chrome/extensions/<name>.extension.json` with `name`, matching installed `version`, and a prepared `unpacked_path`. Chrome uses that copy only when the installed extension is selected and enabled; setup must leave the shared package cache unchanged.
 - Plugins whose snapshot hook owns the extension lifecycle may set `x-chrome-extension-load: on-demand` in `config.json`. Chrome keeps the installed extension available and enables CDP extension loading, but the hook loads and unloads it around each capture.
-- `on_Snapshot__*` runs once per snapshot; background hooks use their first stdout line as readiness and then may emit `ArchiveResult`, `Snapshot`, and `Tag` records only
+- `on_Snapshot__*` runs at its numbered position by default. Background hooks use the same readiness record. Hooks can emit `ArchiveResult`, `Snapshot`, and `Tag` records.
 - Chrome owns the shared download directory for its lifetime and uses unique download GUIDs. Snapshot hooks observe their own downloads without changing that shared policy; a slow export must not block another snapshot. SingleFile separately serializes its temporary extension-profile changes.
 - Papers download starts after DOM capture and overlaps article parsing.
 - Offline article parsers run after live browser hooks and cleanup so parsing saved HTML does not keep a large renderer resident alongside another DOM.
 - PDF parsers settle background downloads before scanning saved documents, just like hashes settle producers before building the final manifest. Live DOM outlink extraction runs before that cleanup.
-- Final-file consumers may declare `wait_for_background_cleanup: true` to flush and stop snapshot monitors before reading their outputs. Place these hooks after all capture hooks. Direct callers must finish and clean up producers before invoking them.
+- Final-file consumers may set `hooks.<action>.run` to `"all"` to flush and stop snapshot monitors before reading their outputs. Place these hooks after all capture hooks. Direct callers must finish and clean up producers before invoking them.
 
 State:
 
@@ -529,15 +496,15 @@ identity; consumers may ignore them. `autotag/analysis.json` retains its existin
 
 Semantics:
 
-- `stdout`: for background hooks, the first line is the readiness boundary; hook JSONL records may follow
+- `stdout`: background hooks flush a `Process` record with `status: "ready"` when dependents can proceed
 - `stderr`: diagnostics/logging
 - exit `0`: succeeded, noresults, or skipped
 - exit non-zero: failed
 
 Rules:
 
-- `on_CrawlSetup__*` hooks should communicate only through side effects such as files, sockets, long-lived processes, or the background readiness stdout line, not stdout JSONL records
-- `on_Snapshot__*` hooks should not emit `Machine`, `Process`, or `Binary` records
+- `on_CrawlSetup__*` hooks should communicate only through side effects such as files, sockets, long-lived processes, or the background readiness record
+- `on_Snapshot__*` hooks can emit `Process` with `status: "ready"` for background readiness. Leave `Machine` and `Binary` records to the runner
 
 ### Base plugin utilities
 
@@ -557,7 +524,7 @@ from abx_plugins.plugins.base.utils import (
 - `emit_snapshot_record(record)` — emit `{"type":"Snapshot",...}` JSONL to stdout
 - `write_text_atomic(path, content)` — write file atomically (temp + rename)
 - `find_html_source(snap_dir, ...)` — locate HTML from sibling plugins
-- `has_staticfile_output(staticfile_dir="../staticfile")` / `hasStaticFileOutput()` — check for a successful staticfile download; pending or failed downloads do not suppress other extractors
+- `staticfile/utils.py` and `staticfile/utils.js` provide `has_staticfile_output()` and `hasStaticFileOutput()` to check for a successful download. Pending or failed downloads do not suppress other extractors.
 - `is_non_html_document(navigation_path="../chrome/navigation.json")` / `isNonHtmlDocument()` — let HTML-only hooks skip a known non-HTML browser document. Chrome navigation records `document.contentType` before post-navigation hooks run; HTML and XHTML remain eligible. Missing, failed, or older navigation records leave extraction enabled. This does not depend on staticfile completion.
 - `enforce_lib_permissions()` — lock down `ABXPKG_LIB_DIR` so snapshot hooks can read/execute but not write
 
@@ -602,10 +569,10 @@ from abx_plugins.plugins.base.testing import (
   - status `skipped` only if config prevented execution (e.g. `YTDLP_ENABLED=False`)
   - status `failed` if any hard dependencies are missing/invalid (e.g. chrome), if the process exited non-0 / raised an unexpected exception, or for navigation, missing-control and invalid-content errors
   - return a short, meaningful `output_str` e.g. the page title, mimetype, return status code, or the relative path of the primary output file produced like `output.pdf` or `0 modals closed` or `The Page Title Verbatim` or `favicon.io` or `Not a git URL`
-  - define execution order solely using lexicographic sort order of hook filenames
+  - declare prerequisites with `after` and saved files with `inputs`. The runner orders ready hooks by number and then by name
   - use bg hooks for either short-lived tasks that can run in parallel, or long-lived tasks that run for the whole duration of the snapshot and get killed for cleanup/final output at the end
   - treat `bg` vs `fg` as the only programmatic hook distinction; words like `daemon` and `finite` in hook filenames are human hints only
-  - bg hooks must emit their first stdout line only after they are ready for the next hook to launch; move non-ready startup diagnostics to stderr
+  - background hooks emit the readiness record when the next hook can launch. Write startup diagnostics to stderr.
   - bg hooks that depend on other bg hook outputs must implement their own waiters internally + check that inputs are truly ready and not just that the files are present, because they may be spawned in parallel/before the earlier one's outputs are actually ready and race. e.g. html/artifact generation should usually be fg so that later bg parsing hooks can safely depend on it being finished and not just part of the file being present
   - use rich_click for cli arg parsing with a uv file header when hooks are written in python. do not depend on archivebox or django, try to only depend on chrome or the output files of other plugins instead of importing code from them. the one exception is to always use chrome_utils.js as the interface for anything involving chrome.
 
@@ -614,8 +581,8 @@ from abx_plugins.plugins.base.testing import (
 
 Hooks emit plain JSONL records to stdout. The current hook families and records are:
 
-- `on_CrawlSetup__*` → background readiness line only, no stdout JSONL records
-- `on_Snapshot__*` → background readiness line when applicable, then `ArchiveResult`, `Snapshot`, `Tag`
+- `on_CrawlSetup__*` → background readiness record only
+- `on_Snapshot__*` → background readiness record when applicable, then `ArchiveResult`, `Snapshot`, `Tag`
 
 `abx-dl` and ArchiveBox map those records into their own internal event systems. Binary request events are produced from plugin config and handled by `abxpkg`, not by plugin hook scripts. Plugins do not need to know or emit any bus envelope format.
 
@@ -648,9 +615,12 @@ never substitutes an incidental page or iframe. Original captures are unchanged.
 
 The bounded reader currently supports `indexes/index.cdx` or concatenated-gzip `index.cdx.gz`, ZIP-stored gzip
 WARC members, and SHA-256 `recordDigest` entries. It checks selected-record digest,
-gzip CRC, WARC integrity, HTTP status and HTML MIME type. Revisit records, encoded HTTP bodies, missing matching responses and unsupported/corrupt captures yield no
-input, without fetching the live site. Limits: 256 MiB archive, 1024 ZIP members,
-8 MiB index, 16 MiB compressed record/individual ZIP metadata read, 32 MiB expanded
-record/decoded HTML, with a cooperative 10-second processing deadline. Extractors
+gzip CRC, WARC integrity, HTTP status and HTML MIME type. A redirect stored as a
+WARC revisit can supply its own `Location` header. The final HTML must come from
+a full response. Encoded HTTP bodies, missing matching responses and unsupported
+or corrupt captures yield no input, without fetching the live site. The reader
+limits archives to 256 MiB and 1024 ZIP members, indexes to 8 MiB, compressed
+records and individual ZIP metadata reads to 16 MiB, and expanded records and
+decoded HTML to 32 MiB. It uses a cooperative 10-second deadline. Extractors
 retain their existing overall timeouts. A consumer-local hidden input file avoids
 races between extractors and does not modify the archived WACZ.

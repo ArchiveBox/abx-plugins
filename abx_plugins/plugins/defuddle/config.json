@@ -1,23 +1,19 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "defuddle",
   "title": "Defuddle",
   "description": "Extract cleaned article HTML, text, and metadata from archived HTML using Defuddle.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "2.7 s",
     "output_size": "47 KB",
     "error_rate": "0%"
   },
-  "required_plugins": [
-    "dom"
-  ],
-  "required_plugin_fallbacks": {
-    "dom": "archivewebpage"
-  },
-  "wait_for_background_cleanup": true,
+  "hooks": {"defuddle": {"run": "all"}},
   "required_binaries": [
+    {
+      "name": "{NODE_BINARY}",
+      "binproviders": "env,node",
+      "min_version": "22.12.0"
+    },
     {
       "name": "{DEFUDDLE_BINARY}",
       "binproviders": "env,pnpm",
@@ -31,15 +27,38 @@
           "version": "0.19.13"
         }
       }
+    },
+    {
+      "name": "linkedom",
+      "binproviders": "env,pnpm",
+      "min_version": "0.18.13",
+      "postinstall_scripts": false,
+      "overrides": {
+        "env": {
+          "library_names": ["linkedom"]
+        },
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/linkedom",
+          "install_args": ["linkedom@0.18.13"],
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/linkedom/node_modules/linkedom/cjs/index.js",
+          "version": "0.18.13"
+        }
+      }
     }
   ],
   "output_mimetypes": [
+    "application/ld+json",
     "text/html",
     "text/plain",
     "text/markdown",
     "application/json"
   ],
   "properties": {
+    "NODE_BINARY": {
+      "type": "string",
+      "default": "node",
+      "description": "Path to Node.js binary"
+    },
     "DEFUDDLE_ENABLED": {
       "type": "boolean",
       "default": true,
@@ -86,9 +105,12 @@
   },
   "category": "text",
   "display_order": 30,
-  "snapshot_article": true,
+  "snapshot_files": true,
   "snapshot_output_group": "article_text",
   "snapshot_output_order": 1,
-  "snapshot_html_replay": true,
-  "snapshot_html_replay_order": 4
+  "default_output_path": "content.html",
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 5, "encodingFormat": "text/html"},
+    {"@type": "Article", "name": "article", "position": 0}
+  ]
 }

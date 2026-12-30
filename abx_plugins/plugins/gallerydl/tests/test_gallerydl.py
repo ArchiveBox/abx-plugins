@@ -164,6 +164,30 @@ def test_handles_non_gallery_url():
         assert result_json["output_str"] == "No gallery found", result_json
 
 
+def test_staticfile_present_skips(
+    tmp_path,
+    real_staticfile_output,
+    local_staticfile_urls,
+):
+    """A static file must not match a successful gallerydl search."""
+    url = local_staticfile_urls["json"]
+    snapshot = real_staticfile_output(tmp_path, url, "gallerydl-static")
+    output = snapshot / "gallerydl"
+    output.mkdir()
+    result = subprocess.run(
+        [str(GALLERYDL_HOOK), "--url", url],
+        cwd=output,
+        env={**os.environ, "SNAP_DIR": str(snapshot)},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "noresults", record
+    assert record["output_str"] == "staticfile already handled"
+
+
 def test_config_save_gallery_dl_false_skips(tmp_path):
     """Report a skipped capture without installing gallery-dl."""
     lib = tmp_path / "lib"
@@ -297,11 +321,15 @@ def test_real_gallery_url(httpserver):
         b"\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
         b"\xff\xda\x00\x08\x01\x01\x00\x00?\x00\x2a\xcf\xff\xd9"
     )
-    httpserver.expect_request(image_path).respond_with_data(
+    httpserver.expect_request(
+        image_path,
+        headers={"Cookie": "color=blue"},
+    ).respond_with_data(
         image_bytes,
         content_type="image/jpeg",
+        headers={"Set-Cookie": "color=green; Path=/"},
     )
-    gallery_url = httpserver.url_for(image_path)
+    gallery_url = httpserver.url_for(image_path).replace("localhost", "127.0.0.1")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir = Path(tmpdir)
@@ -309,10 +337,10 @@ def test_real_gallery_url(httpserver):
         env["GALLERYDL_TIMEOUT"] = "60"
         env["GALLERYDL_BINARY"] = binary_path
         env["SNAP_DIR"] = str(tmpdir)
-        env["DATA_DIR"] = str(tmpdir.parent)
-        cache = tmpdir / "cache/users/reader/plugins"
-        env["PLUGIN_CACHE_DIR"] = str(cache)
-
+        jar = "# Netscape HTTP Cookie File\n127.0.0.1\tFALSE\t/\tFALSE\t2145916800\tcolor\tblue\n"
+        cookies = tmpdir / "cookies.txt"
+        cookies.write_text(jar)
+        env["GALLERYDL_COOKIES_FILE"] = str(cookies)
         start_time = time.time()
         result = subprocess.run(
             [str(GALLERYDL_HOOK), "--url", gallery_url],
@@ -355,38 +383,9 @@ def test_real_gallery_url(httpserver):
             in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
         ]
         assert image_files, tmpdir
-        entries = list((cache / "gallerydl").glob("*.json"))
-        assert len(entries) == 1
-        original = entries[0].read_bytes()
-        count = len(httpserver.log)
-        assert count > 0
-        env["CACHE_CANDIDATES"] = json.dumps(
-            [{"snapdir": tmpdir.name, "url": gallery_url}],
-        )
-        for name in ("recent", "forever", "expired"):
-            env["GALLERYDL_CACHE_TTL"] = "-1" if name == "forever" else "7776000"
-            if name == "forever":
-                os.utime(entries[0], (1, 1))
-            snap = tmpdir / name
-            snap.mkdir()
-            repeat = subprocess.run(
-                [str(GALLERYDL_HOOK), "--url", gallery_url],
-                cwd=snap,
-                capture_output=True,
-                text=True,
-                env={**env, "SNAP_DIR": str(snap)},
-                timeout=90,
-            )
-            assert repeat.returncode == 0, repeat.stderr
-            record = parse_jsonl_output(repeat.stdout)
-            assert record is not None, repeat.stdout
-            assert record["status"] == "succeeded"
-            assert (snap / record["output_str"]).read_bytes() == image_bytes
-            if name != "expired":
-                assert len(httpserver.log) == count
-                assert entries[0].read_bytes() == original
-            else:
-                assert len(httpserver.log) > count
+        assert output_path.read_bytes() == image_bytes
+        assert httpserver.log
+        assert cookies.read_text() == jar
         print(
             f"Successfully extracted {len(image_files)} image(s) in {elapsed_time:.2f}s",
         )

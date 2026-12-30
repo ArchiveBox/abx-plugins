@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -25,14 +25,14 @@ def format_tags(value, *, style):
         not isinstance(value, dict)
         or set(value) != {"tags"}
         or not isinstance(value["tags"], list)
-        or len(value["tags"]) > 12
+        or len(value["tags"]) > 8
         or any(
             not isinstance(tag, str) or not tag.strip() or len(tag) > 100
             for tag in value["tags"]
         )
     ):
         raise ValueError(
-            "OpenCode tags must be a JSON object containing up to 12 nonempty tag names of at most 100 characters.",
+            "OpenCode tags must be a JSON object containing up to 8 nonempty tag names of at most 100 characters.",
         )
     formatted = []
     for tag in value["tags"]:
@@ -122,7 +122,10 @@ def main():
     )
     for record in records:
         emit_tag_record(**record)
-    emit_archive_result_record("succeeded", "autotag/tags.jsonl")
+    if records:
+        emit_archive_result_record("succeeded", "autotag/tags.jsonl")
+    else:
+        emit_archive_result_record("noresults", "No tags suggested.")
 
 
 if __name__ == "__main__":

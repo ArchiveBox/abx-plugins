@@ -30,7 +30,7 @@ Uncompressed size: 481981 bytes.
 SHA256: `7a1ce8abd0549a72be7c469a1e6333e366eff6ba1b71ff04c082ea3eef118db2`.
 No account cookies or authentication were supplied. The public response includes
 the text post and public comments. Its post metadata has `is_self=true`,
-`is_video=false`, and no `media_metadata`; the real downloader reported
+`is_video=false`, and no `media_metadata`; yt-dlp reported
 `ERROR: [Reddit] 1k11yw5: No media found`.
 Native `--load-pages` replays this response through the actual Reddit extractor.
 
@@ -96,7 +96,7 @@ Native `--load-pages` exercises the actual AmazonStore extractor using this
 recorded script. HLS masters, variants, media segments and thumbnails are fetched
 from the actual public media CDN. The regression requires all five MP4 outputs,
 original metadata, meaningful durations, audio/video streams, and complete real
-FFmpeg decoding. Without HLS format extraction, the downloader concatenates four
+FFmpeg decoding. Without HLS format extraction, yt-dlp concatenates four
 variant playlists as if they were media fragments and FFmpeg rejects the result.
 
 `substack-json-script-newsletter.html.gz` and

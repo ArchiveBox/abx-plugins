@@ -488,6 +488,24 @@ class TestResponsesWithChrome:
                     "type": "ArchiveResult",
                     "status": "succeeded",
                     "output_str": expected_output,
+                    "output_json": {
+                        "@context": "https://schema.org",
+                        "@graph": [
+                            {
+                                "@type": "MediaObject",
+                                "name": "html",
+                                "position": 3,
+                                "contentUrl": Path(main_record["path"]).as_posix(),
+                                "encodingFormat": "text/html",
+                            },
+                            {
+                                "@type": "CreativeWork",
+                                "name": "thumbnail",
+                                "position": 4,
+                                "contentUrl": Path(main_record["path"]).as_posix(),
+                            },
+                        ],
+                    },
                 }, archive_result
 
     def test_chrome_loss_keeps_recorder_alive_until_owner_shutdown(

@@ -356,10 +356,32 @@ def test_hook_receives_cli_args(tmp_path):
             "type": "ArchiveResult",
             "status": "succeeded",
             "output_str": f"0.0MB {source_hash[:12]}",
+            "output_json": {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "DataDownload",
+                        "name": "file_inventory",
+                        "position": 0,
+                        "contentUrl": "hashes.json",
+                    },
+                ],
+            },
         },
     ]
     hashes = json.loads((output_dir / "hashes.json").read_text())
     assert hashes["files"][0]["hash"] == source_hash
+
+    from abx_plugins.plugins.hashes.app import read_snapshot_inventory
+
+    inventory = read_snapshot_inventory(snap_dir, verify=True)
+    assert inventory is not None
+    assert inventory["source.txt"]["hash"] == source_hash
+    # A linked completion marker remains readable by the owner.
+    marker = output_dir / "hashes.sha256"
+    target = marker.rename(tmp_path / marker.name)
+    marker.symlink_to(target)
+    assert read_snapshot_inventory(snap_dir, verify=True) == inventory
 
 
 if __name__ == "__main__":
@@ -374,6 +396,14 @@ def test_hashes_include_chrome_evidence_but_not_profiles_or_session_markers(tmp_
     }
     # Cross multiple batches in reverse lexical order. Thread completion
     # order must never change the root hash or the manifest ordering.
+    retained.update(
+        {
+            "wget/hashes/index.html": "hashes",
+            "wget/opentimestamps/index.html": "timestamps",
+        },
+    )
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(tmp_path / "pipe")
     retained.update({f"responses/{i}.txt": str(i) for i in reversed(range(68))})
     excluded = {
         "chrome/browser.json": '{"ready": true}',

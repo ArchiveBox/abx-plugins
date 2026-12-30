@@ -28,4 +28,4 @@ def test_no_telegram_output(tmp_path, enabled, status):
     record = parse_jsonl_output(result.stdout)
     assert record is not None, result.stdout
     assert record["status"] == status
-    assert not (tmp_path / "telegram/telegram.json").exists()
+    assert not (tmp_path / "telegram/SocialMediaPosting.jsonld").exists()

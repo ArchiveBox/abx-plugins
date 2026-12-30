@@ -1,19 +1,13 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "email",
   "title": "Email",
   "description": "Read saved email messages, .eml exports and expanded Gmail conversations.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
-  "required_plugins": [
-    "dom",
-    "responses"
-  ],
-  "wait_for_background_cleanup": true,
+  "hooks": {"email": {"run": "all"}},
   "output_mimetypes": [
     "application/json"
   ],
   "properties": {
+    "NODE_BINARY": {"type": "string", "default": "node", "description": "Path to Node.js binary"},
     "EMAIL_ENABLED": {
       "type": "boolean",
       "default": true,
@@ -26,10 +20,12 @@
   "default_output_path": "email.json",
   "card_interactive": true,
   "required_binaries": [
+    {"name": "{NODE_BINARY}", "binproviders": "env,node,apt,brew", "min_version": "22.12.0", "overrides": {"apt": {"install_args": ["nodejs"]}}},
     {
       "name": "postal-mime",
       "binproviders": "env,pnpm",
-      "min_version": "4.2.1",
+      "min_version": "4.3.1",
+      "min_release_age": 0.5,
       "postinstall_scripts": false,
       "overrides": {
         "env": {
@@ -40,17 +36,19 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime",
           "install_args": [
-            "postal-mime@4.2.1"
+            "postal-mime@4.3.1"
           ],
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/postal-mime/node_modules/postal-mime/dist/cjs/postal-mime.js",
-          "version": "4.2.1"
+          "version": "4.3.1",
+          "min_release_age": 0.5
         }
       }
     },
     {
       "name": "node-html-parser",
       "binproviders": "env,pnpm",
-      "min_version": "9.0.15",
+      "min_version": "9.0.23",
+      "min_release_age": 4,
       "postinstall_scripts": false,
       "overrides": {
         "env": {
@@ -61,13 +59,13 @@
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser",
           "install_args": [
-            "node-html-parser@9.0.15"
+            "node-html-parser@9.0.23"
           ],
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser/node_modules/node-html-parser/dist/index.cjs",
-          "version": "9.0.15"
+          "version": "9.0.23",
+          "min_release_age": 4
         }
       }
     }
-  ],
-  "snapshot_display_name": "Email"
+  ]
 }

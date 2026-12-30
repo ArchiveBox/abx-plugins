@@ -11,7 +11,7 @@ from threading import Thread
 
 import pytest
 
-from abx_plugins.plugins.base.utils import read_snapshot_source_text
+from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 from abx_plugins.plugins.parse_rss_urls.parse_rss_test_helpers import parse_rss_urls_env
 
 

@@ -1,0 +1,106 @@
+{% extends "admin/base.html" %}
+{% load static snapshot_search_field %}
+{% block title %}Peers{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{{ admin_url }}">Home</a> &rsaquo; Peers</div>{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<link rel="stylesheet" href="{% static 'django_search_query_input/field.css' %}">
+<link rel="stylesheet" href="{% static 'search/field.css' %}">
+<script defer src="{% static 'search/field.js' %}"></script>
+<script defer src="{% static 'django_search_query_input/field.js' %}"></script>
+<style>{{ stylesheet|safe }}</style>
+{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<div id="peers" data-edit="{{ user.is_superuser|yesno:'true,false' }}">
+{% csrf_token %}
+<main id="overview">
+<div class="heading"><div><h1 class="flex">Peers <span class="beta">BETA</span></h1><p>Connect to other archive servers and choose which snapshots to share.</p></div>
+<div class="peerActions"><button class="primary" data-action="connect"><i data-i="plus"></i>Connect by URL</button></div></div>
+<div class="layout"><div class="panel" id="lists">
+<table id="peerTable" aria-label="Peers">
+<thead><tr><th scope="col">Peer</th>
+<th scope="col" id="statusHeading" aria-sort="ascending"><button id="sortStatus" title="Sort by status">Status <i data-i="shareArrow"></i></button></th>
+<th scope="col">Access</th><th scope="col">Actions</th></tr></thead>
+<tbody id="peerRows"></tbody>
+</table></div>
+<aside class="panel">
+<div class="asideHead">
+<svg class="art" viewBox="0 0 145 110" aria-hidden="true">
+<defs><pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r=".8" fill="#ba8499" opacity=".35" stroke="none"/></pattern></defs>
+<rect x="0" width="145" height="110" fill="url(#dots)" stroke="none"/>
+<g stroke="#ba7792" stroke-dasharray="3 3"><path d="M8 68 71 34 126 64M40 88 113 48M52 38 126 81M74 73v20"/></g>
+<g fill="#fff9fa" stroke="#b96786"><circle cx="14" cy="65" r="4"/><circle cx="122" cy="62" r="4"/><circle cx="40" cy="88" r="4"/><circle cx="113" cy="48" r="4"/><circle cx="74" cy="93" r="4"/></g>
+<g stroke="#a84469" stroke-linejoin="round" stroke-width="1.3"><g id="rack"><path fill="#fff6f8" d="m46 56 28-15 28 15-28 15z"/><path fill="#ecc0d0" d="M46 56v10l28 15V71Z"/><path fill="#d78ca7" d="M74 71v10l28-15V56Z"/><path d="m51 63 10 5m5 2 1 .6m19-.6 10-5" stroke="#862447" stroke-width="2"/></g><use href="#rack" y="-13"/><use href="#rack" y="-26"/></g>
+</svg>
+<p>Your server</p>
+<div class="localName">
+  <strong id="myId">{{ initial.id }}</strong>
+  <button data-action="rename" class="plain" title="Edit server name" aria-label="Edit server name"><i data-i="pencil"></i></button>
+  <input hidden id="hostname" aria-label="Server hostname" value="{{ initial.id }}" maxlength="253" placeholder="{{ initial.id }}"
+    pattern="[a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(?:[.][a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*" spellcheck="false" autocomplete="off" autocapitalize="none">
+  <button data-action="done" class="plain confirmName" title="Done" aria-label="Done"><i data-i="check"></i></button>
+  <button data-action="copy" class="plain" aria-label="Copy server ID" title="Copy server ID"><i data-i="copy"></i></button>
+</div><span class="sub">ArchiveBox {{ initial.version }}</span></div>
+<div class="section"><h2>Advertising</h2><p class="lead">Choose where other servers can find you.</p>
+<div class="block" hidden id="localhost"><i data-i="server"></i><div class="grow"><h3>Localhost</h3></div></div>
+<div class="block"><i data-i="wifi"></i><div class="grow"><h3>On the local network</h3></div><button aria-label="Advertise on the local network" class="toggle" role="switch" aria-checked="true" data-action="advertise" data-index="0"></button></div>
+<div class="block" id="tailnet">
+  <i data-i="tailscale"></i><div class="grow"><h3>On your tailnet</h3></div>
+  <button aria-label="Advertise on your tailnet" class="toggle" role="switch" aria-checked="false" data-action="advertise" data-index="2"></button>
+  <a hidden href="https://archivebox.io/guide/tailscale" target="_blank" rel="noopener noreferrer" aria-label="Set up Tailscale" aria-describedby="tailnetTip">
+    <span role="tooltip" id="tailnetTip">No tailnet detected. Set up Tailscale ↗</span>
+  </a>
+</div>
+<div class="block"><i data-i="globe"></i><div class="grow"><h3>Across the internet</h3></div><button aria-label="Advertise across the internet" class="toggle" role="switch" aria-checked="false" data-action="advertise" data-index="1"></button></div>
+<p id="notice" role="alert"></p></div>
+<p class="section" id="peerIdentity">Servers use anonymous IDs and no data is shared by default. Choose specific peers to share content with on the left.</p>
+</aside></div>
+</main>
+<div hidden class="addresses" id="peerAddressTip" role="tooltip"></div>
+<template id="shareField">{% with search_field_assets_in_head=True %}{% search_field name="folder_query" field_id="share-query" plugin_search=True %}{% endwith %}</template>
+<template id="urlForm">
+  <div id="peerType" role="tablist" aria-label="Peer type">
+    {% for name, tab in peer_types.items %}
+    <button type="button" role="tab" id="peer-{{ name }}" value="{{ name }}"
+            aria-controls="{{ tab.1 }}"
+            aria-selected="{{ forloop.first|yesno:'true,false' }}" tabindex="{{ forloop.first|yesno:'0,-1' }}">{{ tab.0 }}</button>
+    {% endfor %}
+  </div>
+  <div id="browsertrixFields" role="tabpanel" aria-labelledby="peer-browsertrix" hidden>
+    <label class="field">Browsertrix gallery or organization URL<input type="url" id="browsertrixUrl" value="{{ browsertrix_url }}" required></label>
+    <label class="field">Access token (optional)<input type="password" id="browsertrixToken" autocomplete="off"></label>
+    <div id="browsertrixResults" hidden>
+      <label class="field">Collection<select id="browsertrixCollection"></select></label>
+    </div>
+  </div>
+  <div id="linkwardenFields" role="tabpanel" aria-labelledby="peer-linkwarden" hidden>
+    <label class="field">Linkwarden server or collection URL<input type="url" id="linkwardenUrl" required></label>
+    <label class="field">Access token (optional)<input type="password" id="linkwardenToken" autocomplete="off"></label>
+  </div>
+  <div id="kiwixFields" role="tabpanel" aria-labelledby="peer-kiwix" hidden>
+    <label class="field">Kiwix server URL<input type="url" id="kiwixUrl" required></label>
+    <label class="field">Find collections<input type="text" id="kiwixQuery" placeholder="Wikipedia"></label>
+    <div id="kiwixResults" hidden>
+      <label class="field">Collection<select id="kiwixBook"></select></label>
+      <p id="kiwixName"></p>
+    </div>
+  </div>
+  <div id="trackerChoices" role="tabpanel" hidden>
+    <label class="field">Tracker<select id="trackerChoice" required></select></label>
+    <p id="trackerHint"></p>
+  </div>
+  <div id="nativeFields" role="tabpanel" aria-labelledby="peer-archivebox"><p>Enter the address of the ArchiveBox server you want to connect to.</p>
+  <label class="field">Server URL<input type="url" id="serverUrl" placeholder="https://demo.archivebox.io" required>
+    <small>Use the full URL, including the port if needed.</small></label></div>
+  <div id="trackerFields" role="tabpanel" aria-labelledby="peer-bittorrent" hidden>
+    <label class="field">Tracker announce URL<input type="url" id="trackerUrl" placeholder="http://bt1.archive.org:6969/announce" required></label>
+    <label class="field">Catalog URL (Torznab or Kiwix, optional)<input type="url" id="catalogUrl" placeholder="https://"></label>
+    <label class="field">Torznab API key (optional)<input type="password" id="catalogKey" autocomplete="off"></label>
+  </div>
+</template>
+<dialog closedby="any" id="modal" aria-labelledby="modal-title"></dialog><div role="status" id="toast"></div>
+{{ peer_icons|json_script:"peer-icons" }}
+{{ initial|json_script:"peer-data" }}
+<script>{{ script|safe }}</script>
+</div>
+{% endblock %}

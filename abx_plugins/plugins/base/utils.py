@@ -2,10 +2,9 @@
 
 Provides common helpers used across multiple plugins:
 - Typed config loading from `config.json` with `x-aliases` and `x-fallback`
-- JSONL record emission (archive results, binary requests, installed binaries)
+- JSONL record emission (archive results, installed binaries)
 - Atomic file writing (`write_text_atomic`, `write_file_atomic`)
 - HTML source discovery (`find_html_source`)
-- Sibling plugin output checking (`has_staticfile_output`)
 
 Import directly via the package path::
 
@@ -23,10 +22,13 @@ import mmap
 import re
 from html.parser import HTMLParser
 import os
+import shutil
 import stat
 import sys
 import tempfile
-from urllib.parse import quote, unquote, urldefrag, urljoin, urlparse, urlsplit
+import time
+from types import GenericAlias
+from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
 from collections.abc import Iterator, Mapping, MutableMapping
 from contextlib import ExitStack
 from functools import lru_cache
@@ -86,30 +88,6 @@ def _parse_config_value(value: str) -> Any:
         return value
 
 
-def parse_extra_hook_args(args: list[str]) -> dict[str, Any]:
-    """Parse unknown Click hook args, accepting both JSON and plain strings."""
-    parsed: dict[str, Any] = {}
-    idx = 0
-    while idx < len(args):
-        arg = str(args[idx])
-        idx += 1
-        if not arg.startswith("--"):
-            continue
-
-        if "=" in arg:
-            raw_key, raw_value = arg[2:].split("=", 1)
-        else:
-            raw_key = arg[2:]
-            if idx < len(args) and not str(args[idx]).startswith("--"):
-                raw_value = str(args[idx])
-                idx += 1
-            else:
-                raw_value = "true"
-
-        parsed[raw_key.replace("-", "_")] = _parse_config_value(raw_value)
-    return parsed
-
-
 def _schema_types(prop: Mapping[str, Any]) -> set[str]:
     raw_type = prop["type"] if "type" in prop else None
     if isinstance(raw_type, str):
@@ -137,10 +115,17 @@ def _resolve_config_path(
     return Path(config_path).resolve()
 
 
+CONFIG_SCHEMA_DEFAULTS = {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "additionalProperties": False,
+}
+
+
 @lru_cache(maxsize=None)
 def _load_schema(path: Path) -> dict[str, Any]:
     data = json.loads(path.resolve().read_text())
-    return data if isinstance(data, dict) else {}
+    return {**CONFIG_SCHEMA_DEFAULTS, **data} if isinstance(data, dict) else {}
 
 
 def _argv_url() -> str:
@@ -638,6 +623,12 @@ def hydrate_required_binary(
     return cast(dict[str, Any], _hydrate_value(dict(record), config))
 
 
+def _skip_binary_cache(record: Mapping[str, Any], env: Mapping[str, Any]) -> bool:
+    return bool(record.get("no_cache")) or str(
+        env.get("ABXPKG_NO_CACHE", ""),
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+
 def load_required_binary(
     record: Mapping[str, Any],
     *,
@@ -690,7 +681,8 @@ def load_required_binary(
     # original request against the exact executable and this hook's runtime.
     lib_dir = payload.get("ABXPKG_LIB_DIR")
     names = [provider.name for provider in providers]
-    if lib_dir and Path(name).is_absolute() and not hydrated_record.get("no_cache"):
+    no_cache = _skip_binary_cache(hydrated_record, payload)
+    if lib_dir and Path(name).is_absolute() and not no_cache:
         from abxpkg.config import _load_cached_request_projection
 
         cached = _load_cached_request_projection(
@@ -719,24 +711,54 @@ def load_required_binary(
                     mtime=cast(int | None, entry.get("mtime")),
                     euid=cast(int | None, entry.get("loaded_euid")),
                 )
-    return binary.install() if install else binary.load()
+    return (
+        binary.install(no_cache=no_cache) if install else binary.load(no_cache=no_cache)
+    )
 
 
-def _load_required_binary_path(
+def load_required_binary_path(
     record: Mapping[str, Any],
-    payload: Mapping[str, Any],
-) -> str | None:
+    *,
+    environ: Mapping[str, str] | None = None,
+    for_exec: bool = False,
+) -> Path:
+    """Resolve a hydrated request without installing or importing providers on a hit."""
+    env = os.environ if environ is None else environ
+    started = time.monotonic()
+    phase = "cache validation"
     try:
-        loaded = load_required_binary(record, config=payload)
-    except Exception:
-        return None
-    if loaded.loaded_abspath:
-        return str(loaded.loaded_abspath)
-    return None
+        lib = env.get("ABXPKG_LIB_DIR")
+        if lib and not _skip_binary_cache(record, env):
+            from abxpkg.config import _load_cached_request_projection
+
+            cached = _load_cached_request_projection(
+                lib,
+                dict(record),
+                _provider_names(record.get("binproviders")),
+                base_env=env,
+            )
+            if cached:
+                # Config must preserve the launcher. Direct consumers such as
+                # Word2Vec need the actual file to locate adjacent model data.
+                entry, _, target, _ = cached
+                return Path(target if for_exec else str(entry["abspath"]))
+        phase = "provider lookup"
+        return Path(load_required_binary(record, environ=env).loaded_abspath)
+    finally:
+        elapsed = time.monotonic() - started
+        if elapsed > 1:
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "%s %s took %.3fs",
+                record.get("name"),
+                phase,
+                elapsed,
+            )
 
 
 def _schema_properties(schema: Mapping[str, Any]) -> dict[str, Any]:
-    properties = schema["properties"] if "properties" in schema else schema
+    properties = schema.get("properties", {})
     return dict(properties) if isinstance(properties, Mapping) else {}
 
 
@@ -771,9 +793,26 @@ def _hydrate_config_payload(
                 continue
         if payload.get(key) and Path(str(payload[key])).expanduser().exists():
             continue
-        loaded_path = _load_required_binary_path(record, payload)
-        if loaded_path:
-            payload[key] = loaded_path
+        try:
+            # Provider validation compares the caller's environment. Injecting
+            # schema defaults like GIT_BINARY=git invalidates a prepared request.
+            resolved = dict(env)
+            resolved.update(
+                {
+                    k: str(v)
+                    for k, v in payload.items()
+                    if k == "PATH" or k.startswith("ABXPKG_")
+                },
+            )
+            payload[key] = str(
+                load_required_binary_path(
+                    hydrate_required_binary(record, payload),
+                    environ=resolved,
+                ),
+            )
+        except Exception:
+            # Optional binaries are reported by the hook that needs them.
+            continue
 
 
 def _schema_fields(properties: Mapping[str, Any]):
@@ -799,13 +838,13 @@ def _schema_fields(properties: Mapping[str, Any]):
             item_annotation = (
                 annotation_for(items) if isinstance(items, Mapping) else Any
             )
-            return list[item_annotation]
+            return GenericAlias(list, item_annotation)
         if type_name == "object":
             additional = prop.get("additionalProperties")
             value_annotation = (
                 annotation_for(additional) if isinstance(additional, Mapping) else Any
             )
-            return dict[str, value_annotation]
+            return GenericAlias(dict, (str, value_annotation))
         raise ValueError(f"Unsupported config schema type: {type_name!r}")
 
     fields: dict[str, tuple[Any, Any]] = {}
@@ -1441,122 +1480,56 @@ TEXT_SOURCE_MIME_TYPES = {
 }
 
 
-def captured_document_path(base: Path, url: str | None = None) -> Path | None:
-    """Find the raw document for this navigation, retaining HTTP for unrelated URLs."""
-    # HTML deliberately has no staticfile result. Reuse the exact raw response,
-    # not DOM/SingleFile (which can transform feeds or bookmark exports). The
-    # response index is reset for each capture and records only completed bodies.
-    try:
-        navigation = json.loads((base / "chrome/navigation.json").read_text())
-        if (
-            isinstance(navigation, dict)
-            and (
-                url is None
-                or (navigation.get("url") == url and not navigation.get("error"))
-            )
-            and isinstance(navigation.get("finalUrl"), str)
-            and 200 <= navigation.get("status", 0) < 300
+def matches_url(parsed, patterns: list[str]) -> bool | None:
+    """Match an HTTP(S) URL. A leading *. matches the root and subdomains."""
+    host = (parsed.hostname or "").lower().removesuffix(".")
+    path = parsed.path or "/"
+    for pattern in patterns:
+        scheme, sep, target = pattern.partition("://")
+        domain, _, suffix = target.partition("/")
+        domain = domain.lower()
+        if not sep or not domain or scheme not in ("http", "https", "*"):
+            return None
+        if scheme not in ("*", parsed.scheme):
+            continue
+        if domain.startswith("*."):
+            if host != domain[2:] and not host.endswith(domain[1:]):
+                continue
+        elif domain not in ("*", host):
+            continue
+        if suffix in ("", "*") or re.fullmatch(
+            re.escape("/" + suffix).replace(r"\*", ".*"),
+            path,
         ):
-            final_url = urldefrag(navigation["finalUrl"])[0]
-            response_dir = base / "responses"
-            document_paths: set[Path] = set()
-            with (response_dir / "index.jsonl").open() as index:
-                for line in index:
-                    try:
-                        entry = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if not isinstance(entry, dict):
-                        continue
-                    mime_type = str(entry.get("mimeType", "")).split(";", 1)[0].lower()
-                    if (
-                        entry.get("resourceType") == "document"
-                        and entry.get("method") == "GET"
-                        and entry.get("status") == 200
-                        and isinstance(entry.get("url"), str)
-                        and urldefrag(entry.get("url", ""))[0] == final_url
-                        and (
-                            mime_type.startswith("text/")
-                            or mime_type in TEXT_SOURCE_MIME_TYPES
-                        )
-                        and isinstance(entry.get("path"), str)
-                    ):
-                        path = (response_dir / entry["path"]).resolve()
-                        if (
-                            path.is_relative_to(base / "responses" / "all")
-                            and path.is_file()
-                            and path.stat().st_size > 0
-                        ):
-                            # Responses records completed requests in order.
-                            # Use the original top-level document even when a
-                            # viewport change later reloads the same URL.
-                            if entry.get("isMainNavigationResponse") is True:
-                                return path
-                            document_paths.add(path)
-            # Older indexes do not identify frames. Multiple same-URL
-            # documents can include an iframe, so retain HTTP if ambiguous.
-            if len(document_paths) == 1:
-                return document_paths.pop()
-    except (OSError, ValueError, TypeError, KeyError):
-        # Missing/malformed optional capture artifacts retain HTTP fallback.
-        pass
-    return None
+            return True
+    return not patterns
 
 
-def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Path, ...]:
-    """Return imported text and the captured main document's raw text body."""
-    base = Path(snap_dir or os.environ.get("SNAP_DIR") or ".").expanduser().resolve()
-    staticfile_dir = base / "staticfile"
-    paths = set(staticfile_dir.glob("*.txt"))
-    result_file = staticfile_dir / "result.json"
-    metadata = result_file if result_file.is_file() else staticfile_dir / "stdout.log"
-    if metadata.is_file():
-        for line in metadata.read_text(errors="replace").split("\n"):
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if (
-                not isinstance(record, dict)
-                or record.get("type") != "ArchiveResult"
-                or record.get("status") != "succeeded"
-            ):
-                continue
-            content_type = (
-                str(record.get("content_type", "")).split(";", 1)[0].strip().lower()
+def _read_navigation(base: Path, navigation_path: str | None = None) -> dict:
+    """Read the first available navigation output in declared position order."""
+    try:
+        if navigation_path is None:
+            candidates = sorted(
+                (node["position"], directory / node["contentUrl"])
+                for directory, schema in _snapshot_output_dirs(base)
+                for node in schema.get("canonical_outputs", ())
+                if node.get("name") == "navigation" and node.get("contentUrl")
             )
-            output = record.get("output_str")
-            if not isinstance(output, str) or not (
-                content_type.startswith("text/")
-                or content_type in TEXT_SOURCE_MIME_TYPES
-            ):
-                continue
-            # Staticfile reuses the responses-owned body when available. Its
-            # portable result path must still remain inside this snapshot.
-            path = (base / output).resolve()
-            if path.is_relative_to(base):
-                paths.add(path)
-    document = captured_document_path(base)
-    if document:
-        paths.add(document)
-    return tuple(
-        path
-        for path in sorted(paths)
-        if path.resolve().is_relative_to(base)
-        and path.is_file()
-        and path.stat().st_size > 0
-    )
+            path = next((path for _, path in candidates if path.is_file()), None)
+            if path is None:
+                return {}
+        else:
+            path = Path(navigation_path)
+        navigation = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    return navigation if isinstance(navigation, dict) else {}
 
 
 def read_source_navigation(url: str, snap_dir: Path) -> dict:
-    """Use Chrome's navigation result only for the exact requested source."""
-    try:
-        navigation = json.loads((snap_dir / "chrome/navigation.json").read_text())
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(navigation, dict) or navigation.get("url") != url:
-        return {}
-    return navigation
+    """Use a saved navigation result only for the exact requested source."""
+    navigation = _read_navigation(snap_dir)
+    return navigation if navigation.get("url") == url else {}
 
 
 def has_failed_source_navigation(
@@ -1601,42 +1574,6 @@ def has_binary_source_navigation(url: str, snap_dir: Path) -> bool:
         and not mime.startswith("text/")
         and mime not in TEXT_SOURCE_MIME_TYPES
     )
-
-
-def read_snapshot_source_text(
-    url: str,
-    *,
-    snap_dir: Path,
-    timeout: float,
-    user_agent: str,
-) -> str:
-    """Read captured/imported source, with HTTP fallback for standalone parsers.
-
-    Completed navigation is this capture's attempt. Transport or HTTP failures
-    do not authorize a new origin request per parser. Saved/imported text still
-    takes precedence, and a failure for another URL is unrelated.
-    """
-    source_paths = iter_staticfile_text_inputs(snap_dir)
-    if source_paths:
-        return "\n".join(
-            path.read_text(encoding="utf-8", errors="replace") for path in source_paths
-        )
-    file_content = read_file_url_text(url)
-    if file_content is not None:
-        return file_content
-    if not url.startswith(("http://", "https://")):
-        return ""
-    if has_failed_source_navigation(url, snap_dir) or has_binary_source_navigation(
-        url,
-        snap_dir,
-    ):
-        return ""
-
-    import urllib.request
-
-    request = build_request(url, headers={"User-Agent": user_agent})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read().decode("utf-8", errors="replace")
 
 
 # RFC 3986 reserved delimiters plus "%" so existing escapes are not re-encoded.
@@ -1740,8 +1677,7 @@ def read_file_url_text(url: str) -> str | None:
     """Read direct file:// hook input for standalone abx-plugins/abx-dl use.
 
     ArchiveBox validates and blocks user-supplied file URLs before they become
-    crawl work. The plugin package remains a lower-level downloader/parser
-    toolkit, so direct hook invocations are still allowed to parse local files.
+    crawl work. Hooks invoked directly can still parse local files.
     """
     if not url.startswith("file://"):
         return None
@@ -1883,6 +1819,14 @@ def merge_EXTRA_CONTEXT(record: dict[str, Any]) -> dict[str, Any]:
     return {**extra_context, **record}
 
 
+def emit_process_ready(output_str: str = "") -> None:
+    """Allow the next hook to start once this process has initialized."""
+    record = {"type": "Process", "status": "ready"}
+    if output_str:
+        record["output_str"] = output_str
+    print(json.dumps(record), flush=True)
+
+
 def emit_archive_result_record(
     status: str,
     output_str: str,
@@ -1895,28 +1839,39 @@ def emit_archive_result_record(
     }
     if extra:
         record.update(extra)
-    print_and_flush(sys.stdout, json.dumps(merge_EXTRA_CONTEXT(record)))
+    # Bind the catalog's JSON-LD nodes only after the hook chooses its actual
+    # file. A hook with multiple outputs can supply its own ordered graph.
+    if status == "succeeded" and _is_snapshot_hook() and "output_json" not in record:
+        config = Path(sys.argv[0]).resolve().with_name("config.json")
+        if config.is_file() and (schema := _load_schema(config)).get(
+            "canonical_outputs",
+        ):
+            path = output_str.removeprefix(config.parent.name + "/")
+            if schema.get("output_str_type") == "text":
+                path = schema.get("default_output_path")
+            graph = []
+            for node in schema["canonical_outputs"]:
+                url = node.get("contentUrl", path)
+                # Multi-format hooks can return text first while also saving
+                # the declared HTML file. Skip formats disabled for this run.
+                if encoding := node.get("encodingFormat"):
+                    from mimetypes import guess_type
 
-
-def emit_binary_request_record(
-    name: str,
-    binproviders: str,
-    overrides: dict[str, Any] | None = None,
-    min_version: str | None = None,
-    max_version: str | None = None,
-) -> None:
-    """Output BinaryRequest JSONL record for a dependency."""
-    record: dict[str, Any] = {
-        "type": "BinaryRequest",
-        "name": name,
-        "binproviders": binproviders,
-    }
-    if overrides:
-        record["overrides"] = overrides
-    if min_version:
-        record["min_version"] = min_version
-    if max_version:
-        record["max_version"] = max_version
+                    if not url or guess_type(url)[0] != encoding:
+                        url = schema.get("default_output_path")
+                        if (
+                            not url
+                            or guess_type(url)[0] != encoding
+                            or not Path(url).is_file()
+                        ):
+                            continue
+                if url and Path(url).is_file():
+                    graph.append({**node, "contentUrl": url})
+            if graph:
+                record["output_json"] = {
+                    "@context": "https://schema.org",
+                    "@graph": graph,
+                }
     print_and_flush(sys.stdout, json.dumps(merge_EXTRA_CONTEXT(record)))
 
 
@@ -1981,6 +1936,19 @@ def emit_snapshot_record(record: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 
 
+def detach_shared_files(output: Path) -> None:
+    # A retry may rewrite an existing media file or sidecar in place. Give
+    # the downloader its own inode before it can change a previous capture.
+    for path in output.iterdir():
+        if path.is_symlink():
+            path.unlink()
+        elif path.is_file() and path.stat().st_nlink > 1:
+            with tempfile.TemporaryDirectory(dir=output) as temp:
+                private = Path(temp) / path.name
+                shutil.copy2(path, private)
+                private.replace(path)
+
+
 def write_text_atomic(path: Path, text: str) -> None:
     tmp_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     tmp_path.write_text(text, encoding="utf-8")
@@ -1992,32 +1960,35 @@ def write_text_atomic(path: Path, text: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _snapshot_output_dirs(base: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Resolve existing captures from their producer manifests."""
+    # Only inspect producers present in this snapshot. Reading the whole
+    # catalog in every text hook adds many redundant filesystem operations.
+    roots = [
+        Path(value).expanduser()
+        for value in os.environ.get("ABX_PLUGINS_DIR", "").split(os.pathsep)
+        if value
+    ]
+    for directory in sorted(base.glob("*/")):
+        # Older output directories can include a numeric hook-order prefix.
+        name = re.sub(r"^[0-9]+_", "", directory.name)
+        for root in [*reversed(roots), PLUGINS_DIR]:
+            config = root / name / "config.json"
+            if not config.is_file():
+                continue
+            yield directory, _load_schema(config)
+            break
+
+
+def html_output_dirs(base: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Resolve existing HTML captures from their producer manifests."""
+    for directory, schema in _snapshot_output_dirs(base):
+        if schema.get("snapshot_output_group") == "html":
+            yield directory, schema
+
+
 def find_html_source(*, prefer_dom: bool = False) -> str | None:
     """Find HTML content from other extractors in the snapshot directory."""
-    dom_patterns = [
-        "dom/output.html",
-        "*_dom/output.html",
-        "dom/*.html",
-        "*_dom/*.html",
-    ]
-    singlefile_patterns = [
-        "singlefile/singlefile.html",
-        "*_singlefile/singlefile.html",
-        "singlefile/*.html",
-        "*_singlefile/*.html",
-    ]
-    wget_patterns = [
-        "wget/**/*.html",
-        "*_wget/**/*.html",
-        "wget/**/*.htm",
-        "*_wget/**/*.htm",
-    ]
-    search_patterns = [
-        *(dom_patterns if prefer_dom else singlefile_patterns),
-        *(singlefile_patterns if prefer_dom else dom_patterns),
-        *wget_patterns,
-    ]
-
     from concurrent.futures import ThreadPoolExecutor
 
     def provider_export(directory: Path) -> Path | None:
@@ -2035,8 +2006,8 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
         return directory if next(directory.glob("downloads.json"), None) else None
 
     for base in (Path.cwd(), Path.cwd().parent):
-        # Provider exports include virtualized content that the current DOM may
-        # omit (for example Notion tables), so prefer their published HTML.
+        # Provider exports include virtualized content that the current
+        # document may omit, so prefer their published HTML.
         with ThreadPoolExecutor(max_workers=8) as pool:
             exports = pool.map(provider_export, base.glob("*/"))
             providers = sorted(path for path in exports if path is not None)
@@ -2048,10 +2019,30 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
                     and match.stat().st_size
                 ):
                     return str(match)
-        for pattern in search_patterns:
-            for match in base.glob(pattern):
+        sources = []
+        for directory, schema in html_output_dirs(base):
+            default = schema.get("default_output_path")
+            for output in schema.get("canonical_outputs", ()):
+                if output.get("name") != "html":
+                    continue
+                # Crawler inputs are rendered documents without inlined
+                # assets. Prefer them for article extraction, preserving
+                # canonical ordering among other representations.
+                rendered = default and default in schema.get("crawler_output_paths", ())
+                priority = -1 if prefer_dom and rendered else output["position"]
+                sources.append((priority, directory, default))
+        for _, directory, default in sorted(sources):
+            if default:
+                match = directory / default
                 if match.is_file() and match.stat().st_size > 0:
                     return str(match)
+                patterns = ("*.html",)
+            else:
+                patterns = ("**/*.html", "**/*.htm")
+            for pattern in patterns:
+                for match in directory.glob(pattern):
+                    if match.is_file() and match.stat().st_size > 0:
+                        return str(match)
 
     return None
 
@@ -2268,19 +2259,14 @@ def find_article_html_source(url: str = "") -> str | None:
 # ---------------------------------------------------------------------------
 
 
-def is_non_html_document(navigation_path: str = "../chrome/navigation.json") -> bool:
+def is_non_html_document(navigation_path: str | None = None) -> bool:
     """Whether the main response is known to be a non-HTML document.
 
     Navigation records document.contentType before post-navigation hooks run.
     A 2xx attachment may abort browser navigation after its non-HTML response
     headers arrive. Other failed, missing, or older records do not suppress work.
     """
-    try:
-        navigation = json.loads(Path(navigation_path).read_text())
-    except (OSError, ValueError):
-        return False
-    if not isinstance(navigation, dict):
-        return False
+    navigation = _read_navigation(Path(".."), navigation_path)
     if navigation.get("error") and not (
         "ERR_ABORTED" in str(navigation["error"])
         and isinstance(navigation.get("status"), int)
@@ -2292,51 +2278,6 @@ def is_non_html_document(navigation_path: str = "../chrome/navigation.json") -> 
         return False
     mimetype = content_type.split(";", 1)[0].strip().lower()
     return "/" in mimetype and mimetype not in ("text/html", "application/xhtml+xml")
-
-
-def has_staticfile_output(staticfile_dir: str = "../staticfile") -> bool:
-    """Read portable completion metadata, or legacy logs from older captures."""
-    sf_dir = Path(staticfile_dir)
-    if not sf_dir.exists():
-        return False
-    result_path = sf_dir / "result.json"
-    if result_path.exists():
-        try:
-            result = json.loads(result_path.read_text())
-            if (
-                not isinstance(result, dict)
-                or result.get("type") != "ArchiveResult"
-                or result.get("status") != "succeeded"
-                or not isinstance(result.get("output_str"), str)
-                or Path(result["output_str"]).is_absolute()
-            ):
-                return False
-            snapshot = sf_dir.parent.resolve()
-            output = (snapshot / result["output_str"]).resolve()
-            return (
-                output.is_relative_to(snapshot)
-                and output.is_file()
-                and output.stat().st_size > 0
-            )
-        except (ValueError, OSError):
-            return False
-    stdout_log = sf_dir / "stdout.log"
-    if not stdout_log.exists():
-        return False
-    for line in stdout_log.read_text(errors="ignore").splitlines():
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if (
-            record.get("type") == "ArchiveResult"
-            and record.get("status") == "succeeded"
-        ):
-            return True
-    return False
 
 
 # ---------------------------------------------------------------------------

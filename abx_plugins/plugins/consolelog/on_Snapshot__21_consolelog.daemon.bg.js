@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -26,18 +26,17 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
+  writeFileAtomic,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
 // Import chrome-specific utilities from chrome_utils.js
 const {
   connectToPage,
-  resolvePuppeteerModule,
   waitForNavigationComplete,
 } = require("../chrome/chrome_utils.js");
-const puppeteer = resolvePuppeteerModule();
 
-const PLUGIN_NAME = "consolelog";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -53,6 +52,8 @@ let browser = null;
 let page = null;
 let errorCount = 0;
 let warningCount = 0;
+let outputStarted = false;
+let writeFailure = null;
 let shuttingDown = false;
 const pendingConsoleWrites = new Set();
 let lastProgressLine = "";
@@ -115,16 +116,19 @@ async function setupListeners() {
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const timeout = getEnvInt("CONSOLELOG_TIMEOUT", 30) * 1000;
 
-  try {
-    fs.unlinkSync(outputPath);
-  } catch (error) {}
+  function saveEntry(entry) {
+    // Preserve the previous capture until this session produces a record.
+    const line = JSON.stringify(entry) + "\n";
+    if (outputStarted) fs.appendFileSync(outputPath, line);
+    else writeFileAtomic(outputPath, line);
+    outputStarted = true;
+  }
 
   // Connect to Chrome page using shared utility
   const { browser, page } = await connectToPage({
     captureResponseBodies: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
-    puppeteer,
   });
 
   // Set up listeners that write directly to file
@@ -139,7 +143,7 @@ async function setupListeners() {
           args: await serializeArgs(msg.args()),
           location: msg.location(),
         };
-        fs.appendFileSync(outputPath, JSON.stringify(logEntry) + "\n");
+        saveEntry(logEntry);
         if (msgType === "warning" || msgType === "warn") {
           warningCount += 1;
           emitProgress();
@@ -148,7 +152,7 @@ async function setupListeners() {
           emitProgress();
         }
       } catch (e) {
-        // Ignore errors
+        writeFailure ||= e;
       }
     })();
     pendingConsoleWrites.add(write);
@@ -163,11 +167,11 @@ async function setupListeners() {
         text: error.message,
         stack: error.stack || "",
       };
-      fs.appendFileSync(outputPath, JSON.stringify(logEntry) + "\n");
+      saveEntry(logEntry);
       errorCount += 1;
       emitProgress();
     } catch (e) {
-      // Ignore
+      writeFailure ||= e;
     }
   });
 
@@ -181,11 +185,11 @@ async function setupListeners() {
         error: failure ? failure.errorText : "Unknown error",
         url: request.url(),
       };
-      fs.appendFileSync(outputPath, JSON.stringify(logEntry) + "\n");
+      saveEntry(logEntry);
       errorCount += 1;
       emitProgress();
     } catch (e) {
-      // Ignore
+      writeFailure ||= e;
     }
   });
 
@@ -219,14 +223,18 @@ async function handleShutdown(signal) {
       // The tab may already be closed during crawl shutdown.
     }
   }
-  await Promise.allSettled([...pendingConsoleWrites]);
+  await Promise.allSettled(pendingConsoleWrites);
   if (browser) {
     try {
       browser.disconnect();
     } catch (e) {}
   }
-  await emitResult("succeeded");
-  process.exit(0);
+  if (writeFailure) await emitResult("failed", writeFailure.message);
+  else {
+    if (!outputStarted) writeFileAtomic(path.join(OUTPUT_DIR, OUTPUT_FILE), "");
+    await emitResult("succeeded");
+  }
+  process.exit(writeFailure ? 1 : 0);
 }
 
 async function main() {
@@ -249,7 +257,7 @@ async function main() {
     const connection = await setupListeners();
     browser = connection.browser;
     page = connection.page;
-    console.log("consolelog listener attached");
+    emitProcessReady("consolelog listener attached");
     emitProgress();
 
     // Register signal handlers for graceful shutdown

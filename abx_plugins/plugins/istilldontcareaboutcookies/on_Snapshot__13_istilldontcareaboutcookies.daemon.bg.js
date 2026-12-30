@@ -21,6 +21,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -81,27 +82,13 @@ function formatPopupCount(count) {
 
 async function countHiddenCookiePopups(page) {
   return page.evaluate((selectors) => {
+    // A selector list deduplicates elements matching several rules.
     let hidden = 0;
-
-    for (const selector of selectors) {
-      try {
-        const elements = document.querySelectorAll(selector);
-        for (const el of elements) {
-          const style = window.getComputedStyle(el);
-          const rect = el.getBoundingClientRect();
-          const isHidden =
-            style.display === "none" ||
-            style.visibility === "hidden" ||
-            style.opacity === "0" ||
-            rect.width === 0 ||
-            rect.height === 0;
-          if (isHidden) {
-            hidden += 1;
-          }
-        }
-      } catch (error) {}
+    for (const el of document.querySelectorAll(selectors.join(","))) {
+      const rect = el.getBoundingClientRect();
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ||
+          !rect.width || !rect.height) hidden++;
     }
-
     return hidden;
   }, COOKIE_SELECTORS);
 }
@@ -137,7 +124,7 @@ async function main() {
   function emitProgress(line) {
     if (line && line !== lastProgressLine) {
       lastProgressLine = line;
-      console.log(line);
+      console.error(line);
     }
   }
 
@@ -179,11 +166,12 @@ async function main() {
     browser = connection.browser;
     page = connection.page;
 
-    // Snapshot background hooks must emit stdout once their page observer is
+    // Snapshot background hooks signal readiness once their page observer is
     // attached so the scheduler can advance to the navigation/extraction hooks
     // they are meant to observe. Waiting for navigation before this line
     // deadlocks the hook order: navigation cannot happen until readiness is
     // published, but readiness was waiting for navigation to happen first.
+    emitProcessReady("popup observer attached");
     emitProgress(formatPopupCount(0));
 
     try {

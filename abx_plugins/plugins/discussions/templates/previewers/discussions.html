@@ -1,0 +1,29 @@
+{% load core_tags static %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Discussions</title><style>body{--width:860px;--accent:#176858}article+article{border-top:1px solid #ddd;padding-top:1rem;margin-top:1rem}</style></head><body>
+{% with title="Discussions" standalone=True %}{% plugin_ui "jsonld" "document" %}{% endwith %}
+{% plugin_ui "jsonld" "sources" as sources_list %}
+{% snapshot_results snapshot sources_list as captures %}
+<script>
+render(async data=>{
+  const modules=window.archiveboxThreadModules || {};
+  const [{discussions},{preview}]=await Promise.all([
+    import(modules.posts || "{% static 'jsonld/posts.js' %}"),
+    import(modules.discussions || "{% static 'jsonld/discussions.js' %}")
+  ]);
+  // A post and its playable video can be saved by different plugins.
+  // Expose only manifest paths on the snapshot origin, as in the library.
+  const path="{{ output_path_raw|escapejs }}";
+  const files={[path]:data};
+  for (const file of [{% manifest_sources captures sources_list %}]) {
+    const key=file.root ? file.path : file.plugin+'/'+file.path;
+    if (key===path || !/^(image|audio|video)\//.test(file.mime) && !/\/(AudioObject|VideoObject|ItemList)\.jsonld$/.test(key)) continue;
+    const url=savedFile('../'+key.split('/').map(encodeURIComponent).join('/'));
+    files[key]=url;
+  }
+  const source="{{ snapshot.url|escapejs }}";
+  const rows=await discussions(files,undefined,source);
+  for(const row of rows)post.append(preview(row,source,null,files));
+});
+</script></body></html>

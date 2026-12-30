@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -21,9 +21,9 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
-  hasStaticFileOutput,
   isNonHtmlDocument,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 const hookConfig = loadConfig();
@@ -42,7 +42,6 @@ if (!hookConfig.PDF_ENABLED) {
 }
 
 // Extractor metadata
-const PLUGIN_NAME = "pdf";
 const PLUGIN_DIR = path.basename(__dirname);
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
@@ -103,7 +102,7 @@ async function printToPdf(url, timeoutMs) {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("PDF capture started");
+    console.error("PDF capture started");
 
     // Data previews often live in a cross-origin iframe. A frame can
     // navigate or disappear while preparing the print, so keep cleanup
@@ -113,12 +112,15 @@ async function printToPdf(url, timeoutMs) {
     );
 
     // Print to PDF
-    console.log("rendering page to PDF...");
-    await page.pdf({
+    console.error("rendering page to PDF...");
+    const [width, height] = hookConfig.PDF_RESOLUTION.split(",").map(Number);
+    if (!(width > 0 && height > 0)) throw new Error("Invalid PDF_RESOLUTION");
+    const pdf = await page.pdf({
       // Keep rendering on the configured deadline, not Puppeteer's implicit 30s.
       timeout: timeoutMs,
       path: tempOutputPath,
-      format: "A4",
+      width,
+      height,
       printBackground: true,
       margin: {
         top: "0.5in",
@@ -128,13 +130,13 @@ async function printToPdf(url, timeoutMs) {
       },
     });
 
-    fs.renameSync(tempOutputPath, outputPath);
-
-    if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
-      return { success: true, output: OUTPUT_FILE };
-    } else {
-      return { success: false, error: "PDF file not created" };
+    // Keep the prior capture until Chrome returns a complete PDF.
+    if (Buffer.from(pdf.subarray(0, 5)).toString() !== "%PDF-" ||
+        !Buffer.from(pdf.subarray(-1024)).includes("%%EOF")) {
+      return { success: false, error: "Incomplete PDF" };
     }
+    fs.renameSync(tempOutputPath, outputPath);
+    return { success: true, output: OUTPUT_FILE };
   } catch (e) {
     return { success: false, error: `${e.name}: ${e.message}` };
   } finally {
@@ -158,6 +160,7 @@ async function printToPdf(url, timeoutMs) {
       }),
     );
     if (browser) browser.disconnect();
+    fs.rmSync(tempOutputPath, { force: true });
   }
 }
 

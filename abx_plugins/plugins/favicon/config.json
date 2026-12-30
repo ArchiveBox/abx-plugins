@@ -1,16 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "favicon",
   "title": "Favicon",
   "description": "Fetch and save the site favicon or touch icon.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "output_size": "2.8 KB",
     "error_rate": "0%"
   },
-  "required_plugins": [],
-  "required_binaries": [],
   "output_mimetypes": [
     "image/",
     "image/x-icon"
@@ -42,9 +37,9 @@
   "display_order": 20,
   "snapshot_output_group": "metadata",
   "default_output_path": "favicon.ico",
-  "snapshot_list_icon": true,
   "card_hidden": true,
-  "snapshot_thumbnail_cards": [
-    {"archive_result_name": "favicon", "order": 5}
+  "canonical_outputs": [
+    {"@type": "ImageObject", "name": "thumbnail", "position": 5},
+    {"@type": "ImageObject", "name": "list_icon", "position": 0}
   ]
 }

@@ -1,4 +1,4 @@
-"""Integration tests for the CAD/3D asset downloader plugin."""
+"""Integration tests for the caddl plugin."""
 
 import hashlib
 import json

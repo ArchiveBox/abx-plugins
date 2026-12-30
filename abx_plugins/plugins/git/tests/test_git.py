@@ -12,7 +12,6 @@ import socket
 import subprocess
 import tempfile
 import time
-import zipfile
 from pathlib import Path
 import pytest
 
@@ -80,6 +79,22 @@ def test_handles_non_git_url():
         ("https://github.com/topics/python", "Not a git URL"),
         ("https://github.com/orgs/ArchiveBox/repositories", "Not a git URL"),
         (
+            "https://github.com/ArchiveBox/abxpkg/issues",
+            "Is git URL but is not homepage",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg/tree/main",
+            "Is git URL but is not homepage",
+        ),
+        (
+            "https://gitlab.com/gitlab-org/gitlab/-/issues",
+            "Is git URL but is not homepage",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg/blob/main/README.md",
+            "Is git URL but is not homepage",
+        ),
+        (
             "https://wicg.github.io/__archivebox_missing_repository__.git",
             "No git repository found",
         ),
@@ -99,14 +114,68 @@ def test_expected_repository_absence_exits_cleanly(tmp_path, url, message):
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert parse_jsonl_output(result.stdout) == {
-        "type": "ArchiveResult",
-        "status": "noresults",
-        "output_str": message,
-    }
+    expected = {"type": "ArchiveResult", "status": "noresults", "output_str": message}
+    if message == "Is git URL but is not homepage":
+        expected["output_json"] = {"repo_url": "/".join(url.split("/")[:5])}
+    assert parse_jsonl_output(result.stdout) == expected
     assert previous.read_text() == "Preserve the previous capture until replacement.\n"
     if message == "Not a git URL":
         assert not (output / ".git").exists()
+    assert not (output / "repository.zip").exists()
+
+
+@pytest.mark.parametrize(
+    ("url", "homepage"),
+    [
+        (
+            "https://github.com/ArchiveBox/abxpkg#readme",
+            "https://github.com/ArchiveBox/abxpkg",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg?tab=readme-ov-file",
+            "https://github.com/ArchiveBox/abxpkg",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg/",
+            "https://github.com/ArchiveBox/abxpkg",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg.git",
+            "https://github.com/ArchiveBox/abxpkg",
+        ),
+        (
+            "https://github.com/simonw/llm/discussions/2092",
+            "https://github.com/simonw/llm",
+        ),
+        (
+            "https://gitlab.com/gitlab-org/project-templates/express/-/tree/main",
+            "https://gitlab.com/gitlab-org/project-templates/express",
+        ),
+        (
+            "https://bitbucket.org/atlassianlabs/atlassian-oauth-examples/src/master/",
+            "https://bitbucket.org/atlassianlabs/atlassian-oauth-examples",
+        ),
+        ("https://github.com/ArchiveBox", None),
+        ("https://github.com/orgs/ArchiveBox/discussions", None),
+        ("https://gitlab.com/groups/gitlab-org/-/issues", None),
+        ("https://bitbucket.org/atlassian/workspace/repositories/", None),
+    ],
+)
+def test_repository_homepage(tmp_path, url, homepage):
+    result = subprocess.run(
+        [str(GIT_HOOK), "--url", url],
+        cwd=tmp_path,
+        env={**os.environ, "SNAP_DIR": str(tmp_path), "GIT_TERMINAL_PROMPT": "0"},
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record is not None, result.stdout
+    assert record["status"] == "noresults"
+    assert record.get("output_json") == ({"repo_url": homepage} if homepage else None)
+    assert not (tmp_path / "git" / "repository.zip").exists()
 
 
 def test_refused_git_connection_remains_failed(tmp_path):
@@ -159,7 +228,14 @@ def test_denied_https_preserves_acquisition_error_and_previous_output(tmp_path):
     assert previous.read_bytes() == b"Previous complete capture\n"
 
 
-def test_real_git_repo():
+@pytest.mark.parametrize(
+    ("git_url", "clone_any_subpath"),
+    [
+        ("https://github.com/ArchiveBox/abxpkg", False),
+        ("https://github.com/ArchiveBox/abxpkg/issues", True),
+    ],
+)
+def test_real_git_repo(git_url, clone_any_subpath):
     """Test that git can clone a real GitHub repository."""
     git_loaded = install_required_binary_from_config(PLUGIN_DIR, "git")
     assert git_loaded and git_loaded.abspath, "git is required for git plugin tests"
@@ -168,10 +244,9 @@ def test_real_git_repo():
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir = Path(tmpdir)
 
-        # Use a real but small GitHub repository
-        git_url = "https://github.com/ArchiveBox/abxpkg"
-
         env = os.environ.copy()
+        if clone_any_subpath:
+            env["GIT_CLONE_ANY_SUBPATH"] = "True"
         env["GIT_TIMEOUT"] = "120"  # Give it time to clone
         env["GIT_BINARY"] = str(git_loaded.abspath)
         env["SNAP_DIR"] = str(tmpdir)
@@ -224,8 +299,12 @@ def test_real_git_repo():
         print(f"Successfully cloned repository in {elapsed_time:.2f}s")
 
 
-def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_path):
-    """FETCH_HEAD's first branch need not be the remote's default branch."""
+@pytest.mark.parametrize("object_format", ["sha1", "sha256"])
+def test_git_checks_out_remote_default_branch_and_retains_other_branches(
+    tmp_path,
+    object_format,
+):
+    """The remote determines both the object format and the default branch."""
     source = tmp_path / "source.git"
     source.mkdir()
     git = install_required_binary_from_config(PLUGIN_DIR, "git")
@@ -241,7 +320,7 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
             timeout=30,
         ).stdout.strip()
 
-    run("init", "--initial-branch=main")
+    run("init", "--initial-branch=main", f"--object-format={object_format}")
     (source / "branch.txt").write_text("default branch content\n")
     (source / "README.md").write_text("# Default branch documentation\n")
     run("add", "branch.txt", "README.md")
@@ -353,109 +432,3 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
-
-
-def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
-    import json
-
-    url = "https://github.com/example/cache-test"
-    upstream = tmp_path / "upstream"
-    subprocess.run(["git", "init", "-q", upstream], check=True)
-    (upstream / "Readme.MD").write_text("archived bytes")
-    subprocess.run(["git", "-C", upstream, "add", "Readme.MD"], check=True)
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            upstream,
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.com",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qm",
-            "seed",
-        ],
-        check=True,
-    )
-
-    def capture(name, previous, ttl, expected=b"archived bytes"):
-        snap = tmp_path / name
-        snap.mkdir(exist_ok=True)
-        result = subprocess.run(
-            [str(GIT_HOOK), "--url", url + "/blob/main/" + name],
-            cwd=snap,
-            env={
-                **os.environ,
-                "DATA_DIR": str(tmp_path),
-                "PLUGIN_CACHE_DIR": str(tmp_path / "cache/users/reader/plugins"),
-                "SNAP_DIR": str(snap),
-                "GIT_CACHE_TTL": str(ttl),
-                "CACHE_CANDIDATES": json.dumps(
-                    [
-                        {
-                            "snapdir": previous,
-                            "url": url + "/issues/1",
-                            "same_schedule": name == "scheduled",
-                        },
-                    ],
-                ),
-                "GIT_CONFIG_COUNT": "1",
-                "GIT_CONFIG_KEY_0": f"url.{upstream.as_uri()}.insteadOf",
-                "GIT_CONFIG_VALUE_0": url,
-            },
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        assert result.returncode == 0, result.stderr
-        record = parse_jsonl_output(result.stdout)
-        assert record is not None, result.stdout
-        assert record["status"] == "succeeded"
-        assert record and record["output_str"] == "git/repository.zip"
-        assert not (snap / "git/.git").exists()
-        with zipfile.ZipFile(snap / "git/repository.zip") as archive:
-            assert archive.read("Readme.MD") == expected
-            assert ".git/FETCH_HEAD" in archive.namelist()
-        readme = snap / "git" / "README.md"
-        assert readme.read_bytes() == expected
-        assert not readme.is_symlink()
-        return snap / "git"
-
-    source = capture("first", "absent", 60)
-    assert len(list((tmp_path / "cache/users/reader/plugins/git").glob("*.json"))) == 1
-    capture("scheduled", "first", 60)
-    source_zip = source / "repository.zip"
-    original_mtime = source_zip.stat().st_mtime_ns
-    (source / "git.jsonl").write_text("source sidecar")
-    (upstream / "Readme.MD").write_text("fresh bytes")
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            upstream,
-            "-c",
-            "user.name=Test",
-            "-c",
-            "user.email=test@example.com",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qam",
-            "Update README",
-        ],
-        check=True,
-    )
-    for name, previous in [("second", "first"), ("third", "second")]:
-        cached = capture(name, previous, 60) / "repository.zip"
-        assert not cached.is_symlink()
-        assert cached.read_bytes() == source_zip.read_bytes()
-        assert cached.stat().st_mtime_ns == original_mtime
-    capture("third", "first", 0, b"fresh bytes")
-    assert (source / "git.jsonl").read_text() == "source sidecar"
-    os.utime(source_zip, (1, 1))
-    capture("second", "first", 60, b"fresh bytes")
-    assert source_zip.stat().st_mtime == 1
-    capture("forever", "first", -1)

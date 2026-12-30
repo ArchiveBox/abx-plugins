@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -27,7 +27,7 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 
 const fs = require("fs");
 const path = require("path");
-const { loadConfig } = require("../base/utils.js");
+const { loadConfig, emitProcessReady } = require("../base/utils.js");
 
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
@@ -58,7 +58,6 @@ if (!getEnvBool("MODALCLOSER_ENABLED", true)) {
   process.exit(0);
 }
 
-const PLUGIN_NAME = "modalcloser";
 const CHROME_SESSION_DIR = path.join(SNAP_DIR, "chrome");
 
 function sleep(ms) {
@@ -74,7 +73,7 @@ let lastProgressLine = "";
 function emitProgress(line) {
   if (line && line !== lastProgressLine) {
     lastProgressLine = line;
-    console.log(line);
+    console.error(line);
   }
 }
 
@@ -87,15 +86,16 @@ async function closeModals(page) {
     // Provider download hooks temporarily own their CSS confirmation modals.
     if (document.documentElement.dataset.abxDownloadActive === "true") return 0;
     let closed = 0;
+    const visible = el => el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
 
     // Bootstrap 4/5 - use Bootstrap's modal API
     if (typeof bootstrap !== "undefined" && bootstrap.Modal) {
       document.querySelectorAll(".modal.show").forEach((el) => {
         try {
           const modal = bootstrap.Modal.getInstance(el);
-          if (modal) {
+          if (modal && visible(el)) {
             modal.hide();
-            closed++;
+            if (!visible(el)) closed++;
           }
         } catch (e) {}
       });
@@ -104,10 +104,10 @@ async function closeModals(page) {
     // Bootstrap 3 / jQuery - use jQuery modal API
     if (typeof jQuery !== "undefined" && jQuery.fn && jQuery.fn.modal) {
       try {
-        const $modals = jQuery(".modal.in, .modal.show");
+        const $modals = jQuery(".modal.in, .modal.show").filter((_, el) => visible(el));
         if ($modals.length > 0) {
           $modals.modal("hide");
-          closed += $modals.length;
+          closed += $modals.filter((_, el) => !visible(el)).length;
         }
       } catch (e) {}
     }
@@ -136,7 +136,7 @@ async function closeModals(page) {
       if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return;
       try {
         el.click();
-        closed++;
+        if (!visible(el)) closed++;
       } catch (e) {}
     });
 
@@ -165,10 +165,10 @@ async function closeModals(page) {
     // jQuery UI Dialog
     if (typeof jQuery !== "undefined" && jQuery.ui && jQuery.ui.dialog) {
       try {
-        const $dialogs = jQuery(".ui-dialog-content");
+        const $dialogs = jQuery(".ui-dialog-content").filter((_, el) => visible(el));
         if ($dialogs.length > 0) {
           $dialogs.dialog("close");
-          closed += $dialogs.length;
+          closed += $dialogs.filter((_, el) => !visible(el)).length;
         }
       } catch (e) {}
     }
@@ -176,16 +176,22 @@ async function closeModals(page) {
     // SweetAlert2
     if (typeof Swal !== "undefined" && Swal.close) {
       try {
-        Swal.close();
-        closed++;
+        const popup = document.querySelector(".swal2-popup");
+        if (popup && visible(popup)) {
+          Swal.close();
+          if (!visible(popup)) closed++;
+        }
       } catch (e) {}
     }
 
     // SweetAlert 1
     if (typeof swal !== "undefined" && swal.close) {
       try {
-        swal.close();
-        closed++;
+        const popup = document.querySelector(".swal-modal, .sweet-alert");
+        if (popup && visible(popup)) {
+          swal.close();
+          if (!visible(popup)) closed++;
+        }
       } catch (e) {}
     }
 
@@ -327,17 +333,20 @@ async function closeModals(page) {
       } catch (e) {}
     });
 
-    // Remove body scroll lock (common pattern when modals are open)
+    // This observer polls throughout navigation. Clearing layout styles on
+    // every pass moves positioned children and breaks scroll containers even
+    // on pages that never opened a modal. Only release locks after dismissal.
+    if (!closed) return 0;
     try {
-      document.body.style.overflow = "";
-      document.body.style.position = "";
+      if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+      if (document.body.style.position === "fixed") document.body.style.position = "";
       document.body.classList.remove(
         "modal-open",
         "overflow-hidden",
         "no-scroll",
         "scroll-locked"
       );
-      document.documentElement.style.overflow = "";
+      if (document.documentElement.style.overflow === "hidden") document.documentElement.style.overflow = "";
       document.documentElement.classList.remove("overflow-hidden", "no-scroll");
     } catch (e) {}
 
@@ -406,16 +415,17 @@ async function main() {
       const message = dialog.message().substring(0, 100);
       console.error(`Auto-closing dialog: ${type} - "${message}"`);
 
-      // Small delay before accepting (some pages expect a brief pause)
+      // Dismissal must never submit a confirmation or fill a prompt.
       await sleep(dialogDelay * 1000);
       try {
-        await dialog.accept();
+        await dialog.dismiss();
         dialogsClosed++;
         emitProgress(formatClosedCount(dialogsClosed + cssModalsClosed));
       } catch (e) {
         // Dialog may have been dismissed by page
       }
     });
+    emitProcessReady("modal observer attached");
     emitProgress(formatClosedCount(0));
 
     // Poll for CSS modals

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const fs = require("fs");
@@ -122,7 +122,7 @@ async function main() {
     if (resolved.login) {
       console.error("Persona must be logged in to icloud.com");
       return emitArchiveResultRecord(
-        "skipped",
+        "noresults",
         "Persona must be logged in to icloud.com",
       );
     }

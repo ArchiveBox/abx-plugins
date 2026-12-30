@@ -15,13 +15,7 @@ from abx_plugins.plugins.base.testing import (
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PLUGINS_ROOT = REPO_ROOT / "abx_plugins" / "plugins"
-REQUIRED_METADATA_FIELDS = (
-    "title",
-    "description",
-    "required_plugins",
-    "required_binaries",
-    "output_mimetypes",
-)
+REQUIRED_METADATA_FIELDS = ("name", "title", "description")
 
 
 def _iter_plugin_dirs() -> list[Path]:
@@ -75,6 +69,10 @@ def test_every_plugin_has_config_json_with_required_metadata() -> None:
             if field not in config:
                 failures.append(f"{plugin_name}: missing top-level field {field!r}")
 
+        if config.get("name") != plugin_name:
+            failures.append(f"{plugin_name}: 'name' must match the plugin directory")
+        if "snapshot_display_name" in config:
+            failures.append(f"{plugin_name}: use 'title' for the card label")
         title = config.get("title")
         if not _is_non_empty_string(title):
             failures.append(f"{plugin_name}: 'title' must be a non-empty string")
@@ -84,7 +82,7 @@ def test_every_plugin_has_config_json_with_required_metadata() -> None:
             failures.append(f"{plugin_name}: 'description' must be a non-empty string")
 
         for field in ("required_plugins", "output_mimetypes"):
-            value = config.get(field)
+            value = config.get(field, [])
             if not isinstance(value, list):
                 failures.append(f"{plugin_name}: {field!r} must be a list")
                 continue
@@ -93,7 +91,7 @@ def test_every_plugin_has_config_json_with_required_metadata() -> None:
                     f"{plugin_name}: {field!r} must contain only non-empty strings",
                 )
 
-        required_binaries = config.get("required_binaries")
+        required_binaries = config.get("required_binaries", [])
         if not isinstance(required_binaries, list):
             failures.append(f"{plugin_name}: 'required_binaries' must be a list")
         else:
@@ -181,10 +179,21 @@ def test_plugin_settings_categories() -> None:
         assert config["category"] == category, name
 
 
+def test_shazam_and_whosampled_disabled_by_default() -> None:
+    # Users should see what leaves their collection before enabling either lookup.
+    notice = "Sends audio/metadata to 3rd party service to look up music."
+    for name in ("shazam", "whosampled"):
+        config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
+        enabled = config["properties"][f"{name.upper()}_ENABLED"]
+        assert enabled["default"] is False
+        for field in (config, enabled):
+            assert notice in field["description"].splitlines()
+
+
 def test_liteparse_display_name() -> None:
     plugin = PLUGINS_ROOT / "liteparse"
     config = json.loads((plugin / "config.json").read_text())
-    assert config["title"] == config["snapshot_display_name"] == "Liteparse OCR"
+    assert config["title"] == "Liteparse OCR"
     icon = (plugin / "templates/icon.html").read_text()
     assert 'title="Liteparse OCR"' in icon
     assert 'aria-label="Liteparse OCR"' in icon
@@ -209,9 +218,9 @@ def test_directory_cards_open_their_output_folders() -> None:
 def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
     for plugin_dir in _iter_plugin_dirs():
         config = json.loads((plugin_dir / "config.json").read_text())
-        if "screenshot" not in config:
+        if not (plugin_dir / "screenshot.json").is_file():
             continue
-        recipe_path = (plugin_dir / config["screenshot"]).resolve()
+        recipe_path = (plugin_dir / "screenshot.json").resolve()
         assert recipe_path.is_relative_to(plugin_dir.resolve()), plugin_dir.name
         recipe = json.loads(recipe_path.read_text())
         assert recipe.keys() <= {
@@ -279,7 +288,7 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
                 ), recipe_path
         library = recipe.get("library", {})
         for key in ("config_overrides", "folder_config", "homepage_config"):
-            assert library.get(key, {}).keys() <= config["properties"].keys(), (
+            assert library.get(key, {}).keys() <= config.get("properties", {}).keys(), (
                 recipe_path
             )
         if "output_view" in library:
@@ -294,7 +303,7 @@ def test_plugin_screenshot_recipes_reference_real_inputs() -> None:
             )
         if example := recipe.get("settings_example"):
             assert example["feed"] in config["importers"], recipe_path
-            assert example["settings"].keys() <= config["properties"].keys(), (
+            assert example["settings"].keys() <= config.get("properties", {}).keys(), (
                 recipe_path
             )
         if "public_lane" in recipe:
@@ -716,7 +725,7 @@ def test_opencode_provider_schema_reaches_only_declared_hook_consumers() -> None
     manifest = json.loads(schema.read_text())
     assert manifest["title"] == "LLM Provider API Keys"
     assert manifest["hidden"] and manifest["x-auto-run"] is False
-    assert not manifest["required_binaries"] and not list(schema.parent.glob("on_*"))
+    assert "required_binaries" not in manifest and not list(schema.parent.glob("on_*"))
     for plugin, expected in (
         ("browserharness", set(provider_keys)),
         ("stagehand", set(provider_keys)),
@@ -739,13 +748,14 @@ def test_opencode_provider_schema_reaches_only_declared_hook_consumers() -> None
         assert all(config[key] == provider_keys[key] for key in expected), plugin
 
 
-def test_chrome_accepts_system_chromium_and_pins_puppeteer_download() -> None:
+def test_chrome_accepts_system_chromium_and_installs_stable_chrome() -> None:
     binaries = get_hydrated_required_binaries(PLUGINS_ROOT / "chrome", env={})
     chrome = next(item for item in binaries if item["name"] == "chromium")
     assert chrome["binproviders"] == "env,puppeteer"
-    assert chrome["min_version"] and not chrome.get("max_version")
+    # Accept the browser shipped in ArchiveBox 0.9.77 as well as Debian stable.
+    assert chrome["min_version"] == "156.0.0" and not chrome.get("max_version")
     assert chrome["overrides"]["puppeteer"]["install_args"] == [
-        "chrome@159.0.8154.107",
+        "chrome@stable",
         "--install-deps",
     ]
 
@@ -771,3 +781,53 @@ def test_plugins_prefer_compatible_host_binaries() -> None:
                 ):
                     violations.append(f"{label} caps compatible host versions")
     assert not violations, violations
+
+
+def test_plugin_config_omits_redundant_declarations() -> None:
+    for plugin_dir in _iter_plugin_dirs():
+        config = json.loads((plugin_dir / "config.json").read_text())
+        assert (
+            not {"app_module", "presentation_module", "screenshot"} & config.keys()
+        ), plugin_dir
+        for key in (
+            "properties",
+            "required_plugins",
+            "binaries",
+            "required_binaries",
+            "output_mimetypes",
+        ):
+            if key in config:
+                assert config[key], (plugin_dir, key)
+
+
+def test_viewer_without_settings_inherits_only_base_settings() -> None:
+    from abx_plugins.plugins.base.utils import load_config
+
+    base, viewer = (
+        load_config(
+            PLUGINS_ROOT / name / "config.json",
+            environ={},
+            hydrate_binaries=False,
+        )
+        for name in ("base", "vidgrid")
+    )
+    assert "properties" not in json.loads(
+        (PLUGINS_ROOT / "vidgrid/config.json").read_text(),
+    )
+    assert type(viewer).model_fields.keys() == type(base).model_fields.keys()
+
+
+def test_saved_file_consumers_do_not_require_browser_capture() -> None:
+    # These hooks consume saved artifacts from whichever producer the caller
+    # selected, including captures made before this invocation.
+    for name in (
+        "defuddle",
+        "readability",
+        "mercury",
+        "htmltotext",
+        "trafilatura",
+        "pdftoppm",
+    ):
+        config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
+        assert "required_plugins" not in config, name
+        assert not config.get("required_plugin_fallbacks"), name

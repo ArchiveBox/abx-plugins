@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -23,10 +23,10 @@ const {
   parseArgs,
   emitArchiveResultRecord,
   writeFileAtomic,
-  hasStaticFileOutput,
   isNonHtmlDocument,
   hasFailedSourceNavigation,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 const hookConfig = loadConfig();
@@ -39,7 +39,6 @@ if (!getEnvBool("DOM_ENABLED", true)) {
 }
 
 // Extractor metadata
-const PLUGIN_NAME = "dom";
 const PLUGIN_DIR = path.basename(__dirname);
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
@@ -66,7 +65,7 @@ async function dumpDom(url, timeoutMs) {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("DOM extraction started");
+    console.error("DOM extraction started");
 
     // Get the full DOM content
     const domContent = await page.evaluate(() => {

@@ -1,42 +1,297 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Redirects</title>
 <style>
-:root{color-scheme:light;--ink:#202b36;--muted:#64748b;--line:#e2e6eb;--accent:#446b97;--paper:#fff;--bg:#f5f6f8;--http:#326da8;--js:#8b5aa7;--meta:#a56818}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font-family-primary, system-ui, sans-serif)}header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;background:var(--paper);border-bottom:1px solid var(--line)}h1{font-size:17px;margin:0}nav{display:flex;gap:6px;margin-left:auto}nav a{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:white;color:var(--ink);padding:6px 9px;text-decoration:none}nav a:hover{background:#edf2f7}a{color:var(--accent);overflow-wrap:anywhere}main{max-width:1080px;margin:0 auto;padding:24px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:20px}.overview{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}.overview strong{font-size:17px}.badge{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:5px;background:#f1f5f9;padding:2px 7px;font-size:12px;color:#475569}.overview .badge:first-of-type{margin-left:auto}.chain{display:flex;align-items:center;gap:0;overflow-x:auto;padding:12px 0 20px}.node{flex:0 0 clamp(170px,24vw,240px);min-width:0;border:1px solid var(--line);border-top:4px solid #64748b;border-radius:9px;background:#fff;padding:14px}.node.start{border-top-color:#16805b}.node.end{border-top-color:#8b5aa7}.node-label{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}.node a{display:block;font:13px/1.45 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}.edge{flex:0 0 clamp(110px,16vw,180px);min-width:0;align-self:stretch;display:flex;flex-direction:column;justify-content:center;gap:5px;text-align:center;padding:0 8px}.edge-line{position:relative;height:2px;background:#94a3b8;margin:4px -8px}.edge-line::after{content:'';position:absolute;right:0;top:-4px;border-left:8px solid #94a3b8;border-top:5px solid transparent;border-bottom:5px solid transparent}.cause{font-size:12px;font-weight:600}.cause.http{color:var(--http)}.cause.javascript{color:var(--js)}.cause.meta_refresh{color:var(--meta)}.detail{display:block;color:var(--muted);font:11px/1.4 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}.origin{font-size:10px;color:var(--muted)}.muted{color:var(--muted)}@media(max-width:600px){header{padding:10px;gap:8px}nav .label{display:none}nav a{min-width:40px;min-height:40px}main{padding:12px}.panel{padding:14px}.overview .badge:first-of-type{margin-left:0}.chain{flex-direction:column;overflow:visible;padding:0}.node{flex:none;width:100%}.edge{flex:none;width:100%;min-height:88px;align-items:center;padding:8px}.edge-line{height:24px;width:2px;margin:2px}.edge-line::after{right:-4px;top:auto;bottom:0;border-top:8px solid #94a3b8;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:0}.detail{max-width:100%}}
+:root{color-scheme:light;--ink:#202b36;--muted:#64748b;--line:#e2e6eb;--accent:#446b97;--paper:#fff;--bg:#f5f6f8;--http:#326da8;--js:#8b5aa7;--meta:#a56818}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font-family-primary, system-ui, sans-serif)}header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 20px;background:var(--paper);border-bottom:1px solid var(--line)}h1{font-size:17px;margin:0}nav{display:flex;gap:6px;margin-left:auto}nav a{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);border-radius:6px;background:white;color:var(--ink);padding:6px 9px;text-decoration:none}nav a:hover{background:#edf2f7}a{color:var(--accent);overflow-wrap:anywhere}main{max-width:1080px;margin:0 auto;padding:24px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:20px}.overview{display:flex;align-items:center;gap:8px;margin-bottom:16px;flex-wrap:wrap}.overview strong{font-size:17px}.badge{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:5px;background:#f1f5f9;padding:2px 7px;font-size:12px;color:#475569}.overview .badge:first-of-type{margin-left:auto}
+.chain{display:flex;flex-direction:column}
+.node{display:flex;align-items:baseline;gap:6px;min-width:0;border:1px solid var(--line);border-top:4px solid #64748b;border-radius:9px;background:#fff;padding:14px}
+.node.start{border-top-color:#16805b}.node.end{border-top-color:#8b5aa7}
+.node-label{align-self:start;color:var(--muted);font-size:13px}
+.node a{display:block;color:var(--ink);font:13px/1.45 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere;text-decoration:none}
+.node a b{font-weight:600}
+.node a[href]:hover{color:var(--http)}
+.node a .removed{color:#a32938;background:#ffe5e8bf}
+.node a .added{color:#12663f;background:#d9f6e6bf}
+/* A middle URL can gain a part and lose it again on the following hop. */
+.node a .added.removed{color:#a32938}
+.node a .returning{display:inline-block;vertical-align:middle;max-width:100%;margin:1px 0;border:3px solid var(--token-color);border-radius:6px;padding:0 2px;line-height:1.2}
+.edge{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center;padding:8px 0;overflow-wrap:anywhere}
+/* Wrap the exact time above the whole redirect description when they can't share a line. */
+.edge-info{display:flex;width:100%;align-items:baseline;flex-wrap:wrap-reverse;gap:5px 7px;padding:0 14px;font-size:12px}
+.edge-info time{margin-left:auto;text-align:right;overflow-wrap:normal}
+.edge-description{display:flex;align-items:baseline;flex-wrap:wrap;gap:inherit;min-width:0}
+.origin{display:inline-flex;align-items:baseline;gap:5px}
+.cause{font-weight:600}
+.cause.http{color:var(--http)}
+.cause.javascript{color:var(--js)}
+.cause.meta_refresh{color:var(--meta)}
+.edge:first-child .cause,.cause.http,.origin{white-space:nowrap}
+.origin .badge{min-width:0;white-space:normal;font-size:11px;padding:1px 5px}
+.elapsed{white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+  .edge-info{padding:0 4px;font-size:11px;column-gap:5px}
+}
+.edge-line{position:relative;height:24px;width:2px;background:#94a3b8;margin:2px}
+.edge-line::after{content:'';position:absolute;right:-4px;bottom:0;border-top:8px solid #94a3b8;border-left:5px solid transparent;border-right:5px solid transparent}
+/* Even short chains need room for the URL cards and hop details. */
+@media(min-width:900px){
+  /* Share spare width on short chains and keep every arrow inside the card height. */
+  .chain.horizontal{flex-direction:row;padding:8px 0}
+  .horizontal .node{flex:1 1 240px;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:center;padding:10px}
+  .horizontal .edge{flex:1 1 180px;min-width:156px;justify-content:flex-end;align-items:stretch;padding:4px 8px 12px}
+  .horizontal .edge:first-child{min-width:128px}
+  .horizontal .edge-info{padding:0;font-size:11px}
+  .horizontal .edge-description{text-align:left}
+  .horizontal .edge-line{height:2px;width:auto;margin:4px -8px}
+  .horizontal .edge-line::after{right:0;bottom:-4px;border-left:8px solid #94a3b8;border-block:5px solid transparent;border-right:0}
+}
+.detail{display:block;color:var(--muted);font:11px/1.4 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}.origin,.muted{color:var(--muted)}@media(max-width:600px){header{padding:10px;gap:8px}nav .label{display:none}nav a{min-width:40px;min-height:40px}main{padding:12px}.panel{padding:14px min(3vw,14px)}.overview .badge:first-of-type{margin-left:0}}
 </style></head><body>
 <header><h1>{{ plugin_icon }} Redirect Chain</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
 <main id="content"></main>
 <script>
 (() => {
   const output=new URL('{{ output_path|escapejs }}',location.href);output.searchParams.delete('preview');output.searchParams.delete('titlebar');output.hash='';const folder=new URL('./',output);
-  document.getElementById('files').href=folder.href+'?files=1';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+(output.search?'&':'?')+'preview=1&raw=1';
+  document.getElementById('files').href=folder.href+'{{ directory_query|default:"?files=1" }}';document.getElementById('download').href=output.href;document.getElementById('raw').href=output.href+(output.search?'&':'?')+'preview=1&raw=1&previewer=source';
   const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!=null)node.textContent=String(text);if(cls)node.className=cls;return node};
-  const safeLink=(value,label)=>{const a=el('a',label||value);try{const u=new URL(value);if(['https:','http:'].includes(u.protocol)){a.href=u.href;a.target='_blank';a.rel='noopener noreferrer'}}catch{}return a};
+  // Match URL parts in order so an inserted path segment or query parameter
+  // doesn't mark all the unchanged parts after it as changed.
+  const highlightChanges = (before, after) => {
+    if (!before.length || !after.length) return;
+    const lengths = Array.from({length:before.length + 1}, () => new Uint16Array(after.length + 1));
+    for (let i = before.length - 1; i >= 0; i--) {
+      for (let j = after.length - 1; j >= 0; j--) {
+        lengths[i][j] = before[i].key === after[j].key
+          ? 1 + lengths[i+1][j+1] : Math.max(lengths[i+1][j], lengths[i][j+1]);
+      }
+    }
+    let i = 0, j = 0;
+    while (i < before.length || j < after.length) {
+      if (before[i]?.key === after[j]?.key) {
+        i++;
+        j++;
+      } else if (j === after.length || (i < before.length && lengths[i+1][j] >= lengths[i][j+1])) {
+        before[i++].span.classList.add('removed');
+      } else {
+        after[j++].span.classList.add('added');
+      }
+    }
+  };
+  const safeLink = (value, tokens) => {
+    const a = el('a', value);
+    let url;
+    try { url = new URL(value); } catch { return a; }
+    if (!['https:', 'http:'].includes(url.protocol)) return a;
+    a.href = url.href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    // Split the original text so URL normalization doesn't change the displayed spelling.
+    const parts = a.textContent.match(/^(https?:\/\/)([^/?#]*@)?(www\.)?(\[[^\]]+\]|[^:/?#]+)(:\d+)?([^?#]*)(\?[^#]*)?(#.*)?$/i);
+    if (!parts) return a;
+    a.replaceChildren();
+    const [, scheme, user, www, host, port, path, query, hash] = parts;
+    // Bound the comparison table even for URLs with thousands of parameters.
+    const append = (kind, text, separator, parent = a) => {
+      if (!text) return;
+      const pieces = text.split(separator, 129);
+      for (const piece of pieces.length > 128 ? [text] : pieces) {
+        if (!piece) continue;
+        const span = el('span', piece);
+        tokens.push({key:kind + ':' + piece, span});
+        parent.append(span);
+      }
+    };
+    append('scheme', scheme);
+    append('user', user);
+    append('www', www);
+    const domain = el('b');
+    a.append(domain);
+    append('host', host, /(?<=\.)/, domain);
+    append('port', port);
+    append('path', path, /(\/)/);
+    append('query', query, /([?&=])/);
+    append('hash', hash);
+    return a;
+  };
+  // Track how much each escape shrinks, so the outline also fits the raw URL.
+  // Limit repeated decoding work on deeply escaped input.
+  const decode = (text, offsets) => {
+    for (let depth = 0; depth < 8 && text.includes('%'); depth++) {
+      const previous = text;
+      let removed = 0;
+      text = text.replace(/%[c-f][\da-f](?:%[89ab][\da-f]){1,3}|%[\da-f]{2}/gi, (run, index) => {
+        try {
+          const value = decodeURIComponent(run);
+          if (/[\p{Cc}\p{Bidi_Control}]/u.test(value)) return run;
+          const delta = run.length - value.length;
+          offsets?.push([index - removed + value.length, delta]);
+          removed += delta;
+          return value;
+        } catch { return run; }
+      });
+      if (text === previous) break;
+    }
+    return text;
+  };
+  const decodeLink = link => {
+    const changes = [];
+    const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const raw = node.data, decoded = decode(raw);
+      if (raw !== decoded) changes.push({node, raw, decoded});
+    }
+    if (!changes.length) return;
+    const update = () => {
+      const selection = getSelection();
+      const showRaw = link.matches(':hover,:focus,:active') || (!selection.isCollapsed && selection.containsNode(link, true));
+      for (const {node, raw, decoded} of changes) {
+        const text = showRaw ? raw : decoded;
+        if (node.data !== text) node.data = text;
+      }
+    };
+    link.onmouseenter = link.onmouseleave = link.onfocus = link.onblur = update;
+    link.onclick = () => link.focus({preventScroll:true});
+    document.addEventListener('selectionchange', update);
+    update();
+  };
   const parseJsonl=text=>text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).flatMap(line=>{try{return[JSON.parse(line)]}catch{return[]}});
   const typeLabel=type=>({http:['↳','HTTP'],javascript:['⚡','JavaScript / navigation'],meta_refresh:['⏱','Meta refresh']}[type]||['↪',String(type||'Redirect').replaceAll('_',' ')]);const content=document.getElementById('content');
-  const urlNode=(url,label,cls)=>{const node=el('div',null,'node '+(cls||''));node.append(el('span',label,'node-label'));if(url)node.append(safeLink(url,url));else node.append(el('span','Unknown URL','url muted'));return node};
+  const palette = ['#8338ec', '#ca8a04', '#2563eb', '#c026d3', '#0891b2', '#854d0e', '#3730a3', '#ea820b', '#475569', '#a78bfa'];
+  const lastSeen = new Map(), returning = new Set(), steps = [];
+  // Expand from the actual path/query occurrence (the same word may also occur
+  // in the host). An ID inside a nested URL can later return to the outer path.
+  const remember = (step, word, index, limit) => {
+    const previous = lastSeen.get(word);
+    if (previous && step !== previous.step && (step.number > previous.step.number + 1 || limit || previous.limit)) {
+      const {text} = step, other = previous.step.text;
+      const shift = previous.index - index;
+      let start = index, end = index + word.length;
+      while (start > 0 && text[start-1] === other[start-1+shift]) start--;
+      // Stop before the outer query's next "&", even if the other URL also has one.
+      const stop = Math.min(limit || text.length, (previous.limit || other.length) - shift);
+      while (end < stop && text[end] === other[end+shift]) end++;
+      returning.add(text.slice(start, end));
+      returning.add(word);
+    }
+    lastSeen.set(word, {step, index, limit});
+  };
+  const highlightReturning = () => {
+    // A complete destination can also appear embedded in just one other step.
+    for (const {text} of steps) {
+      if (steps.some(step => step.text.includes(text, 1))) returning.add(text);
+    }
+    if (!returning.size) return;
+    const matches = [...returning].sort((a, b) => b.length - a.length);
+    for (const {link, text, offsets} of steps) {
+      const ranges = [];
+      matches.forEach((part, index) => {
+        for (let start = text.indexOf(part); start >= 0; start = text.indexOf(part, start + part.length)) {
+          const end = start + part.length;
+          if (!ranges.some(r => r.start < end && start < r.end)) ranges.push({start, end, index});
+        }
+      });
+      // Wrap from the right so earlier positions stay valid. DOM ranges keep
+      // the original diff colors and hostname emphasis inside a single outline.
+      if (!ranges.length) continue;
+      const raw = pos => offsets.reduceRight((n, [at, delta]) => n >= at ? n + delta : n, pos);
+      for (const {start, end, index} of ranges.sort((a, b) => b.start - a.start)) {
+        const from = raw(start), to = raw(end), range = document.createRange();
+        const walker = document.createTreeWalker(link, NodeFilter.SHOW_TEXT);
+        let offset = 0;
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const next = offset + node.length;
+          if (offset <= from && from < next) range.setStart(node, from - offset);
+          if (to <= next) { range.setEnd(node, to - offset); break; }
+          offset = next;
+        }
+        const mark = el('span', null, 'returning');
+        mark.style.setProperty('--token-color', palette[index % palette.length]);
+        mark.append(range.extractContents());
+        range.insertNode(mark);
+      }
+    }
+  };
+  let previousTokens = [];
+  const urlNode = (url, number, cls) => {
+    const node = el('div', null, 'node ' + cls);
+    const tokens = [];
+    const link = url ? safeLink(url, tokens) : el('span', 'Unknown URL', 'url muted');
+    node.append(el('span', number + '.', 'node-label'), link);
+    const offsets = [], step = {link, number, offsets, text:decode(link.textContent, offsets)};
+    let start = 0;
+    for (const {key, span} of tokens) {
+      const part = decode(span.textContent);
+      if (/^(path|query|hash):/.test(key)) {
+        const limit = /https?:\/\//i.test(part) ? start + part.length : null;
+        for (const match of part.matchAll(/[a-zA-Z0-9]{7,}/g)) remember(step, match[0], start + match.index, limit);
+      }
+      start += part.length;
+    }
+    if (tokens.length) steps.push(step);
+    highlightChanges(previousTokens, tokens);
+    previousTokens = tokens;
+    return node;
+  };
   fetch(output).then(r=>{if(!r.ok)throw new Error(r.status);return r.text()}).then(text=>{
-    const records=parseJsonl(text),initial=records.find(r=>r.type==='initial'),transitions=records.filter(r=>r.type!=='initial'&&r.to_url),start=initial?.to_url||transitions[0]?.from_url,final=transitions.at(-1)?.to_url||start;
+    const records=parseJsonl(text),initial=records.find(r=>r.type==='initial'),transitions=records.filter(r=>r.type!=='initial'&&r.to_url),start=initial?.to_url||transitions[0]?.from_url,final=transitions.at(-1);
     const panel=el('section',null,'panel'),overview=el('div',null,'overview');overview.append(el('strong','🧭 Navigation path'),el('span',transitions.length+' hop'+(transitions.length===1?'':'s'),'badge'));if(transitions.some(r=>r.type==='http'))overview.append(el('span','HTTP','badge'));if(transitions.some(r=>r.type==='javascript'))overview.append(el('span','⚡ Script / navigation','badge'));if(transitions.some(r=>r.type==='meta_refresh'))overview.append(el('span','⏱ Meta','badge'));panel.append(overview);
-    const chain=el('div',null,'chain');
+    // Count only redirects, since the initial navigation also draws an arrow.
+    const chain=el('div',null,transitions.length >= 2 ? 'chain' : 'chain horizontal');
+    let previousDate, previousTime;
     const edgeFor = (record, isInitial = false) => {
-      const info = isInitial ? ['↗', 'Initial navigation'] : typeLabel(record.type);
+      const info = isInitial ? ['↘', 'Initial navigation'] : typeLabel(record.type);
       const edge = el('div', null, 'edge');
-      if (isInitial) edge.append(el('span', record.from_url || 'about:blank', 'origin'));
       const cause = el('span', info[0] + ' ' + info[1], 'cause ' + (record.type || ''));
-      if (record.status) cause.append(el('span', ' ' + record.status, 'badge'));
-      edge.append(cause);
+      if (record.status) cause.append(' ' + record.status);
+      const details = el('div', null, 'edge-info');
+      const description = el('div', null, 'edge-description');
+      description.append(cause);
+      details.append(description);
+      // A script can navigate from a different document than the previous recorded destination.
+      let source;
+      if (record.from_url) {
+        try { source = new URL(record.from_url).hostname; } catch {}
+      }
+      if (source) {
+        const origin = el('span', 'from', 'origin');
+        origin.append(el('span', source, 'badge'));
+        description.append(origin);
+      } else if (isInitial) {
+        description.append(el('span', 'from about:blank', 'origin'));
+      }
+      if (record === final || !final) description.append(el('span', 'to final page', 'muted'));
+      edge.append(details);
       if (record.content) edge.append(el('span', record.content, 'detail'));
-      if (record.timestamp) edge.append(el('time', record.timestamp, 'detail'));
+      const timestamp = Date.parse(record.timestamp);
+      if (record.timestamp) {
+        // The hook writes UTC ISO timestamps, so a date change marks midnight in the capture.
+        const [date, clock] = String(record.timestamp).split('T');
+        const label = clock && date === previousDate ? clock : String(record.timestamp).replace('T', ' ');
+        const time = el('time', isInitial ? label : label.replace(/Z$/, ''), 'detail');
+        time.dateTime = time.title = record.timestamp;
+        const elapsed = timestamp - previousTime;
+        if (elapsed >= 0) {
+          const duration = elapsed < 1000 ? elapsed + 'ms' : elapsed / 1000 + 's';
+          description.append(el('span', 'after ' + duration, 'elapsed'));
+        }
+        details.append(time);
+        previousDate = date;
+      }
+      // A missing timestamp breaks the interval so the next hop never spans two steps.
+      previousTime = timestamp;
       edge.append(el('span', null, 'edge-line'));
       return edge;
     };
-    chain.append(edgeFor(initial || {}, true), urlNode(start, transitions.length ? '1 · Initial page' : '1 · Final page', 'start'));
+    chain.append(edgeFor(initial || {}, true), urlNode(start, 1, 'start'));
     transitions.forEach((record, index) => {
       let destination = record.to_url;
-      try { destination = new URL(record.to_url, record.from_url || start).href; } catch {}
-      chain.append(edgeFor(record), urlNode(destination, (index + 2) + (index === transitions.length - 1 ? ' · Final page' : ' · Redirected page'), index === transitions.length - 1 ? 'end' : ''));
+      if (!/^https?:\/\//i.test(destination)) {
+        try { destination = new URL(record.to_url, record.from_url || start).href; } catch {}
+      }
+      chain.append(edgeFor(record), urlNode(destination, index + 2, record === final ? 'end' : ''));
     });
+    if (transitions.length > 2) highlightReturning();
     panel.append(chain);content.append(panel);
+    chain.querySelectorAll('.node a[href*="%"]').forEach(decodeLink);
   }).catch(()=>content.append(el('div','Unable to read redirect data.','panel muted')));
 })();
 </script></body></html>

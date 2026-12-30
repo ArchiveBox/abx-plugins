@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -18,11 +18,11 @@ from pathlib import Path
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     find_html_source,
-    has_staticfile_output,
     is_non_html_document,
     load_config,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 import rich_click as click
 
@@ -152,10 +152,13 @@ def extract_htmltotext(url: str) -> tuple[str, str]:
 @click.option("--url", required=True, help="URL that was archived")
 def main(url: str):
     """Convert HTML to plain text for search indexing."""
+    if not CONFIG.HTMLTOTEXT_ENABLED:
+        emit_archive_result_record("skipped", "HTMLTOTEXT_ENABLED=False")
+        return
 
     try:
         # Run extraction
-        print("HTML-to-text extraction started", flush=True)
+        print("HTML-to-text extraction started", file=sys.stderr, flush=True)
         status, output = extract_htmltotext(url)
         if status == "failed":
             print(f"ERROR: {output}", file=sys.stderr)

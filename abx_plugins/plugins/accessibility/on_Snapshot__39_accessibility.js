@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -26,14 +26,13 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
-  hasStaticFileOutput,
   isNonHtmlDocument,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 
 // Extractor metadata
-const PLUGIN_NAME = "accessibility";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -63,7 +62,7 @@ async function extractAccessibility(url, timeoutMs) {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("Accessibility extraction started");
+    console.error("Accessibility extraction started");
 
     // Get accessibility snapshot
     const accessibilityTree = await page.accessibility.snapshot({
@@ -189,7 +188,6 @@ async function main() {
     process.exit(1);
   }
 
-  const startTs = new Date();
   let status = "failed";
   let output = null;
   let error = "";
@@ -197,7 +195,7 @@ async function main() {
   try {
     // Check if enabled
     if (!getEnvBool("ACCESSIBILITY_ENABLED", true)) {
-      console.log("Skipping accessibility (ACCESSIBILITY_ENABLED=False)");
+      console.error("Skipping accessibility (ACCESSIBILITY_ENABLED=False)");
       // Output clean JSONL (no RESULT_JSON= prefix)
       emitArchiveResultRecord("skipped", "ACCESSIBILITY_ENABLED=False");
       process.exit(0);
@@ -223,7 +221,7 @@ async function main() {
       output = result.output;
       const headingCount = result.accessibilityData.headings.length;
       const iframeCount = result.accessibilityData.iframes.length;
-      console.log(
+      console.error(
         `Accessibility extracted: ${headingCount} headings, ${iframeCount} iframes`
       );
     } else {
@@ -235,7 +233,6 @@ async function main() {
     status = "failed";
   }
 
-  const endTs = new Date();
 
   if (error) console.error(`ERROR: ${error}`);
 

@@ -42,8 +42,8 @@ EXTENSION_WEBSTORE_ID = "edibdbjcniadpccecjdfdjjppcpchdlm"
 
 def read_hidden_count(process: subprocess.Popen[str]) -> int:
     """Read one production progress event from the snapshot hook."""
-    assert process.stdout is not None
-    line = process.stdout.readline()
+    assert process.stderr is not None
+    line = next((line for line in process.stderr if line[:1].isdigit()), "")
     assert line, "Cookie hook exited without publishing a progress event"
     token = line.partition(" ")[0]
     assert token.isdigit(), f"Invalid cookie-hook progress event: {line!r}"
@@ -191,6 +191,12 @@ def test_snapshot_hook_reports_noresults_on_blank_page(httpserver):
             )
 
             try:
+                assert hook_process.stdout is not None
+                assert json.loads(hook_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "popup observer attached",
+                }
                 assert read_hidden_count(hook_process) == 0
                 navigate = subprocess.run(
                     [
@@ -591,6 +597,12 @@ def test_snapshot_hook_reports_hidden_cookie_popups(httpserver):
             )
 
             try:
+                assert hook_process.stdout is not None
+                assert json.loads(hook_process.stdout.readline()) == {
+                    "type": "Process",
+                    "status": "ready",
+                    "output_str": "popup observer attached",
+                }
                 assert read_hidden_count(hook_process) == 0
                 navigate = subprocess.run(
                     [

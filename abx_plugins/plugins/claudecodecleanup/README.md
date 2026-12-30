@@ -2,28 +2,28 @@
 
 AI-powered deduplication and cleanup plugin. Runs near the end of the snapshot pipeline to analyze all extractor outputs, identify duplicates and redundant files, and keep only the best version of each.
 
-**Default behavior:** Finds groups of similar outputs (e.g. multiple HTML extractions), compares quality, deletes the inferior versions, and writes a detailed report explaining what was removed and why.
+The example prompt asks Claude to identify redundant outputs and explain which files to keep or delete.
 
 ## Dependencies
 
 | Dependency | Provided by | Notes |
 |---|---|---|
 | `claude` CLI | [`claudecode`](../claudecode/) plugin | Must have `CLAUDECODE_ENABLED=true` |
-| `ANTHROPIC_API_KEY` | Environment | Required |
+| `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` | Environment | One required |
 
 ## Configuration
 
-Each variable falls back to the corresponding `CLAUDECODE_*` default if unset.
+The hook skips snapshots without a prompt or Claude Code credentials. Model, timeout and turn limits inherit the corresponding `CLAUDECODE_*` settings.
 
 | Variable | Type | Default | Fallback | Description |
 |---|---|---|---|---|
 | `CLAUDECODECLEANUP_ENABLED` | bool | `false` | — | Enable AI cleanup. |
-| `CLAUDECODECLEANUP_PROMPT` | string | *(see below)* | — | The prompt defining cleanup behavior. |
+| `CLAUDECODECLEANUP_PROMPT` | string | `""` | — | The prompt defining cleanup behavior. |
 | `CLAUDECODECLEANUP_TIMEOUT` | int | `180` | `CLAUDECODE_TIMEOUT` | Timeout in seconds. |
 | `CLAUDECODECLEANUP_MODEL` | string | `sonnet` | `CLAUDECODE_MODEL` | Claude model to use. |
 | `CLAUDECODECLEANUP_MAX_TURNS` | int | `50` | `CLAUDECODE_MAX_TURNS` | Max agentic turns per invocation. |
 
-**Default prompt:**
+**Example prompt**
 > Use the supplied deterministic inventory to select opaque deletion ids for clearly inferior outputs, then return a concise report naming every extractor directory considered, every requested deletion, and every retained duplicate group.
 
 ## Hooks

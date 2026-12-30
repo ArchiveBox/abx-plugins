@@ -12,3 +12,13 @@ def test_bluesky_capture(tmp_path):
         tmp_path / "bluesky" / result["image"][0]["contentUrl"]
     ).stat().st_size > 1000
     assert any(c["interactionStatistic"] for c in result["comment"])
+
+
+def test_reply_permalink(tmp_path):
+    url = "https://bsky.app/profile/isurusbichurus.bsky.social/post/3n5eemyjbm22x"
+    result = capture_public(Path(__file__).resolve().parents[1], tmp_path, url)
+    assert result["author"]["name"] == "@archive.org"
+    reply = result["comment"][0]
+    assert reply["url"] == url
+    assert reply["parentItem"]["@id"] == result["@id"]
+    assert "Any info" in reply["articleBody"]

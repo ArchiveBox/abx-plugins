@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const path = require("path");
@@ -12,6 +12,7 @@ const {
 } = require("../base/utils.js");
 const {
   connectToPage,
+  readNavigatedUrls,
   openExportPage,
   closeExportPage,
   captureBrowserDownloads,
@@ -43,7 +44,11 @@ async function main() {
   if (!getEnvBool("GOOGLEDRIVE_ENABLED", true))
     return emitArchiveResultRecord("skipped", "GOOGLEDRIVE_ENABLED=False");
   if (!url) throw new Error("Missing --url");
-  const id = folderId(url);
+  const snapshotDir = path.resolve(config.SNAP_DIR || ".");
+  // Only a completed redirect for this input can supply the missing share ID.
+  const navigation = readNavigatedUrls(path.join(snapshotDir, "chrome"));
+  const destination = navigation?.[0] === url ? navigation[1] : url;
+  const id = folderId(url) || folderId(destination);
   if (!id)
     return emitArchiveResultRecord(
       "noresults",
@@ -56,7 +61,6 @@ async function main() {
     if (ms <= 0) throw new Error("Provider download deadline exceeded");
     return ms;
   };
-  const snapshotDir = path.resolve(config.SNAP_DIR || ".");
   const { browser, page: sourcePage } = await connectToPage({
     chromeSessionDir: path.join(snapshotDir, "chrome"),
     timeoutMs,

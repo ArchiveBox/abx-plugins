@@ -169,7 +169,7 @@ def test_chrome_config_pins_puppeteer_dependencies() -> None:
 
     assert record["overrides"]["pnpm"]["install_args"] == [
         "@puppeteer/browsers@3.3.3",
-        "puppeteer@26.2.0",
+        "puppeteer@26.3.0",
         # Persona IndexedDB hydration loads these browser scripts from this
         # same managed module root; their exact versions are part of the contract.
         "dexie@4.4.7",

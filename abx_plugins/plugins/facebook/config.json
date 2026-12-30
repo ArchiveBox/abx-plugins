@@ -1,24 +1,13 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "facebook",
   "title": "Facebook",
   "description": "Save Facebook group posts, permalinks and reactions from archived pages as JSON-LD.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_facebook": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "facebook.com",
-        "fb.com"
-      ],
-      "noresults": "No matching facebook URL"
-    }
-  },
+  "urls": [
+    "https://*.facebook.com/*",
+    "https://*.fb.com/*"
+  ],
   "required_plugins": [
-    "dom",
-    "seo"
+    "dom"
   ],
   "output_mimetypes": [
     "application/ld+json",
@@ -33,8 +22,6 @@
   },
   "category": "text",
   "display_order": 240,
-  "required_binaries": [],
-  "snapshot_display_name": "Facebook",
   "snapshot_output_group": "article_text",
-  "default_output_path": "facebook.json"
+  "default_output_path": "SocialMediaPosting.jsonld"
 }

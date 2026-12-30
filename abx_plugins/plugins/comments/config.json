@@ -1,0 +1,23 @@
+{
+  "name": "comments",
+  "title": "Comments",
+  "description": "Save embedded Disqus, Utterances, giscus and WordPress comment threads.",
+  "required_plugins": [
+    "chrome"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "COMMENTS_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save embedded Disqus, Utterances, giscus and WordPress comment threads."
+    }
+  },
+  "category": "text",
+  "display_order": 268,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "SocialMediaPosting.jsonld"
+}

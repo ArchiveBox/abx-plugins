@@ -5,8 +5,19 @@
 
 import os
 import json
+import sys
 from pathlib import Path
 
+from abx_plugins.plugins.base.utils import PROCESS_EXIT_SKIPPED, load_config
+
+config = load_config(hydrate_binaries=False, hydrate_user_agent=False)
+if not config.CLAUDECHROME_ENABLED:
+    print("CLAUDECHROME_ENABLED=False", file=sys.stderr)
+    raise SystemExit(PROCESS_EXIT_SKIPPED)
+for key in ("CLAUDECHROME_PROMPT", "ANTHROPIC_API_KEY"):
+    if not (getattr(config, key) or "").strip():
+        print(f"{key} not set", file=sys.stderr)
+        raise SystemExit(PROCESS_EXIT_SKIPPED)
 
 EXTENSION_NAME = "claudechrome"
 
@@ -19,4 +30,4 @@ manifest_path = Path(metadata["unpacked_path"]) / "manifest.json"
 if not manifest_path.is_file():
     raise RuntimeError(f"Chrome extension manifest was not prepared: {manifest_path}")
 
-print("Claude for Chrome preparation started", flush=True)
+print("Claude for Chrome preparation started", file=sys.stderr, flush=True)

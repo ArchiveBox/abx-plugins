@@ -141,6 +141,10 @@ def test_parser_does_not_retry_failed_capture(
             "type": "ArchiveResult",
             "status": "failed",
             "output_str": recorded["error"],
+            "output_json": {
+                "status": recorded["status"],
+                **({"final_url": url} if isinstance(failure_status, int) else {}),
+            },
         }
         if failure_status == "timeout":
             assert "Navigation timeout" in recorded["error"], recorded

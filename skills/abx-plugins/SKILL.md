@@ -11,13 +11,9 @@ description: Use this when working on ArchiveBox plugin hooks, config schemas, h
 
 ## Shared Rules
 
-- Keep this repo on branch `main`.
-- Use `uv` and `uv run` for Python commands.
-- Do not use system `python`, direct `.venv/bin/python`, or `pip` commands.
-- Use real hook scripts, real installs, real browsers, real subprocesses, real files, and real URLs or `pytest-httpserver`.
-- Do not mock, monkeypatch, fake, simulate, skip, xfail, or weaken tests.
-- Verify JSONL records, exit codes, config hydration, output files, and filesystem side effects.
-- Read `README.md` for the full plugin contract, hook lifecycle, config schema, and test surface.
+Before starting, read and follow the full `AGENTS.md` in this repo’s root.
+
+For related work, see [abx-dl](https://github.com/ArchiveBox/abx-dl/blob/main/skills/abx-dl/SKILL.md) for hook execution, [abxpkg](https://github.com/ArchiveBox/abxpkg/blob/main/skills/abxpkg/SKILL.md) for binaries and [archivebox](https://github.com/ArchiveBox/ArchiveBox/blob/dev/skills/archivebox/SKILL.md) for collection integration.
 
 ## Development Setup
 
@@ -78,5 +74,3 @@ assert plugin_dir.resolve() == Path("abx_plugins/plugins/title").resolve()
 assert hook is not None and hook.is_file()
 PY
 ```
-
-Chrome-specific logic belongs in the Chrome plugin helpers. Plugins inherit config from `required_plugins`; do not duplicate config already provided by dependencies.

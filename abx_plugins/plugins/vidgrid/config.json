@@ -1,15 +1,8 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "vidgrid",
   "title": "Video Grid",
-  "description": "Watch saved videos side by side in a grid with shared playback controls.",
-  "type": "object",
-  "additionalProperties": false,
-  "screenshot": "screenshot.json",
+  "description": "Trying to find a specific video and can't remember the name? Quickly scan through dozens of videos at a time with synced playback and speed controls.",
   "category": "utilities",
   "display_order": 1030,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
-  "x-auto-run": false,
-  "properties": {}
+  "x-auto-run": false
 }

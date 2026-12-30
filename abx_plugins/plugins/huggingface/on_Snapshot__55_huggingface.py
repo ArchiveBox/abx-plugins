@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -101,4 +101,4 @@ def extract(url, api):
 
 
 if __name__ == "__main__":
-    capture(__file__, extract)
+    capture(__file__, extract, filenames={"Dataset": "Dataset.jsonld"})

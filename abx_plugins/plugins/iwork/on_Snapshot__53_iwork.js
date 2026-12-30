@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const fs = require("fs");
@@ -318,10 +318,18 @@ async function main() {
         }
       },
     });
+    // A successful browser download can still contain an error page.
+    for (const download of downloads) {
+      const file = await fs.promises.open(download.filePath, "r");
+      const { buffer, bytesRead } = await file
+        .read(Buffer.alloc(5), 0, 5, 0)
+        .finally(() => file.close());
+      if (!buffer.subarray(0, bytesRead).equals(Buffer.from("%PDF-")))
+        throw new Error("Invalid iWork PDF export");
+    }
     await saveDownloads(path.join(snapshotDir, "iwork"), title, downloads, {
       timeoutMs: remaining(),
     });
-    emitArchiveResultRecord("succeeded", "iwork/downloads.json");
   } finally {
     if (page !== sourcePage)
       await closeExportPage({
@@ -334,6 +342,7 @@ async function main() {
       });
     await browser.disconnect();
   }
+  emitArchiveResultRecord("succeeded", "iwork/downloads.json");
 }
 main().catch((error) => {
   console.error(error.message);

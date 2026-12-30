@@ -1,15 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "app_module": "abx_plugins.plugins.chrome.app",
-  "screenshot": "screenshot.json",
+  "name": "chrome",
   "title": "Chrome",
   "description": "Needed by many other plugins to save high-fidelity archives within a real browser (does not save anything itself).",
-  "type": "object",
-  "additionalProperties": false,
+  "concurrency": 2,
   "performance_impacts": {
     "error_rate": "6.2%"
   },
-  "required_plugins": [],
   "commands": {
     "browser-profile": [
       "browser.py",
@@ -44,7 +40,7 @@
     {
       "name": "abxbus",
       "binproviders": "env,pnpm",
-      "min_version": "2.5.109",
+      "min_version": "2.5.117",
       "min_release_age": 0,
       "overrides": {
         "env": {
@@ -56,11 +52,11 @@
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/abxbus",
           "min_release_age": 0,
           "install_args": [
-            "abxbus@2.5.109"
+            "abxbus@2.5.117"
           ],
           "postinstall_scripts": true,
           "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/abxbus/node_modules/abxbus/dist/cjs/index.js",
-          "version": "2.5.109"
+          "version": "2.5.117"
         }
       }
     },
@@ -82,7 +78,7 @@
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/chrome",
           "install_args": [
             "@puppeteer/browsers@3.3.3",
-            "puppeteer@26.2.0",
+            "puppeteer@26.3.0",
             "dexie@4.4.7",
             "dexie-export-import@4.4.2"
           ],
@@ -95,13 +91,13 @@
     {
       "name": "{CHROME_BINARY}",
       "binproviders": "env,puppeteer",
-      "min_version": "157.0.8103.38",
+      "min_version": "156.0.0",
       "min_release_age": 0,
       "postinstall_scripts": true,
       "overrides": {
         "puppeteer": {
           "install_args": [
-            "chrome@159.0.8154.107",
+            "chrome@stable",
             "--install-deps"
           ]
         },
@@ -172,16 +168,6 @@
       "type": "boolean",
       "default": true,
       "description": "Run Chrome in headless mode"
-    },
-    "PERSONAS_DIR": {
-      "type": "string",
-      "default": "",
-      "description": "Shared Chrome/browser personas root"
-    },
-    "ACTIVE_PERSONA": {
-      "type": "string",
-      "default": "Default",
-      "description": "Active browser persona name"
     },
     "CHROME_SANDBOX": {
       "type": "boolean",
@@ -401,6 +387,23 @@
     }
   },
   "category": "page_setup",
+  "hooks": {
+    "navigate": {
+      "after": [
+        "twocaptcha/Snapshot/twocaptcha"
+      ]
+    }
+  },
+  "canonical_outputs": [
+    {
+      "@type": "DataDownload",
+      "name": "navigation",
+      "position": 0,
+      "contentUrl": "navigation.json"
+    }
+  ],
   "display_order": 10,
-  "snapshot_output_group": "metadata"
+  "snapshot_files": true,
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 0
 }

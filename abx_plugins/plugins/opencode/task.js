@@ -38,9 +38,10 @@ async function runTask({
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "abx-opencode-"));
   const toolsDir = path.join(workspace, ".opencode", "tools");
   fs.mkdirSync(toolsDir, { recursive: true });
-  fs.copyFileSync(
-    path.join(__dirname, "done.js"),
+  // Only the tool source is needed. Node's copyFileSync also calls fchown.
+  fs.writeFileSync(
     path.join(toolsDir, "done.js"),
+    fs.readFileSync(path.join(__dirname, "done.js")),
   );
   Object.assign(config, {
     snapshot: false,
@@ -179,7 +180,13 @@ async function runTask({
                 event.part?.tool === "done" &&
                 event.part.state?.status === "completed"
               ) {
-                finished = true;
+                // A completed tool call only tells us the tool ran. The agent
+                // can also finish a task by explaining why it could not proceed.
+                if (event.part.state.input?.status === "succeeded") {
+                  finished = true;
+                } else {
+                  failure = new Error(messages.at(-1) || "OpenCode task failed");
+                }
                 stop();
               }
             } catch (error) {
@@ -214,7 +221,7 @@ async function runTask({
         );
         child.stdin.end(
           prompt +
-            "\n\nWhen the requested task is complete, summarize the result and call the done tool. If you are unable to complete it, explain why before calling done. Do not end without calling done.",
+            "\n\nWhen the requested task is complete, summarize the result and call the done tool with status succeeded. If you are unable to complete it, explain why and call done with status failed. Do not end without calling done.",
         );
       });
       clearTimeout(timer);

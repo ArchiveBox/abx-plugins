@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -105,8 +105,18 @@ def download(url, destination, remaining, key="", expected_md5="", memento=None)
                     raise ValueError("Archive is not a WARC file")
         if expected_md5 and digest.hexdigest().lower() != expected_md5.lower():
             raise ValueError(f"Checksum mismatch for {destination.name}")
-        if destination.suffix == ".wacz" and not zipfile.is_zipfile(temporary):
-            raise ValueError("Perma export is not a valid WACZ ZIP")
+        if destination.suffix == ".wacz":
+            # A successful ZIP response can be an unrelated export. Require
+            # a WACZ package and an archived WARC referenced by its manifest.
+            with zipfile.ZipFile(temporary) as archive:
+                package = json.loads(archive.read("datapackage.json"))
+                if not package.get("wacz_version") or not any(
+                    item["path"].startswith("archive/")
+                    and item["path"].endswith((".warc", ".warc.gz"))
+                    and archive.getinfo(item["path"]).file_size
+                    for item in package.get("resources", [])
+                ):
+                    raise ValueError("Archive is not a WACZ package")
         os.replace(temporary, destination)
         return size
     finally:
@@ -156,7 +166,7 @@ def classify(url):
     return None, None
 
 
-def save_item(identifier):
+def save_item(identifier, stage):
     with request(
         f"https://archive.org/metadata/{quote(identifier, safe='')}",
     ) as response:
@@ -182,7 +192,7 @@ def save_item(identifier):
         print(f"[archiveimport] Downloading {name}", file=sys.stderr)
         size = download(
             url,
-            OUTPUT_DIR / "files" / path,
+            stage / "files" / path,
             remaining,
             expected_md5=entry.get("md5", "") if not entry.get("summation") else "",
         )
@@ -190,9 +200,25 @@ def save_item(identifier):
         captured.append({"name": name, "size": size, "path": f"files/{name}"})
     metadata["archiveimport"] = {"source": "Internet Archive", "files": captured}
     write_text_atomic(
-        OUTPUT_DIR / "metadata.json",
+        stage / "metadata.json",
         json.dumps(metadata, ensure_ascii=False, indent=2),
     )
+    # Publish the manifest last. Preserve the complete previous tree if
+    # any acquisition fails, or if either rename on this volume fails.
+    files = OUTPUT_DIR / "files"
+    backup = stage / "previous"
+    if files.exists():
+        files.replace(backup)
+    try:
+        if (stage / "files").exists():
+            (stage / "files").replace(files)
+        (stage / "metadata.json").replace(OUTPUT_DIR / "metadata.json")
+    except OSError:
+        if files.exists():
+            files.replace(stage / "files")
+        if backup.exists():
+            backup.replace(files)
+        raise
     return "archiveimport/metadata.json"
 
 
@@ -265,18 +291,18 @@ def save_wayback(url):
 
 def save_perma(guid):
     key = CONFIG.ARCHIVEIMPORT_PERMA_API_KEY
-    if not key:
-        return None
     url = f"https://api.perma.cc/v1/archives/{guid}/download?file_format=wacz"
     limit = CONFIG.ARCHIVEIMPORT_MAX_BYTES or None
-    download(url, OUTPUT_DIR / f"{guid}.wacz", limit, key=key)
+    size = download(url, OUTPUT_DIR / f"{guid}.wacz", limit, key=key)
     write_text_atomic(
         OUTPUT_DIR / "metadata.json",
         json.dumps(
             {
                 "archiveimport": {
                     "source": "Perma.cc",
-                    "files": [{"name": f"{guid}.wacz", "path": f"{guid}.wacz"}],
+                    "files": [
+                        {"name": f"{guid}.wacz", "path": f"{guid}.wacz", "size": size},
+                    ],
                 },
             },
             indent=2,
@@ -306,7 +332,8 @@ def main(url):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     try:
         if kind == "item":
-            output = save_item(identifier)
+            with tempfile.TemporaryDirectory(dir=OUTPUT_DIR) as directory:
+                output = save_item(identifier, Path(directory))
         elif kind == "wayback":
             output = save_wayback(identifier)
         elif kind == "ghostarchive":

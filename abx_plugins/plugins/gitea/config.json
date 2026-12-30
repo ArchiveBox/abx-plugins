@@ -1,0 +1,38 @@
+{
+  "name": "gitea",
+  "title": "Gitea",
+  "description": "Save issues and pull request conversations from Gitea and Forgejo.",
+  "urls": [
+    "https://*.gitea.com/*",
+    "https://*.codeberg.org/*",
+    "https://*.git.disroot.org/*",
+    "https://*.git.mills.io/*",
+    "https://*.git.fsfe.org/*",
+    "https://*.git.door43.org/*",
+    "https://*.git.privacyguides.org/*",
+    "https://*.git.woodpecker-ci.org/*",
+    "https://*.git.forgejo.org/*"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "GITEA_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save issues and pull request conversations from Gitea and Forgejo."
+    },
+    "GITEA_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "x-fallback": "TIMEOUT",
+      "description": "Time limit in seconds for the entire capture"
+    }
+  },
+  "category": "text",
+  "display_order": 266,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "DiscussionForumPosting.jsonld"
+}

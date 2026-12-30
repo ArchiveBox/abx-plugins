@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const traceStages = process.env.ARCHIVEBOX_DEBUG_GOOGLEDOCS_STAGES === "1";
@@ -22,6 +22,7 @@ const {
 } = require("../base/utils.js");
 const {
   connectToPage,
+  readNavigatedUrls,
   copyBrowserDownload,
   downloadBrowserResource,
 } = require("../chrome/chrome_utils.js");
@@ -42,18 +43,22 @@ async function main() {
   if (!url) throw new Error("Missing --url");
   if (!getEnvBool("GOOGLEDOCS_ENABLED", true))
     return emitArchiveResultRecord("skipped", "GOOGLEDOCS_ENABLED=False");
-  const source = new URL(url);
-  const originalDoc = parseDocumentUrl(url);
-  const driveLink =
-    source.protocol === "https:" &&
-    source.host === "drive.google.com" &&
-    (/^\/file\/d\/[\w-]+/.test(source.pathname) || source.pathname === "/open");
+  const snapshotDir = path.resolve(config.SNAP_DIR || ".");
+  // Only a completed redirect for this input can supply the missing share ID.
+  const navigation = readNavigatedUrls(path.join(snapshotDir, "chrome"));
+  const destination = navigation?.[0] === url ? navigation[1] : url;
+  const driveLink = [new URL(url), new URL(destination)].find(
+    (link) =>
+      link.origin === "https://drive.google.com" &&
+      (/^\/file\/d\/[\w-]+/.test(link.pathname) || link.pathname === "/open")
+  );
+  const originalDoc =
+    parseDocumentUrl(url) || parseDocumentUrl(destination, driveLink);
   if (!originalDoc && !driveLink)
     return emitArchiveResultRecord(
       "noresults",
       "Not a supported Google document URL"
     );
-  const snapshotDir = path.resolve(config.SNAP_DIR || ".");
   const timeoutMs = getEnvInt("GOOGLEDOCS_TIMEOUT", 120) * 1000;
   const deadline = Date.now() + timeoutMs;
   traceStage("connect:start");
@@ -64,7 +69,7 @@ async function main() {
   });
   traceStage("connect:done");
   try {
-    const currentDoc = parseDocumentUrl(page.url());
+    const currentDoc = parseDocumentUrl(page.url(), driveLink);
     if (
       originalDoc &&
       currentDoc &&
@@ -79,7 +84,7 @@ async function main() {
       );
     // Preserve link access and selected-sheet context through Google's redirects.
     for (const key of ["resourcekey", "authuser", "gid"])
-      doc[key] = originalDoc?.[key] || source.searchParams.get(key) || doc[key];
+      doc[key] = originalDoc?.[key] || doc[key];
     const requested = [
       ...new Set(getEnvArray("GOOGLEDOCS_FORMATS", config.GOOGLEDOCS_FORMATS)),
     ];

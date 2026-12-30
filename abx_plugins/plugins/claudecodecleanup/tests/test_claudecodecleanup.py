@@ -6,7 +6,7 @@ Tests verify:
 2. Config schema is valid and declares claudecode dependency
 3. Hook runs at priority 92 (before hashes at 93)
 4. Hook skips when disabled
-5. Hook fails gracefully when API key is missing
+5. Hook skips when credentials or instructions are missing
 6. Full cleanup pipeline runs against real snapshot with duplicates (integration, requires Claude Code auth)
 """
 
@@ -16,6 +16,8 @@ import tempfile
 from pathlib import Path
 
 import pytest
+
+from tests.test_fixtures import skip_if_claude_out_of_credits
 
 from abx_plugins.plugins.base.testing import (
     get_plugin_dir,
@@ -168,25 +170,29 @@ class TestClaudeCodeCleanupPlugin:
         config_path = PLUGIN_DIR / "config.json"
         assert config_path.exists(), "config.json not found"
 
-        config = json.loads(config_path.read_text())
+        from abx_plugins.plugins.base.utils import _load_schema
+
+        config = _load_schema(config_path)
+        assert config["type"] == "object"
+        assert config["additionalProperties"] is False
         assert config.get("$schema") == "http://json-schema.org/draft-07/schema#"
         assert "claudecode" in config.get("required_plugins", [])
+        assert config["hooks"]["claudecodecleanup"]["run"] == "all"
         assert "CLAUDECODECLEANUP_ENABLED" in config["properties"]
         assert "CLAUDECODECLEANUP_PROMPT" in config["properties"]
         assert "CLAUDECODECLEANUP_MODEL" in config["properties"]
         assert "CLAUDECODECLEANUP_TIMEOUT" in config["properties"]
         assert "CLAUDECODECLEANUP_MAX_TURNS" in config["properties"]
 
-    def test_config_has_default_prompt(self):
-        """Config should have a sensible default prompt about cleanup."""
+    def test_config_has_example_prompt(self):
         config_path = PLUGIN_DIR / "config.json"
         config = json.loads(config_path.read_text())
-        default_prompt = config["properties"]["CLAUDECODECLEANUP_PROMPT"]["default"]
-        assert len(default_prompt) > 50, "Default prompt should be meaningful"
-        assert (
-            "duplicate" in default_prompt.lower()
-            or "redundant" in default_prompt.lower()
-        )
+        prompt = config["properties"]["CLAUDECODECLEANUP_PROMPT"]
+        assert prompt["default"] == ""
+        example = prompt["examples"][0]
+        assert len(example) > 50, "Example prompt should be meaningful"
+        assert example.startswith("Delete ")
+        assert "duplicate" in example.lower() or "redundant" in example.lower()
 
     def test_config_has_higher_max_turns_than_extract(self):
         """Cleanup should have higher default max turns than extract."""
@@ -392,6 +398,7 @@ class TestClaudeCodeCleanupPlugin:
         screenshot_dir = snap_dir / "screenshot"
         screenshot_dir.mkdir(parents=True)
         (screenshot_dir / "output.png").write_bytes(b"failed screenshot")
+        (screenshot_dir / "ImageObject.jsonld").write_text('{"@type": "ImageObject"}')
         (screenshot_dir / "metadata.json").write_text('{"status": "failed"}')
         outside = tmp_path / "outside.txt"
         outside.write_text("must remain")
@@ -424,7 +431,8 @@ class TestClaudeCodeCleanupPlugin:
         assert ".git" not in inventory
         assert "abx_dl/source.py" not in inventory
         assert all(
-            capability["path"] != "screenshot" for capability in capabilities.values()
+            capability["path"] not in {"screenshot", "screenshot/ImageObject.jsonld"}
+            for capability in capabilities.values()
         )
 
         deleted = apply_cleanup_deletions(
@@ -504,6 +512,26 @@ class TestClaudeCodeCleanupPlugin:
         assert first.read_text() == "duplicate"
         assert changed.read_text() == "replacement"
 
+    def test_hook_skips_when_claudecode_disabled(self, tmp_path):
+        code, stdout, stderr = run_hook(
+            CLEANUP_HOOK,
+            TEST_URL,
+            None,
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "SNAP_DIR": str(tmp_path),
+                "CLAUDECODE_ENABLED": "false",
+                "CLAUDECODECLEANUP_ENABLED": "true",
+            },
+            timeout=30,
+        )
+        assert code == 0, stderr
+        result = parse_jsonl_output(stdout)
+        assert result is not None, f"Expected JSONL output, got: {stdout}"
+        assert result["status"] == "skipped"
+        assert result["output_str"] == "CLAUDECODE_ENABLED=False"
+
     def test_hook_skips_when_disabled(self):
         """Hook should skip when CLAUDECODECLEANUP_ENABLED=false."""
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -559,38 +587,53 @@ class TestClaudeCodeCleanupPlugin:
             assert result["status"] == "skipped"
             assert result["snapshot_id"] == "ctx-snapshot"
 
-    def test_hook_fails_without_api_key(self):
-        """Hook should fail when no Claude Code credential is set."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            snap_dir = Path(tmpdir) / "snap"
-            snap_dir.mkdir()
-            output_dir = snap_dir / "claudecodecleanup"
-            output_dir.mkdir()
+    @pytest.mark.parametrize(
+        ("prompt", "key", "reason"),
+        [
+            (None, "", "CLAUDECODECLEANUP_PROMPT"),
+            (
+                None,
+                "invalid-key-for-authentication-rejection",
+                "CLAUDECODECLEANUP_PROMPT",
+            ),
+            (
+                "  ",
+                "invalid-key-for-authentication-rejection",
+                "CLAUDECODECLEANUP_PROMPT",
+            ),
+            ("Summarize the page.", "  ", "auth"),
+        ],
+    )
+    def test_hook_skips_incomplete_configuration(self, tmp_path, prompt, key, reason):
+        env = os.environ.copy()
+        env.update(
+            SNAP_DIR=str(tmp_path),
+            CLAUDECODE_ENABLED="true",
+            CLAUDECODECLEANUP_ENABLED="true",
+            ANTHROPIC_API_KEY=key,
+            CLAUDE_CODE_OAUTH_TOKEN="  ",
+        )
+        env.pop("CLAUDECODECLEANUP_PROMPT", None)
+        if prompt is not None:
+            env["CLAUDECODECLEANUP_PROMPT"] = prompt
+        code, stdout, stderr = run_hook(
+            CLEANUP_HOOK,
+            TEST_URL,
+            "test-snapshot",
+            cwd=tmp_path,
+            env=env,
+            timeout=30,
+        )
+        assert code == 0, stdout + stderr
+        result = parse_jsonl_output(stdout)
+        assert result is not None, stdout
+        assert result["status"] == "skipped"
+        assert reason in result["output_str"]
+        assert not (tmp_path / "claudecodecleanup").exists()
 
-            env = os.environ.copy()
-            env["SNAP_DIR"] = str(snap_dir)
-            env["CLAUDECODECLEANUP_ENABLED"] = "true"
-            env.pop("ANTHROPIC_API_KEY", None)
-            env.pop("CLAUDE_CODE_OAUTH_TOKEN", None)
 
-            returncode, stdout, stderr = run_hook(
-                CLEANUP_HOOK,
-                TEST_URL,
-                "test-snapshot",
-                cwd=output_dir,
-                env=env,
-                timeout=30,
-            )
-
-            assert returncode == 1
-            result = parse_jsonl_output(stdout)
-            assert result is not None, f"Expected JSONL output, got: {stdout}"
-            assert result["status"] == "failed"
-            assert "auth" in result["output_str"]
-
-
-@pytest.mark.usefixtures("ensure_claude_code_prereqs")
-@pytest.mark.skip(reason="api key is out of credits")
+# Check credentials before pytest builds the session-scoped HTML snapshot.
+@pytest.mark.usefixtures("installed_claude_code_prereqs", "ensure_claude_code_prereqs")
 class TestClaudeCodeCleanupIntegration:
     """Integration tests that run the full cleanup pipeline with real Claude Code.
 
@@ -613,7 +656,11 @@ class TestClaudeCodeCleanupIntegration:
             env = os.environ.copy()
             env["SNAP_DIR"] = str(snap_dir)
             env["CRAWL_DIR"] = str(Path(tmpdir) / "crawl")
+            env["CLAUDECODE_ENABLED"] = "true"
             env["CLAUDECODECLEANUP_ENABLED"] = "true"
+            env["CLAUDECODECLEANUP_PROMPT"] = json.loads(
+                (PLUGIN_DIR / "config.json").read_text(),
+            )["properties"]["CLAUDECODECLEANUP_PROMPT"]["examples"][-1]
             env["CLAUDECODECLEANUP_MODEL"] = "haiku"
             env["CLAUDECODECLEANUP_MAX_TURNS"] = "25"
             env["CLAUDECODECLEANUP_TIMEOUT"] = "180"
@@ -629,6 +676,8 @@ class TestClaudeCodeCleanupIntegration:
 
             result = parse_jsonl_output(stdout)
             assert result is not None, f"No ArchiveResult. stderr: {stderr[:500]}"
+            if result["status"] == "failed":
+                skip_if_claude_out_of_credits(result.get("output_str", ""))
             assert result["status"] == "succeeded", (
                 f"Cleanup should succeed. status={result['status']}, "
                 f"output={result.get('output_str', '')}, stderr: {stderr[:500]}"
@@ -666,6 +715,7 @@ class TestClaudeCodeCleanupIntegration:
             env = os.environ.copy()
             env["SNAP_DIR"] = str(snap_dir)
             env["CRAWL_DIR"] = str(Path(tmpdir) / "crawl")
+            env["CLAUDECODE_ENABLED"] = "true"
             env["CLAUDECODECLEANUP_ENABLED"] = "true"
             env["CLAUDECODECLEANUP_MODEL"] = "haiku"
             env["CLAUDECODECLEANUP_MAX_TURNS"] = "25"
@@ -687,6 +737,8 @@ class TestClaudeCodeCleanupIntegration:
 
             result = parse_jsonl_output(stdout)
             assert result is not None, f"No ArchiveResult. stderr: {stderr[:500]}"
+            if result["status"] == "failed":
+                skip_if_claude_out_of_credits(result.get("output_str", ""))
             assert result["status"] == "succeeded", f"Should succeed: {stderr[:500]}"
 
             assert not (snap_dir / "htmltotext" / "htmltotext.txt").exists(), (

@@ -8,7 +8,7 @@ function readNumber(file) {
   return value;
 }
 
-// A 39 KiB response grew the client cgroup by over 3 GiB from admission to
+// A 436 KB beta.1 proof grew the browser by about 3 GiB from admission to
 // peak. Include the stop reserve at admission so the browser can finish
 // even as other snapshots allocate memory on the same host.
 const GIB = 1024 ** 3;

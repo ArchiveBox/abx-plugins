@@ -1,12 +1,17 @@
 {% load core_tags %}
-{% snapshot_results snapshot 'git,dom,wget,singlefile' as captures %}
+{# The discussion and repository use the same snapshot. Fetch their manifests together. #}
+{% plugin_ui "jsonld" "sources" as producers %}
+{% snapshot_results snapshot producers|add:",git,dom,wget,singlefile" as captures %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Archived repository</title>
 <style>
 :root{color-scheme:light;--line:#d1d9e0;--muted:#59636e;--blue:#0969da}*{box-sizing:border-box}body{margin:0;color:#1f2328;background:white;font:14px/1.5 var(--font-family-primary, system-ui, sans-serif)}a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}header{background:#f6f8fa;border-bottom:1px solid var(--line);padding:20px 28px}.heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:20px;font-weight:600;margin:0;overflow-wrap:anywhere}.badge{border:1px solid var(--line);border-radius:20px;padding:1px 8px;color:var(--muted);font-size:12px}.actions{margin-left:auto;display:flex;gap:8px}.button,button{border:1px solid var(--line);border-radius:6px;padding:5px 12px;color:#1f2328;background:#f6f8fa;font:inherit;cursor:pointer}main{max-width:1280px;margin:auto;padding:24px;display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:28px}.tree,.readme{border:1px solid var(--line);border-radius:6px;overflow:hidden}.readme-head{background:#f6f8fa;padding:12px 16px;border-bottom:1px solid var(--line);font-weight:600}.readme{margin-top:18px}iframe{display:block;width:100%;border:0;background:white}h2{margin:0 0 12px;font-size:16px}#description{overflow-wrap:anywhere}#topics{display:flex;flex-wrap:wrap;gap:6px}.topic{background:#ddf4ff;color:#0969da;border-radius:20px;padding:2px 10px;font-size:12px}#stars{margin-top:16px;color:var(--muted)}.note{color:var(--muted);font-size:12px;margin-top:18px}@media(max-width:700px){main{display:flex;flex-direction:column;padding:16px;gap:20px}aside{order:-1}header{padding:16px}.actions{margin-left:0}}
+#snapshot-discussion:not(:empty){margin-bottom:16px}
 </style></head><body>
 <header><div class="heading"><h1 id="name">Git repository</h1><span class="badge">Archived</span><div class="actions"><a id="source" class="button" target="_blank" rel="noopener noreferrer" hidden>Original ↗</a><a id="files" class="button">Browse files</a></div></div></header>
-<main><section><div id="repository-archive" class="tree" hidden></div><section class="readme" id="readme" hidden><div class="readme-head"><a id="readme-link">README</a></div></section></section><aside><h2>About</h2><p id="description">Archived Git repository</p><div id="topics"></div><div id="stars" hidden></div><p class="note">Files and metadata from this snapshot. Counts reflect the captured page.</p></aside></main>
+<main><section>
+{% with discussion_captures=captures %}{% plugin_ui "discussions" "snapshot_footer" %}{% endwith %}
+<div id="repository-archive" class="tree" hidden></div><section class="readme" id="readme" hidden><div class="readme-head"><a id="readme-link">README</a></div></section></section><aside><h2>About</h2><p id="description">Archived Git repository</p><div id="topics"></div><div id="stars" hidden></div><p class="note">Files and metadata from this snapshot. Counts reflect the captured page.</p></aside></main>
 <script>
 (()=>{
  const output=new URL('{{ output_path|escapejs }}',location.href);output.search='';output.hash='';
@@ -23,17 +28,29 @@
  const browseZip=packaged&&fileURL('git/repository.zip');
  if(browseZip){
    {% if not STATIC_EXPORT %}browseZip.searchParams.set('preview','1');browseZip.searchParams.set('raw','1');{% endif %}
-   browseZip.searchParams.set('zip_view',files.some(f=>f.path==='README.md')?'repository-tree':'repository');
+   browseZip.searchParams.set('browse_zip',files.some(f=>f.path==='README.md')?'repository-tree':'repository');
  }
  // Both current ZIPs and older unpacked repositories use the native
  // browser. Keep repository metadata and README rendering outside it.
- {% if STATIC_EXPORT %}{% snapshot_url snapshot 'git/' as git_folder %}
- const listing=browseZip?.href||new URL('{{ git_folder|escapejs }}index.html',location.href).href;
+ let listing;
+ {% if STATIC_EXPORT_ROOT %}{% snapshot_url snapshot 'git/' as git_folder %}
+ listing=browseZip?.href||new URL('{{ git_folder|escapejs }}index.html',location.href).href;
  {% else %}
- const listing=browseZip?.href||folder.href+'?files=1';
+ listing=browseZip?.href||folder.href+'?files=1';
  {% endif %}
  byId('files').href=listing;
- const source='{{ snapshot.url|escapejs }}';try{const url=new URL(source);if(['http:','https:'].includes(url.protocol)){byId('source').href=url.href;byId('source').hidden=false;const parts=url.pathname.split('/').filter(Boolean);byId('name').textContent=parts.slice(0,2).join(' / ').replace(/\.git$/,'')||url.hostname}}catch{}
+ const source='{{ snapshot.url|escapejs }}';
+ try {
+   const url=new URL(source);
+   if(['http:','https:'].includes(url.protocol)){
+     byId('source').href=url.href;
+     byId('source').hidden=false;
+     // GitLab project names include every subgroup before the /-/ separator.
+     const path=url.pathname.split('/-/')[0].split('/').filter(Boolean);
+     const parts=url.hostname==='gitlab.com'?path:path.slice(0,2);
+     byId('name').textContent=parts.join(' / ').replace(/\.git$/,'')||url.hostname;
+   }
+ } catch {}
  document.title=byId('name').textContent+' · Archived repository';
  // Measure natural body boxes, not scrollHeight, which cannot shrink below
  // the current viewport after filtering the listing or widening the README.
@@ -73,7 +90,7 @@
    const readme=files.filter(f=>/^(readme(?:\.(md|markdown|rst|txt))?)$/i.test(f.path)).sort((a,b)=>Number(!/\.md$/i.test(a.path))-Number(!/\.md$/i.test(b.path)))[0];
    if(!readme)return;
    const url=fileURL('git/'+readme.path),frame=el('iframe');
-   {% if not STATIC_EXPORT %}if(!/\.(md|markdown)$/i.test(readme.path)){url.searchParams.set('preview','1');url.searchParams.set('raw','1')}{% endif %}
+   {% if not STATIC_EXPORT %}if(!/\.(md|markdown)$/i.test(readme.path)){url.searchParams.set('preview','1');url.searchParams.set('raw','1');url.searchParams.set('previewer','source')}{% endif %}
    byId('readme').hidden=false;
    byId('readme-link').textContent=readme.path;
    byId('readme-link').href=url.href;
@@ -82,7 +99,11 @@
    frame.setAttribute('sandbox','allow-same-origin');
    fitFrame(frame);
    {% if STATIC_EXPORT %}
-   const rendered=new Map([{% for path, document in STATIC_README_PREVIEWS.items %}['{{ path|escapejs }}','{{ document|escapejs }}'],{% endfor %}]);
+   const rendered=new Map([
+     {% for path, document in STATIC_FILE_PREVIEWS.items %}
+       {% if path|lower|slice:":10" == "git/readme" %}['{{ path|escapejs }}','{{ document|escapejs }}'],{% endif %}
+     {% endfor %}
+   ]);
    const preview=rendered.get('git/'+readme.path);
    if(preview)frame.srcdoc=preview;
    else frame.src=url.href;

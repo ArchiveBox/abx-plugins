@@ -25,6 +25,7 @@ def test_persona_imports_both_cookie_sources_and_reloads_changed_jar(
     expires = int(time.time()) + 3600
     cookies_file.write_text(
         "# Netscape HTTP Cookie File\n"
+        f"#HttpOnly_login.example\tFALSE\t/\tTRUE\t{expires}\tempty\t\n"
         f"login.example\tFALSE\t/\tTRUE\t{expires}\tshared\tjar-value\n"
         f"login.example\tFALSE\t/\tTRUE\t{expires}\tjar-only\tinitial\n",
     )
@@ -77,6 +78,7 @@ const utils = require(process.argv[1]);
     assert.equal(auth.secure, true);
     assert.equal(auth.expires, Number(process.argv[4]));
   };
+  const identity = utils.readBrowserMetadata(process.argv[5]).userAgentOverride;
   const reimport = async config => {
     const session = await utils.ensureChromeSession({
       ...utils.getChromeSessionOptionsFromConfig(config),
@@ -85,9 +87,15 @@ const utils = require(process.argv[1]);
     assert.equal(session.reusedExisting, true);
     assert.equal(session.cdpUrl, cdpUrl);
     assert.equal(session.stopPersonaHydration, null);
+    assert.deepEqual(utils.readBrowserMetadata(process.argv[5]).userAgentOverride, identity);
   };
   try {
     await assertImported('initial');
+    const exported = config.COOKIES_FILE + ".export";
+    utils.writeCookiesFile(await browser.cookies(), exported);
+    assert.ok(fs.readFileSync(exported, 'utf8').split('\n').includes(
+      `#HttpOnly_login.example\tFALSE\t/\tTRUE\t${process.argv[4]}\tempty\t`
+    ));
     await browser.setCookie({domain: 'unrelated.example', name: 'unrelated', value: 'keep', path: '/'});
     const initialHash = fs.readFileSync(utils.chromeRuntimeDir(process.argv[5]) + '/persona_state.json', 'utf8');
     fs.writeFileSync(config.COOKIES_FILE, fs.readFileSync(config.COOKIES_FILE, 'utf8').replace('initial', 'updated'));

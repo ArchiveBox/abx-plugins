@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -11,7 +11,7 @@
 
 const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShutdownSignals();
 
-const { startPageScreencast } = require("./screencast.js");
+const { startPageScreencast } = require("../chrome/screencast.js");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
@@ -25,6 +25,8 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
+  writeFileAtomic,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -48,7 +50,7 @@ const CHROME_SESSION_DIR = path.join(
   "chrome"
 );
 const CHROME_ISOLATION =
-  String(hookConfig.CHROME_ISOLATION || "crawl").toLowerCase() === "snapshot"
+  getEnv("CHROME_ISOLATION", "crawl").toLowerCase() === "snapshot"
     ? "snapshot"
     : "crawl";
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
@@ -73,15 +75,6 @@ let keepFramesOnExit = 0;
 
 function emitResult(status, output) {
   emitArchiveResultRecord(status, output);
-}
-
-function writeFrameAtomic(filePath, data) {
-  const tmpPath = path.join(
-    path.dirname(filePath),
-    `.${path.basename(filePath)}.${process.pid}.tmp`
-  );
-  fs.writeFileSync(tmpPath, data);
-  fs.renameSync(tmpPath, filePath);
 }
 
 function cleanupOldFrames(maxFrames) {
@@ -114,7 +107,16 @@ function cleanupFinalFrames(keepFrames) {
   }
   const retainedFrames = frames.slice(Math.max(0, frames.length - keepFrames));
   for (const name of retainedFrames) {
-    writeFrameAtomic(path.join(OUTPUT_DIR, name), fs.readFileSync(path.join(LIVE_DIR, name)));
+    writeFileAtomic(path.join(OUTPUT_DIR, name), fs.readFileSync(path.join(LIVE_DIR, name)));
+  }
+  // A shorter recapture must not advertise retained frames from a prior run.
+  if (frameCount > 0) {
+    const keep = new Set(retainedFrames);
+    for (const name of fs.readdirSync(OUTPUT_DIR)) {
+      if (/^frame-\d+\.jpg$/.test(name) && !keep.has(name)) {
+        fs.unlinkSync(path.join(OUTPUT_DIR, name));
+      }
+    }
   }
   for (const name of frames) {
     try {
@@ -139,6 +141,8 @@ async function startScreencast() {
 
   console.error("chrome screencast starting");
   fs.mkdirSync(LIVE_DIR, { recursive: true });
+  // An interrupted process may have left live JPEGs for this Snapshot.
+  cleanupFinalFrames(0);
 
   const timeoutMs =
     getEnvInt("CHROME_TIMEOUT", getEnvInt("TIMEOUT", 60)) * 1000;
@@ -192,15 +196,15 @@ async function startScreencast() {
     );
     nextFrameNumber += 1;
     frameCount += 1;
-    writeFrameAtomic(framePath, jpeg);
-    writeFrameAtomic(LATEST_FRAME, jpeg);
-    cleanupOldFrames(LIVE_FRAME_BUFFER);
+    writeFileAtomic(framePath, jpeg);
+    writeFileAtomic(LATEST_FRAME, jpeg);
+    cleanupOldFrames(Math.max(LIVE_FRAME_BUFFER, keepFramesOnExit));
   };
   stopFrames = await startPageScreencast(page, writeFrame, {
     quality, fps, scale: screenshotScale, bringToFront: true,
   });
 
-  console.log("chrome screencast attached");
+  emitProcessReady("chrome screencast attached");
   console.error(`screencast frames: ${LIVE_DIR}`);
 }
 
@@ -220,7 +224,7 @@ async function publishCrawlScreencastReady() {
 
   fs.mkdirSync(LIVE_DIR, { recursive: true });
   console.error("chrome screencast starting");
-  console.log("chrome screencast ready");
+  emitProcessReady("chrome screencast ready");
 }
 
 async function stopScreencast(status = "succeeded", output = "") {

@@ -1,0 +1,18 @@
+{
+  "name": "peers",
+  "title": "Peers",
+  "description": "Find other archive servers and choose which snapshots to share.",
+  "category": "utilities",
+  "display_order": 1090,
+  "x-auto-run": false,
+  "search_operators": {
+    "peer": {"icon": "globe", "description": "Search a connected peer"}
+  },
+  "properties": {
+    "PEERS_ENABLED": {"type": "boolean", "default": true},
+    "PEERS_NAME": {"type":"string","default":"","hidden":true},
+    "PEERS_LAN": {"type":"boolean","default":true,"hidden":true},
+    "PEERS_INTERNET": {"type":"boolean","default":false,"hidden":true},
+    "PEERS_TAILNET": {"type":"boolean","default":true,"hidden":true}
+  }
+}

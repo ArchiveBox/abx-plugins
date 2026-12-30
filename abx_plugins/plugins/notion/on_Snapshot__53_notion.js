@@ -148,7 +148,7 @@ async function main() {
       );
       const state = await ready.jsonValue();
       await ready.dispose();
-      if (state === "login") throw new Error("Notion page requires login");
+      if (state === "login") return emitArchiveResultRecord("noresults", "Notion page requires login");
       if (state === "missing") throw new Error("Notion page not found");
       if (state === "redirect")
         return emitArchiveResultRecord("noresults", "Notion redirects to an external site");
@@ -234,7 +234,7 @@ async function main() {
       for (const unsafe of content.querySelectorAll("script,style,noscript"))
         unsafe.remove();
       for (const element of content.querySelectorAll("*")) {
-        for (const attribute of [...element.attributes]) {
+        for (const attribute of Array.from(element.attributes)) {
           if (attribute.name.startsWith("on"))
             element.removeAttribute(attribute.name);
         }

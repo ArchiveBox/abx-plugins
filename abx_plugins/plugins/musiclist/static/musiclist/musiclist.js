@@ -320,6 +320,22 @@ customElements.define('abx-musiclist', class extends HTMLElement {
         // batches and late metadata cannot interrupt an in-progress track.
         // Index sidecars once per snapshot. A large feed can have hundreds
         // of entries, and the search stream may append more captures later.
+        // Limit the whole collection to one batch at a time. Coalesce
+        // metadata updates so large feeds don't regroup after every request.
+        const pending = [];
+        let reading = false;
+        const readSidecars = async () => {
+            if (reading) return;
+            reading = true;
+            try {
+                while (pending.length && this.isConnected) {
+                    await Promise.allSettled(pending.splice(0, 8).map(read => read()));
+                    if (this.isConnected) schedule();
+                }
+            } finally {
+                reading = false;
+            }
+        };
         const readTracks = snapshot => {
             const files = JSON.parse(snapshot.dataset.files);
             const images = new Map();
@@ -349,7 +365,7 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                     || (rows.length === 1 && sidecars.length === 1 ? files[sidecars[0]] : null);
                 const track = trackInfo(row.cloneNode(true), images, {}, snapshot, rows.length > 1);
                 track.screenshot = screenshot;
-                track.favicon = favicon;
+                track.favicon = favicon || snapshot.dataset.favicon;
                 track.date = Number(row.querySelector('.music-date').dataset.time);
                 track.src = row.querySelector('button').dataset.src;
                 // A search refresh can restore the selection before albums render.
@@ -358,12 +374,18 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                     if (!track.time && snapshot.isConnected) this.durations.observe(track.row);
                 };
                 if (url) {
-                    fetch(url, {mode: 'same-origin'}).then(response => response.ok && response.json()).then(info => {
-                        if (info && typeof info === 'object' && snapshot.isConnected) {
-                            Object.assign(track, trackInfo(track.row, images, info, snapshot, rows.length > 1));
-                            schedule();
+                    pending.push(async () => {
+                        if (!snapshot.isConnected) return;
+                        try {
+                            const response = await fetch(url, {mode: 'same-origin'});
+                            const info = response.ok && await response.json();
+                            if (info && typeof info === 'object' && snapshot.isConnected) {
+                                Object.assign(track, trackInfo(track.row, images, info, snapshot, rows.length > 1));
+                            }
+                        } finally {
+                            checkDuration();
                         }
-                    }).then(checkDuration, checkDuration);
+                    });
                 } else {
                     checkDuration();
                 }
@@ -380,6 +402,7 @@ customElements.define('abx-musiclist', class extends HTMLElement {
                     groups.get(track.key).push(track);
                 }
             }
+            if (pending.length) readSidecars();
             // Number within the original album before sorting. A sorted album
             // may span several runs, especially after the next page arrives.
             for (const group of groups.values()) {

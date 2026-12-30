@@ -30,11 +30,16 @@ const {
   parseArgs,
   getEnv,
   getEnvBool,
-  getEnvInt,
   loadConfig,
   emitArchiveResultRecord,
   writeFileAtomic,
+  emitProcessReady,
 } = require("../base/utils.js");
+const hookConfig = loadConfig();
+if (!hookConfig.CHROME_ENABLED) {
+  emitArchiveResultRecord("skipped", "CHROME_ENABLED=False");
+  process.exit(0);
+}
 ensureNodeModuleResolution(module);
 
 const {
@@ -55,9 +60,7 @@ const {
 const puppeteer = resolvePuppeteerModule();
 
 // Extractor metadata
-const PLUGIN_NAME = "chrome_tab";
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const CRAWL_DIR = path.resolve((hookConfig.CRAWL_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
@@ -65,13 +68,11 @@ if (!fs.existsSync(OUTPUT_DIR)) {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 }
 process.chdir(OUTPUT_DIR);
-const CHROME_SESSION_DIR = ".";
 const targetLockFile = () => path.join(chromeRuntimeDir(OUTPUT_DIR), ".target.lock");
 
 let finalStatus = "failed";
 let finalOutput = "";
 let finalError = "";
-let cmdVersion = "";
 let finalized = false;
 let targetId = null;
 let keepAliveTimer = null;
@@ -126,11 +127,7 @@ function emitResult(statusOverride) {
   const outputStr =
     status === "succeeded" ? finalOutput : finalError || finalOutput || "";
 
-  emitArchiveResultRecord(
-    status,
-    outputStr,
-    cmdVersion ? { cmd_version: cmdVersion } : {}
-  );
+  emitArchiveResultRecord(status, outputStr);
 }
 
 function writeRandomSeedEvidence() {
@@ -142,11 +139,10 @@ function writeRandomSeedEvidence() {
   );
 }
 
-function recordSuccess(outputStr, versionOverride = "") {
+function recordSuccess(outputStr) {
   finalStatus = "succeeded";
   finalOutput = outputStr || "";
   finalError = "";
-  cmdVersion = versionOverride || cmdVersion || "";
 }
 
 function cleanupFiles(fileNames, reason) {
@@ -217,7 +213,9 @@ async function cleanupOwnedSnapshotPageMarkers(expectedTargetId, reason) {
     releaseLock();
     // The lock was the last file in a finished tab's private directory.
     try { fs.rmdirSync(chromeRuntimeDir(OUTPUT_DIR)); } catch (error) {
-      if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+      if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) {
+        console.error(`Chrome tab directory cleanup failed: ${error.message}`);
+      }
     }
   }
 }
@@ -450,7 +448,6 @@ async function main() {
   let status = "failed";
   let output = "";
   let error = "";
-  let version = "";
 
   try {
     releaseLock = await acquireSessionLock(targetLockFile());
@@ -462,10 +459,7 @@ async function main() {
     const processIsLocal = cdpUrlOverride
       ? false
       : getEnvBool("CHROME_IS_LOCAL", true);
-    const timeoutSeconds = getEnvInt(
-      "CHROME_TAB_TIMEOUT",
-      getEnvInt("CHROME_TIMEOUT", getEnvInt("TIMEOUT", 60))
-    );
+    const timeoutSeconds = hookConfig.CHROME_TIMEOUT;
     const timeoutMs = timeoutSeconds * 1000;
     const probeTimeoutMs = processIsLocal
       ? 1000
@@ -546,11 +540,12 @@ async function main() {
         fs.writeFileSync(existingUrlFile, url);
         status = "succeeded";
         output = `target=${targetId} port=${getPortFromCdpUrl(currentCdpUrl)}`;
+        emitProcessReady("[+] Chrome tab ready");
         releaseLock();
         releaseLock = null;
         // Ready markers must imply successful startup, even if SIGTERM arrives
         // during monitor attachment. Keep result emission after the observer.
-        recordSuccess(output, version || "");
+        recordSuccess(output);
         await startTargetMonitorBestEffort();
         if (shuttingDown) return;
         status = finalStatus;
@@ -611,14 +606,14 @@ async function main() {
       status = "succeeded";
       output = `target=${targetId} port=${getPortFromCdpUrl(currentCdpUrl)}`;
 
-      console.log(`[+] Chrome tab ready`);
+      emitProcessReady(`[+] Chrome tab ready`);
       console.error(`[+] CDP URL: ${currentCdpUrl}`);
       console.error(`[+] Page target ID: ${targetId}`);
       releaseLock();
       releaseLock = null;
       // Ready markers must imply successful startup, even if SIGTERM arrives
       // during monitor attachment. Keep result emission after the observer.
-      recordSuccess(output, version || "");
+      recordSuccess(output);
       await startTargetMonitorBestEffort();
       if (shuttingDown) return;
       status = finalStatus;
@@ -697,14 +692,14 @@ async function main() {
         crawlSession.cdpUrl
       )}`;
 
-      console.log(`[+] Chrome tab ready`);
+      emitProcessReady(`[+] Chrome tab ready`);
       console.error(`[+] CDP URL: ${crawlSession.cdpUrl}`);
       console.error(`[+] Page target ID: ${targetId}`);
       releaseLock();
       releaseLock = null;
       // Ready markers must imply successful startup, even if SIGTERM arrives
       // during monitor attachment. Keep result emission after the observer.
-      recordSuccess(output, version || "");
+      recordSuccess(output);
       await startTargetMonitorBestEffort();
       if (shuttingDown) return;
       status = finalStatus;
@@ -726,14 +721,12 @@ async function main() {
   finalStatus = status;
   finalOutput = output || "";
   finalError = error || "";
-  cmdVersion = version || "";
 
   if (status !== "succeeded") {
     emitResult(status);
     process.exit(1);
   }
 
-  // console.log('tab is loaded, waiting for cleanup...');
   startExportSweep();
   await new Promise(() => {}); // Keep alive until SIGTERM
 }

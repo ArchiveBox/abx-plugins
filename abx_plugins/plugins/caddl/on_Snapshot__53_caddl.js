@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -26,7 +26,7 @@ const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
 // Capture only extensions that the shared file browser can preview.
-const ASSET_EXTENSIONS = require("./config.json").file_preview_extensions.map(
+const ASSET_EXTENSIONS = require("./config.json").previewers.model.map(
   (extension) => extension.slice(1),
 );
 
@@ -49,7 +49,7 @@ async function collectAssets(page) {
     (extensions) => {
       const extensionSet = new Set(extensions);
       const assets = new Map();
-      const add = (value, source, filename = "") => {
+      const add = (value, filename = "") => {
         try {
           const url = new URL(value, document.baseURI);
           const extension = (filename || url.pathname)
@@ -61,13 +61,7 @@ async function collectAssets(page) {
             !extensionSet.has(extension)
           )
             return;
-          const entry = assets.get(url.href) || {
-            url: url.href,
-            filename,
-            sources: [],
-          };
-          if (!entry.sources.includes(source)) entry.sources.push(source);
-          assets.set(url.href, entry);
+          if (!assets.has(url.href)) assets.set(url.href, { url: url.href, filename });
         } catch {}
       };
       for (const element of document.querySelectorAll(
@@ -82,15 +76,11 @@ async function collectAssets(page) {
         ]) {
           const value = element.getAttribute(attribute);
           if (value)
-            add(
-              value,
-              `dom:${element.localName}`,
-              element.getAttribute("download") || "",
-            );
+            add(value, element.getAttribute("download") || "");
         }
       }
       for (const entry of performance.getEntriesByType("resource")) {
-        add(entry.name, "resource");
+        add(entry.name);
       }
       return [...assets.values()];
     },
@@ -124,11 +114,10 @@ async function main() {
     path.join(OUTPUT_DIR, ".downloads-"),
   );
   let browser = null;
-  let session = null;
   let exportPage = null;
   const downloads = [];
   try {
-    const { browser: connectedBrowser, page } = await chromeUtils.connectToPage(
+    const { browser: connectedBrowser, page, cdpSession } = await chromeUtils.connectToPage(
       {
         chromeSessionDir: path.join(SNAP_DIR, "chrome"),
         timeoutMs,
@@ -154,7 +143,6 @@ async function main() {
       return;
     }
 
-    session = await page.target().createCDPSession();
     for (const asset of assets) {
       const remainingMs = deadline - Date.now();
       if (remainingMs <= 0) {
@@ -167,7 +155,7 @@ async function main() {
           decodeURIComponent(path.basename(new URL(asset.url).pathname));
         destination = path.join(staging, randomUUID());
         const response = await chromeUtils.downloadBrowserResource({
-          cdpSession: session,
+          cdpSession,
           url: asset.url,
           outputPath: destination,
           timeoutMs: remainingMs,
@@ -209,7 +197,7 @@ async function main() {
           0,
           maxAssets - downloads.length,
         )) {
-          if (Date.now() >= deadline) break;
+          if (Date.now() >= deadline || downloads.length >= maxAssets) break;
           try {
             const button = await exportPage.waitForSelector(
               `button[aria-label=${JSON.stringify(label)}]`,
@@ -241,14 +229,14 @@ async function main() {
         exportPage = null;
       }
     }
-    await session.detach();
-    session = null;
     browser.disconnect();
     browser = null;
 
     if (!downloads.length)
       throw new Error("No discovered CAD/3D assets could be downloaded");
-    await saveDownloads(OUTPUT_DIR, args.url, downloads, {
+    // One button can deliver several files. Keep all their temporary paths
+    // for cleanup even when the last batch crosses the configured limit.
+    await saveDownloads(OUTPUT_DIR, args.url, downloads.slice(0, maxAssets), {
       timeoutMs: remaining(),
     });
     emitArchiveResultRecord("succeeded", "caddl/downloads.json");
@@ -260,7 +248,6 @@ async function main() {
           chromeSessionDir: path.join(SNAP_DIR, "chrome"),
         })
         .catch(() => {});
-    if (session) await session.detach().catch(() => {});
     if (browser) browser.disconnect();
     console.error(`ERROR: ${error.name}: ${error.message}`);
     emitArchiveResultRecord("failed", error.message);

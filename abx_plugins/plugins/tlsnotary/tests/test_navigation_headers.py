@@ -232,7 +232,7 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
             json.dumps(
                 {
                     "type": "register",
-                    "maxRecvData": 40960,
+                    "maxRecvData": 294912,
                     "maxSentData": 2560,
                     "sessionData": {
                         "receiptId": uuid.uuid4().hex + uuid.uuid4().hex,
@@ -253,12 +253,12 @@ def test_real_gateway_enforces_session_limit_and_releases_capacity(verifier, req
         with urllib.request.urlopen(f"{url}/session", timeout=2) as response:
             assert json.load(response) == {
                 "ok": True,
-                "maxRecvData": 40960,
+                "maxRecvData": 294912,
                 "maxSentData": 2560,
             }
         # A direct WebSocket client can skip the preflight. Neither limit
         # may consume verifier capacity if exceeded by even one byte.
-        for recv, sent in [(40961, 2560), (40960, 2561)]:
+        for recv, sent in [(294913, 2560), (294912, 2561)]:
             with connect(websocket_url, open_timeout=5) as client:
                 client.send(
                     json.dumps(
@@ -390,6 +390,8 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(
     server_dir.mkdir()
     for name in ("server.mjs", "memory.cjs", "package.json", "pnpm-lock.yaml"):
         shutil.copy2(PLUGIN_DIR / "hub" / name, server_dir / name)
+    (server_dir / "web").mkdir()
+    shutil.copy2(PLUGIN_DIR / "hub/web/verify.mjs", server_dir / "web")
     tests_dir = tmp_path / "tests"
     tests_dir.mkdir()
     shutil.copy2(
@@ -421,8 +423,8 @@ def test_real_gateway_refuses_proof_when_host_memory_reserve_is_unavailable(
 
 @pytest.fixture(scope="module")
 def tlsnotary_env(tmp_path_factory):
-    # Download the pinned extension once. The prepare hook still patches a
-    # separate copy under each persona, with its own browser and proof state.
+    # Share the pinned extension download. Each crawl checks the bundle
+    # hashes and maintains its own browser and proof state.
     env, extensions = chrome_extension_install_env(
         tmp_path_factory.mktemp("tlsnotary-ext"),
     )
@@ -447,19 +449,20 @@ def _prepare(env: dict[str, str], _chrome_dir: Path) -> None:
     )
     assert prepared.returncode == 0, prepared.stderr
 
-    extension = json.loads(
-        (Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json").read_text(),
-    )
+
+def _load_extension(env: dict[str, str]) -> str:
+    # Crawl setup only validates the build. Preloading here makes the extension
+    # profile-owned, so only the direct API and reuse tests should do this.
     script = r"""
 const chrome = require(process.argv[1]);
-const fs = require('node:fs');
 const extension = JSON.parse(process.argv[3]);
 (async () => {
   const puppeteer = chrome.resolvePuppeteerModule();
   const browser = await chrome.connectToBrowserEndpoint(puppeteer, process.argv[2], {defaultViewport: null});
   try {
     await chrome.loadUnpackedExtensionsIntoBrowser(browser, [extension], 30000);
-    fs.writeFileSync(process.argv[4], JSON.stringify(extension));
+    if (!extension.id || extension.reused) throw new Error("Expected a new extension");
+    process.stdout.write(extension.id);
   } finally {
     await browser.disconnect();
   }
@@ -472,8 +475,7 @@ const extension = JSON.parse(process.argv[3]);
             script,
             str(CHROME_UTILS),
             (Path(env["CRAWL_DIR"]) / "chrome" / "cdp_url.txt").read_text().strip(),
-            json.dumps(extension),
-            str(Path(env["CRAWL_DIR"]) / "tlsnotary" / "loaded-extension.json"),
+            (Path(env["CRAWL_DIR"]) / "tlsnotary" / "extension.json").read_text(),
         ],
         cwd=env["CRAWL_DIR"],
         env=env,
@@ -483,9 +485,10 @@ const extension = JSON.parse(process.argv[3]);
         check=False,
     )
     assert loaded.returncode == 0, loaded.stderr
+    return loaded.stdout.strip()
 
 
-def _inspect_browser(env: dict[str, str], cdp_url: str, extension_id: str) -> dict:
+def _inspect_browser(env: dict[str, str], cdp_url: str) -> dict:
     script = r"""
 const chrome = require(process.argv[1]);
 (async () => {
@@ -493,8 +496,11 @@ const chrome = require(process.argv[1]);
     chrome.resolvePuppeteerModule(), process.argv[2], {defaultViewport: null},
   );
   try {
-    const extensions = chrome.getExtensionTargets(browser)
-      .filter(target => target.extensionId === process.argv[3]);
+    // Workers can go idle without uninstalling the extension. Check both
+    // registrations and live targets so either kind of leak fails the test.
+    const { extensions } = await chrome.sendBrowserCommand(browser, "Extensions.getExtensions");
+    const extensionTargets = chrome.getExtensionTargets(browser)
+      .map(target => target.extensionId).filter(Boolean);
     const pages = [];
     for (const page of await browser.pages()) {
       const target = page.target();
@@ -511,7 +517,8 @@ const chrome = require(process.argv[1]);
       pages.push({url: page.url(), targetId, windowId: window.windowId});
     }
     process.stdout.write(JSON.stringify({
-      extensionTargets: extensions.length, pageUrls: pages.map(page => page.url), pages,
+      extensionIds: extensions.map(extension => extension.id).sort(),
+      extensionTargets, pageUrls: pages.map(page => page.url), pages,
     }));
   } finally {
     await browser.disconnect();
@@ -519,7 +526,7 @@ const chrome = require(process.argv[1]);
 })().catch(error => { console.error(error); process.exit(1); });
 """
     result = subprocess.run(
-        [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), cdp_url, extension_id],
+        [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), cdp_url],
         env=env,
         capture_output=True,
         text=True,
@@ -637,8 +644,7 @@ async function approve(browser, extensionId, requestId) {
   await caller.goto(`http://127.0.0.1:${server.address().port}/`);
   await caller.waitForFunction(() => !!window.tlsn, {timeout: 10000});
 
-  const extension = JSON.parse(process.argv[4]);
-  const extensionId = extension.id;
+  const extensionId = process.argv[4];
   if (!extensionId) throw new Error('Prepared extension did not expose its runtime ID');
   const confirmation = browser.waitForTarget(
     target => target.url().startsWith(`chrome-extension://${extensionId}/`) && target.url().includes('confirm'),
@@ -702,15 +708,7 @@ export default {config,main};`;
                 str(CHROME_UTILS),
                 cdp_url,
                 TARGET_URL,
-                json.dumps(
-                    json.loads(
-                        (
-                            Path(env["CRAWL_DIR"])
-                            / "tlsnotary"
-                            / "loaded-extension.json"
-                        ).read_text(),
-                    ),
-                ),
+                _load_extension(env),
             ],
             cwd=Path(env["SNAP_DIR"]),
             env=env,
@@ -727,12 +725,18 @@ export default {config,main};`;
         assert {"accept", "user-agent"}.issubset(set(result["headerNames"]))
 
 
-def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier, tlsnotary_env):
+@pytest.mark.parametrize("preinstalled", [False, True])
+def test_real_hook_terminal_result_and_cleanup(
+    tmp_path,
+    verifier,
+    tlsnotary_env,
+    preinstalled,
+):
     """Verify terminal output and owned cleanup around a real live response."""
 
     with chrome_session(
         tmp_path,
-        test_url=TARGET_URL,
+        test_url=PUBLIC_PROOF_URL,
         navigate=True,
         timeout=45,
         env_overrides={
@@ -742,11 +746,21 @@ def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier, tlsnotary_env
         },
         crawl_setup=_prepare,
     ) as (_process, _pid, _snapshot_chrome_dir, env):
+        cdp_url = (
+            (Path(env["CRAWL_DIR"]) / "chrome" / "cdp_url.txt").read_text().strip()
+        )
+        expected = [_load_extension(env)] if preinstalled else []
+        before = _inspect_browser(env, cdp_url)
+        assert before["extensionIds"] == expected, before
         hook_output_dir = Path(env["SNAP_DIR"]) / "tlsnotary"
         hook_output_dir.mkdir(parents=True)
         started = time.monotonic()
         result = subprocess.run(
-            [str(SNAPSHOT_HOOK), f"--url={TARGET_URL}", "--snapshot-id=test-snapshot"],
+            [
+                str(SNAPSHOT_HOOK),
+                f"--url={PUBLIC_PROOF_URL}",
+                "--snapshot-id=test-snapshot",
+            ],
             cwd=hook_output_dir,
             env=env,
             capture_output=True,
@@ -786,18 +800,13 @@ def test_real_hook_terminal_result_and_cleanup(tmp_path, verifier, tlsnotary_env
             assert records[0]["status"] == "failed"
             assert records[0]["output_str"] == "TLSNotary capture deadline exceeded"
         assert not (Path(env["CRAWL_DIR"]) / "tlsnotary" / "capture.lock").exists()
-        extension = json.loads(
-            (
-                Path(env["CRAWL_DIR"]) / "tlsnotary" / "loaded-extension.json"
-            ).read_text(),
-        )
-        browser_state = _inspect_browser(
-            env,
-            (Path(env["CRAWL_DIR"]) / "chrome" / "cdp_url.txt").read_text().strip(),
-            extension["id"],
-        )
-        assert browser_state["extensionTargets"] == 0, browser_state
-        assert browser_state["pageUrls"].count(TARGET_URL) == 1, browser_state
+        browser_state = _inspect_browser(env, cdp_url)
+        assert browser_state["extensionIds"] == expected, browser_state
+        assert set(browser_state["extensionTargets"]) <= set(expected), browser_state
+        assert {page["targetId"] for page in browser_state["pages"]} == {
+            page["targetId"] for page in before["pages"]
+        }, browser_state
+        assert browser_state["pageUrls"].count(PUBLIC_PROOF_URL) == 1, browser_state
 
 
 @pytest.mark.parametrize("unrelated_tab", [False, True])
@@ -829,12 +838,6 @@ def test_sigterm_finishes_proof_and_closes_its_managed_window(
     ) as (_process, _pid, snapshot_chrome_dir, env):
         output_dir = Path(env["SNAP_DIR"]) / "tlsnotary"
         output_dir.mkdir()
-        extension = json.loads(
-            (
-                Path(env["CRAWL_DIR"]) / "tlsnotary" / "loaded-extension.json"
-            ).read_text(),
-        )
-        extension_id = extension["id"]
         cdp_url = (
             (Path(env["CRAWL_DIR"]) / "chrome" / "cdp_url.txt").read_text().strip()
         )
@@ -857,12 +860,19 @@ def test_sigterm_finishes_proof_and_closes_its_managed_window(
                     # Background readiness comes first, before any capture work.
                     first_line = stdout_path.read_text().split("\n", 1)[0]
                     if first_line:
-                        assert first_line == "tlsnotary capture started", first_line
-                    state = _inspect_browser(env, cdp_url, extension_id)
+                        assert json.loads(first_line) == {
+                            "type": "Process",
+                            "status": "ready",
+                            "output_str": "tlsnotary capture started",
+                        }, first_line
+                    state = _inspect_browser(env, cdp_url)
                     if (
                         "capture correlation" in stderr_path.read_text()
                         and state["pageUrls"].count(url) == 2
                     ):
+                        assert state["extensionIds"] and state["extensionTargets"], (
+                            state
+                        )
                         if unrelated_tab:
                             script = r"""
 const chrome = require(process.argv[1]);
@@ -897,8 +907,7 @@ const chrome = require(process.argv[1]);
                             assert opened.returncode == 0, opened.stderr
                             unrelated_target_id = opened.stdout.strip()
                             assert unrelated_target_id
-                            inspect_args = (env, cdp_url, extension_id)
-                            state_before_cancel = _inspect_browser(*inspect_args)
+                            state_before_cancel = _inspect_browser(env, cdp_url)
                             windows = {
                                 page["targetId"]: page["windowId"]
                                 for page in state_before_cancel["pages"]
@@ -928,8 +937,9 @@ const chrome = require(process.argv[1]);
                     hook.kill()
                     hook.wait(timeout=10)
 
-        state = _inspect_browser(env, cdp_url, extension_id)
-        assert state["extensionTargets"] == 0, state
+        state = _inspect_browser(env, cdp_url)
+        assert state["extensionTargets"] == [], state
+        assert state["extensionIds"] == [], state
         assert state["pageUrls"].count(url) == 1 + int(unrelated_tab), (
             state_before_cancel,
             state,
@@ -943,7 +953,11 @@ const chrome = require(process.argv[1]);
             }, state
         assert not (Path(env["CRAWL_DIR"]) / "tlsnotary" / "capture.lock").exists()
         lines = stdout_path.read_text().splitlines()
-        assert lines[0] == "tlsnotary capture started", lines
+        assert json.loads(lines[0]) == {
+            "type": "Process",
+            "status": "ready",
+            "output_str": "tlsnotary capture started",
+        }, lines
         records = [json.loads(line) for line in lines[1:]]
         assert len(records) == 1, (lines, stderr_path.read_text())
         if records[0]["status"] == "succeeded":
@@ -995,6 +1009,8 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
         snapshot_id="tls-awp",
         url=url,
     )
+    cdp_url = (crawl_chrome / "cdp_url.txt").read_text().strip()
+    before = _inspect_browser(env, cdp_url)
     env.update(verifier)
     env.update(TLSNOTARY_ENABLED="true", TLSNOTARY_TIMEOUT="120")
     output = snapshot / "tlsnotary"
@@ -1008,9 +1024,14 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
         timeout=150,
     )
     assert result.returncode == 0, result.stderr
-    records = [
+    ready, *records = (
         json.loads(line) for line in result.stdout.split("\n") if line.startswith("{")
-    ]
+    )
+    assert ready == {
+        "type": "Process",
+        "status": "ready",
+        "output_str": "tlsnotary capture started",
+    }
     assert len(records) == 1 and records[0]["status"] == "succeeded", result.stdout
     checked = subprocess.run(
         [
@@ -1025,15 +1046,11 @@ def test_real_proof_does_not_inherit_active_archivewebpage_recorder(
         timeout=30,
     )
     assert checked.returncode == 0, checked.stderr
-    extension = json.loads(
-        (Path(env["CRAWL_DIR"]) / "tlsnotary/loaded-extension.json").read_text(),
-    )
-    state = _inspect_browser(
-        env,
-        (crawl_chrome / "cdp_url.txt").read_text().strip(),
-        extension["id"],
-    )
-    assert state["extensionTargets"] == 0, state
+    state = _inspect_browser(env, cdp_url)
+    # The recorder and blocker remain installed, even if their workers went
+    # idle during the proof. No other extension may survive the capture.
+    assert state["extensionIds"] == before["extensionIds"], state
+    assert set(state["extensionTargets"]) <= set(before["extensionIds"]), state
     assert sorted(state["pageUrls"]) == ["about:blank", url], state
     stopped = _run_stop_hook(snapshot, env, url)
     assert stopped.returncode == 0, stopped.stderr
@@ -1127,7 +1144,11 @@ const chrome = require(process.argv[1]);
             )
             assert hook.stdout is not None
             assert select.select([hook.stdout], [], [], 15)[0]
-            assert hook.stdout.readline().strip() == "tlsnotary capture started"
+            assert json.loads(hook.stdout.readline()) == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "tlsnotary capture started",
+            }
             # The real snapshot daemon closes its tab when the runner signals
             # all backgrounds. The proof must already be independent of it.
             tab.send_signal(signal.SIGTERM)

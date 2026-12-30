@@ -9,8 +9,8 @@
  * (30). The page is still on about:blank, so the recorder gets every request
  * including the very first navigation.
  *
- * The hook drives AWP's popup-port message API from a directly-spawned popup
- * tab (Target.createTarget at chrome-extension://${AWP_ID}/popup.html, not
+ * The hook drives AWP's popup-port message API from a single background extension
+ * tab (Target.createTarget at chrome-extension://${AWP_ID}/helper.html, not
  * browser.newPage()) so AWP does not auto-attach a child recorder to it. It
  * then asks AWP to create a fresh collection and start recording against the
  * existing chrome plugin tab. The matching stop hook
@@ -38,7 +38,6 @@ const {
 ensureNodeModuleResolution(module);
 
 const chromeUtils = require("../chrome/chrome_utils.js");
-const puppeteer = chromeUtils.resolvePuppeteerModule();
 const {
   resolveAwpExtension,
   getChromeTabIdForPage,
@@ -60,18 +59,24 @@ process.chdir(path.resolve(process.cwd()));
 async function runStartHandshake(
   browser,
   extensionId,
-  targetTabId,
+  page,
   url,
   options
 ) {
   const { autorun, archiveCookies, collectionTitle, timeoutMs } = options;
-  console.error("[archivewebpage] start phase=opening popup");
+  console.error("[archivewebpage] start phase=opening helper");
   // The recording handshake uses its own port. The popup UI can be
   // waiting for a different tab's recorder in a shared crawl browser.
   const helperPage = await openAwpHelperTab(browser, extensionId, timeoutMs, {
     requirePopupPort: false,
   });
   try {
+    // Reuse the same renderer for target lookup and the recording handshake.
+    // Spawning another renderer competes with Chromium on single-core guests.
+    const targetTabId = await getChromeTabIdForPage(helperPage, page);
+    if (!targetTabId) {
+      throw new Error("Could not resolve chrome.tabs id for snapshot tab");
+    }
     // Puppeteer cannot serialize a Node closure into evaluate(). Expose the
     // shared selector as a page binding so production and the real-browser
     // regression execute exactly the same implementation.
@@ -270,7 +275,7 @@ async function runStartHandshake(
     return { ...result, targetTabId };
   } finally {
     try {
-      console.error("[archivewebpage] start phase=closing popup");
+      console.error("[archivewebpage] start phase=closing helper");
       await chromeUtils.closeExtensionPage(helperPage);
     } catch (error) {
       console.error("[archivewebpage] popup cleanup:", error.message);
@@ -303,7 +308,7 @@ async function main() {
     getEnvInt("CHROME_TIMEOUT", getEnvInt("TIMEOUT", 60)) * 1000
   );
 
-  console.log("starting archiveweb.page recording...");
+  console.error("starting archiveweb.page recording...");
   fs.rmSync(RECORDING_STATE_PATH, { force: true });
 
   const chromeSessionDir = pickChromeSessionDir(chromeDirCandidates);
@@ -334,7 +339,6 @@ async function main() {
       chromeSessionDir,
       timeoutMs: overallTimeoutMs,
       requireTargetId: true,
-      puppeteer,
     });
     browser = connection.browser;
     const page = connection.page;
@@ -343,21 +347,10 @@ async function main() {
       throw new Error("Chrome target_id.txt did not resolve to a page");
     }
 
-    console.error("[archivewebpage] start phase=resolving snapshot tab id");
-    const chromeTabId = await getChromeTabIdForPage(
-      browser,
-      page,
-      extensionId,
-      overallTimeoutMs
-    );
-    if (!chromeTabId) {
-      throw new Error("Could not resolve chrome.tabs id for snapshot tab");
-    }
-
     const handshake = await runStartHandshake(
       browser,
       extensionId,
-      chromeTabId,
+      page,
       url,
       {
         autorun: getEnvBool("ARCHIVEWEBPAGE_AUTORUN_BEHAVIORS", false),
@@ -398,7 +391,7 @@ async function main() {
         version: 1,
         extensionId,
         snapshotTargetId,
-        chromeTabId,
+        chromeTabId: handshake.targetTabId,
         collId: handshake.collId,
       })}\n`
     );
@@ -409,19 +402,18 @@ async function main() {
         `[archivewebpage] WARN: start hook took ${elapsed}ms (budget=${budgetMs}ms)`
       );
     }
-    console.log(
+    console.error(
       `archiveweb.page recording started (coll=${handshake.collId}, tab=${handshake.targetTabId}, ${elapsed}ms)`
     );
     // This hook only attaches the recorder and saves its identity for the stop
     // hook. recording.json is coordination metadata, not captured content.
-    // Keep the stdout above, but do not call startup a successful archive:
+    // A successful start is not a successful archive:
     // interruption before export would leave a succeeded DB row without a WACZ.
     // The separate stop hook owns success after downloading the actual archive.
     emitArchiveResultRecord(
       "noresults",
       `recording started coll=${handshake.collId} tab=${handshake.targetTabId}`
     );
-    process.exit(0);
   } catch (error) {
     // Puppeteer wraps poll failures as a bare "Waiting failed" and keeps the
     // actual browser/protocol failure on error.cause.
@@ -432,7 +424,7 @@ async function main() {
     console.error(`ERROR: ${detail}`);
     if (error.stack) console.error(error.stack);
     emitArchiveResultRecord("failed", detail);
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
     if (browser) {
       try {

@@ -1,0 +1,113 @@
+{% load core_tags %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Citation Graph</title>
+<style>{% include "static/paper.css" %}</style>
+</head>
+<body>
+<header>
+  <h1>{% plugin_icon "citationgraph" %} Citation Graph</h1>
+  <nav aria-label="Output actions">
+    {% if collection %}
+      <a href="{{ snapshot_details_url }}" target="_top">Open snapshot</a>
+    {% else %}
+      <a id="files" title="View all files">Files</a>
+      <a id="raw" title="View raw JSON">Source</a>
+    {% endif %}
+    <a id="download" download="ScholarlyArticle.jsonld">JSON ↓</a>
+  </nav>
+</header>
+<template id="pdf">
+  <a class="pdf" href="{{ snapshot_details_url }}#papersdl" target="_top" title="Open archived PDF" aria-label="Open archived PDF">{% plugin_icon "papersdl" %} PDF</a>
+</template>
+<main>
+  <section id="paper">
+    <div id="publication"></div>
+    <h2>Loading paper…</h2>
+    <div id="actions"></div>
+    <div id="authors"></div>
+    <div id="abstract"></div>
+    <div id="topics"></div>
+    <div id="timeline"></div>
+  </section>
+  <input id="search" type="search" placeholder="Find a paper, DOI, author or ORCID" aria-label="Search papers and authors">
+  <div id="graph"><aside aria-label="Papers"></aside><article>
+    <section id="connections" hidden>
+      <div id="legend"></div>
+      <iframe id="map" title="Paper connections"></iframe>
+      <div id="inspect" class="line"></div>
+    </section>
+    <div id="lists"></div>
+  </article></div>
+</main>
+<template id="networkgraph-styles">
+  <style>
+  html{color-scheme:light dark}
+  #plot .pageNode{padding:8px 11px;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:4px;background:var(--panel);border:1px solid var(--rule);border-left:3px solid var(--color);border-radius:8px;box-shadow:0 2px 5px #142c4c0c;overflow:hidden;cursor:grab}
+  #plot .pageNode.primary{border:1.5px solid var(--burgundy);box-shadow:0 0 0 4px #95345320;padding:13px;gap:7px}
+  #plot .pageNode:hover,#plot .pageNode:focus-within{border-color:var(--blue);z-index:2}
+  #plot .pageNode.matched{background:color-mix(in srgb,var(--teal) 8%,var(--panel));border-color:var(--teal)}
+  #plot .pageNode button{display:block;min-height:0;min-width:0;font:500 12px/16px system-ui;text-align:left;background:transparent;padding:0 3px;border:none;border-radius:3px;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  #plot .pageNode .paperTitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;color:inherit;font:650 13px/17px system-ui;flex-shrink:0}
+  #plot .primary .paperTitle{font:700 18px/21px Georgia,serif;color:var(--burgundy);-webkit-line-clamp:4}
+  #plot .pageNode button:hover{text-decoration:underline;color:var(--blue)}
+  #plot .byline,#plot .places,#plot .groupName{display:flex;gap:3px;flex-wrap:wrap;overflow:hidden;max-height:35px;flex-shrink:0}
+  #plot .groupName,#plot .places,#plot .pageNode:has(.groupName:not(:empty)) .byline{max-height:16px}
+  #plot .primary .byline{max-height:73px}
+  #plot .pageNode.expanded .paperTitle{-webkit-line-clamp:3}
+  #plot .pageNode.expanded:has(.groupName) .byline{max-height:35px}
+  #plot .pageNode:not(.primary,.expanded) .places{display:none}
+  #plot .primary .places{max-height:35px}
+  #plot .primary:has(.places:not(:empty)) .byline{max-height:54px}
+  #plot .groupName b,#plot .groupName button{font:650 11px/16px system-ui;color:light-dark(var(--color),color-mix(in srgb,var(--color) 40%,white))}
+  #plot .pageNode .places button{color:var(--blue)}
+  #plot .pageNode .byline button{background:var(--paper)}
+  #plot .pageNode button[aria-pressed=true]{color:var(--teal);background:color-mix(in srgb,var(--teal) 16%,var(--panel));font-weight:650}
+  #plot .pageNode div:empty{display:none}
+  #plot #caption{max-width:calc(100% - 235px)}
+  #zoom{z-index:4}
+  @media(max-width:920px){#plot .primary .paperTitle{font-size:15px;line-height:18px;-webkit-line-clamp:3}#plot .pageNode{padding:7px}}
+  @media(max-width:649px){#plot .pageNode.primary{padding:8px}#plot .primary:has(.places) .byline{max-height:35px}#plot .primary .places{max-height:16px}#plot #caption{max-width:calc(100% - 130px)}}
+  #plot .pageNode.dense{container-type:size;padding:2px 6px;gap:2px;border-radius:5px}
+  @container (height < 72px) {
+    #plot .dense .groupName{display:none}
+    #plot .dense .byline{max-height:16px}
+  }
+  @container (height < 53px) {#plot .dense .paperTitle{-webkit-line-clamp:1;font-size:12px}}
+  #plot .pageNode :is(.byline,.groupName) button[style] {
+    color:light-dark(color-mix(in srgb,var(--author),black 23%),color-mix(in srgb,var(--author),white 50%));
+    background:color-mix(in srgb,var(--author) 11%,var(--panel))
+  }
+  #plot .pageNode .byline button[aria-pressed=true]{box-shadow:inset 0 -2px currentColor}
+  #plot .pageNode.more{padding:3px 6px;align-items:center;gap:2px;border:1px dashed var(--color);background:color-mix(in srgb,var(--color) 6%,var(--panel));font:650 12px/16px system-ui}
+  #plot .more div{display:flex;gap:6px}
+  #plot .more :is(a,button){font:600 12px/16px system-ui;color:var(--blue);text-decoration:underline;cursor:pointer}
+  @media(max-width:649px){#plot .more div{gap:1px}#plot .pageNode.more,#plot .more :is(a,button){font-size:10px}}
+  #plot:not(.closeup){touch-action:pan-y}
+  </style>
+</template>
+{% if collection %}
+  {{ works|json_script:"saved-papers" }}
+  {{ neighbors|json_script:"saved-links" }}
+{% endif %}
+{% plugin_ui "networkgraph" "embed" %}
+<script type="module">
+(() => {
+  const paperIndex = {{ paper_index|default:0 }};
+  const canLoadTitles = {% if collection and not enabled %}false{% else %}true{% endif %};
+  let adminURL = null, collectionURL = null;
+  {% if not STATIC_EXPORT %}
+  {% admin_base_url as admin %}
+  adminURL = new URL('{{ admin|escapejs }}' || '/', location.href);
+  {% url "citationgraph-paper" snapshot.pk as href %}
+  collectionURL = new URL('{{ href|escapejs }}' || location.pathname, adminURL);
+  {% endif %}
+  const output = new URL('{{ output_path|default:"ScholarlyArticle.jsonld"|escapejs }}', location.href);
+  const directory = '{{ directory_query|default:"?files=1"|escapejs }}';
+  {% include "static/paper.js" %}
+})();
+</script>
+</body>
+</html>

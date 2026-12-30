@@ -306,7 +306,7 @@ def shutdown():
 def enter_operation(name, *, attributes):
     """Keep worker SQL, logs and errors under the same completed operation."""
     assert _provider is not None and _sentry is not None
-    if not _sentry.get_client().options["send_default_pii"]:
+    if not _sentry.get_client().options["data_collection"]["user_info"]:
         attributes = {
             key: value
             for key, value in attributes.items()
@@ -369,6 +369,7 @@ def register_hook_reporting(bus, config):
     """Consume the host bus's existing process streams, without rereading log files."""
     assert _sentry is not None
     sentry = _sentry
+    logger = import_module("sentry_sdk.logger")
     level = getattr(logging, config.SENTRY_LOG_LEVEL)
 
     def attributes(event):
@@ -395,7 +396,7 @@ def register_hook_reporting(bus, config):
 
     async def stdout(event):
         if config.SENTRY_ENABLE_LOGS and level <= logging.INFO:
-            sentry.logger.info(
+            logger.info(
                 event.line,
                 attributes={**attributes(event), "process.stream": "stdout"},
             )
@@ -403,7 +404,7 @@ def register_hook_reporting(bus, config):
     async def stderr(event):
         # stderr is also used for ordinary progress; it is not proof of an error.
         if config.SENTRY_ENABLE_LOGS and level <= logging.INFO:
-            sentry.logger.info(
+            logger.info(
                 event.line,
                 attributes={**attributes(event), "process.stream": "stderr"},
             )
@@ -435,7 +436,7 @@ def register_hook_reporting(bus, config):
                     level="error",
                 )
         if config.SENTRY_ENABLE_LOGS and level <= severity:
-            emit = sentry.logger.error if failed else sentry.logger.info
+            emit = logger.error if failed else logger.info
             emit(
                 "Hook {hook} finished: {status} (exit {exit_code})",
                 hook=event.hook_name,
@@ -504,6 +505,7 @@ def initialize(config):
             propagated_attributes = dict(baggage.get_all(inherited_context))
 
         sentry = import_module("sentry_sdk")
+        utils = import_module("sentry_sdk.utils")
         logs = import_module("sentry_sdk.integrations.logging")
         tracing = import_module("opentelemetry.sdk.trace")
         sampling = import_module("opentelemetry.sdk.trace.sampling")
@@ -518,11 +520,16 @@ def initialize(config):
 
         level = getattr(logging, config.SENTRY_LOG_LEVEL)
         integrations = [
-            otlp.OTLPIntegration(setup_otlp_traces_exporter=False),
+            # The browser sends sentry-trace. SDK 3 no longer installs its
+            # propagator by default, leaving the ASGI span without its parent.
+            otlp.OTLPIntegration(
+                setup_otlp_traces_exporter=False,
+                setup_propagator=True,
+            ),
             logs.LoggingIntegration(
-                level=level,
+                level=level if config.SENTRY_ENABLE_LOGS else None,
                 event_level=logging.ERROR,
-                sentry_logs_level=level,
+                breadcrumb_level=level,
             ),
         ]
         integration = import_module("sentry_sdk.integrations.django")
@@ -549,7 +556,14 @@ def initialize(config):
         def before_send_log(log, hint):
             # Uvicorn logs response delivery after Django has left its isolation
             # scope. The outer ASGI span still owns the request and its identity.
+            if not config.SENTRY_ENABLE_LOGS:
+                return None
             attributes = log.setdefault("attributes", {})
+            # The SDK copies an unchecked forwarded header or the socket peer
+            # into the log scope. Only the request span knows whether the
+            # first hop was a valid address and collection was enabled.
+            attributes.pop("user.ip_address", None)
+            attributes.pop("client.address", None)
             for key, value in current_attributes().items():
                 attributes.setdefault(key, value)
             return log
@@ -585,18 +599,29 @@ def initialize(config):
             in_app_include=["archivebox", "abx_plugins", "abx_dl", "abxpkg", "abxbus"],
             integrations=integrations,
             auto_enabling_integrations=False,
-            send_default_pii=config.SENTRY_SEND_DEFAULT_PII,
-            include_local_variables=False,
+            # OpenTelemetry owns our spans. SDK 3 otherwise records a second
+            # native trace for sampled browser requests and attributes access
+            # logs to its own Django or SQL spans instead of the ASGI span.
+            ignore_spans=[re.compile(".*", re.DOTALL)],
+            # SDK 3 collects request data by default. Keep user details opt-in
+            # and keep request bodies and frame variables out of error reports.
+            data_collection={
+                "user_info": config.SENTRY_SEND_DEFAULT_PII,
+                "stack_frame_variables": False,
+                "http_bodies": [],
+                "cookies": {"mode": "off"},
+                "http_headers": {"request": {"mode": "off"}},
+                "url_query_params": {"mode": "off"},
+                "database_query_data": False,
+            },
             max_request_body_size="never",
             profile_session_sample_rate=config.SENTRY_PROFILE_SESSION_SAMPLE_RATE,
             profile_lifecycle="manual",
-            enable_logs=config.SENTRY_ENABLE_LOGS,
-            enable_metrics=config.SENTRY_ENABLE_METRICS,
+            before_send_metric=None
+            if config.SENTRY_ENABLE_METRICS
+            else lambda metric, hint: None,
             before_send_log=before_send_log,
             before_send=before_send,
-            # Native Django/SQL spans would otherwise shadow the OTel span ID
-            # on logs and metrics, even without a Sentry trace sampling rate.
-            instrumenter="otel",
         )
         process_attributes = {
             "process.pid": os.getpid(),
@@ -608,7 +633,7 @@ def initialize(config):
                 else {}
             ),
         }
-        sentry.get_global_scope().set_attributes(process_attributes)
+        sentry.get_global_scope().set_attributes({**process_attributes})
         if config.SENTRY_PROFILE_SESSION_SAMPLE_RATE:
             sentry.profiler.start_profiler()
         # A private provider leaves the host's global OpenTelemetry provider alone.
@@ -628,7 +653,7 @@ def initialize(config):
                 },
             ),
         )
-        auth = sentry.utils.Dsn(config.SENTRY_DSN.strip()).to_auth(
+        auth = utils.Dsn(config.SENTRY_DSN.strip()).to_auth(
             f"sentry.python/{sentry.VERSION}",
         )
         _provider.add_span_processor(

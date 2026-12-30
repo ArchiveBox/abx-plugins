@@ -52,25 +52,25 @@ ots verify hashes.json.ots</pre>
           size /= 1000;
           unit++;
         }
-        const precision = unit < 2 ? 1 : 10;
+        const precision = unit < 3 ? 1 : 10;
         return `${Math.round(size * precision) / precision} ${units[unit]}`;
       };
     const output = new URL('{{ output_path|escapejs }}', location.href); output.search = ''; output.hash = '';
       const manifest = new URL('hashes.json', output); manifest.searchParams.set('raw', '1');
-      document.getElementById('files').href = new URL('./?files=1', output).href;
+      document.getElementById('files').href = new URL('./{{ directory_query|default:"?files=1" }}', output).href;
       const proof = new URL('hashes.json.ots', output); proof.searchParams.set('raw', '1');
       document.getElementById('proof').href = proof.href;
       document.getElementById('manifest').href = manifest.href;
       const tree = document.getElementById('proof-tree');
       const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = String(text); if (cls) node.className = cls; return node; };
-      const viewer = url => { const link = new URL(url); link.search = '?preview=1&raw=1'; return link.href; };
+      const sourceURL = url => { const link = new URL(url); link.search = '?preview=1&raw=1&previewer=source'; return link.href; };
       const hashesURL = new URL('{{ snapshot_details_url|escapejs }}', location.href); hashesURL.hash = 'hashes';
       function link(text, href, id) { const a = el('a', text); a.href = href; if (id) a.id = id; if (id === 'root-hash') a.target = '_top'; return a; }
       function field(name, value) {
         const li = el('li'); li.append(el('strong', name));
         const content = el('div', null, 'value');
         if (Array.isArray(value)) content.textContent = value.join(' · ');
-        else if (typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)) content.append(link(value, name.includes('submitted') || name.includes('POST') ? viewer(new URL('proof-info.txt', output)) : viewer(manifest)));
+        else if (typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)) content.append(link(value, name.includes('submitted') || name.includes('POST') ? sourceURL(new URL('proof-info.txt', output)) : sourceURL(manifest)));
         else content.textContent = String(value);
         li.append(content); return li;
       }
@@ -78,6 +78,13 @@ ots verify hashes.json.ots</pre>
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return response.arrayBuffer();
       }).then(async bytes => {
+        // Chrome opens a sibling file:// JSON document in the viewer even
+        // with download set. Save the exact bytes we already read instead.
+        if (manifest.protocol === 'file:') {
+          const download = document.getElementById('manifest');
+          download.download = 'hashes.json';
+          download.href = URL.createObjectURL(new Blob([bytes], {type: 'application/json'}));
+        }
         const data = JSON.parse(new TextDecoder().decode(bytes));
         if (!/^[0-9a-f]{64}$/.test(data.root_hash)) throw new Error('Invalid Merkle root');
         const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -103,28 +110,30 @@ ots verify hashes.json.ots</pre>
         const submittedHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', combined)), value => value.toString(16).padStart(2, '0')).join('');
         if (submittedHash !== submission.submitted_digest) throw new Error('Submission commitment mismatch');
         const submittedAt = new Date(submission.submitted_at);
-        if (Number.isNaN(submittedAt.getTime()) || !Array.isArray(submission.configured_calendars) || !submission.configured_calendars.length) throw new Error('Invalid submission metadata');
+        if (!submission.submitted_at || Number.isNaN(submittedAt.getTime()) || !Array.isArray(submission.configured_calendars) || !submission.configured_calendars.length) throw new Error('Invalid submission metadata');
         const endpoints = document.getElementById('calendar-endpoints');
         for (const calendar of submission.configured_calendars) {
           const endpoint = new URL('digest', calendar.replace(/\/?$/, '/'));
           if (!['https:', 'http:'].includes(endpoint.protocol)) throw new Error('Invalid calendar endpoint');
           const badge = link(endpoint.host + endpoint.pathname, endpoint.href); badge.className = 'endpoint-badge'; endpoints.append(badge);
         }
-        document.getElementById('calendar-submitted-at').textContent = 'Submitted · ' + submittedAt.toISOString().replace('T', ' ').replace(/\.\d{3}Z$/, ' UTC');
+        const time = el('time', submittedAt.toISOString().slice(0, 19).replace('T', ' ') + ' UTC', 'card-time');
+        time.dateTime = submittedAt.toISOString();
+        document.getElementById('calendar-submitted-at').textContent = 'Submitted · ' + time.textContent;
         const topology = el('ul', null, 'proof-tree'), root = el('li');
         root.append(el('strong', 'SHA-256(hashes.json fingerprint ∥ 16 random bytes)'));
         const submittedValue = el('code', submittedHash, 'value'); submittedValue.id = 'submitted-sha256'; root.append(submittedValue);
         const inputs = el('ul'), manifestInput = el('li'), nonceInput = el('li');
         manifestInput.append(el('strong', 'SHA-256 of hashes.json · 32 bytes'));
         const manifestValue = el('code', null, 'value'), inventory = link(hash, hashesURL.href, 'manifest-sha256'); inventory.target = '_top'; manifestValue.append(inventory); manifestInput.append(manifestValue);
-        const file = el('p'); file.append(link('hashes.json', viewer(manifest)), document.createTextNode(` · ${formatSize(bytes.byteLength)} · archived file fingerprints and capture details`)); manifestInput.append(file);
+        const file = el('p'); file.append(link('hashes.json', sourceURL(manifest)), document.createTextNode(` · ${formatSize(bytes.byteLength)} · archived file fingerprints and capture details`)); manifestInput.append(file);
         nonceInput.append(el('strong', 'Random bytes generated by your ArchiveBox server · 16 bytes'));
         const nonceValue = el('code', submission.nonce_hex, 'value'); nonceValue.id = 'submission-nonce'; nonceInput.append(nonceValue, el('p', 'Saved in hashes.json.ots; combined with the file fingerprint before hashing.'));
         inputs.append(manifestInput, nonceInput); root.append(inputs); topology.append(root);
         tree.replaceChildren(el('h2', 'Hash submitted to OpenTimestamps'), topology);
         const statusHash = el('code', submittedHash, 'status-hash'); statusHash.title = submittedHash;
         document.getElementById('status').replaceChildren(el('span', 'Hashes submitted to opentimestamps.org'));
-        document.getElementById('summary').replaceChildren(statusHash);
+        document.getElementById('summary').replaceChildren(statusHash, time);
         document.getElementById('status').classList.add('submitted');
         const records = document.getElementById('submission-tree');
         records.replaceChildren(

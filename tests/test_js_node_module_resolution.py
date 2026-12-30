@@ -124,7 +124,9 @@ def test_chrome_wait_hook_resolves_puppeteer_from_lib_dir(
         )
 
     assert result.returncode == 0, result.stderr
-    assert "ready pid=" in result.stdout
+    # Crawl setup diagnostics must stay out of the JSONL record stream.
+    assert result.stdout == ""
+    assert "ready pid=" in result.stderr
     assert "Cannot find module" not in result.stderr
 
 

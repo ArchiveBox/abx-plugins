@@ -1,9 +1,6 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "puppeteer",
   "title": "Puppeteer",
-  "type": "object",
-  "additionalProperties": false,
-  "required_binaries": [],
   "required_plugins": [
     "chrome"
   ],
@@ -34,7 +31,5 @@
     }
   },
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Puppeteer",
-  "output_str_type": "text",
-  "screenshot": "screenshot.json"
+  "output_str_type": "text"
 }

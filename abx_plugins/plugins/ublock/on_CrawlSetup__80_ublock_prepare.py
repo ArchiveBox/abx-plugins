@@ -7,8 +7,14 @@ import os
 import json
 from pathlib import Path
 
+from abx_plugins.plugins.base.utils import load_config
+
 
 EXTENSION_NAME = "ublock"
+
+config = load_config(hydrate_binaries=False, hydrate_user_agent=False)
+if not config.UBLOCK_ENABLED:
+    raise SystemExit(0)
 
 extensions_dir = Path(os.environ["CHROMEWEBSTORE_EXTENSIONS_DIR"])
 metadata_path = extensions_dir / f"{EXTENSION_NAME}.extension.json"

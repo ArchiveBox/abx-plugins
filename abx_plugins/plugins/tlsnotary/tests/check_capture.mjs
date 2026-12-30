@@ -4,13 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { verifyReceipt, parseResponse } from "../hub/web/verify.mjs";
-const dir = process.argv[2],
-  trustedKey = process.argv[3];
-assert(
-  dir && trustedKey,
-  "Supply capture directory and independently trusted key"
-);
+import { verifyArchivedReceipt, verifyReceipt, parseResponse, TRUSTED_PUBLIC_KEY, VERIFIER_KEYS } from "../hub/web/verify.mjs";
+const dir = process.argv[2];
+assert(dir, "Supply a capture directory and optionally a verifier public key");
 await test(
   "verify a real compact receipt and reject tampering",
   { timeout: 15000 },
@@ -19,7 +15,10 @@ await test(
     const body = new Uint8Array(
       fs.readFileSync(path.join(dir, "response.http"))
     );
-    const verified = await verifyReceipt(receipt, body, trustedKey);
+    const verified = process.argv[3] === undefined
+      ? await verifyArchivedReceipt(receipt, body)
+      : await verifyReceipt(receipt, body, process.argv[3]);
+    const trustedKey = verified.publicKey;
     assert(verified.status >= 200 && verified.status < 300);
     assert(
       fs.statSync(path.join(dir, "receipt.json")).size < 2048,
@@ -54,17 +53,34 @@ await test(
       .publicKey.export({ type: "spki", format: "der" })
       .toString("base64");
     await assert.rejects(verifyReceipt(receipt, body, wrongKey), /signature/);
+    const encoded = parseResponse(body);
     console.log(
       JSON.stringify({
         server: verified.server_name,
+        publicKey: trustedKey,
         status: verified.status,
         response_bytes: body.length,
+        encoding: encoded.encoding || "identity",
+        encoded_body_bytes: encoded.body.length,
+        decoded_body_bytes: verified.body.length,
         receipt_bytes: fs.statSync(path.join(dir, "receipt.json")).size,
         tamper_checks: 5,
       })
     );
   }
 );
+
+await test("an archived receipt verifies with its original signing key", async () => {
+  const fixture = path.join(import.meta.dirname, "fixtures/hacker-news");
+  const receipt = JSON.parse(fs.readFileSync(path.join(fixture, "receipt.json")));
+  const response = fs.readFileSync(path.join(fixture, "response.http"));
+  const verified = await verifyArchivedReceipt(receipt, response);
+  assert.equal(verified.publicKey, VERIFIER_KEYS[0].publicKey);
+  assert.equal(verified.server_name, "news.ycombinator.com");
+  await assert.rejects(verifyReceipt(receipt, response, TRUSTED_PUBLIC_KEY), /signature/);
+  response[response.length - 1] ^= 1;
+  await assert.rejects(verifyArchivedReceipt(receipt, response), /commitment/);
+});
 
 await test("real HTTP capture accepts coding case and legal trailers", () => {
   const response = fs.readFileSync(

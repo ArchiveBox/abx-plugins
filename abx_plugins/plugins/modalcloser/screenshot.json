@@ -4,6 +4,6 @@
   "public_lane": "browser-automation",
   "config_overrides": {
     "PUPPETEER_ENABLED": true,
-    "PUPPETEER_SCRIPT": "// Open the real demo modal so Modal Closer has a dialog to dismiss.\nawait page.locator('::-p-text(Launch demo modal)').click();\nawait page.waitForFunction(() => !document.querySelector('#exampleModalLive.show'));\n"
+    "PUPPETEER_SCRIPT": "// Bootstrap removes .show before it releases the scroll lock. Capture only after the original layout returns.\nconst layout = await page.evaluate(() => [document.body.style.position, document.body.style.overflow]);\nawait page.locator('::-p-text(Launch demo modal)').click();\nawait page.waitForFunction(([position, overflow]) => !document.querySelector('#exampleModalLive.show, .modal-backdrop, body.modal-open') && document.body.style.position === position && document.body.style.overflow === overflow, {}, layout);\n"
   }
 }

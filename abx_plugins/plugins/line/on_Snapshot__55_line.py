@@ -1,10 +1,10 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
 """Read saved LINE VOOM posts and LINE TODAY discussions."""
 
-from abx_plugins.plugins.base.social import capture
+from abx_plugins.plugins.jsonld.social import capture
 
 capture(
     __file__,

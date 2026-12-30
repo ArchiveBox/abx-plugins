@@ -1,30 +1,19 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "mediawiki",
   "title": "MediaWiki",
   "description": "Save article text, wikitext, revision history, references and discussion pages.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_mediawiki": {
-      "scheme": "https",
-      "domain": [
-        "wikipedia.org",
-        "mediawiki.org",
-        "wikibooks.org",
-        "wiktionary.org",
-        "wikivoyage.org",
-        "wikiquote.org",
-        "wikisource.org",
-        "wikiversity.org",
-        "wikimedia.org",
-        "fandom.com"
-      ],
-      "noresults": "No matching mediawiki URL",
-      "navigation_file": "chrome/navigation.json"
-    }
-  },
-  "required_plugins": [],
+  "urls": [
+    "https://*.wikipedia.org/*",
+    "https://*.mediawiki.org/*",
+    "https://*.wikibooks.org/*",
+    "https://*.wiktionary.org/*",
+    "https://*.wikivoyage.org/*",
+    "https://*.wikiquote.org/*",
+    "https://*.wikisource.org/*",
+    "https://*.wikiversity.org/*",
+    "https://*.wikimedia.org/*",
+    "https://*.fandom.com/*"
+  ],
   "output_mimetypes": [
     "application/ld+json",
     "application/json",
@@ -50,9 +39,9 @@
   },
   "category": "text",
   "display_order": 263,
-  "required_binaries": [],
-  "snapshot_display_name": "MediaWiki",
-  "snapshot_article": true,
   "snapshot_output_group": "article_text",
-  "default_output_path": "mediawiki.json"
+  "default_output_path": "Article.jsonld",
+  "canonical_outputs": [
+    {"@type": "Article", "name": "article", "position": 0}
+  ]
 }

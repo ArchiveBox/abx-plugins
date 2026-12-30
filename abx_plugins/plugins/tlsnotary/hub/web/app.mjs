@@ -1,8 +1,22 @@
-import { verifyReceipt, TRUSTED_PUBLIC_KEY } from "./verify.mjs";
+import { VERIFIER_KEYS, verifyArchivedReceipt } from "./verify.mjs";
 if (new URLSearchParams(location.search).has("compact"))
   document.body.classList.add("compact");
 const status = document.querySelector("#status"),
   details = document.querySelector("#details");
+
+// The shared log records signing dates. A self-hosted gateway can supply
+// its own key without publishing a start date in that log.
+const keyHistory = document.querySelector("#signing-keys dl");
+for (const { publicKey, usedFrom, usedUntil } of [...VERIFIER_KEYS].reverse()) {
+  const dt = document.createElement("dt");
+  const dd = document.createElement("dd");
+  const code = document.createElement("code");
+  dt.textContent = usedUntil ? `${usedFrom} – ${usedUntil}` : `${usedFrom} –`;
+  code.textContent = publicKey;
+  dd.append(code);
+  keyHistory.append(dt, dd);
+}
+
 let generation = 0;
 function reset(message) {
   status.textContent = message;
@@ -15,7 +29,7 @@ async function verify(receipt, response, current) {
   if (current !== generation) return;
   reset("Checking signature and archived bytes…");
   try {
-    const result = await verifyReceipt(receipt, response, TRUSTED_PUBLIC_KEY);
+    const result = await verifyArchivedReceipt(receipt, response);
     if (current !== generation) return;
     status.textContent = document.body.classList.contains("compact")
       ? "Verified response"
@@ -27,6 +41,7 @@ async function verify(receipt, response, current) {
       "HTTP status": result.status,
       "Authenticated bytes": response.length.toLocaleString(),
       "Receipt bytes": JSON.stringify(receipt).length,
+      "Signing key": result.publicKey,
       Commitment: result.hash,
     })) {
       const dt = document.createElement("dt"),

@@ -10,22 +10,24 @@
 <a id="limits-tab" href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}>Domain Rate Limits</a>
 </nav>
 {% if editing %}
-<form id="domain-limits" method="post">{% csrf_token %}
+<form id="domain-limits"{% if storage %} class="with-storage"{% endif %} method="post">{% csrf_token %}
 <h2>Domain Rate Limits</h2>
-<p>Requests per domain, estimated from hook starts. Global limits cover all nodes. Leave blank to inherit or use 0 for unlimited.</p>
+<p>Requests per domain, estimated from hook starts. Global limits cover all nodes.{% if storage %} Storage limits apply per machine.{% endif %} Leave blank to inherit or use 0 for unlimited.</p>
 <div class="limit-rule headings"><span>Domain</span>{% for scope, label in scopes.items %}<span data-scope="{{ scope }}">{{ label }}</span>{% endfor %}</div>
 {% for domain, values in limits %}
 <div class="limit-rule">
-{% if domain == "*" %}<strong>Default (*)</strong><input type="hidden" name="domain" value="*">{% else %}<input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">{% endif %}
-{% for scope, label, value in values %}
-<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}" placeholder="{% if domain == '*' %}Unlimited{% else %}Default{% endif %}"{% if forloop.first %}{% if domain == "*" %} required{% endif %}{% if domain == selected_domain %} autofocus{% endif %}{% endif %}></label>
+{% if domain == "*" %}<strong>Default (*)</strong><input type="hidden" name="domain" value="*">{% elif domain == storage %}<div class="storage-domain"><input type="hidden" name="domain" value="{{ domain }}"><strong>{{ domain }}</strong><span>django-storages</span></div>{% else %}<input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">{% endif %}
+{% for scope, label, value, editable in values %}
+{% if editable %}
+<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}" placeholder="{% if domain == '*' %}Unlimited{% else %}Default{% endif %}"{% if domain == selected_domain %}{% if domain == storage and scope == "download:machine" or domain != storage and forloop.first %} autofocus{% endif %}{% endif %}>{% if domain == storage and scope in transfer_scopes %}<output data-direction="{{ scope|cut:':machine' }}"></output>{% endif %}</label>
+{% else %}<input type="hidden" name="{{ scope }}" value="">{% endif %}
 {% endfor %}
-{% if domain != "*" %}<button type="button" aria-label="Remove {{ domain }}" class="remove-rule">×</button>{% endif %}
+{% if domain != "*" and domain != storage %}<button type="button" aria-label="Remove {{ domain }}" class="remove-rule">×</button>{% endif %}
 </div>
 {% endfor %}
 <template id="new-rule"><div class="limit-rule">
 <input type="text" name="domain" required placeholder="Domain" aria-label="Domain">
-{% for scope, label in scopes.items %}<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }}" placeholder="Default"></label>{% endfor %}
+{% for scope, label in scopes.items %}{% if scope in transfer_scopes %}<input type="hidden" name="{{ scope }}" value="">{% else %}<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }}" placeholder="Default"></label>{% endif %}{% endfor %}
 <button type="button" class="remove-rule" aria-label="Remove domain">×</button>
 </div></template>
 <div class="limit-actions"><button type="button" id="add-domain">+ Add domain</button>
@@ -35,7 +37,7 @@
 <nav class="range-bar" aria-label="Time range">
 {% for key, range in ranges.items %}<a href="?range={{ key }}" data-range="{{ key }}" data-seconds="{{ range.1 }}"{% if key == selected_range %} aria-current="true"{% endif %}>{{ range.0 }}</a>{% endfor %}
 </nav>
-<nav class="toolbar"><span id="connection" role="status" aria-label="Connected">●</span><div class="total"><output id="total-bytes" aria-label="Total transferred" title="Total transferred">0 B</output></div><div class="total cyan"><output id="total-rate" aria-label="Download rate" title="Download rate">0 B/s</output></div><div class="total"><output id="process-count" aria-label="Running processes">0</output> running</div></nav>
+<nav class="toolbar"><span id="connection" role="status" aria-label="Connected">●</span><div class="total"><output id="total-bytes" aria-label="Total transferred" title="Total transferred">0 B</output></div><div class="total cyan"><output id="total-rate" aria-label="Download rate" title="Download rate">0 B/s</output></div>{% if storage %}<div class="total"><output id="upload-rate" aria-label="Storage upload rate" title="Storage upload rate">↑ 0 B/s</output></div>{% endif %}<div class="total"><output id="process-count" aria-label="Running processes">0</output> running</div></nav>
 <div id="dashboard">
 <section class="column"><header><span>Crawls <output id="crawls-count">0</output></span><select id="crawls-sort" aria-label="Rank crawls"><option value="bandwidth">↓ Bandwidth</option><option value="cpu">↓ CPU</option><option value="disk">↓ Disk</option></select></header><div id="crawls" class="cards"></div></section>
 <section class="column"><header><span>Plugins <output id="plugins-count">0</output></span><select id="plugins-sort" aria-label="Rank plugins"><option value="bandwidth">↓ Bandwidth</option><option value="cpu">↓ CPU</option><option value="disk">↓ Disk</option></select></header><div id="plugins" class="cards"></div></section>

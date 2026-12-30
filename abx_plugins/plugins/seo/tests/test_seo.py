@@ -58,11 +58,13 @@ def seo_test_url(httpserver):
             <meta charset="utf-8" />
             <title>Deterministic SEO Title</title>
             <meta name="description" content="SEO fixture description" />
+            <meta name="author" content="Peter Saxton" />
             <meta name="keywords" content="archivebox,seo,fixture" />
             <meta property="og:image" content="/featured.png" />
             <meta property="og:image" content="/second.png" />
             <script type="application/ld+json">{</script>
-            <script type="application/ld+json">[{"@type":"WebPage"}]</script>
+            <script type="application/ld+json">{"@type":"Article","mainEntityOfPage":{"url":"/canonical-target"},"headline":"Testing"}</script>
+            <script type="application/ld+json">[{"@type":"WebPage","author":{"name":"Nick Sweeting"},"datePublished":"2021-12-01"}]</script>
             <script type="application/ld+json">{"@type":"Article","headline":"Testing"}</script>
             <link rel="alternate" type="application/json+oembed" href="/embed.json">
             <link rel="alternate" type="text/xml+oembed" href="/embed.xml">
@@ -182,9 +184,38 @@ class TestSEOWithChrome:
             seo_data = json.loads(seo_output.read_text())
             assert seo_data["og:image"] == ["/featured.png", "/second.png"]
             assert not (seo_dir / "social.json").exists()
-            graphs = json.loads((seo_dir / "jsonld.json").read_text())
+            assert not (seo_dir / "jsonld.json").exists()
+            hook = get_hook_script(
+                PLUGIN_DIR.parent / "jsonld",
+                "on_Snapshot__*_jsonld.js",
+            )
+            assert hook
+            directory = seo_dir.parent / "jsonld"
+            directory.mkdir(exist_ok=True)
+            capture = subprocess.run(
+                [str(hook), f"--url={test_url}", f"--snapshot-id={snapshot_id}"],
+                cwd=directory,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env={**env, "SEO_ENABLED": "false"},
+            )
+            assert capture.returncode == 0, capture.stderr
+            graph_result = parse_jsonl_output(capture.stdout)
+            assert graph_result and graph_result["status"] == "succeeded"
+            assert graph_result["output_str"] == "jsonld/graph.jsonld"
+            graphs = json.loads((directory / "graph.jsonld").read_text())
             assert graphs == [
-                {"@type": "WebPage"},
+                {
+                    "@type": "Article",
+                    "mainEntityOfPage": {"url": "/canonical-target"},
+                    "headline": "Testing",
+                },
+                {
+                    "@type": "WebPage",
+                    "author": {"name": "Nick Sweeting"},
+                    "datePublished": "2021-12-01",
+                },
                 {"@type": "Article", "headline": "Testing"},
             ]
             embeds = json.loads((seo_dir / "embeds.json").read_text())
@@ -195,11 +226,20 @@ class TestSEOWithChrome:
                 ),
                 ("text/xml+oembed", test_url.removesuffix("/seo") + "/embed.xml"),
             ]
+            assert seo_data["author"] == "Peter Saxton"
             assert seo_data["title"] == "Deterministic SEO Title"
             assert seo_data["description"] == "SEO fixture description"
             assert seo_data["keywords"] == "archivebox,seo,fixture"
             assert seo_data["og:title"] == "Deterministic OG Title"
+            assert seo_data["@graph"][0]["author"] == "Nick Sweeting"
+            assert seo_data["@graph"][0]["datePublished"] == "2021-12-01"
             assert seo_data["og:description"] == "Deterministic OG Description"
+            document = json.loads((seo_dir / "WebPage.jsonld").read_text())
+            assert document["author"]["name"] == "Nick Sweeting"
+            assert document["@type"] == "WebPage"
+            assert document["name"] == "Deterministic OG Title"
+            assert document["description"] == "Deterministic OG Description"
+            assert document["image"]["contentUrl"].startswith("featured-image.")
             assert seo_data["twitter:title"] == "Deterministic Twitter Title"
             assert seo_data["canonical"] == "/canonical-target"
             assert seo_data["language"] == "en"

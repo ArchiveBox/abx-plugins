@@ -21,6 +21,7 @@ const {
   loadConfig,
   emitArchiveResultRecord,
   writeFileAtomic,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 const chrome = require("../chrome/chrome_utils.js");
@@ -33,7 +34,8 @@ const config = loadConfig();
 let maxRecvData = config.TLSNOTARY_MAX_RECV_BYTES;
 let maxSentData = config.TLSNOTARY_MAX_SENT_BYTES;
 const output = path.join(path.resolve(config.SNAP_DIR), "tlsnotary");
-let browser, caller, callerTargetId, server, extensionId, releaseLock;
+let browser, caller, server, extensionId, releaseLock;
+let installedForCapture = false;
 let managedWindowUrl, existingTargets, existingWindowIds, managedTarget;
 let stopped = false;
 let deadlineExceeded = false;
@@ -161,10 +163,6 @@ function cleanup() {
     // and lets capture() settle through this same cleanup path.
     cleanupPromise = (async () => {
       if (caller) await caller.close().catch(() => {});
-      else if (browser && callerTargetId)
-        await chrome.sendBrowserCommand(browser, "Target.closeTarget", {
-          targetId: callerTargetId,
-        }).catch(() => {});
       if (browser && existingTargets) {
         // The extension opens a separate authenticated page. Its normal done()
         // path closes that window, but an interrupted proof leaves it behind.
@@ -178,16 +176,24 @@ function cleanup() {
       }
       // This extension instance belongs to this hook. Unloading also cancels any
       // active WASM proof and its managed auth window on timeout; Chrome stays alive.
-      if (browser && extensionId)
+      if (browser && extensionId && installedForCapture)
         await chrome
           .sendBrowserCommand(browser, "Extensions.uninstall", {
             id: extensionId,
           })
           .catch(() => {});
-      if (browser) await browser.disconnect();
-      server?.closeAllConnections();
-      server?.close();
-      if (releaseLock) await releaseLock();
+      // A lost browser must not leave the verifier port and capacity
+      // occupied for subsequent snapshots.
+      try {
+        if (browser) await browser.disconnect();
+      } finally {
+        try {
+          server?.closeAllConnections();
+          server?.close();
+        } finally {
+          if (releaseLock) await releaseLock();
+        }
+      }
     })();
   }
   return cleanupPromise;
@@ -240,9 +246,11 @@ const url=${JSON.stringify(url)};
 function main(){
  const [request]=useHeaders(items=>items.filter(h=>h.url===url&&h.method==='GET').slice(-1));
  const running=useState('running',false);
- useEffect(()=>{openWindow(${JSON.stringify(managedWindowUrl)},{width:1024,height:768}).catch(error=>done(JSON.stringify({ok:false,error:String(error)})));},[]);
+ // This registered window only supplies the request. Rendering an overlay
+ // here briefly covers the source page while the proof runs.
+ useEffect(()=>{openWindow(${JSON.stringify(managedWindowUrl)},{showOverlay:false}).catch(error=>done(JSON.stringify({ok:false,error:String(error)})));},[]);
  useEffect(()=>{if(request&&!running){setState('running',true);run(request);}},[!!request,running]);
- return div({},['Authenticating the main response privately…']);
+ return div({},[]);
 }
 async function run(request){try{
  const headers={};for(const h of request.requestHeaders){if(!h.name.startsWith(':'))headers[h.name.toLowerCase()]=h.value;}
@@ -277,7 +285,7 @@ async function capture() {
   // Capture the completed snapshot target before signaling readiness. A proof
   // may wait behind another snapshot's proof while background cleanup closes
   // its original tab. From this point it only needs the shared browser and URL.
-  console.log("tlsnotary capture started");
+  emitProcessReady("tlsnotary capture started");
   releaseLock = await chrome.acquireSessionLock(
     path.join(config.CRAWL_DIR, "tlsnotary/capture.lock"),
     config.TLSNOTARY_TIMEOUT * 1000
@@ -296,25 +304,11 @@ async function capture() {
   logPhase("lock+connect+admission");
   // Admit only proofs that can finish above the stop reserve (see memory.cjs).
   requireProofMemory(PROOF_START_HEADROOM, "start");
-  const original = chrome.findExtensionMetadataByName(
-    connection.extensions || [],
-    "tlsnotary"
-  );
-  const stateFile = path.join(config.CRAWL_DIR, "tlsnotary/browser-state.json");
-  const state = fs.existsSync(stateFile)
-    ? JSON.parse(fs.readFileSync(stateFile))
-    : {};
-  if (original?.id && state.endpoint !== browser.wsEndpoint()) {
-    await chrome.sendBrowserCommand(browser, "Extensions.uninstall", {
-      id: original.id,
-    });
-    fs.writeFileSync(
-      stateFile,
-      JSON.stringify({ endpoint: browser.wsEndpoint() })
-    );
-  }
+  // An attached profile can already own the extension. Its presence at
+  // crawl setup never grants this capture ownership of its installation.
   await chrome.loadUnpackedExtensionsIntoBrowser(browser, [prepared]);
   extensionId = prepared.id;
+  installedForCapture = !prepared.reused;
   if (!extensionId) throw new Error("TLSNotary extension did not load");
   server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "text/html" });
@@ -323,22 +317,10 @@ async function capture() {
     );
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  // Chrome gives same-window tabs the active snapshot as their opener. AWP
-  // inherits that recorder and reloads our caller mid-request. A separate
-  // window has no opener while retaining this browser's persona and extension.
+  // The local caller only hosts the extension API. A normal tab can
+  // inherit the active snapshot's recorder and get reloaded mid-request.
   managedWindowUrl = `http://127.0.0.1:${server.address().port}/`;
-  ({ targetId: callerTargetId } = await chrome.openTabInChromeSession({
-    cdpUrl: browser.wsEndpoint(),
-    puppeteer: chrome.resolvePuppeteerModule(),
-    initialUrl: managedWindowUrl,
-    newWindow: true,
-    timeoutMs: 10000,
-  }));
-  const callerTarget = await browser.waitForTarget(
-    target => chrome.getTargetIdFromTarget(target) === callerTargetId,
-    { timeout: 10000 },
-  );
-  caller = await callerTarget.page();
+  caller = await chrome.openHiddenPage(browser, managedWindowUrl, 10000);
   // This private caller is outside the snapshot's consolelog target. Keep its
   // failures visible without recording page contents, request headers or queries.
   let callerFailures = 0;
@@ -380,10 +362,7 @@ async function capture() {
       cleanup().catch(() => {});
     }
   }, 250);
-  let checkingVerifier = false;
-  verifierMonitor = setInterval(async () => {
-    if (stopped || cleanupPromise || checkingVerifier) return;
-    checkingVerifier = true;
+  async function checkVerifier() {
     try {
       // A remote verifier may run out of memory while this client has plenty.
       // Socket termination alone can leave the SDK's execCode unresolved.
@@ -423,9 +402,14 @@ async function capture() {
       // This observer does not establish success; signed receipt verification
       // below remains mandatory even when a status request cannot be read.
       console.error(`[tlsnotary] verifier status unavailable: ${error.message}`);
-    } finally {
-      checkingVerifier = false;
     }
+  }
+  let checkingVerifier;
+  verifierMonitor = setInterval(() => {
+    if (stopped || cleanupPromise || checkingVerifier) return;
+    checkingVerifier = checkVerifier().finally(() => {
+      checkingVerifier = null;
+    });
   }, 1000);
   const targetPromise = browser.waitForTarget(
     (t) =>
@@ -473,17 +457,22 @@ async function capture() {
   // The extension captures request headers only from a network request. A
   // cached managed-window navigation has no headers event, leaving prove()
   // waiting until the hook deadline. Reload only that window from the network.
-  const managedDeadline = Date.now() + 10000;
-  while (Date.now() < managedDeadline && !stopped && !managedTarget) {
-    for (const target of browser.targets()) {
-      if (await isManagedWindowTarget(target)) {
-        managedTarget = target;
-        break;
-      }
+  // React to window creation immediately. Polling leaves the extension's
+  // blank window in front of the snapshot between checks.
+  managedTarget = await browser.waitForTarget(isManagedWindowTarget, { timeout: 10000 });
+  if (!stopped) {
+    // The published beta.1 build only applies showOverlay to the page.
+    // Until it picks up the window change, minimize its registered popup
+    // here. The ownership check above excludes source and approval windows.
+    const { windowId, bounds } = await chrome.sendBrowserCommand(browser, "Browser.getWindowForTarget", {
+      targetId: chrome.getTargetIdFromTarget(managedTarget),
+    });
+    console.error(`[tlsnotary] initial proof window state=${bounds.windowState}`);
+    if (bounds.windowState !== "minimized") {
+      await chrome.sendBrowserCommand(browser, "Browser.setWindowBounds", {
+        windowId, bounds: { windowState: "minimized" },
+      });
     }
-    if (!managedTarget) await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  if (managedTarget) {
     const managedPage = await managedTarget.page();
     const session = await managedTarget.createCDPSession();
     let substituted = false;
@@ -529,16 +518,25 @@ async function capture() {
       // flight. Chrome already detached that session when it closed the page.
       if (!session.detached) await session.detach();
     }
-  } else throw new Error("Extension-managed window did not open");
+  } else throw new Error("Capture cancelled");
   console.error("[tlsnotary] request headers captured; proof in progress");
   logPhase("approval+headers");
-  const raw = await resultPromise;
-  logPhase("mpc proof");
-  const result = typeof raw === "string" ? JSON.parse(raw) : raw;
-  if (!result.ok)
-    throw new Error(
-      "Extension proof failed: " + String(result.error).slice(0, 240)
-    );
+  let result;
+  try {
+    const raw = await resultPromise;
+    logPhase("mpc proof");
+    result = typeof raw === "string" ? JSON.parse(raw) : raw;
+    if (!result.ok)
+      throw new Error(
+        "Extension proof failed: " + String(result.error).slice(0, 240)
+      );
+  } catch (error) {
+    // A proxy refusal can close the proof socket between status polls.
+    // Read the final gateway result before classifying a generic SDK error.
+    if (checkingVerifier) await checkingVerifier;
+    if (!stopped) await checkVerifier();
+    throw error;
+  }
   const local = result.result.localProof;
   if (!local || local.openings.recv.length !== 1 || local.openings.sent.length)
     throw new Error("Extension did not export one private response commitment");
@@ -618,6 +616,9 @@ async function capture() {
   try {
     await capture();
   } catch (error) {
+    // The deadline handler owns the result. Closing the caller during
+    // cleanup also rejects the pending CDP call with "Target closed".
+    if (deadlineExceeded) return;
     const expectedMessage = expectedAbsenceMessage(error);
     const expectedAbsence = expectedMessage !== null;
     const message = expectedMessage || verifierFailure || "TLSNotary extension capture failed; see hook log";
@@ -637,11 +638,10 @@ async function capture() {
     for (let cause = error.cause; cause; cause = cause.cause) {
       console.error(`[tlsnotary] caused by ${cause.name || "Error"}: ${cause.message || cause}`);
     }
-    if (!deadlineExceeded)
-      emitTerminalArchiveResult(
-        expectedAbsence ? "noresults" : "failed",
-        message
-      );
+    emitTerminalArchiveResult(
+      expectedAbsence ? "noresults" : "failed",
+      message
+    );
     process.exitCode = expectedAbsence ? 0 : 1;
   } finally {
     clearTimeout(timer);

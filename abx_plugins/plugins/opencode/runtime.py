@@ -1,7 +1,3 @@
-#!/usr/bin/env -S abxpkg run --script python3
-# /// script
-# requires-python = ">=3.12"
-# ///
 from __future__ import annotations
 
 import asyncio
@@ -34,7 +30,7 @@ from abx_plugins.plugins.base.agents import agent_skills
 
 _PROCESS: subprocess.Popen | None = None
 _PROCESS_READY: subprocess.Popen | None = None
-_PROCESS_PROVIDERS: bytes | None = None
+_PROCESS_SETTINGS: bytes | None = None
 _PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_COMPATIBLE_API_KEY")
 _PROCESS_LOCK = threading.Lock()
 _SESSION_LOCK = threading.Lock()
@@ -465,15 +461,43 @@ def _create_session(settings: dict, title: str = "") -> str:
     return session_id
 
 
-def start_session(settings: dict, *, title: str, prompt: str) -> str:
-    """Start a separate prompted chat using the existing Agent service."""
+def _session(settings: dict, session_id: str, title: str = "") -> str:
     import requests
 
+    if session_id and not re.fullmatch(r"ses_[A-Za-z0-9]+", session_id):
+        raise ValueError("Invalid session ID.")
     _ensure_server_context(settings)
     ok, error = _ensure_opencode(settings)
     if not ok:
         raise RuntimeError(error)
-    session_id = _create_session(settings, title)
+    if not session_id:
+        return _create_session(settings, title)
+    # The same OpenCode service can host other projects. Its directory query
+    # selects a workspace but does not scope lookup of a session by ID.
+    workdir = settings["workdir"].resolve()
+    session = requests.get(
+        f"{settings['origin']}/session/{session_id}",
+        params={"directory": str(workdir)},
+        auth=_server_auth(settings),
+        timeout=settings["timeout"],
+    )
+    session.raise_for_status()
+    if session.json().get("directory") != str(workdir):
+        raise ValueError("Session belongs to another directory.")
+    return session_id
+
+
+def start_session(
+    settings: dict,
+    *,
+    title: str,
+    prompt: str,
+    session_id: str = "",
+) -> str:
+    """Submit a prompt to a new or existing Agent chat."""
+    import requests
+
+    session_id = _session(settings, session_id, title)
     response = requests.post(
         f"{settings['origin']}/session/{session_id}/prompt_async",
         params={"directory": str(settings["workdir"].resolve())},
@@ -485,24 +509,70 @@ def start_session(settings: dict, *, title: str, prompt: str) -> str:
     return session_id
 
 
+def session_progress(settings: dict, session_id: str) -> dict:
+    """Read current messages, including text still being written by the agent."""
+    import requests
+
+    if not session_id:
+        raise ValueError("Provide a session ID.")
+    _session(settings, session_id)
+    directory = str(settings["workdir"].resolve())
+
+    def read(path, **params):
+        response = requests.get(
+            f"{settings['origin']}/session/{path}",
+            params={"directory": directory, **params},
+            auth=_server_auth(settings),
+            timeout=settings["timeout"],
+        )
+        response.raise_for_status()
+        return response.json()
+
+    status = read("status").get(session_id, {"type": "idle"})
+    # Read the same live transcript as the admin page. Returning only visible
+    # text and tool states keeps reasoning, tool inputs and raw logs out of chat.
+    messages = []
+    for item in read(f"{session_id}/message", limit=8):
+        info = item["info"]
+        message = {"id": info["id"], "role": info["role"], "parts": []}
+        if info.get("error"):
+            message["error"] = info["error"]["name"]
+        for part in item["parts"]:
+            if (
+                part["type"] == "text"
+                and not part.get("synthetic")
+                and not part.get("ignored")
+            ):
+                message["parts"].append({"text": part["text"]})
+            elif part["type"] == "tool":
+                message["parts"].append(
+                    {"tool": part["tool"], "status": part["state"]["status"]},
+                )
+        messages.append(message)
+    return {"status": status["type"], "messages": messages}
+
+
 def _owned_process_running() -> bool:
     process = _PROCESS
     return process is not None and process.poll() is None
 
 
-def _provider_digest(settings: dict) -> bytes:
-    # OpenCode reads these at startup. Compare only provider inputs so unrelated
-    # Machine edits leave the Agent and its terminals running.
+def _process_digest(settings: dict) -> bytes:
+    # A healthy process only serves its original listener and collection.
+    # Compare startup settings so unrelated edits leave Agent terminals running.
     config = settings["config"]
     keys = (*_PROVIDER_KEYS, "OPENCODE_MODEL", "OPENAI_COMPATIBLE_BASE_URL")
-    return hashlib.sha256(
-        json.dumps([config.get(key) or "" for key in keys]).encode(),
-    ).digest()
+    startup = [
+        str(settings[key])
+        for key in ("host", "port", "binary", "workdir", "opencode_dir")
+    ]
+    startup.extend(config.get(key) or "" for key in keys)
+    return hashlib.sha256(json.dumps(startup).encode()).digest()
 
 
 def _owned_process_ready(settings: dict | None = None) -> bool:
     process = _PROCESS_READY
-    if settings and _PROCESS_PROVIDERS != _provider_digest(settings):
+    if settings and _PROCESS_SETTINGS != _process_digest(settings):
         return False
     return process is not None and process is _PROCESS and process.poll() is None
 
@@ -550,6 +620,7 @@ def _server_state(
     timeout: float = 2,
     *,
     auth: tuple[str, str] | None = None,
+    probe: str = "global/health",
 ) -> _ServerState:
     """Distinguish a refused connection from an occupied endpoint we cannot verify."""
     import requests
@@ -574,7 +645,7 @@ def _server_state(
 
     try:
         response = requests.get(
-            f"{settings['origin']}/global/health",
+            f"{settings['origin']}/{probe}",
             auth=_server_auth(settings) if auth is None else auth,
             timeout=timeout,
         )
@@ -601,7 +672,10 @@ def _server_state(
 
 
 def _health(settings: dict, timeout: float = 2) -> bool:
-    return _server_state(settings, timeout) == "ready"
+    # The listener answers global/health before the collection is initialized.
+    # Probe the owned server's working directory so the first /event subscriber
+    # doesn't pay the project's cold start inside its streaming deadline.
+    return _server_state(settings, timeout, probe="path") == "ready"
 
 
 def _unsecured_error(settings: dict) -> str:
@@ -657,6 +731,20 @@ def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str,
         "OPENCODE_CONFIG_CONTENT": json.dumps(
             {
                 **json.loads(_DEFAULT_CONFIG),
+                # Attach conversation identity to each shell call, never to
+                # the shared daemon process or a global "last active" file.
+                **(
+                    {
+                        "plugin": [
+                            Path(__file__)
+                            .with_name("browser_session.mjs")
+                            .resolve()
+                            .as_uri(),
+                        ],
+                    }
+                    if settings.get("browser_command")
+                    else {}
+                ),
                 "instructions": [
                     str(settings["opencode_dir"] / "SKILL.md"),
                     *(
@@ -750,7 +838,7 @@ def _finish_opencode_check(
     process: subprocess.Popen | None,
     state: _ServerState,
 ) -> tuple[bool, str]:
-    global _PROCESS, _PROCESS_READY, _PROCESS_PROVIDERS
+    global _PROCESS, _PROCESS_READY, _PROCESS_SETTINGS
     if state == "ready":
         if process is not None and process is _PROCESS and process.poll() is None:
             _PROCESS_READY = process
@@ -840,7 +928,7 @@ def _finish_opencode_check(
                 stdout=subprocess.DEVNULL,
                 start_new_session=True,
             )
-            _PROCESS_PROVIDERS = _provider_digest(settings)
+            _PROCESS_SETTINGS = _process_digest(settings)
             _PROCESS_READY = None
             started_process = _PROCESS
         except FileNotFoundError:
@@ -1453,79 +1541,3 @@ async def proxy_async(settings, method, path, params, headers, body, *, own):
         cacheable,
         bytes(content),
     )
-
-
-def _configure_gallery(model, config, data_dir):
-    """Use the collection's real OpenCode server and its protected credential store."""
-    import requests
-
-    collection = Path(data_dir).resolve()
-    if not config.get("OPENCODE_ENABLED"):
-        return False
-    settings = _settings(config, collection)
-    if settings["host"] not in {"127.0.0.1", "localhost", "::1"} or any(
-        not settings[key].resolve().is_relative_to(collection)
-        for key in ("opencode_dir", "workdir")
-    ):
-        raise ValueError(
-            "AI gallery authentication requires a local OpenCode server scoped to its screenshot collection.",
-        )
-    ok, error = _ensure_opencode(settings)
-    if not ok:
-        raise RuntimeError(error)
-    auth = _server_auth(settings)
-    if api_key := os.environ.get("OPENAI_API_KEY"):
-        response = requests.put(
-            f"{settings['origin']}/auth/openai",
-            json={"type": "api", "key": api_key},
-            auth=auth,
-            timeout=30,
-        )
-        response.raise_for_status()
-        credential_store = settings["data_home"] / "opencode" / "auth.json"
-        if credential_store.exists():
-            credential_store.chmod(0o600)
-    response = requests.get(f"{settings['origin']}/provider", auth=auth, timeout=30)
-    response.raise_for_status()
-    providers = response.json()
-    provider = next(
-        (
-            provider
-            for provider in providers.get("all", [])
-            if provider.get("id") == "openai"
-        ),
-        {},
-    )
-    if "openai" not in providers.get("connected", []) or model.removeprefix(
-        "openai/",
-    ) not in provider.get("models", {}):
-        raise RuntimeError(
-            "The requested OpenAI model is unavailable. Configure OpenAI in this collection or supply OPENAI_API_KEY.",
-        )
-
-    return True
-
-
-if __name__ == "__main__":
-    from contextlib import redirect_stdout
-
-    from requests import RequestException
-
-    try:
-        request = json.load(sys.stdin)
-        with redirect_stdout(sys.stderr):
-            configured = _configure_gallery(
-                request["model"],
-                request["config"],
-                request["data_dir"],
-            )
-        print(json.dumps({"configured": configured}))
-    except (
-        ValueError,
-        KeyError,
-        RuntimeError,
-        OSError,
-        RequestException,
-    ) as error:
-        print(str(error), file=sys.stderr)
-        sys.exit(1)

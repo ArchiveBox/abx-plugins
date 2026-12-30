@@ -1,0 +1,4 @@
+{
+  "url": "https://gitlab.com/gitlab-org/gitlab/-/issues/1",
+  "wait_for_text": "500 error on MR approvers edit page"
+}

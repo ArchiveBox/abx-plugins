@@ -43,12 +43,10 @@ The Chrome plugin publishes those details behind a shared `chrome/` session dire
 
 Defined in [config.json](./config.json).
 
-The browser dependency pins an official stable Chrome for Testing release in
-`config.json`. abxpkg installs and caches it through Puppeteer, including Linux
-system dependencies. Both version bounds match the pin so an existing newer
-development build cannot satisfy the dependency. Update the pin only after
-checking the official Chrome for Testing stable-channel manifest; the runtime
-test verifies the actual executable version and a real browser session.
+Chrome requires Chromium 156 or later. abxpkg accepts an existing compatible
+browser or installs and caches stable Chrome for Testing through Puppeteer,
+including Linux system dependencies. The runtime test verifies the minimum
+version and checks that the live browser matches the installed executable.
 CI and users do not need a browser-provider setting. An explicit `CHROME_BINARY`
 path selects an existing browser, and `CHROME_CDP_URL` adopts a running browser.
 The Playwright install arguments remain available for explicitly selected
@@ -73,7 +71,7 @@ Provider export pages use separate background targets in the capture page's exis
 | --------------------------- | ----------- | -------------------------------------------- |
 | `CHROME_TIMEOUT`            | `60`        | General Chrome operation timeout in seconds. |
 | `CHROME_PAGELOAD_TIMEOUT`   | `60`        | Navigation/page-load timeout in seconds.     |
-| `CHROME_WAIT_FOR`           | `load`      | Puppeteer navigation completion condition.   |
+| `CHROME_WAIT_FOR`           | `domcontentloaded`      | Puppeteer navigation completion condition.   |
 | `CHROME_DELAY_AFTER_LOAD`   | `0`         | Extra delay after page load completes.       |
 | `CHROME_HEADLESS`           | `true`      | Run headless.                                |
 | `CHROME_SANDBOX`            | `true`      | Enable Chromium sandbox.                     |
@@ -152,7 +150,7 @@ ArchiveBox automatically uses a persona's `auth.json` only when it is nonempty.
 An empty placeholder created with `touch` does not override `cookies.txt`.
 An explicitly configured `AUTH_STORAGE_FILE` must contain a valid JSON export.
 
-ArchiveBox resolves these paths, including downloader-specific
+ArchiveBox resolves these paths, including plugin-specific
 `*_COOKIES_FILE` overrides, relative to the collection directory before
 launching hooks. Empty values disable the import. Standalone hooks resolve
 relative paths from their working directory.
@@ -222,7 +220,7 @@ Cleanup scope depends on isolation:
 
 ### `CHROME_KEEPALIVE=true`
 
-The owning launch hook exits immediately and leaves the browser running.
+The owning launch hook stays alive to clean up export tabs and leaves the browser running when the hook exits.
 
 This is useful when:
 
@@ -237,7 +235,7 @@ This is useful when:
 | Hook                                           | Priority | Purpose                                                                                                   |
 | ---------------------------------------------- | -------: | --------------------------------------------------------------------------------------------------------- |
 | `on_CrawlSetup__90_chrome_launch.daemon.bg.js` |       90 | Launch/adopt crawl-scoped browser when `CHROME_ISOLATION=crawl`. No-op when `snapshot`.                   |
-| `on_CrawlSetup__91_chrome_wait.js`             |       91 | Wait for a connectable crawl session when `crawl`. Reports `"snapshot isolation active"` when `snapshot`. |
+| `on_CrawlSetup__91_chrome_wait.js`             |       91 | Wait for a connectable crawl session when `crawl`. Skip when `snapshot`. |
 
 Chromium and extension dependencies are resolved before crawl setup from
 `config.json > required_binaries` during orchestrator preflight.
@@ -436,7 +434,7 @@ Core tab lifecycle helpers used by the Chrome hooks.
 5. `browser.json` is published once extension runtime IDs are known.
 6. Crawl wait verifies a real CDP connection.
 7. Snapshot tab hook creates a target and publishes `SNAP_DIR/chrome/target_id.txt`.
-8. Snapshot wait verifies the target is live.
+8. The tab hook signals readiness for the live target.
 9. Navigate hook writes `navigation.json`.
 10. Later extractors call `connectToPage(...)`.
 
@@ -445,7 +443,7 @@ Core tab lifecycle helpers used by the Chrome hooks.
 1. Snapshot launch hook calls `ensureChromeSession(...)` in `SNAP_DIR/chrome/`.
 2. `cdp_url.txt` is published in `SNAP_DIR/chrome/`.
 3. Snapshot tab hook adopts or creates the snapshot page target.
-4. Snapshot wait verifies the target is live.
+4. The tab hook signals readiness for the live target.
 5. Navigate hook writes the navigation markers.
 6. Later extractors call `connectToPage(...)`.
 
@@ -525,6 +523,6 @@ also preserve Chrome's session files. An exported storage snapshot cannot retain
 arbitrary JavaScript heap state; attaching to the running browser does.
 
 In ArchiveBox, that same owner publishes `tabs.json` and serves optional viewer
-demand through the shared `chrome_screencast/screencast.js` subscription. These
+demand through the shared `chrome/screencast.js` subscription. These
 artifacts are optional: missing/malformed metadata disables the viewer, not
 capture or other components. Standalone abx-dl does not load the observer.

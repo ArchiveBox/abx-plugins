@@ -17,10 +17,10 @@ import rich_click as click
 from abx_plugins.plugins.base.utils import (
     load_config,
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     has_failed_source_navigation,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 
 from abx_plugins.plugins.singlefile.helper_process import (
@@ -125,8 +125,8 @@ def main(url: str) -> None:
         raise SystemExit(1)
 
     try:
-        print("SingleFile extraction started", flush=True)
-        print("generating singlefile.html...")
+        print("SingleFile extraction started", file=sys.stderr, flush=True)
+        print("generating singlefile.html...", file=sys.stderr)
         success, output, error = save_singlefile_with_extension(
             url,
             int(config.SINGLEFILE_TIMEOUT),

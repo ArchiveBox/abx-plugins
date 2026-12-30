@@ -494,6 +494,22 @@ const assert=require('node:assert/strict'),utils=require(process.argv[1]);
   // Remove the welcome through its real UI without needing a model provider.
   const buttons=await page.$$('button');
   for(const button of buttons) if((await button.evaluate(n=>n.textContent)).includes('Start using Agent')) await button.click();
+  // Choosing a persona is inert. Only the conversation's next browser
+  // command should create a tab, and other sessions retain their selections.
+  await page.waitForFunction(()=>document.querySelector('.opencode-agent-frame').contentWindow.location.pathname.includes('/session/ses_'));
+  const sessionId=await page.$eval('.opencode-agent-frame',f=>f.contentWindow.location.pathname.split('/').pop());
+  const inventory=()=>page.evaluate(async id=>(await fetch('/admin/agent/browser/list?session='+id)).json(),sessionId);
+  const before=await inventory();
+  await page.locator('.agent-browsers [aria-label="New tab"]').click();
+  const picker='.agent-browsers select[aria-label="Persona"]';
+  assert.deepEqual(await page.$$eval(picker+' option',options=>options.slice(1).map(o=>o.value)),before.personas);
+  assert.ok(before.personas.includes('Preview A')&&before.personas.includes('Preview B'));
+  const saved=page.waitForResponse(r=>r.url().endsWith('/browser/select?session='+sessionId)&&r.status()===200);
+  await page.select(picker,'Preview A');
+  await saved;
+  const pending=await inventory();
+  assert.deepEqual(pending.selected,{persona:'Preview A'});
+  assert.deepEqual(pending.browsers.map(b=>b.tabs.map(t=>t.target_id)),before.browsers.map(b=>b.tabs.map(t=>t.target_id)));
   await page.locator('[data-browser-id="'+data.otherBrowser+'"][data-target-id="'+data.otherTarget+'"]').click();
   await page.waitForFunction((id)=>document.querySelector('[role=tab][aria-selected=true]')?.dataset.browserId===id,{},data.otherBrowser);
   await page.waitForFunction(()=>{const img=document.querySelector('.agent-browsers img');return img&&!img.hidden&&img.naturalWidth>0});
@@ -530,6 +546,10 @@ const assert=require('node:assert/strict'),utils=require(process.argv[1]);
                 },
             ),
         )
+        assert inventory()["selected"] == {
+            "id": browser["id"],
+            "target_id": targets[0]["blank"],
+        }
         latest = inventory()["browsers"]
         assert len(latest) == 2
         assert any(

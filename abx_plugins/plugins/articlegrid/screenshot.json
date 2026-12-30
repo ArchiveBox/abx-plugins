@@ -1,16 +1,18 @@
 {
   "view": "Articles",
   "app_page": {
-    "path": "/admin/core/snapshot/?view=articlegrid&q=filetype%3Aarticle",
-    "source": "templates/snapshot_list/articlegrid/index.html",
-    "wait_for_selector": "body:has(.articlegrid .card-thumbnail iframe):has(.article-cover):has(abx-article-author:not(:empty))",
+    "path": "/admin/core/snapshot/?viewer=articlegrid",
+    "source": "templates/viewers/articlegrid.html",
+    "wait_for_selector": "body:has(.articlegrid .card-thumbnail iframe):has(.article-cover):has(abx-article-author:not(:empty)):has(.articlegrid [data-snapshot-id] .card-title a[href*='content.html'])",
     "plugins": [
       "title",
       "seo",
+      "comments",
       "readability",
       "defuddle"
     ],
     "urls": [
+      "https://fractalfir.github.io/generated_html/jazelle.html",
       "https://www.universetoday.com/articles/top-skywatching-events-for-2027",
       "https://blog.nature.org/2026/09/06/a-nature-conservancy-volunteers-hunt-for-champion-trees/",
       "https://www.dezeen.com/2026/12/22/kapsimalis-architects-santo-1911/",

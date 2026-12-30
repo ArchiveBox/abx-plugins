@@ -19,15 +19,21 @@ on:
         type: string
         default: ''
   pull_request:
+    # A merge starts a separate full run on main. Send the close event into
+    # this PR's existing concurrency group to retire its outstanding jobs.
+    types: [opened, synchronize, reopened, closed]
     branches: [main, 'codex/feature-*']
   push:
     branches: [main]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.number || github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
+  # Use a separate key pair to identify AWS activity from this repository.
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_ABX_PLUGINS }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_ABX_PLUGINS }}
   PYTHONIOENCODING: utf-8
   PYTHONLEGACYWINDOWSSTDIO: utf-8
   USE_COLOR: False
@@ -35,18 +41,39 @@ env:
 
 jobs:
   prepare:
+    # Closing the PR only cancels its previous run. All matrix jobs depend
+    # on this one, so no runner needs to check out the closed branch.
+    if: github.event.action != 'closed'
     name: Prepare the version before starting expensive jobs
     permissions:
       contents: write
       actions: read
+      id-token: write
     outputs:
       run_tests: ${{ steps.gate.outputs.run_tests }}
       platform: ${{ steps.gate.outputs.platform }}
       scheduled_key: ${{ steps.changes.outputs.key }}
       test-matrix: ${{ steps.set-matrix.outputs.test-matrix }}
       runner: ${{ steps.runner.outputs.use-runner || '["ubuntu-26.04"]' }}
-    runs-on: ubuntu-26.04
+    # Discovery only runs Git, uv and Python. Keep it off the queue used
+    # by the browser tests so a busy x86 pool cannot stall the NAS workers.
+    runs-on: ubuntu-26.04-arm
     steps:
+      # Checkout and release preparation fetch Git data and uv before matrix
+      # discovery. Each hosted job needs its own trusted proxy session.
+      - &proxy
+        name: Set up archivebox-proxy
+        if: >-
+          github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@af6984c7984eb7befa4cae05bc7c0517c2dff362
+        with:
+          proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
@@ -98,7 +125,7 @@ jobs:
         if: steps.gate.outputs.run_tests == 'true'
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
-          version: "0.13.5"
+          version: "0.14.0"
           enable-cache: false
 
       - name: Discover test files
@@ -128,8 +155,12 @@ jobs:
     if: needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.platform == 'linux'
     name: Pre-commit checks
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
+      - *proxy
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -144,7 +175,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
-          version: "0.13.5"
+          version: "0.14.0"
           enable-cache: false
 
       - name: Install locked dependencies
@@ -162,7 +193,11 @@ jobs:
     if: needs.prepare.outputs.run_tests == 'true'
     name: Build package artifacts
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
     steps:
+      - *proxy
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -174,7 +209,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
-          version: "0.13.5"
+          version: "0.14.0"
           enable-cache: false
 
       - name: Build wheel and source distribution
@@ -230,7 +265,7 @@ jobs:
         if: >-
           github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@af6984c7984eb7befa4cae05bc7c0517c2dff362
         with:
           proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
           ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
@@ -250,7 +285,7 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
-          version: "0.13.5"
+          version: "0.14.0"
           enable-cache: false
 
       - name: Download package artifacts
@@ -443,7 +478,7 @@ jobs:
       source_pack_sha256: ${{ steps.source-pack.outputs.sha256 }}
     steps:
       - name: Set up archivebox-proxy
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@af6984c7984eb7befa4cae05bc7c0517c2dff362
         with:
           proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
           ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
@@ -508,8 +543,8 @@ jobs:
       actions: read
     env:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      # Claude Code prefers subscription OAuth. CI uses the metered API key alone.
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 
     strategy:
       fail-fast: false
@@ -521,7 +556,7 @@ jobs:
         if: >-
           github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@f91164d859e94809c97b1df8d0d45bac01fb89d3
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@af6984c7984eb7befa4cae05bc7c0517c2dff362
         with:
           proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
           ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
@@ -679,6 +714,28 @@ jobs:
           fi
 
 
+      # The runner's internal Node only executes Actions. Bare node commands
+      # and env shebangs otherwise get the distro Node, which rejects the
+      # proxy warning flag and doesn't honor NODE_USE_ENV_PROXY. Expose only
+      # the managed Node bin directory so tests still resolve their own modules.
+      - name: Set up Node for self-hosted tests
+        if: runner.environment == 'self-hosted'
+        run: |
+          uv run --no-cache --no-sync --no-sources abxpkg --binproviders=node --install \
+            run node --print 'require("node:path").dirname(process.execPath)' >> "$GITHUB_PATH"
+
+      # Ubuntu restricts unprivileged user namespaces. Use the sandbox
+      # distributed with the test browser, as in the provider workflow.
+      - name: Install the matching Chrome sandbox helper
+        # The sandbox test owns the standalone browser launch. Other jobs
+        # exercise Chrome with their own test profiles immediately after setup.
+        if: >-
+          runner.environment == 'github-hosted' && !inputs.replay_tests &&
+          (matrix.test.shared_chrome_runtime || contains(matrix.test.paths, 'tests/test_ci_chrome_sandbox.py'))
+        run: >-
+          uv run --no-cache --no-sync --no-sources python .github/ci_chrome_sandbox.py --install
+          ${{ contains(matrix.test.paths, 'tests/test_ci_chrome_sandbox.py') && '--check-launch' || '' }}
+
       # Browser installation can require privileged APT dependencies. Resolve
       # those before the test namespace disables privilege escalation; the
       # browser tests themselves still use only the offline proxy.
@@ -695,7 +752,9 @@ jobs:
           github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
           github.event_name != 'pull_request' &&
           (contains(matrix.test.paths, 'abx_plugins/plugins/tlsnotary/tests/test_navigation_headers.py') ||
-           contains(matrix.test.paths, 'abx_plugins/plugins/tlsnotary/tests/test_capacity_outcomes.py'))
+           contains(matrix.test.paths, 'abx_plugins/plugins/tlsnotary/tests/test_capacity_outcomes.py') ||
+           contains(matrix.test.paths, 'abx_plugins/plugins/tlsnotary/tests/test_proof_memory.py') ||
+           contains(matrix.test.paths, 'abx_plugins/plugins/tlsnotary/tests/test_proof_capture.py'))
         uses: docker/login-action@06fb636fac595d6fb4b28a5dfcb21a6f5091859c # v4.5.0
         with:
           username: archivebox
@@ -705,11 +764,19 @@ jobs:
       - name: Run ${{ matrix.test.path }}
         env:
           CHROME_HEADLESS: "True"
+          # The NAS workers are containers. Replay also disallows setuid
+          # helpers inside its offline namespace.
+          CHROME_SANDBOX: ${{ (runner.environment == 'self-hosted' || inputs.replay_tests) && 'false' || 'true' }}
           TEST_PATHS: ${{ join(matrix.test.paths, ' ') }}
           CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
           REPLAY_TESTS: ${{ inputs.replay_tests }}
         run: |
           set -Eeuo pipefail
+          # Node 22 prints its experimental proxy notice on the first fetch.
+          # Preserve the proxy and exact hook stderr checks, including all other warnings.
+          if [[ "${NODE_USE_ENV_PROXY:-}" == 1 ]]; then
+            export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--disable-warning=UNDICI-EHPA"
+          fi
           # pytest gives each test a fresh HOME. Keep Docling's model files
           # with the runner's dependencies so OCR runs reuse the same weights.
           export HF_HUB_CACHE="$ABXPKG_LIB_DIR/cache/huggingface/hub"

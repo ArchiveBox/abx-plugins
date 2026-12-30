@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "url": "https://example.com",
+  "url": "https://archivebox.io/tests/",
   "wait_for_text": "Content signed + attested to by",
   "library": {
     "config_overrides": {

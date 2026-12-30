@@ -12,11 +12,12 @@ Tests verify:
 """
 
 import inspect
-import json
 import tempfile
 from pathlib import Path
 
 import pytest
+
+from tests.test_fixtures import skip_if_claude_out_of_credits
 
 from abx_plugins.plugins.base.testing import (
     get_plugin_dir,
@@ -27,6 +28,7 @@ from abx_plugins.plugins.base.utils import (
 )
 from abx_plugins.plugins.claudecode.claudecode_utils import (
     build_system_prompt,
+    claude_code_auth,
     get_crawl_metadata,
     get_snapshot_metadata,
     run_claude_code,
@@ -43,7 +45,11 @@ class TestClaudeCodePlugin:
         config_path = PLUGIN_DIR / "config.json"
         assert config_path.exists(), "config.json not found"
 
-        config = json.loads(config_path.read_text())
+        from abx_plugins.plugins.base.utils import _load_schema
+
+        config = _load_schema(config_path)
+        assert config["type"] == "object"
+        assert config["additionalProperties"] is False
         assert config.get("$schema") == "http://json-schema.org/draft-07/schema#"
         assert "CLAUDECODE_ENABLED" in config["properties"]
         assert "ANTHROPIC_API_KEY" in config["properties"]
@@ -95,6 +101,24 @@ def test_claude_code_model_default_and_explicit_overrides(plugin):
     )
 
 
+@pytest.mark.parametrize(
+    ("key", "oauth", "expected"),
+    [
+        ("", "  ", {}),
+        (" API key ", "  ", {"ANTHROPIC_API_KEY": "API key"}),
+        ("", " OAuth token ", {"CLAUDE_CODE_OAUTH_TOKEN": "OAuth token"}),
+        ("API key", "OAuth token", {"CLAUDE_CODE_OAUTH_TOKEN": "OAuth token"}),
+    ],
+)
+def test_claude_code_uses_one_configured_credential(key, oauth, expected):
+    config = load_config(
+        PLUGIN_DIR / "config.json",
+        environ={"ANTHROPIC_API_KEY": key, "CLAUDE_CODE_OAUTH_TOKEN": oauth},
+        hydrate_binaries=False,
+    )
+    assert claude_code_auth(config) == expected
+
+
 def test_claude_code_helper_defaults_to_sonnet():
     assert inspect.signature(run_claude_code).parameters["model"].default == "sonnet"
 
@@ -142,7 +166,6 @@ class TestClaudeCodeUtils:
 
 
 @pytest.mark.usefixtures("ensure_claude_code_prereqs")
-@pytest.mark.skip(reason="api key is out of credits")
 class TestClaudeCodeIntegration:
     """Integration tests that actually run Claude Code CLI.
 
@@ -161,6 +184,8 @@ class TestClaudeCodeIntegration:
                 model="haiku",
             )
 
+            if returncode != 0:
+                skip_if_claude_out_of_credits(stderr, stdout)
             assert returncode == 0, (
                 f"Claude Code failed (rc={returncode}): "
                 f"stdout={stdout[:1000]!r} stderr={stderr[:1000]!r}"
@@ -195,6 +220,8 @@ class TestClaudeCodeIntegration:
                 allowed_tools=["Read"],
             )
 
+            if returncode != 0:
+                skip_if_claude_out_of_credits(stderr, stdout)
             assert returncode == 0, (
                 f"Claude Code failed (rc={returncode}): "
                 f"stdout={stdout[:1000]!r} stderr={stderr[:1000]!r}"
@@ -222,6 +249,8 @@ class TestClaudeCodeIntegration:
                 allowed_tools=["Write"],
             )
 
+            if returncode != 0:
+                skip_if_claude_out_of_credits(stderr, stdout)
             assert returncode == 0, (
                 f"Claude Code failed (rc={returncode}): "
                 f"stdout={stdout[:1000]!r} stderr={stderr[:1000]!r}"

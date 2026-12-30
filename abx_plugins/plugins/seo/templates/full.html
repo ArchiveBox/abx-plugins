@@ -17,12 +17,13 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
 <main id="content"></main>
 <script>
 (() => {
+  {% plugin_ui "seo" "link_preview" %}
   const output = new URL('{{ output_path|escapejs }}', location.href);
   output.searchParams.delete('preview'); output.searchParams.delete('titlebar'); output.hash = '';
   const folder = new URL('./', output);
-  document.getElementById('files').href = folder.href + '?files=1';
+  document.getElementById('files').href = folder.href + '{{ directory_query|default:"?files=1" }}';
   document.getElementById('download').href = output.href;
-  document.getElementById('raw').href = output.href + (output.search ? '&' : '?') + 'preview=1&raw=1';
+  document.getElementById('raw').href = output.href + (output.search ? '&' : '?') + 'preview=1&raw=1&previewer=source';
   const el = (tag, text, cls) => { const node = document.createElement(tag); if (text != null) node.textContent = String(text); if (cls) node.className = cls; return node; };
   const safeLink = (value, label) => { const a = el('a', label || value); try { const u = new URL(value); if (['https:', 'http:'].includes(u.protocol)) { a.href = u.href; a.target = '_blank'; a.rel = 'noopener noreferrer'; } } catch {} return a; };
   const content = document.getElementById('content');
@@ -63,7 +64,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
     const rawURL = data['og:url'] || data.canonical || data.url;
     let url = '';
     try { url = new URL(rawURL, data.url).href; } catch {}
-    const title = data['og:title'] || data.title;
+    const title = data['og:title'] || data['@graph']?.headline || data['@graph']?.name || data.title;
     const description = data['og:description'] || data.description;
     const site = data['og:site_name'] || hostname(url);
     const card = el('article', null, 'social');
@@ -81,39 +82,43 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
     if (!icon) {
       try { icon = localImage(new URL('/favicon.ico', url).href, site); } catch {}
     }
-    if (icon) { icon.className = 'site-icon'; top.append(icon); }
-    else top.append(el('span', '🌐', 'site-icon site-placeholder'));
+    const placeholder = el('span', '🌐', 'site-icon site-placeholder');
+    top.append(placeholder);
+    const shared = "{% snapshot_role_output_url snapshot 'list_icon' as shared_icon %}{{ shared_icon|escapejs }}";
+    if (!icon && shared) {
+      icon = el('img'); icon.alt = site || ''; icon.src = shared;
+    }
+    if (icon) {
+      icon.className = 'site-icon';
+      icon.onload = () => placeholder.replaceWith(icon);
+    }
     const identity = el('div', null, 'identity');
     identity.append(el('strong', site || title));
     if (url && site !== hostname(url)) identity.append(el('span', hostname(url)));
     top.append(identity); card.append(top);
     const preview = url ? safeLink(url, '') : el('div');
-    preview.textContent = ''; preview.className = 'link-preview';
-    const imageURLs = [data['og:image:secure_url'], data['og:image'], data['og:image:url'], data['twitter:image'], data['twitter:image:src'], data.image];
+    preview.textContent = '';
+    const imageURLs = [data['og:image:secure_url'], data['og:image'], data['og:image:url'], data.image];
     const seoFiles = [{% for path, info in result.output_files.items %}'{{ path|escapejs }}',{% endfor %}];
     const featured = seoFiles.find(file => /^featured-image\.[a-z0-9]+$/i.test(file));
     let image;
     if (featured) {
-      image = el('img'); image.alt = data['og:image:alt'] || data['twitter:image:alt'] || '';
+      image = el('img'); image.alt = data['og:image:alt'] || '';
       image.src = new URL(encodeURIComponent(featured), folder).href;
     } else {
       for (const imageURL of imageURLs) {
-        image = localImage(imageURL, data['og:image:alt'] || data['twitter:image:alt']);
+        image = localImage(imageURL, data['og:image:alt']);
         if (image) break;
       }
     }
-    if (image) preview.append(image);
-    const linkCopy = el('div', null, 'link-copy');
-    if (title) linkCopy.append(el('h2', title));
-    if (description) linkCopy.append(el('p', description));
-    preview.append(linkCopy); card.append(preview);
+    card.append(linkPreview(preview, title, image, description));
     const readList = async name => {
       if (!seoFiles.includes(name)) return [];
       const items = await fetch(new URL(name + "?raw=1", folder))
         .then(r => r.ok ? r.json() : []).catch(() => []);
       return Array.isArray(items) ? items.filter(item => item && typeof item === "object") : [];
     };
-    const [graphs, embeds] = await Promise.all([readList("jsonld.json"), readList("embeds.json")]);
+    const embeds = await readList("embeds.json");
     const panel = (label, open = false) => {
       const section = el('details', null, 'metadata');
       section.open = open;
@@ -126,18 +131,11 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
       const fields = el("dl");
       for (const [key, value] of Object.entries(metadata)) {
         if (openGraph.test(key) !== (label === "Open Graph")) continue;
-        for (const item of Array.isArray(value) ? value : [value]) fields.append(el("dt",key), el("dd",item));
+        for (const item of Array.isArray(value) ? value : [value]) fields.append(el("dt",key), el("dd",typeof item === "object" ? JSON.stringify(item) : item));
       }
       if (!fields.childElementCount) continue;
       const section = panel(label + " · " + fields.childElementCount / 2, label === "Open Graph");
       section.append(fields);
-      content.append(section);
-    }
-    if (graphs.length) {
-      const section = panel("JSON-LD · " + graphs.length);
-      for (const node of graphs) {
-        section.append(el("strong", node["@type"] || "JSON-LD"), el("pre", JSON.stringify(node,null,2)));
-      }
       content.append(section);
     }
     if (embeds.length) {

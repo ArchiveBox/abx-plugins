@@ -1,0 +1,47 @@
+[
+  {
+    "title": "Hard Work",
+    "artist-credit": [
+      {
+        "name": "Yelawolf"
+      }
+    ],
+    "relations": []
+  },
+  {
+    "title": "Harder, Better, Faster, Stronger",
+    "artist-credit": [
+      {
+        "name": "Daft Punk"
+      }
+    ],
+    "relations": [
+      {
+        "type": "samples material",
+        "direction": "backward",
+        "recording": {
+          "id": "83aa2ba7-5d60-4f0e-88e7-340c36d2f392",
+          "title": "\"Android Porn (HARDER)\" x T-1000",
+          "artist-credit": [
+            {
+              "name": "Twerknation28"
+            }
+          ]
+        }
+      },
+      {
+        "type": "samples material",
+        "direction": "forward",
+        "recording": {
+          "id": "40c14d4c-ed39-4c3f-8183-b93d62a7e460",
+          "title": "Cola Bottle Baby",
+          "artist-credit": [
+            {
+              "name": "Edwin Birdsong"
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

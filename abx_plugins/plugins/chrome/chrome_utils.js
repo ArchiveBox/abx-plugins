@@ -596,8 +596,6 @@ function getOption(options, key, fallback) {
 function resolveChromeLaunchOptions(options = {}) {
   const activePersona = getOption(options, "ACTIVE_PERSONA", getEnv("ACTIVE_PERSONA", "Default")) || "Default";
   const personaDir = path.join(getOption(options, "PERSONAS_DIR", getPersonasDir()), activePersona);
-  const linuxWithoutDisplay =
-    process.platform === "linux" && !String(process.env.DISPLAY || "").trim();
   return {
     CRAWL_DIR: path.resolve(getOption(options, "CRAWL_DIR", getCrawlDir())),
     CHROME_USER_DATA_DIR: path.resolve(getOption(options, "CHROME_USER_DATA_DIR", path.join(personaDir, "chrome_profile"))),
@@ -618,13 +616,11 @@ function resolveChromeLaunchOptions(options = {}) {
       "CHROME_HEADLESS",
       getEnvBool("CHROME_HEADLESS", getEnvBool("IN_DOCKER", false))
     ),
-    CHROME_SANDBOX:
-      !linuxWithoutDisplay &&
-      getOption(
-        options,
-        "CHROME_SANDBOX",
-        getEnvBool("CHROME_SANDBOX", !getEnvBool("IN_DOCKER", false))
-      ),
+    CHROME_SANDBOX: getOption(
+      options,
+      "CHROME_SANDBOX",
+      getEnvBool("CHROME_SANDBOX", !getEnvBool("IN_DOCKER", false))
+    ),
     CHROME_CHECK_SSL_VALIDITY: getOption(
       options,
       "CHROME_CHECK_SSL_VALIDITY",
@@ -678,18 +674,27 @@ function chromiumVersionAtLeast(output, minimum) {
   return true;
 }
 
+const minimumChromiumVersion = parseChromiumVersion(
+  require("./config.json").required_binaries.find(item => item.name === "{CHROME_BINARY}").min_version
+);
+
 function isSupportedChromiumVersionOutput(output) {
-  return chromiumVersionAtLeast(output, [149, 0, 0]);
+  return chromiumVersionAtLeast(output, minimumChromiumVersion);
+}
+
+function chromiumBinaryVersion(binaryPath) {
+  if (!binaryPath) return "";
+  try {
+    return execFileSync(binaryPath, ["--version"], {
+      encoding: "utf8", timeout: 10000, stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
 }
 
 function isSupportedChromiumBinary(binaryPath) {
-  if (!binaryPath) return false;
-  try {
-    fs.accessSync(binaryPath, fs.constants.X_OK);
-    return true;
-  } catch (e) {
-    return false;
-  }
+  return isSupportedChromiumVersionOutput(chromiumBinaryVersion(binaryPath));
 }
 
 /**
@@ -1304,6 +1309,25 @@ async function killZombieChrome(snapDir = null, options = {}) {
 // Chrome launching
 // ============================================================================
 
+function headlessGpuArgs(args) {
+  // Chrome handles desktop graphics itself. Without X11, headless Linux
+  // defaults to software even with a working Vulkan driver and render node.
+  if (process.platform !== "linux" || process.env.DISPLAY ||
+      args.some(arg => /^--(?:disable-gpu|use-gl|use-angle)(?:=|$)/.test(arg))) return [];
+
+  // Containers can see host PCI devices in sysfs without permission to use
+  // them. Check the actual render devices as the user launching Chrome.
+  for (const device of fs.globSync(["/dev/dri/renderD[0-9]*", "/dev/nvidia[0-9]*"])) {
+    try {
+      fs.accessSync(device, fs.constants.R_OK | fs.constants.W_OK);
+      return ["--use-angle=vulkan"];
+    } catch (error) {
+      if (!["ENOENT", "EACCES", "EPERM"].includes(error.code)) throw error;
+    }
+  }
+  return [];
+}
+
 /**
  * Launch Chromium and return the live browser process + browser-level CDP endpoint.
  *
@@ -1334,7 +1358,6 @@ async function launchChromium(options = {}) {
     outputDir = "chrome",
     enableExtensionDebugging = false,
     extensionPaths = [],
-    timeoutMs = getEnvInt("CHROME_TIMEOUT", 60) * 1000,
     onSpawn = null,
   } = options;
   const {
@@ -1355,36 +1378,18 @@ async function launchChromium(options = {}) {
       error: "CHROME_BINARY was not resolved by abxpkg",
     };
   }
-  if (!isSupportedChromiumBinary(binary)) {
+  // Direct launches and explicitly configured paths bypass provider selection.
+  // Use this same probe for the minimum version and configured browser identity.
+  const browserVersion = chromiumBinaryVersion(binary);
+  if (!isSupportedChromiumVersionOutput(browserVersion)) {
     return {
       success: false,
-      error: `Chrome binary is not executable: ${binary}`,
+      error: `Chromium >=${minimumChromiumVersion[0]} required, got ${browserVersion || binary}`,
     };
   }
 
   const { width, height } = parseResolution(CHROME_RESOLUTION);
-  let chromeUserAgent = configuredChromeUserAgent(CHROME_USER_AGENT);
-  if (chromeUserAgent) {
-    try {
-      // The default config intentionally stores a generic/static Chrome UA so it
-      // stays stable across platforms. At launch time we know the actual browser
-      // binary, so replace only the Chrome major segment before passing it to
-      // Chromium. This preserves the configured UA shape while avoiding stale
-      // replay fingerprints like Chrome/131 when Playwright/Puppeteer installed
-      // a newer browser.
-      const browserVersionOutput = execFileSync(binary, ["--version"], {
-        encoding: "utf8",
-      }).trim();
-      chromeUserAgent = replaceChromeUserAgentVersion(
-        chromeUserAgent,
-        browserVersionOutput
-      );
-    } catch (error) {
-      console.error(
-        `WARN: Could not derive Chromium version for configured user agent: ${error.message}`
-      );
-    }
-  }
+  const chromeUserAgent = configuredChromeUserAgent(CHROME_USER_AGENT, browserVersion);
 
   // Create output directory
   if (!fs.existsSync(outputDir)) {
@@ -1429,7 +1434,11 @@ async function launchChromium(options = {}) {
     // Docker-specific workarounds
     "--disable-dev-shm-usage",
 
-    // Window size
+    // Set the scale once for the entire browser (1:1 by default). Changing
+    // it per tab can double the CSS viewport of a cross-site iframe on a
+    // Retina display, clipping its contents inside the original rectangle.
+    ...([...baseArgs, ...extraArgs].some(arg => arg.startsWith("--force-device-scale-factor="))
+      ? [] : [`--force-device-scale-factor=${options.BROWSER_DEVICE_SCALE_FACTOR ?? 1}`]),
     `--window-size=${width},${height}`,
 
     // User data directory (for persistent sessions with persona)
@@ -1440,6 +1449,7 @@ async function launchChromium(options = {}) {
 
     // Headless mode
     ...(CHROME_HEADLESS ? ["--headless=new"] : []),
+    ...(CHROME_HEADLESS ? headlessGpuArgs([...baseArgs, ...extraArgs]) : []),
 
     // SSL certificate checking
     ...(CHROME_CHECK_SSL_VALIDITY ? [] : ["--ignore-certificate-errors"]),
@@ -1554,6 +1564,7 @@ async function launchChromium(options = {}) {
     let chromiumProcess = null;
     let chromePid = null;
     let recentStderr = "";
+    let sandboxUnavailable = false;
     let recentStdout = "";
     let releaseLaunchLock = null;
 
@@ -1593,6 +1604,21 @@ async function launchChromium(options = {}) {
         }
       });
       chromiumProcess.stderr.on("data", (data) => {
+        // After startup the launch hook sees only an exit signal. Preserve
+        // the fatal source location before the stack trace rolls it out of
+        // the buffer. The assertion text can include private page data.
+        if (!logSubprocessOutput) {
+          const fatal = String(data).match(/:FATAL:(?:[\w./-]+\/)?([\w.-]+\(\d+\))\]/);
+          if (fatal) console.error(`[chromium] FATAL: ${fatal[1]}`);
+        }
+        // Capture Chromium's specific startup failure before its crash dump
+        // pushes the first line out of the bounded stderr buffer. A signal
+        // alone cannot distinguish sandbox setup from unrelated crashes.
+        if (CHROME_SANDBOX && !sandboxUnavailable) {
+          sandboxUnavailable = /No usable sandbox!|The SUID sandbox helper binary was found, but is not configured correctly|Failed to move to new namespace:[^\n]*Operation not permitted/.test(
+            recentStderr.slice(-512) + String(data)
+          );
+        }
         recentStderr = `${recentStderr}${String(data)}`.slice(-4000);
         if (logSubprocessOutput) {
           process.stderr.write(`[chromium:stderr] ${data}`);
@@ -1714,6 +1740,7 @@ async function launchChromium(options = {}) {
       return {
         success: false,
         error: launchError,
+        sandboxUnavailable,
       };
     } finally {
       if (releaseLaunchLock) {
@@ -2183,29 +2210,39 @@ async function closeExtensionPage(page) {
   );
 }
 
-async function openExtensionPage(browser, url, timeoutMs = 10000) {
+async function openExtensionPage(browser, url, timeoutMs = 10000, extensions) {
   const timeout = Math.min(timeoutMs, 10000);
   return await withTimeout(
-    () => attachExtensionPage(browser, url, timeout),
+    () => attachExtensionPage(browser, url, timeout, extensions),
     timeout,
     "Extension helper did not become ready",
     closeExtensionPage
   );
 }
 
-async function attachExtensionPage(browser, url, timeoutMs) {
-  // Create the extension URL directly: newPage() first emits about:blank, which
-  // active recorders can claim and reload after our subsequent goto(). That
-  // destroys in-flight extension calls and can pollute the recorded archive.
+async function attachExtensionPage(browser, url, timeoutMs, extensions) {
   const deadline = Date.now() + timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
   // Direct target creation does not report navigation failures like goto().
   // Query Chrome's live inventory so an uninstalled extension fails immediately
   // instead of creating an error page and spending the entire readiness budget.
   const extensionId = getExtensionIdFromUrl(url);
-  if (!(await browser.extensions()).has(extensionId)) {
-    throw new Error(`Extension ${extensionId} is not installed`);
+  // Reuse the live inventory when the caller already looked up this extension.
+  const installed = extensions ?? await browser.extensions();
+  // Puppeteer's inventory excludes packed Web Store installs. A missing
+  // unpacked target alone doesn't mean the user's extension was removed.
+  if (!installed.has(extensionId)) {
+    const root = getEnv("CHROME_ISOLATION", "crawl") === "snapshot" ? getSnapDir() : getCrawlDir();
+    const profile = readBrowserMetadata(path.join(root, "chrome"));
+    if (!profile?.extensions.some(ext => ext.reused && ext.id === extensionId &&
+        ext.webstore_id === extensionId)) {
+      throw new Error(`Extension ${extensionId} is not installed`);
+    }
   }
+  // A hidden CDP target has no extension view type. Chromium 156 hits
+  // NOTREACHED in runtime.getContexts() while enumerating it, which can
+  // abort the whole browser. Create a background tab directly at the
+  // extension URL so a recorder never inherits a transient about:blank.
   const { targetId } = await sendBrowserCommand(browser, "Target.createTarget", {
     url, background: true,
   });
@@ -2221,6 +2258,32 @@ async function attachExtensionPage(browser, url, timeoutMs) {
       Boolean(globalThis.chrome?.runtime?.id),
     { timeout: remaining(), polling: 100 }, url);
     return page;
+  } catch (error) {
+    // Attachment can fail before we have a page handle. Close only the
+    // target we created, even if the user has the same URL open.
+    await sendBrowserCommand(browser, "Target.closeTarget", { targetId }).catch(() => {});
+    throw error;
+  }
+}
+
+async function openHiddenPage(browser, url, timeoutMs) {
+  // Extension documents need a registered view. Use openExtensionPage for them.
+  // Background tabs still appear in the tab strip and fire tabs.onCreated.
+  // A recorder can inherit them from the active snapshot, even during a
+  // newPage()'s brief about:blank navigation. Hidden targets have no tab
+  // and Chrome destroys them when this hook's CDP connection goes away,
+  // including a forced shutdown that skips the caller's finally block.
+  const { targetId } = await sendBrowserCommand(browser, "Target.createTarget", {
+    url, background: true, hidden: true,
+  });
+  if (!targetId) throw new Error("Hidden page creation returned no target ID");
+  try {
+    // Chrome exposes a hidden document as "other". Waiting for a "page"
+    // target or calling target.page() would time out or return null.
+    const matches = target => getTargetIdFromTarget(target) === targetId;
+    const target = browser.targets().find(matches) ||
+      await browser.waitForTarget(matches, { timeout: timeoutMs });
+    return await target.asPage();
   } catch (error) {
     // Creation owns this target even if attachment/readiness fails. Preserve
     // the initiating error while releasing only this failed helper.
@@ -2373,7 +2436,6 @@ async function isTargetExtension(target, options = {}) {
 async function loadExtensionFromTarget(extensions, target, options = {}) {
   const {
     target_is_bg,
-    target_is_extension,
     target_type,
     target_ctx,
     target_url,
@@ -2570,8 +2632,11 @@ async function closeTargetAndWait(
  * calculation is used when confirmed browser shutdown makes removal safe.
  */
 function getBrowserExtensionsDir(cdpUrl) {
+  // An attached browser can serve many crawls. Each crawl may delete its
+  // persona on exit, while Chromium still reads the unpacked directory.
+  // The browser UUID scopes both files and public IDs to that live browser.
   return path.join(
-    resolveChromeLaunchOptions().CHROME_USER_DATA_DIR,
+    getEnv("CHROME_CDP_URL", "") ? chromeRuntimeRoot() : resolveChromeLaunchOptions().CHROME_USER_DATA_DIR,
     "archivebox-extensions",
     crypto.createHash("sha256").update(cdpUrl).digest("hex")
   );
@@ -2580,6 +2645,25 @@ function getBrowserExtensionsDir(cdpUrl) {
 function extensionIdFromKey(key) {
   return crypto.createHash("sha256").update(key).digest("hex").slice(0, 32)
     .replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
+}
+
+async function profileExtensions(browser, timeout) {
+  // CDP Extensions.getExtensions lists only unpacked builds. Consult the
+  // profile's own Extensions manager before loading anything: installing a
+  // local copy over a store ID can replace its update source and user state.
+  // A failed inventory must never be interpreted as an empty profile.
+  const page = await openHiddenPage(browser, "chrome://extensions/", timeout);
+  try {
+    await page.waitForFunction(() => !!globalThis.chrome?.developerPrivate?.getExtensionsInfo,
+      { timeout, polling: 100 });
+    return await page.evaluate(async () => {
+      const extensions = await chrome.developerPrivate.getExtensionsInfo({ includeDisabled: true });
+      return extensions.map(({ id, name, version, state, path }) =>
+        ({ id, name, version, enabled: state === "ENABLED", path }));
+    });
+  } finally {
+    await closeExtensionPage(page);
+  }
 }
 
 async function loadUnpackedExtensionsIntoBrowser(
@@ -2599,6 +2683,14 @@ async function loadUnpackedExtensionsIntoBrowser(
   // Fork here, rather than only in the launch hook, so on-demand extension
   // loads receive exactly the same isolation as eager browser setup.
   const runtimeExtensionsDir = getBrowserExtensionsDir(browser.wsEndpoint());
+  const profile = await profileExtensions(browser, timeout);
+
+  // An extension can open a first-run page even in an existing browser.
+  // Save only the IDs of its pre-existing pages so its setup hook can
+  // distinguish those from new tabs without exposing any browsing URLs.
+  const existingPages = browser.targets()
+    .filter(target => target.type() === "page" && getExtensionIdFromUrl(target.url()))
+    .map(target => ({ id: getExtensionIdFromUrl(target.url()), targetId: getTargetIdFromTarget(target) }));
 
   async function loadExtension(extension) {
     // Retain the selected source (including crawl-prepared plugin changes).
@@ -2607,15 +2699,18 @@ async function loadUnpackedExtensionsIntoBrowser(
     const sourcePath = fs.realpathSync(
       extension.source_unpacked_path || extension.unpacked_path
     );
-    const runtimePath = path.join(
-      runtimeExtensionsDir,
-      crypto.createHash("sha256").update(sourcePath).digest("hex")
-    );
-    const profileDir = resolveChromeLaunchOptions().CHROME_USER_DATA_DIR;
+    // Local profiles retain their identity across browser restarts. An
+    // external profile belongs to the provider and may not even be local.
+    const profileDir = getEnv("CHROME_CDP_URL", "")
+      ? runtimeExtensionsDir
+      : resolveChromeLaunchOptions().CHROME_USER_DATA_DIR;
     const identity = extension.webstore_id
       ? `webstore:${extension.webstore_id}`
       : extension.name ? `name:${extension.name}` : `path:${sourcePath}`;
     const identityHash = crypto.createHash("sha256").update(identity).digest("hex");
+    // Prepared paths can change with each crawl even when the package and
+    // browser stay the same. Scope the copy to the package in this browser.
+    const runtimePath = path.join(runtimeExtensionsDir, identityHash);
     const keyFile = path.join(profileDir, "archivebox-extension-keys", `${identityHash}.pub`);
     const extensionLockKey = crypto
       .createHash("sha256")
@@ -2634,29 +2729,84 @@ async function loadUnpackedExtensionsIntoBrowser(
         extensionLoadLock,
         timeout
       );
-      if (!fs.existsSync(runtimePath)) {
+      const sourceManifest = loadExtensionManifest(sourcePath);
+      const key = sourceManifest.key || (fs.existsSync(keyFile) && fs.readFileSync(keyFile, "utf8"));
+      const sourceId = key && extensionIdFromKey(Buffer.from(key, "base64"));
+      // Prefer the profile's Web Store ID regardless of version. Our private
+      // copies can have different manifest keys in different profiles, but
+      // their installation directory records the same package identity.
+      const existing = profile.find(item => item.id === extension.webstore_id) ||
+        profile.find(item => item.id === sourceId || item.path === sourcePath ||
+          (item.path && path.basename(item.path) === identityHash &&
+            path.basename(path.dirname(path.dirname(item.path))) === "archivebox-extensions"));
+      if (existing) {
+        if (!existing.enabled) {
+          extension.load_error = "Extension is disabled in the browser profile";
+          delete extension.id;
+          return;
+        }
+        extension.id = existing.id;
+        extension.version = existing.version;
+        extension.existingPageIds = existingPages.filter(page => page.id === existing.id).map(page => page.targetId);
+        extension.source_unpacked_path = sourcePath;
+        extension.unpacked_path = existing.path || null;
+        extension.manifest_path = existing.path ? path.join(existing.path, "manifest.json") : null;
+        extension.manifest_version = sourceManifest.manifest_version;
+        extension.reused = true;
+        return;
+      }
+      // A separately unpacked build can have a different key and path.
+      // An identical name is reason to avoid a duplicate, never authority
+      // to send the profile's configuration to an unverified extension.
+      let displayName = sourceManifest.name;
+      const message = /^__MSG_(.+)__$/.exec(displayName);
+      if (message && sourceManifest.default_locale) {
+        const messages = path.join(sourcePath, "_locales", sourceManifest.default_locale, "messages.json");
+        if (fs.existsSync(messages)) {
+          const names = JSON.parse(fs.readFileSync(messages, "utf8"));
+          displayName = names[message[1]]?.message || displayName;
+        }
+      }
+      if (profile.some(item => item.name === displayName)) {
+        extension.load_error = "Another extension with this name is already installed";
+        delete extension.id;
+        return;
+      }
+      let installed;
+      if (fs.existsSync(runtimePath)) {
+        // Loading an active extension again destroys its tabs and restarts
+        // its worker. Check Chrome under the install lock: the directory
+        // alone may be left over from a failed or interrupted installation.
+        const { extensions } = await sendBrowserCommand(browser, "Extensions.getExtensions");
+        const realPath = fs.realpathSync(runtimePath);
+        installed = extensions.find(ext => ext.enabled && (ext.path === runtimePath || ext.path === realPath));
+      } else {
         await fs.promises.mkdir(runtimeExtensionsDir, { recursive: true });
         const stagingPath = await fs.promises.mkdtemp(
           path.join(runtimeExtensionsDir, ".copy-")
         );
         try {
-          // Request CoW cloning where supported, with ordinary copying otherwise.
-          // Hardlinks/symlinks would let writes reach the cache or another browser.
-          // Exclude generated/signed-store metadata from the source without ever
-          // deleting it there. Chrome will build its own indexes in this copy.
-          // Filter only the root, so Node can copy each subtree natively.
-          // An async filter walks thousands of files through JS and can
-          // consume the whole Chrome startup budget on emulated CPUs.
-          for (const name of fs.readdirSync(sourcePath)) {
-            if (name === "_metadata") continue;
-            fs.cpSync(path.join(sourcePath, name), path.join(stagingPath, name), {
-              recursive: true,
-              dereference: true,
-              mode: fs.constants.COPYFILE_FICLONE,
-            });
+          // Node's cpSync can call fchown even for same-owner files, killing
+          // Chrome setup under systemd's @chown filter. Copy only the bytes
+          // into private, writable files, keeping browser writes off the cache.
+          function copyExtension(source, destination) {
+            for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+              // Chrome regenerates store metadata in the private copy.
+              if (source === sourcePath && entry.name === "_metadata") continue;
+              const src = path.join(source, entry.name);
+              const dst = path.join(destination, entry.name);
+              const type = entry.isSymbolicLink() ? fs.statSync(src) : entry;
+              if (type.isDirectory()) {
+                fs.mkdirSync(dst, { mode: 0o700 });
+                copyExtension(src, dst);
+              } else if (type.isFile()) {
+                fs.writeFileSync(dst, fs.readFileSync(src), { mode: 0o600 });
+              } else {
+                throw new Error(`Invalid extension file: ${src}`);
+              }
+            }
           }
-          // A read-only cache must still produce a writable private install.
-          await fs.promises.chmod(stagingPath, 0o700);
+          copyExtension(sourcePath, stagingPath);
           const manifestPath = path.join(stagingPath, "manifest.json");
           const manifest = JSON.parse(await fs.promises.readFile(manifestPath, "utf8"));
           if (!Object.hasOwn(manifest, "key")) {
@@ -2691,18 +2841,6 @@ async function loadUnpackedExtensionsIntoBrowser(
               await session.detach();
             }
           }
-          // Writable subdirectories also let shutdown remove the private tree.
-          // Finish the private tree before loading extension workers. Yielding
-          // once per directory here lets the first busy worker starve setup
-          // of larger extensions on a single CPU.
-          for (const entry of fs.readdirSync(stagingPath, {
-            recursive: true,
-            withFileTypes: true,
-          })) {
-            if (entry.isDirectory()) {
-              fs.chmodSync(path.join(entry.parentPath, entry.name), 0o700);
-            }
-          }
           // Publish only a complete copy. Reinvocation must neither accept a
           // partial copy nor replace files beneath an already-running extension.
           await fs.promises.rename(stagingPath, runtimePath);
@@ -2713,7 +2851,7 @@ async function loadUnpackedExtensionsIntoBrowser(
       extension.source_unpacked_path = sourcePath;
       extension.unpacked_path = runtimePath;
       extension.manifest_path = path.join(runtimePath, "manifest.json");
-      const { id } = await sendBrowserCommand(
+      const { id } = installed ?? await sendBrowserCommand(
         browser,
         "Extensions.loadUnpacked",
         { path: extension.unpacked_path }
@@ -2726,6 +2864,8 @@ async function loadUnpackedExtensionsIntoBrowser(
       // Consumers use Chrome's ID from the preserved/generated manifest key,
       // never the package cache's historical path-derived ID.
       extension.id = id;
+      extension.reused = Boolean(installed);
+      extension.existingPageIds = existingPages.filter(page => page.id === id).map(page => page.targetId);
       const manifest = loadExtensionManifest(extension.unpacked_path);
       extension.manifest_version = manifest?.manifest_version || null;
       delete extension.load_error;
@@ -2767,6 +2907,8 @@ async function loadUnpackedExtensionsIntoBrowser(
  * @returns {object|null} - Parsed manifest object or null if not found/invalid
  */
 function loadExtensionManifest(unpacked_path) {
+  // Store installations can reside on a remote browser host.
+  if (!unpacked_path) return null;
   const manifest_path = path.join(unpacked_path, "manifest.json");
 
   if (!fs.existsSync(manifest_path)) {
@@ -3128,6 +3270,19 @@ async function connectToBrowserEndpoint(
   return puppeteer.connect(options);
 }
 
+// Native browser drivers need their own SDK handles. Recheck the published
+// target before a driver handoff, which can happen long after the first attach.
+async function connectToSnapshotDriver({ connection, connect }) {
+  const { sessionDir, browser, page, targetId } = connection;
+  const { targetIdFile, cdpFile } = getChromeSessionPaths(sessionDir);
+  if (!targetId || targetId !== readSessionTextFile(targetIdFile) ||
+      connection.cdpUrl !== readSessionTextFile(cdpFile) || page.isClosed() ||
+      getTargetIdFromPage(page) !== targetId) {
+    throw new Error("Snapshot tab is no longer available");
+  }
+  return connect(browser.wsEndpoint(), targetId);
+}
+
 async function withTimeout(
   promiseFactory,
   timeoutMs,
@@ -3424,89 +3579,44 @@ async function waitForChromeSessionState(chromeSessionDir, options = {}) {
 
   return await new Promise((resolve, reject) => {
     let settled = false;
-    let inspectionRunning = false;
-    let inspectionPending = false;
-    let watcher = null;
-    let timeout = null;
     let recheck = null;
+    const timeout = setTimeout(() => finish(null), Math.max(timeoutMs, 0));
 
-    const finish = (state) => {
+    function finish(state, error) {
       if (settled) return;
       settled = true;
-      if (timeout) clearTimeout(timeout);
+      clearTimeout(timeout);
       if (recheck) clearTimeout(recheck);
-      if (watcher) watcher.close();
-      resolve(state);
-    };
+      if (error) reject(error);
+      else resolve(state);
+    }
 
+    // Each hook runs in a separate Node process. Even a short-lived fs.watch
+    // uses a per-user inotify instance until that process exits. Inspect ready
+    // sessions immediately and only schedule another read for pending ones.
     const inspect = async () => {
-      if (settled) return;
-      if (recheck) {
-        clearTimeout(recheck);
-        recheck = null;
-      }
-      if (inspectionRunning) {
-        inspectionPending = true;
-        return;
-      }
-      inspectionRunning = true;
       try {
-        const inspection = await inspectChromeSessionArtifacts(sessionDir, {
+        const { state, stale } = await inspectChromeSessionArtifacts(sessionDir, {
           requireTargetId,
           validateLiveness: requireConnectable,
           probeTimeoutMs,
           puppeteer,
         });
-        const state = inspection.state;
-        if (
-          state?.cdpUrl &&
+        if (settled) return;
+        const published = state?.cdpUrl &&
           (!requireTargetId || state.targetId) &&
-          (!requireBrowserReady || state.ready) &&
-          (!requireConnectable || !inspection.stale)
-        ) {
+          (!requireBrowserReady || state.ready);
+        if (published && (!requireConnectable || !stale)) {
           finish(state);
+          return;
         }
+        const delay = published ? Math.min(Math.max(probeTimeoutMs, 100), 1000) : 50;
+        recheck = setTimeout(inspect, delay);
       } catch (error) {
-        if (!settled) {
-          settled = true;
-          if (timeout) clearTimeout(timeout);
-          if (watcher) watcher.close();
-          reject(error);
-        }
-      } finally {
-        inspectionRunning = false;
-        if (inspectionPending && !settled) {
-          inspectionPending = false;
-          void inspect();
-        } else if (!settled && requireConnectable) {
-          recheck = setTimeout(() => {
-            recheck = null;
-            void inspect();
-          }, Math.min(Math.max(probeTimeoutMs, 100), 1000));
-        }
+        finish(null, error);
       }
     };
 
-    const markerNames = new Set(
-      getChromeSessionArtifactPaths(sessionDir).map((filePath) =>
-        path.basename(filePath)
-      )
-    );
-    watcher = fs.watch(sessionDir, (_eventType, filename) => {
-      if (!filename || markerNames.has(String(filename))) {
-        void inspect();
-      }
-    });
-    watcher.on("error", (error) => {
-      if (!settled) {
-        settled = true;
-        if (timeout) clearTimeout(timeout);
-        if (recheck) clearTimeout(recheck);
-        watcher.close();
-        reject(error);
-      }
-    });
-    timeout = setTimeout(() => finish(null), Math.max(timeoutMs, 0));
     void inspect();
   });
 }
@@ -3766,8 +3876,10 @@ async function captureBrowserDownloads({
   maxBytes = Infinity,
 }) {
   if (!(timeoutMs > 0)) throw new Error("Provider download deadline exceeded");
-  if (!Number.isInteger(expectedDownloads) || expectedDownloads < 1)
-    throw new Error("Expected download count must be a positive integer");
+  // Interactive tasks may trigger no downloads. In that case, wait only
+  // for GUIDs observed on this page before the trigger finishes.
+  if (!Number.isInteger(expectedDownloads) || expectedDownloads < 0)
+    throw new Error("Expected download count must be a non-negative integer");
   let succeeded = false;
   let captureError = null;
   const deadline = Date.now() + timeoutMs;
@@ -3960,6 +4072,7 @@ async function captureBrowserDownloads({
       try {
         await session.detach();
       } catch (error) {
+        // oxlint-disable-next-line no-unsafe-finally -- Only propagate cleanup failures after a successful capture.
         if (!captureError) throw error;
         console.error(`Provider download cleanup failed: ${error.stack || error.message}`);
       }
@@ -3975,6 +4088,7 @@ async function captureBrowserDownloads({
           "Timed out restoring background export rendering"
         );
       } catch (error) {
+        // oxlint-disable-next-line no-unsafe-finally -- Only propagate cleanup failures after a successful capture.
         if (!captureError) throw error;
         console.error(`Provider export focus cleanup failed: ${error.stack || error.message}`);
       }
@@ -5216,13 +5330,20 @@ function loadInstalledExtensionsFromCache(extensionsDir = getExtensionsDir()) {
   // Setup hooks may prepare a private copy of an installed extension without
   // mutating the shared package cache. Only replace extensions selected above:
   // a preparation file must never enable an otherwise disabled plugin.
-  for (const extension of installedExtensions) {
-    if (!/^[a-z0-9_]+$/.test(extension.name || "")) continue;
+  const selected = installedExtensions.filter((extension) => {
+    if (!/^[a-z0-9_]+$/.test(extension.name || "")) return true;
     const preparedPath = path.join(
       getCrawlDir(), "chrome", "extensions", `${extension.name}.extension.json`
     );
-    if (!fs.existsSync(preparedPath)) continue;
+    if (!fs.existsSync(preparedPath)) return true;
     const prepared = JSON.parse(fs.readFileSync(preparedPath, "utf-8"));
+    // Only the owning plugin knows whether its prerequisites are present.
+    // Exclude its opt-out from browser.json too, so later hooks don't treat
+    // an extension in the package cache as active in this browser.
+    if (prepared.name === extension.name && prepared.version === extension.version &&
+        prepared.enabled === false) {
+      return false;
+    }
     if (prepared.name !== extension.name || prepared.version !== extension.version ||
         typeof prepared.unpacked_path !== "string" ||
         !fs.existsSync(path.join(prepared.unpacked_path, "manifest.json"))) {
@@ -5236,8 +5357,35 @@ function loadInstalledExtensionsFromCache(extensionsDir = getExtensionsDir()) {
     }
     extension.prepared = true;
     extension.unpacked_path = prepared.unpacked_path;
+    return true;
+  });
+  return { installedExtensions: selected };
+}
+
+function writeCookiesFile(cookies, outputPath) {
+  const lines = [
+    "# Netscape HTTP Cookie File",
+    "# https://curl.se/docs/http-cookies.html",
+    "# This file was generated by ArchiveBox persona cookie extraction",
+    "#",
+    "# Format: domain\\tincludeSubdomains\\tpath\\tsecure\\texpiry\\tname\\tvalue",
+    "",
+  ];
+  for (const cookie of cookies) {
+    // Storage.getCookies marks domain cookies with a leading dot. CDP has
+    // no hostOnly field, so synthesizing a dot would broaden host cookies.
+    lines.push([
+      (cookie.httpOnly ? "#HttpOnly_" : "") + cookie.domain,
+      cookie.domain.startsWith(".") ? "TRUE" : "FALSE",
+      cookie.path || "/",
+      cookie.secure ? "TRUE" : "FALSE",
+      cookie.expires > 0 ? Math.floor(cookie.expires) : 0,
+      cookie.name,
+      cookie.value,
+    ].join("\t"));
   }
-  return { installedExtensions };
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  writeFileAtomic(outputPath, lines.join("\n") + "\n");
 }
 
 function parseCookiesTxt(contents) {
@@ -5245,7 +5393,8 @@ function parseCookiesTxt(contents) {
   let skipped = 0;
 
   for (const rawLine of contents.split(/\r?\n/)) {
-    const line = rawLine.trim();
+    // A trailing tab separates the name from a valid empty value.
+    const line = rawLine.trimStart();
     if (!line) continue;
 
     let httpOnly = false;
@@ -5731,7 +5880,7 @@ async function holdBaselineEmulation(session, metrics, unemulated, focus) {
   await session.send("Page.enable");
 }
 
-async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage = true, outputDir, downloadsDir, userAgentCache } = {}) {
+async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage = true, outputDir, downloadsDir, userAgentCache, launchedNewBrowser } = {}) {
   // This connection belongs to the launch daemon. Keep emulation sessions alive:
   // disconnecting them clears CDP overrides, including for other CDP clients.
   const browser = await connectToBrowserEndpoint(puppeteer, cdpUrl, { defaultViewport: null });
@@ -5750,6 +5899,14 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
       behavior: "allowAndName", downloadPath: downloadsDir,
     });
     console.error(`[+] Configured Chrome download directory via CDP: ${downloadsDir}`);
+  }
+  // The temporary launch connection can close before Chrome reports its GPU.
+  // Use the daemon connection without delaying the first navigation.
+  if (launchedNewBrowser) {
+    sendBrowserCommand(browser, "SystemInfo.getInfo").then(({ gpu }) => {
+      const { gpu_compositing, rasterization, webgl } = gpu.featureStatus;
+      console.error(`[*] Chrome GPU: ${gpu.auxAttributes.glRenderer || "unavailable"}; compositing=${gpu_compositing} raster=${rasterization} webgl=${webgl}`);
+    }).catch(error => console.error(`[*] Chrome GPU status unavailable: ${error.message}`));
   }
   const version = await root.send("Browser.getVersion");
   const nativeUserAgent = version.userAgent.replace("HeadlessChrome/", "Chrome/");
@@ -5822,17 +5979,17 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
   let startup = true;
   let failure = null;
   async function hydrate(session, { type: targetType, url: targetUrl }) {
-    const { width, height } = parseResolution(config.CHROME_RESOLUTION || config.RESOLUTION || "1440,2000");
-    const metrics = {
-      width, height, deviceScaleFactor: Number(config.BROWSER_DEVICE_SCALE_FACTOR || 1), mobile: false,
-    };
-    // Tabs keep the size Chrome reverts to when emulation ends: read it while
-    // this target is still paused, before any client has emulated a size.
-    const unemulated = targetType === "page"
-      ? (await session.send("Page.getLayoutMetrics")).cssLayoutViewport
-      : null;
-    await session.send("Emulation.setDeviceMetricsOverride", metrics);
-    if (unemulated) {
+    if (targetType === "page") {
+      // The tab owns the viewport. Leave child renderers sized by the
+      // embedding element. CDP's zero keeps the browser's launch scale,
+      // including when attaching to an externally managed browser.
+      const { width, height } = parseResolution(config.CHROME_RESOLUTION || config.RESOLUTION || "1440,2000");
+      const metrics = {
+        width, height, deviceScaleFactor: 0, mobile: false,
+      };
+      // Read the size Chrome will revert to before any client emulates a size.
+      const unemulated = (await session.send("Page.getLayoutMetrics")).cssLayoutViewport;
+      await session.send("Emulation.setDeviceMetricsOverride", metrics);
       const webContent = !/^(chrome|chrome-extension|chrome-untrusted|devtools):/.test(targetUrl);
       await holdBaselineEmulation(session, metrics, unemulated, webContent);
     }
@@ -5860,7 +6017,7 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
     // Admin edits change the saved artifact while this daemon keeps running.
     // Each new target must use its current session state, including removals;
     // existing tabs retain their own sessionStorage.
-    const { origins, tabs } = importStorage ? readStorageState(config.AUTH_STORAGE_FILE) : { origins: [], tabs: [] };
+    const { origins, tabs } = readStorageState(config.AUTH_STORAGE_FILE);
     const sessionStates = [...origins.filter(entry => entry.sessionStorage).map(entry => ({
       origin: entry.origin, sessionStorage: entry.sessionStorage,
     })), ...tabs];
@@ -5940,7 +6097,7 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
       autoAttach: true, waitForDebuggerOnStart: true, flatten: true,
       filter: [{ type: "page" }, { type: "iframe" }],
     });
-    await Promise.all([...pending]);
+    await Promise.all(pending);
     if (failure) throw failure;
     startup = false;
     if (outputDir && (config.ABX_RUNTIME === "archivebox" || config.OPENCODE_ENABLED)) {
@@ -6101,6 +6258,9 @@ async function ensureChromeSession(options = {}) {
   if (
     !reusingSession &&
     existingSession.hasArtifacts &&
+    // An endpoint alone can belong to the user's browser. A failed
+    // connection leaves a marker for the next attempt, not ownership.
+    existingSession.state?.pid &&
     existingSession.state?.cdpUrl
   ) {
     try {
@@ -6158,6 +6318,7 @@ async function ensureChromeSession(options = {}) {
       binary: resolvedBinary,
       outputDir,
       ...chromeLaunchOptions,
+      BROWSER_DEVICE_SCALE_FACTOR: personaConfig?.BROWSER_DEVICE_SCALE_FACTOR,
       // Hydration applies UA + metadata together before capture tabs run. The
       // command-line UA flag discards high-entropy hints before we can read them.
       CHROME_USER_AGENT: personaConfig ? "" : chromeLaunchOptions.CHROME_USER_AGENT,
@@ -6168,6 +6329,8 @@ async function ensureChromeSession(options = {}) {
       onSpawn,
     });
     if (!result.success) {
+      // An explicit sandbox requirement must survive a failed launch.
+      if (result.sandboxUnavailable) throw startupValidationError("sandbox_unavailable");
       throw new Error(result.error || "Failed to launch Chromium");
     }
 
@@ -6283,11 +6446,15 @@ async function ensureChromeSession(options = {}) {
     ...chromeLaunchOptions, CHROME_BINARY: resolvedBinary,
   }, personaConfig.TMP_DIR, true);
   const personaHydration = personaConfig && (!reusingSession || hydrateReusedSession)
-    ? await startPersonaHydration(puppeteer, resolvedCdpUrl, personaConfig, { importStorage: !importState.imported, outputDir, downloadsDir, userAgentCache })
+    ? await startPersonaHydration(puppeteer, resolvedCdpUrl, personaConfig, { importStorage: !importState.imported, outputDir, downloadsDir, userAgentCache, launchedNewBrowser })
     : null;
   importState.save();
-  // Snapshot hooks inherit browser.json; navigation re-applies this identity.
-  writeBrowserMetadata(outputDir, installedExtensions, personaHydration?.userAgentOverride, randomSeed, resolvedPid);
+  // Cookie-only refreshes borrow the existing daemon's identity. An actual
+  // hydration may explicitly clear its override, which must stay cleared.
+  const userAgentOverride = personaHydration
+    ? personaHydration.userAgentOverride
+    : reusingSession && existingSession.state.browser?.userAgentOverride;
+  writeBrowserMetadata(outputDir, installedExtensions, userAgentOverride, randomSeed, resolvedPid);
 
     return {
       stopPersonaHydration: personaHydration?.stop || null,
@@ -6358,6 +6525,12 @@ async function waitForNavigationComplete(
       // may use a fully settled document, never a timeout's leftover page.
       if (navigationState?.error && !(navigationState.finalUrl && navigationState.status >= 400)) {
         throw new Error(navigationState.error);
+      }
+      // A complete navigation publishes both the requested and settled URLs.
+      // Syntactically valid but incomplete JSON cannot establish readiness.
+      if (typeof navigationState?.url !== "string" || !navigationState.url.trim() ||
+          typeof navigationState.finalUrl !== "string" || !navigationState.finalUrl.trim()) {
+        throw new Error("Invalid navigation.json: missing requested or final URL");
       }
 
       if (postLoadDelayMs > 0) {
@@ -6475,9 +6648,12 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
     }
   };
   const visit = async (frame, waitForDocument, frameId) => {
+    // Page scripts can replace DOM methods on individual frames. Read the
+    // browser's layout in Puppeteer's isolated world, including child handles.
+    const realm = frame.isolatedRealm();
     // Log before the wait: the runner's hook deadline can expire before this
     // helper's timeout, otherwise leaving no evidence of the blocking frame.
-    const state = await frame.evaluate(() => {
+    const state = await realm.evaluate(() => {
       const visible = [...document.images].filter((img) => {
         const rect = img.getBoundingClientRect();
         return rect.bottom >= 0 && rect.right >= 0
@@ -6497,11 +6673,11 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
     // Poll the lifecycle evidence as well as the document: a pending request
     // may finish with no document after this visit begins. Never infer that
     // outcome from the parent's readyState or from missing resource timings.
-    while (waitForDocument && await frame.evaluate(() => location.href === "about:blank")) {
+    while (waitForDocument && await realm.evaluate(() => location.href === "about:blank")) {
       if (frameStoppedLoading(frameId)) break;
       await new Promise(resolve => setTimeout(resolve, Math.min(50, remaining())));
     }
-    const images = await frame.waitForFunction(async () => {
+    const images = await realm.waitForFunction(async () => {
       if (document.readyState === "loading") return false;
       const images = [...document.images].filter((img) => {
         const rect = img.getBoundingClientRect();
@@ -6542,7 +6718,8 @@ async function waitForVisibleImages(page, timeoutMs, chromeSessionDir) {
 
     // Inspect each child only after its parent document exists. This includes
     // cross-origin frames via CDP without changing sandbox or loading policy.
-    const elements = await frame.$$("iframe, frame");
+    const doc = await realm.evaluateHandle(() => document);
+    const elements = await doc.$$("iframe, frame").finally(() => doc.dispose());
     await Promise.all(elements.map(async (element) => {
       try {
         const state = await element.evaluate((el) => {
@@ -6622,10 +6799,12 @@ module.exports = {
   removeOrphanExtensionServiceWorkers,
   waitForExtensionTargetHandle,
   openExtensionPage,
+  openHiddenPage,
   closeExtensionPage,
   // New puppeteer best-practices helpers
   resolvePuppeteerModule,
   connectToBrowserEndpoint,
+  connectToSnapshotDriver,
   withConnectedBrowser,
   getBrowserConnection,
   sendBrowserCommand,
@@ -6636,6 +6815,7 @@ module.exports = {
   findExtensionMetadataByName,
   readBrowserMetadata,
   writeBrowserMetadata,
+  writeCookiesFile,
   loadInstalledExtensionsFromCache,
   importCookiesFromFile,
   ensureChromeSession,
@@ -6678,7 +6858,7 @@ if (require.main === module) {
     console.log("Commands:");
     console.log("  findChromium              Print configured Chromium binary");
     console.log(
-      "  isSupportedChromiumBinary <path>  Check Chromium >=149.0.0 support"
+      `  isSupportedChromiumBinary <path>  Check Chromium >=${minimumChromiumVersion[0]} support`
     );
     console.log("  launchChromium            Launch Chrome with CDP debugging");
     console.log("  getCookiesViaCdp <port>  Read browser cookies via CDP port");

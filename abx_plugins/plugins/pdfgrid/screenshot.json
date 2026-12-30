@@ -1,9 +1,9 @@
 {
   "view": "PDFs",
   "app_page": {
-    "path": "/admin/core/snapshot/?view=pdfgrid&q=filetype%3Apaper",
-    "source": "templates/snapshot_list/pdfgrid/index.html",
-    "wait_for_selector": "body:has(.pdfgrid .card-thumbnail img):has(.paper-authors:not(:empty))",
+    "path": "/admin/core/snapshot/?viewer=pdfgrid",
+    "source": "templates/viewers/pdfgrid.html",
+    "wait_for_selector": "body:has(.pdfgrid .card-thumbnail img):has(.paper-authors:not(:empty)):has(.pdfgrid abx-papers[data-snapshot-id] .card[data-path])",
     "plugins": [
       "title",
       "papersdl",
@@ -11,6 +11,8 @@
       "pdftoppm"
     ],
     "urls": [
+      "https://doi.org/10.1109/FOCS.2017.78",
+      "https://arxiv.org/abs/1706.03762v7",
       "https://aclanthology.org/2023.acl-long.416/",
       "https://arxiv.org/abs/2103.00020",
       "https://dreamfusion3d.github.io/",

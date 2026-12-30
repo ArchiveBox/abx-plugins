@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const fs = require("fs");
@@ -246,8 +246,12 @@ async function main() {
               )
                 .trim()
                 .replace(/\s+/g, " ");
+              // Public edit links can open a sign-in prompt in place of the
+              // Download menu. Apply the same visibility checks to that prompt.
+              const signIn = name === "Download" &&
+                ["Continue with Google", "Continue with email"].includes(text);
               if (
-                ![name]
+                !signIn && ![name]
                   .flat()
                   .some((label) =>
                     role === "option"
@@ -294,7 +298,7 @@ async function main() {
                 }
               }
               if (animating) continue;
-              return el;
+              return signIn ? "sign-in" : el;
             }
             return false;
           },
@@ -311,6 +315,8 @@ async function main() {
           throw new Error(`Canva export control unavailable: ${role} ${name}`);
         });
       const element = handle.asElement();
+      if (!element)
+        throw new ExportPrerequisiteError("Persona must be logged in to canva.com");
       try {
         // The export tab can stop painting under Xvfb even with focus emulation.
         // Readiness and scrolling above must not be followed by Locator's RAF /
@@ -511,13 +517,16 @@ async function main() {
       )
         throw new Error("Canva returned an invalid document export");
     }
+    for (const format of formats) {
+      if (!downloads.some(item => path.extname(item.suggestedFilename).toLowerCase() === "." + format.toLowerCase()))
+        throw new Error(`Missing ${format} export`);
+    }
     await saveDownloads(
       path.join(snapshotDir, "canva"),
       await page.title(),
       downloads,
       { timeoutMs: remaining() },
     );
-    emitArchiveResultRecord("succeeded", "canva/downloads.json");
   } finally {
     if (page !== sourcePage)
       await closeExportPage({
@@ -530,6 +539,7 @@ async function main() {
       });
     await browser.disconnect();
   }
+  emitArchiveResultRecord("succeeded", "canva/downloads.json");
 }
 main().catch((error) => {
   if (error instanceof ExportPrerequisiteError) {

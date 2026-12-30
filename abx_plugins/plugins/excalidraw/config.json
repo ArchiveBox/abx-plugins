@@ -1,21 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "excalidraw",
   "title": "Excalidraw",
   "description": "Save editable Excalidraw scenes and SVG previews with embedded scene data.",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_excalidraw": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": "excalidraw.com",
-      "noresults": "Not an Excalidraw shared scene"
-    }
-  },
+  "urls": ["https://*.excalidraw.com/*"],
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/json",
     "image/svg+xml"
@@ -37,6 +27,5 @@
   "category": "media",
   "display_order": 206,
   "snapshot_output_group": "embedded_media",
-  "default_output_path": "downloads.json",
-  "screenshot": "screenshot.json"
+  "default_output_path": "downloads.json"
 }

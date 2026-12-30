@@ -26,27 +26,35 @@ repos:
 
   - repo: local
     hooks:
+      - id: oxlint
+        name: oxlint
+        entry: >-
+          uv run --no-sync --no-sources python .github/lint_js.py
+        language: system
+        files: \.[cm]?[jt]sx?$|\.html$|^\.oxlintrc\.json$|^\.github/lint_js\.py$
+        pass_filenames: false
       - id: ruff-format
         name: ruff-format
-        entry: uv run --active --no-sync --no-sources ruff format
+        entry: uv run --locked --no-sources ruff format
         language: system
         types_or: [python, pyi]
       - id: ruff-check
         name: ruff-check
-        entry: uv run --active --no-sync --no-sources ruff check --fix
+        entry: uv run --locked --no-sources ruff check --fix
         language: system
         types_or: [python, pyi]
+      # Resolve the extractor API without putting yt-dlp on the test runner's PATH.
       - id: ty-check
         name: ty-check
-        entry: bash -lc 'ARGS=""; [ -d ./abxpkg ] && ARGS="$ARGS --extra-search-path ./abxpkg"; [ -d ../abxpkg ] && ARGS="$ARGS --extra-search-path ../abxpkg"; uv run --locked --no-sources ty check $ARGS'
+        entry: uv run --locked --no-sources --isolated --group typecheck ty check --error-on-warning
         language: system
-        files: ^(abx_plugins/|tests/)
+        files: \.pyi?$|^(pyproject\.toml|uv\.lock)$
         pass_filenames: false
       - id: pyright
         name: pyright
-        entry: uv run --locked --no-sources pyright
+        entry: uv run --locked --no-sources --isolated --group typecheck pyright --warnings
         language: system
-        files: ^(abx_plugins/|tests/)
+        files: \.pyi?$|^(pyproject\.toml|uv\.lock)$
         pass_filenames: false
       - id: ts-prettier
         name: ts-prettier

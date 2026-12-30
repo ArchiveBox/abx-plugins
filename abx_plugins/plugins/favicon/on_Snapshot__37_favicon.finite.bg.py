@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -25,8 +25,10 @@ signal.signal(signal.SIGTERM, signal.SIG_IGN)
 # consume a meaningful part of that budget on cold or busy machines.
 STARTED_AT = time.monotonic()
 
+from abx_plugins.plugins.base.utils import emit_process_ready
+
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("favicon extraction started", flush=True)
+    emit_process_ready("favicon extraction started")
 
 import hashlib
 import json
@@ -44,12 +46,12 @@ from urllib.request import HTTPHandler, HTTPSHandler, Request, build_opener
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     build_request,
-    captured_document_path,
     has_binary_source_navigation,
     has_failed_source_navigation,
     get_config,
     iri_to_uri,
 )
+from abx_plugins.plugins.responses.documents import captured_document_path
 
 import rich_click as click
 
@@ -166,7 +168,12 @@ def http_get(
                 try:
                     with open_request(request, deadline - time.monotonic()) as response:
                         status = int(response.getcode() or 0)
-                        body = response.read()
+                        # Origins sometimes return their HTML landing page for a missing icon.
+                        if not icon or response.headers.get_content_type() not in (
+                            "text/html",
+                            "application/xhtml+xml",
+                        ):
+                            body = response.read()
                 except HTTPError as err:
                     status = int(err.code)
                     body = err.read()
@@ -325,6 +332,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
         try:
             status_code, body = http_get(
                 provider_url,
+                icon=True,
                 headers=headers,
                 deadline=hook_deadline,
             )
@@ -342,6 +350,10 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
 @click.option("--url", required=True, help="URL to extract favicon from")
 def main(url: str):
     """Extract favicon from a URL."""
+    if not CONFIG.FAVICON_ENABLED:
+        emit_archive_result_record("skipped", "FAVICON_ENABLED=False")
+        return
+
     output = None
     status = "failed"
     error = ""
@@ -353,10 +365,6 @@ def main(url: str):
         if success and output_path.exists() and output_path.stat().st_size > 0:
             status = "succeeded"
             output = OUTPUT_FILE
-        elif output_path.exists() and output_path.stat().st_size > 0:
-            status = "succeeded"
-            output = OUTPUT_FILE
-            error = ""
         else:
             status = "noresults"
             output = None

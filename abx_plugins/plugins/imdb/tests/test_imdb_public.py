@@ -14,7 +14,7 @@ PLUGIN = Path(__file__).resolve().parents[1]
 def test_imdb_capture(tmp_path, ensure_chrome_test_prereqs):
     url = json.loads((PLUGIN / "screenshot.json").read_text())["url"]
     with chrome_session(tmp_path, test_url=url, timeout=60) as (_, _, chrome, env):
-        for plugin in ("seo", "imdb"):
+        for plugin in ("seo", "jsonld", "imdb"):
             hook = get_hook_script(
                 PLUGIN.parent / plugin,
                 f"on_Snapshot__*_{plugin}.js",
@@ -33,11 +33,11 @@ def test_imdb_capture(tmp_path, ensure_chrome_test_prereqs):
             assert result.returncode == 0, result.stderr
             record = parse_jsonl_output(result.stdout)
             assert record and record["status"] == "succeeded", result.stdout
-        assert record["output_str"] == "imdb/imdb.json"
+        assert record["output_str"] == "imdb/Movie.jsonld"
         data = json.loads((chrome.parent / record["output_str"]).read_text())
         assert data["@type"] == "Movie"
-        assert data["isBasedOn"].startswith("../seo/jsonld.json#/")
-        source = json.loads((chrome.parent / "seo/jsonld.json").read_text())
+        assert data["isBasedOn"].startswith("../jsonld/graph.jsonld#/")
+        source = json.loads((chrome.parent / "jsonld/graph.jsonld").read_text())
         for key in data["isBasedOn"].split("#/")[1].split("/"):
             source = source[int(key)] if key.isdigit() else source[key]
         assert source["name"].startswith("Arrival")

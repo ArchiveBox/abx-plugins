@@ -1,0 +1,53 @@
+{% load static %}
+{% if peers_url or local_url %}
+<style>
+{% if local_url %}
+/* Overlay the existing external link so the icon and tooltip share one click target. */
+.snapshot-library [data-external-server] { --peer-icon: url("{% static 'favicon.ico' %}") }
+{% for server,logo in peer_adapters %}
+.snapshot-library [data-external-server="{{ server }}"] { --peer-icon: url("{{ logo }}") }
+{% endfor %}
+/* Preserve the whole cover or collection icon in the wide preview cell. */
+.snapshot-library [data-external-server="archive.org"] .screenshot-thumbnail,
+.snapshot-library [data-external-server="tracker.openzim.org"] .screenshot-thumbnail {
+  object-fit: contain !important;
+}
+.snapshot-library #result_list [data-external-server="tracker.openzim.org"] .field-title_str > a {
+  white-space: normal !important;
+}
+/* A missing local favicon should still identify the source, especially
+   for collections where every replay URL starts with the same letter. */
+.snapshot-library [data-external-server] .snapshot-thumbnail-initial {
+  color: transparent;
+  width: 26px;
+  height: 26px;
+  background: var(--peer-icon) center / contain no-repeat;
+}
+/* Some archives restrict hotlinked thumbnails. Keep the source visible
+   while a preview loads and when the browser cannot display it. */
+.snapshot-library [data-external-server] .field-preview_icon a:has(> .screenshot-thumbnail) {
+  background: var(--peer-icon) center / 30px no-repeat;
+}
+.snapshot-library [data-external-server] a[aria-label][title] { position: relative }
+.snapshot-library [data-external-server] a[aria-label][title]::after {
+  content: ""; position: absolute; right: -5px; bottom: -3px; width: 12px; height: 12px;
+  border: 1px solid var(--body-bg); border-radius: 4px; background: white var(--peer-icon) center / contain no-repeat;
+}
+{% endif %}
+.snapshot-library #changelist a.peers-search {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  box-sizing: border-box; height: var(--library-control-size, 32px); background: var(--body-bg, #fff);
+  padding: 6px 11px; border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  border-radius: 6px; color: var(--archivebox-accent, #94254c); font-size: 12px;
+  font-weight: 600; white-space: nowrap; text-decoration: none;
+}
+.snapshot-library #changelist a.peers-search:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.snapshot-library #changelist .library-empty a.peers-search { display: flex; width: fit-content; margin: 16px auto 0; }
+</style>
+<a class="peers-search" href="{% firstof peers_url local_url %}">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    {% if local_url %}<path d="M20 12H4m7-7-7 7 7 7"/>{% else %}<path d="M6.5 19a5 5 0 0 1-.9-9.92A7 7 0 0 1 19 10.5 4.3 4.3 0 0 1 18 19Z"/>{% endif %}
+  </svg>
+  {% if local_url %}Back to local results{% else %}Search other servers...{% endif %}
+</a>
+{% endif %}

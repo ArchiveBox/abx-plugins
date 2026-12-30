@@ -1,23 +1,10 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "linkedin",
   "title": "LinkedIn",
   "description": "Save LinkedIn updates, articles and comment reactions from archived pages as JSON-LD.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_linkedin": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "linkedin.com"
-      ],
-      "noresults": "No matching linkedin URL"
-    }
-  },
+  "urls": ["https://*.linkedin.com/*"],
   "required_plugins": [
-    "dom",
-    "seo"
+    "dom"
   ],
   "output_mimetypes": [
     "application/ld+json",
@@ -32,8 +19,6 @@
   },
   "category": "text",
   "display_order": 245,
-  "required_binaries": [],
-  "snapshot_display_name": "LinkedIn",
   "snapshot_output_group": "article_text",
-  "default_output_path": "linkedin.json"
+  "default_output_path": "SocialMediaPosting.jsonld"
 }

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const fs = require("fs");
@@ -168,7 +168,6 @@ async function main() {
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await waitForControl(submenu);
       }
-      await waitForControl('[data-testid="settings-apps__submenu"]');
     };
     await openExportMenu();
     const backup = await page.$(
@@ -260,7 +259,6 @@ async function main() {
       downloads,
       { timeoutMs: remaining() },
     );
-    emitArchiveResultRecord("succeeded", "miro/downloads.json");
   } finally {
     if (page !== sourcePage)
       await closeExportPage({
@@ -273,6 +271,7 @@ async function main() {
       });
     await browser.disconnect();
   }
+  emitArchiveResultRecord("succeeded", "miro/downloads.json");
 }
 main().catch((error) => {
   console.error(error.stack || error.message);

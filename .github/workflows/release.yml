@@ -12,6 +12,11 @@ concurrency:
   group: release-main
   cancel-in-progress: false
 
+env:
+  # Use a separate key pair to identify AWS activity from this repository.
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_ABX_PLUGINS }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_ABX_PLUGINS }}
+
 jobs:
   candidate:
     if: >-
@@ -93,7 +98,7 @@ jobs:
 
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
         with:
-          version: "0.13.5"
+          version: "0.14.0"
           enable-cache: false
 
       - name: Project host release tools through abxpkg
@@ -248,4 +253,6 @@ jobs:
       upstream_artifact_name: python-distributions-${{ github.event.workflow_run.head_sha }}
       upstream_run_id: ${{ needs.candidate.outputs.artifact_run_id }}
     secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_ABX_PLUGINS }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_ABX_PLUGINS }}
       release_token: ${{ secrets.RELEASE_GH_TOKEN }}

@@ -267,7 +267,11 @@ def test_gallery_cli_reports_configuration_error(tmp_path):
     import sys
 
     result = subprocess.run(
-        [sys.executable, "-m", "abx_plugins.plugins.opencode.runtime"],
+        [
+            sys.executable,
+            "-m",
+            "abx_plugins.plugins.opencode.commands.configure-gallery",
+        ],
         input=json.dumps(
             {
                 "model": "openai/example",

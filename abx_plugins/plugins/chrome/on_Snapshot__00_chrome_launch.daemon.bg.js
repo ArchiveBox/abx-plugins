@@ -18,11 +18,16 @@ const {
   ensureNodeModuleResolution,
   loadConfig,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
-ensureNodeModuleResolution(module);
-
 // A new browser must not inherit a previous session's saved persona identity.
 const hookConfig = loadConfig(null, { hydrateUserAgent: false });
+if (!hookConfig.CHROME_ENABLED) {
+  emitArchiveResultRecord("skipped", "CHROME_ENABLED=False");
+  process.exit(0);
+}
+ensureNodeModuleResolution(module);
+
 const CHROME_ISOLATION =
   String(hookConfig.CHROME_ISOLATION || "crawl").toLowerCase() === "snapshot"
     ? "snapshot"
@@ -44,7 +49,6 @@ const {
   startBrowserExportSweep,
 } = require("./chrome_utils.js");
 
-const PLUGIN_DIR = path.basename(__dirname);
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const chromeSessionOptions = getChromeSessionOptionsFromConfig(hookConfig);
 const CHROME_CDP_URL = chromeSessionOptions.CHROME_CDP_URL;
@@ -82,7 +86,7 @@ function publishReadiness(session, shouldClose) {
   recordCdpSession(session, shouldClose);
   if (!launchPublished) {
     launchPublished = true;
-    console.log("chrome session started");
+    emitProcessReady("chrome session started");
   }
 }
 
@@ -90,7 +94,7 @@ async function cleanup() {
   if (cleanupPromise) {
     return cleanupPromise;
   }
-  if (launchInProgress && !chromeCdpUrl) {
+  if (launchInProgress && (!chromeCdpUrl || !chromeProcessIsLocal)) {
     cleanupRequestedDuringLaunch = true;
     if (!chromeProcessIsLocal) {
       console.error(
@@ -171,7 +175,7 @@ async function main() {
       // executor that this daemon is ready before all browser setup completes.
       onSpawn: (spawnedSession) => recordLaunch(spawnedSession.pid),
       onCdpReady: (readySession) =>
-        recordCdpSession(readySession, !keepAlive),
+        recordCdpSession(readySession, !cdpUrlOverride && !keepAlive),
     });
     launchInProgress = false;
 
@@ -197,7 +201,10 @@ async function main() {
       await cleanupPromise;
       return;
     }
-    if (chromeCdpUrl || chromePid) {
+    // onCdpReady publishes the address before setup succeeds. A failed
+    // connection must never send Browser.close to someone else's browser.
+    // A process spawned here still needs cleanup if startup failed.
+    if (chromePid || (chromeCdpUrl && shouldCloseOnCleanup)) {
       try {
         await closeBrowserInChromeSession({
           cdpUrl: chromeCdpUrl,

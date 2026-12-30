@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "consolelog",
   "title": "Console Log",
   "description": "Capture browser console messages emitted while the page loads.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "output_size": "8.6 KB",
     "error_rate": "0%"
@@ -12,7 +9,8 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
+  "default_output_path": "console.jsonl",
+  "output_str_type": "text",
   "output_mimetypes": [
     "application/x-ndjson"
   ],
@@ -36,5 +34,7 @@
   },
   "category": "metadata",
   "display_order": 60,
-  "snapshot_output_group": "metadata"
+  "snapshot_files": true,
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 10
 }

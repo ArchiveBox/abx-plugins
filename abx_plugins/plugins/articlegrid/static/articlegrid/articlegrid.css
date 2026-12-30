@@ -1,6 +1,6 @@
 .model-snapshot.change-list .cards.articlegrid .card-media {
     aspect-ratio: 3 / 4;
-    background: white;
+    background: var(--body-bg, white);
 }
 
 /* Keep the reader in normal flow beneath the optional cover. The bottom
@@ -23,7 +23,7 @@
     padding: 6px 12px;
     overflow: hidden;
     overflow-wrap: anywhere;
-    color: #443f39;
+    color: light-dark(#443f39, #f4f0e6);
     font: 9px/1.68 Georgia, "Times New Roman", serif;
     text-align: left;
 }
@@ -37,8 +37,8 @@
     display: block;
     height: 50px;
     margin-top: 10px;
-    background: repeating-linear-gradient(#eef1f4 0 5px, transparent 5px 15px) top / 100% 45px no-repeat,
-                linear-gradient(#eef1f4, #eef1f4) bottom left / 60% 5px no-repeat;
+    background: repeating-linear-gradient(light-dark(#eef1f4, #2a2a2a) 0 5px, transparent 5px 15px) top / 100% 45px no-repeat,
+                linear-gradient(light-dark(#eef1f4, #2a2a2a), light-dark(#eef1f4, #2a2a2a)) bottom left / 60% 5px no-repeat;
 }
 .articlegrid .card-thumbnail > span[inert][data-description] > iframe {
     position: absolute;
@@ -73,7 +73,7 @@
     display: block;
     height: 1.3em;
     padding-inline-start: 6px;
-    color: #435264;
+    color: light-dark(#435264, #bcb8b0);
     font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;

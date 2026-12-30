@@ -1,0 +1,442 @@
+{% load core_tags static %}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON-LD</title>
+<style>
+body{--accent:#176858;--bg:#f3f5f7;--ink:#19283a;--mute:#536477;--edge:#d9e0e7;--paper:white}
+body main{width:min(100%,1050px);padding:clamp(6px,1.7vw,16px);margin:0 auto;box-shadow:none;background:none;font-size:14px;color:var(--ink)}
+.record{--tone:#216b72;--wash:color-mix(in srgb,var(--tone) 7%,var(--paper));background:var(--paper);border:1px solid var(--edge);border-radius:10px;margin:0 0 10px;box-shadow:0 1px 2px #142f4610;line-height:1.4;overflow:hidden}
+.record .summary{display:flex;gap:clamp(10px,2vw,18px);align-items:flex-start;padding:12px 15px 10px}
+.record .copy{flex:1;min-width:0}
+.record .kind,.record .type,.record .source,.record .fact,.record .trail,.record .lead,.record .price,.record .rating{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.record .kind{justify-content:space-between;color:var(--tone);font:650 12px/1.3 system-ui}
+.record svg{width:16px;height:16px;flex:none;display:inline-block;vertical-align:middle;stroke-linecap:round;stroke-linejoin:round;fill:none;stroke:currentColor;stroke-width:1.75}
+.record .type svg{width:19px;height:19px}
+.record .source{color:var(--mute);font-size:11px;font-weight:500;gap:2px}
+.record .source svg{width:13px;height:13px}
+.record h2{font:680 clamp(16px,2.3vw,21px)/1.22 system-ui;letter-spacing:-.02em;margin:5px 0 7px;text-wrap:pretty}
+.record .copy>p{font-size:14px;line-height:1.48;margin:7px 0;color:var(--ink)}
+.record .facts{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 16px;margin:4px 0 0;font-variant-numeric:tabular-nums}
+.record .fact{align-items:baseline;gap:2px 5px;max-width:100%;min-width:0}
+.record .fact dt{color:var(--mute);font-size:12px}
+.record .fact dt svg{margin-right:4px;width:14px;height:14px;vertical-align:-2px}
+.record dd{margin:0;min-width:0;font-size:13px}
+.record .fact.wide{flex-basis:100%;display:block}
+.record .wide dt{color:var(--tone);font-weight:650;margin:6px 0 3px}
+.record ul,.record ol{margin:0;padding-left:1.45em;line-height:1.6}
+.record li::marker{color:var(--tone);font-weight:650}
+.record .lead{margin:6px 0;gap:6px 16px;font-size:13px}
+.record .price{font:bold 19px system-ui;letter-spacing:-.025em}
+.record .rating{color:var(--ink);font-variant-numeric:tabular-nums}
+.record .stars{color:#b36507;letter-spacing:1px;font-size:16px;line-height:1;white-space:nowrap}
+.record figure{margin:0;flex:0 0 clamp(100px,20%,190px);position:relative;overflow:hidden;border-radius:6px;background:var(--wash);align-self:flex-start}
+.record figure img{border-radius:0;max-height:245px;object-fit:contain}
+.record .stars{position:relative;color:var(--edge)}
+.record .stars span{position:absolute;inset:0 auto 0 0;color:#b36507;overflow:hidden}
+.record .references{padding:0;list-style:none;border-left:1px solid var(--edge);margin:4px 0 4px 6px}
+.record .references li{position:relative;padding:2px 0 2px 16px}
+.record .references li:before{content:"";position:absolute;top:12px;left:0;width:11px;border-top:1px solid var(--edge)}
+.record .references li:after{content:"";position:absolute;top:10px;left:9px;width:5px;height:5px;border-radius:50%;background:var(--tone)}
+.record .trail{gap:5px;margin:8px 0 0}
+.record .trail span{font-weight:550}
+.record .trail svg{color:var(--mute);width:13px}
+body main .record details:not(.abx-post-replies){margin:0;padding:0;border:0}
+body main .record details:not(.abx-post-replies)>summary{font-size:12px;margin:0;color:var(--tone);font-weight:600;padding:5px 0}
+body main .record>details.properties:not(.abx-post-replies){border-top:1px solid var(--edge);background:color-mix(in srgb,var(--bg) 50%,var(--paper));padding:0 15px}
+body main .record>details.properties:not(.abx-post-replies)>summary{padding:6px 0;color:var(--mute);font-weight:550}
+.record .properties dl{margin:0 0 6px;display:grid;grid-template-columns:minmax(72px,24%) minmax(0,1fr);font-size:12px;line-height:1.38;align-items:stretch}
+.properties dt,.properties dd{border-top:1px solid var(--edge);padding:4px 8px 4px 0}
+.record .properties dt{font:12px/1.45 ui-monospace,monospace;color:var(--mute)}
+.record .properties dd{font-size:12px;white-space:pre-wrap}
+.record .properties dd dl{border-left:2px solid var(--edge);padding-left:8px}
+.record .properties details>summary{padding:1px 0!important}
+.record pre{font-size:12px;white-space:pre-wrap}
+.record>.abx-posts{border:0;background:none;border-radius:0;box-shadow:none;padding:0 15px 8px}
+main>button{display:block;margin:8px auto;padding:7px 15px;background:var(--paper);border:1px solid var(--edge);color:var(--accent);border-radius:6px;cursor:pointer}
+/* Keep a long list of products easy to scan without clipping single titles. */
+.record[data-kind=Product],.record[data-kind=Offer]{--tone:#15694f}
+.record[data-kind=Product] figure{align-self:center;background:white}
+.record[data-kind=Product] figure img{max-height:148px}
+main:has(>.record+.record) .record[data-kind=Product] h2{font-size:16px}
+.record[data-kind=Book]{--tone:#8c4926;border-left:5px double var(--tone)}
+.record[data-kind=Book] figure{border-radius:2px 6px 6px 2px;box-shadow:2px 2px 0 var(--paper),3px 3px 0 var(--edge),4px 5px 6px #132e4530}
+.record[data-kind=Book] figure:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0002,transparent 3%,#0002 4%,#fff2 5%, transparent 7%)}
+.record:is([data-kind=Article],[data-kind=ScholarlyArticle]){--tone:#304e82;border-radius:3px;border-top:3px double var(--tone)}
+.record:is([data-kind=Article],[data-kind=ScholarlyArticle],[data-kind=Book],[data-kind=Recipe]) h2{font:700 clamp(21px,3vw,27px)/1.12 Georgia,serif}
+.record[data-kind=ScholarlyArticle] .fact:first-child dd{font-weight:600}
+.record[data-kind=Recipe]{--tone:#44723e;background:color-mix(in srgb,#f4e9c8 16%,var(--paper));border-top:4px solid var(--tone)}
+.record[data-kind=Recipe] ul{columns:2 195px;column-gap:21px;list-style:square}
+.record[data-kind=Recipe] li{break-inside:avoid;border-bottom:1px solid var(--edge);padding:3px 0}
+.record[data-kind=Recipe] ol li::marker{font-size:15px}
+.record:is([data-kind=Movie],[data-kind=VideoObject]){--tone:#71519a}
+.record[data-kind=Movie] .summary{border-inline:6px dotted var(--edge);padding-inline:12px}
+.record[data-kind=Movie] figure{border-radius:3px;box-shadow:0 2px 5px #0003}
+.record:is([data-kind=MusicRecording],[data-kind=MusicAlbum],[data-kind=AudioObject],[data-kind=MusicComposition]){--tone:#96446a}
+.record[data-kind=MusicAlbum] figure{border-radius:2px;box-shadow:1px 2px 6px #0002}
+.record:is([data-kind=MusicRecording],[data-kind=AudioObject]) figure{border-radius:50%;aspect-ratio:1;border:4px solid var(--ink)}
+.record:is([data-kind=MusicRecording],[data-kind=AudioObject]) figure img,.record[data-kind=Person] figure img{height:100%;object-fit:cover}
+.record[data-kind=Person] figure{border-radius:50%;aspect-ratio:1;flex-basis:82px}
+.record[data-kind=Event]{--tone:#a03c46;border-style:dashed}
+.record .calendar{flex:none;min-width:54px;border:1px solid var(--edge);border-radius:6px;overflow:hidden;text-align:center;font:bold 23px/1.5 system-ui}
+.record .calendar b{display:block;background:var(--tone);color:white;font:650 11px/1.9 system-ui;text-transform:uppercase}
+.record:is([data-kind=Review],[data-kind=SocialMediaPosting]){--tone:#39688c;border-left:3px solid var(--tone)}
+.record[data-kind=Review] .copy>p{border-left:2px solid var(--edge);padding-left:10px}
+.record:is([data-kind=SoftwareSourceCode],[data-kind=Dataset]){--tone:#56639d;border-radius:4px}
+.record:is([data-kind=SoftwareSourceCode],[data-kind=Dataset]) h2{font-family:ui-monospace,monospace}
+.record[data-kind=ImageObject] figure{flex-basis:33%}
+@media(max-width:540px){
+.record .summary{display:block;padding:10px 11px}
+.record .summary:after{content:"";display:block;clear:both}
+.record figure,.record .calendar{float:right;width:26%;margin:0 0 6px 9px}
+.record .calendar{width:54px}
+.record figure img{max-height:155px}
+.record .kind{gap:4px 9px}
+.record .facts{gap:3px 12px}
+.record .wide{clear:both}
+body main .record>details.properties:not(.abx-post-replies){padding:0 11px}
+.record .properties dl{grid-template-columns:minmax(62px,30%) minmax(0,1fr)}
+.record .properties dd dl{display:block}
+.record .properties dd dd{border:0;padding:0 0 4px}
+}
+@media(prefers-color-scheme:dark){
+body{--ink:#edf0f6;--mute:#bbc6d3;--edge:#3b4858;--bg:#151a20;--paper:#202730;--accent:#83d9ca}
+body>header{background:var(--paper);color:var(--ink);border-color:var(--edge)}
+main .record[data-kind]{--tone:#89d9cf}
+.record .stars span{color:#f4b452}
+}
+</style></head><body>
+{% with title="JSON-LD" standalone=True %}{% plugin_ui "jsonld" "document" %}{% endwith %}
+{% plugin_ui "jsonld" "sources" as producers %}
+{% snapshot_results snapshot producers|add:",responses" as image_captures %}
+{% plugin_ui "jsonld" "images" %}
+<script>
+const drawings = {
+  WebPage:"M3 5h18v14H3z M3 9h18 M6 7h.1m3 0h.1 M7 13h5m-5 3h10",
+  Article:"M5 3h14v18H5z M8 7h8m-8 4h8m-8 4h5",
+  ScholarlyArticle:"M2 9l10-5 10 5-10 5z M6 11v5q6 5 12 0v-5 M22 9v8",
+  MusicRecording:"M9 17V6l11-3v12 M9 10l11-3 M9 17a3.5 3 0 1 1-7 1 3.5 3 0 0 1 7-1 M20 15a3.5 3 0 1 1-7 1 3.5 3 0 0 1 7-1",
+  MusicAlbum:"M12 2a10 10 0 1 0 .01 0 M12 9a3 3 0 1 0 .01 0 M5 12q0-5 6-7m2 14q6-1 6-7",
+  MusicComposition:"M2 6h12M2 10h12M2 14h8M2 18h6M18 16V3l4 4m-4 9a4 3 0 1 1-8 1 4 3 0 0 1 8-1",
+  Person:"M12 3a4 4 0 1 0 .01 0M4 21v-2a8 6 0 0 1 16 0v2z",
+  Organization:"M4 21V3h11v18M2 21h20m-7-12h5v12M8 7h3m-3 4h3m-3 4h3",
+  VideoObject:"M3 5h18v14H3z M10 9l5 3-5 3z",
+  AudioObject:"M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4",
+  Movie:"M3 4h18v16H3zM7 4v16M17 4v16M7 12h10M3 8h4m10 0h4M3 16h4m10 0h4",
+  Book:"M5 18V5q0-2 2-2h12v14H7a2 2 0 1 0 0 4h12M17 17v4M9 3v14",
+  Recipe:"M6 15a5 5 0 0 1 0-10q6-7 12 0a5 5 0 0 1 0 10v6H6zM6 17h12M10 13l-1-3m5 3 1-3",
+  Event:"M3 5h18v16H3zM3 10h18M8 3v4m8-4v4M8 14h2m4 0h2m-8 3h2",
+  Product:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5",
+  Offer:"M3 3h9l10 10-9 9L3 12z M8 6a2 2 0 1 0 .01 0",
+  Review:"M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z",
+  BreadcrumbList:"M3 5h5v5H3zM16 14h5v5h-5zM5.5 10v6.5H16m-4-4 4 4-4 4",
+  Dataset:"M3 5a9 3 0 1 0 18 0 9 3 0 1 0-18 0v14a9 3 0 0 0 18 0V5M3 12a9 3 0 0 0 18 0",
+  SoftwareSourceCode:"M8 6l-6 6 6 6m8-12 6 6-6 6M14 3l-4 18",
+  ImageObject:"M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M15 7a1.5 1.5 0 1 0 .01 0",
+  SocialMediaPosting:"M3 4h18v13H9l-6 4zM7 9h10m-10 4h6",
+  graph:"M5 9a3 3 0 1 0 .01 0M18 2a3 3 0 1 0 .01 0M18 16a3 3 0 1 0 .01 0M8 11l7-5M8 13l7 5",
+  external:"M6 18 18 6M7 6h11v11",next:"M9 6l6 6-6 6",duration:"M12 2a10 10 0 1 0 .01 0M12 6v6l4 2",
+};
+function icon(kind) {
+  // Paths are local artwork. Captured types can only select a known drawing.
+  const ns="http://www.w3.org/2000/svg";
+  const svg=document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("aria-hidden","true");
+  const path=document.createElementNS(ns,"path");
+  path.setAttribute("d",Object.hasOwn(drawings,kind) ? drawings[kind] : drawings.graph);
+  svg.append(path);
+  return svg;
+}
+const fields = {
+  AudioObject:["creator","author","uploadDate","duration","genre","transcript"],
+  WebPage: ["author","datePublished","dateModified","publisher","inLanguage"],
+  Article: ["author","datePublished","publisher","articleSection","keywords","wordCount"],
+  ScholarlyArticle: ["author","datePublished","isPartOf","publisher","identifier","pagination","citation"],
+  MusicComposition: ["composer","lyricist","musicArrangement","iswcCode"],
+  MusicRecording: ["byArtist","inAlbum","duration","genre","datePublished","isrcCode"],
+  MusicAlbum: ["byArtist","datePublished","genre","numTracks","track"],
+  Person: ["jobTitle","worksFor","affiliation","birthDate","nationality","knowsAbout","sameAs"],
+  Organization: ["founder","foundingDate","location","address","sameAs"],
+  VideoObject: ["creator","author","uploadDate","duration","genre","transcript"],
+  Movie: ["director","actor","dateCreated","datePublished","duration","genre","aggregateRating"],
+  Book: ["author","publisher","datePublished","isbn","numberOfPages","inLanguage","illustrator"],
+  Recipe: ["author","totalTime","recipeYield","aggregateRating","recipeIngredient","recipeInstructions"],
+  Event: ["startDate","endDate","location","performer","organizer","offers"],
+  Product: ["brand","model","sku","author","illustrator","publisher","isbn","offers","aggregateRating","additionalProperty"],
+  Review: ["author","datePublished","reviewRating","itemReviewed"],
+  Offer: ["price","priceCurrency","availability","seller"],
+  BreadcrumbList:["itemListElement"],
+  Dataset: ["creator","datePublished","license","keywords","distribution"],
+  SoftwareSourceCode: ["author","programmingLanguage","codeRepository","license"],
+  ImageObject: ["creator","creditText","caption","width","height","license"],
+  SocialMediaPosting: ["author","datePublished","sharedContent","commentCount"],
+};
+const groups = {
+  WebSite:"WebPage", ProfilePage:"WebPage", TechArticle:"Article", NewsArticle:"Article", BlogPosting:"Article", Report:"Article",
+  Song:"MusicRecording", MusicGroup:"Organization",
+  PodcastEpisode:"AudioObject", TVSeason:"Movie", TVEpisode:"Movie", TVSeries:"Movie",
+  DiscussionForumPosting:"SocialMediaPosting", Comment:"SocialMediaPosting",
+  Question:"SocialMediaPosting", Answer:"SocialMediaPosting"
+};
+render(async data => {
+  const {records,types:typesOf,list:many,mediaPaths} = await import(window.archiveboxThreadModules?.records || "{% static 'jsonld/records.js' %}");
+  const {nodes,resolve} = records(data);
+  // Keep lists in source order. A site's navigation often precedes the
+  // actual article, so move only page and breadcrumb metadata to the end.
+  const secondary = node => {
+    const types = typesOf(node);
+    if (types.some(t=>["Recipe","ScholarlyArticle","Article","NewsArticle","Movie","Book"].includes(t))) return -1;
+    return types.some(t=>["WebSite","WebPage","BreadcrumbList"].includes(t)) ? 1 : 0;
+  };
+  if (!typesOf(data).includes("ItemList")) nodes.sort((a,b) => secondary(a)-secondary(b));
+  function label(value, depth=0) {
+    if (depth > 3 || value == null) return "";
+    if (Array.isArray(value)) return value.map(v => label(v,depth+1)).filter(Boolean).join(", ");
+    if (typeof value !== "object") return String(value);
+    const obj = resolve(value);
+    return label(obj.name ?? obj.headline ?? obj.text ?? obj["@value"] ?? obj.value ??
+      obj.ratingValue ?? (obj.price != null ? [obj.price, obj.priceCurrency].filter(Boolean).join(" ") : null) ??
+      obj.url ?? obj["@id"], depth+1);
+  }
+  function field(key, value) {
+    if(key==="additionalProperty" || key==="citation") {
+      const list=el("ul");
+      for(const row of many(value)) {
+        const title=label(row);
+        if (!title) continue;
+        const entry=el("li");
+        if (key==="citation") {
+          list.className="references";
+          entry.append(safeLink(resolve(row)?.url || row?.["@id"] || row,title));
+        } else entry.textContent=row?.value!=null && row?.name ? title+" · "+label(row.value) : title;
+        list.append(entry);
+      }
+      if(key==="citation" && list.childElementCount>5) {
+        const section=panel(list.childElementCount+" references"); section.append(list); return section;
+      }
+      return list.childElementCount ? list : null;
+    }
+    if(key==="aggregateRating" || key==="reviewRating") {
+      const rating=many(value)[0];
+      if(rating?.ratingValue) return document.createTextNode([rating.ratingValue+" / "+(rating.bestRating || 5),rating.ratingCount && Number(rating.ratingCount).toLocaleString()+" ratings"].filter(Boolean).join(" · "));
+    }
+    if (key === "recipeInstructions" || key === "recipeIngredient") {
+      const list = el(key === "recipeInstructions" ? "ol" : "ul");
+      for (const step of many(value)) {
+        const text = label(step?.text ?? step);
+        if (text) list.append(el("li", text));
+      }
+      return list.childElementCount ? list : null;
+    }
+    let text = label(value);
+    if (!text) return null;
+    if (key === "duration" || key === "totalTime") {
+      const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?$/.exec(text);
+      if (match) text = match.slice(1).map((n,i) => n ? n + [" h"," min"," s"][i] : "").filter(Boolean).join(" ") || text;
+    }
+    // Preserve the publisher's local calendar date across time zones.
+    if (["datePublished","dateModified","uploadDate"].includes(key)) text = text.replace(/^(\d{4}-\d{2}-\d{2})T.*/, "$1");
+    if (/^https?:\/\/\S+$/.test(text)) return safeLink(text,text);
+    return document.createTextNode(text);
+  }
+  const labels={sku:"SKU",isbn:"ISBN",asin:"ASIN",isrcCode:"ISRC",iswcCode:"ISWC",inLanguage:"Language",isPartOf:"Published in",byArtist:"Artist",recipeIngredient:"Ingredients",recipeInstructions:"Instructions",recipeYield:"Yield",datePublished:"Published",dateModified:"Updated",uploadDate:"Uploaded",totalTime:"Total",citation:"Citations",additionalProperty:"Details"};
+  const symbols={author:"Person",publisher:"Organization",datePublished:"Event",duration:"duration",totalTime:"duration",citation:"graph",byArtist:"MusicRecording"};
+  const local=Object.fromEntries(JSON.parse(document.getElementById("saved-images")?.textContent || "[]").map(p=>[p,true]));
+  const archived=new Map(Object.entries(JSON.parse(document.getElementById("response-images")?.textContent || "{}")));
+  const current="{{ output_path_raw|escapejs }}";
+  const base=new URL("../",new URL("{{ output_path|escapejs }}",location.href));
+  function artwork(item,kind) {
+    const candidates=[item.image,item.primaryImageOfPage,item.thumbnailUrl,item.thumbnail,item.photo,item.logo];
+    if (kind==="ImageObject") candidates.unshift(item);
+    for (const value of candidates.flat()) {
+      const image=resolve(value);
+      for (const url of typeof image==="string" ? [image] : [image?.contentUrl,image?.url,image?.["@id"]]) {
+        if (typeof url!=="string") continue;
+        const path=archived.get(url) || mediaPaths(local,current,url)[0];
+        if (path) return path;
+      }
+    }
+    // The saved page cover can stand in for the main work only. Never
+    // repeat it across unrelated entities or every item in a search result.
+    if (item===nodes[0] && !["Person","Organization","BreadcrumbList","Review","ImageObject"].includes(kind) && !typesOf(data).includes("ItemList"))
+      return Object.keys(local).find(p=>/^seo\/featured-image\./i.test(p));
+  }
+  function facts(item,card,kind) {
+    const details=el("dl",null,"facts");
+    const chosen=new Set();
+    for (const type of typesOf(item)) {
+      const category=Object.hasOwn(groups,type)?groups[type]:type;
+      if (Object.hasOwn(fields,category)) for (const key of fields[category]) chosen.add(key);
+    }
+    if (!chosen.size) for (const key of ["author","datePublished","publisher","identifier"]) chosen.add(key);
+    const lead=el("div",null,"lead");
+    const offer=resolve(many(item.offers)[0] || (kind==="Offer" ? item : null));
+    if (offer?.price!=null || offer?.lowPrice!=null) {
+      const price=offer.price ?? offer.lowPrice;
+      const currency=String(offer.priceCurrency||"");
+      let amount=label(offer.name) || [price,currency].filter(Boolean).join(" ");
+      if (/^[A-Z]{3}$/.test(currency) && Number.isFinite(Number(price))) {
+        amount=new Intl.NumberFormat(undefined,{style:"currency",currency}).format(price);
+      }
+      lead.append(el("strong",amount,"price"));
+      for (const key of ["offers","price","priceCurrency"]) chosen.delete(key);
+    }
+    const rating=resolve(many(item.aggregateRating||item.reviewRating)[0]);
+    if (rating?.ratingValue!=null) {
+      const max=Number(rating.bestRating)||5;
+      const stars=el("span",null,"rating");
+      const score=Number(rating.ratingValue);
+      if (Number.isFinite(score) && max===5 && score>=0 && score<=5) {
+        const scale=el("span","★★★★★","stars");
+        const fill=el("span","★★★★★");
+        fill.style.width=(score*20)+"%";
+        scale.append(fill);
+        scale.setAttribute("aria-hidden","true");
+        stars.append(scale);
+      }
+      stars.append(el("b",rating.ratingValue+" / "+max));
+      const count=Number(rating.ratingCount||rating.reviewCount);
+      if (count) stars.append(el("span","("+count.toLocaleString()+")"));
+      lead.append(stars);
+      chosen.delete("aggregateRating");
+      chosen.delete("reviewRating");
+    }
+    if (lead.childElementCount) card.append(lead);
+    for (const key of chosen) {
+      if (item[key]==null) continue;
+      if (key==="itemListElement" && kind==="BreadcrumbList") {
+        const trail=el("div",null,"trail");
+        for (const entry of many(item[key])) {
+          const name=label(entry?.name || entry?.item || entry);
+          if (!name) continue;
+          const link=entry?.item?.["@id"] || entry?.item?.url || entry?.item;
+          if (trail.childElementCount) trail.append(icon("next"));
+          trail.append(typeof link==="string" ? safeLink(link,name) : el("span",name));
+        }
+        card.append(trail);
+        continue;
+      }
+      const value=field(key,item[key]);
+      if (!value) continue;
+      const name=key.replace(/([A-Z])/g," $1").toLowerCase();
+      const term=el("dt",labels[key] || name[0].toUpperCase()+name.slice(1));
+      if (symbols[key]) term.prepend(icon(symbols[key]));
+      const fact=el("div",null,"fact");
+      if (value.nodeType===1 && value.tagName!=="A") fact.classList.add("wide");
+      const dd=el("dd");
+      dd.append(value);
+      fact.append(term,dd);
+      details.append(fact);
+    }
+    if (details.childElementCount) card.append(details);
+  }
+
+  // Build nested rows only when opened. Keep identifiers as references so
+  // even cyclic graphs have a finite, browsable property tree.
+  function properties(value,title) {
+    const section=panel(title);
+    section.addEventListener("toggle",()=>{
+      if (!section.open || section.childElementCount>1) return;
+      const rows=el("dl");
+      const entries=Object.entries(value);
+      let offset=0;
+      const more=el("button","Show more");
+      more.type="button";
+      function next() {
+        more.remove();
+        for (const [key,child] of entries.slice(offset,offset+50)) {
+          const dd=el("dd");
+          if (child && typeof child==="object") {
+            const name=Array.isArray(child) ? child.length+(child.length===1?" item":" items") : label(child.name || child.headline || child["@type"] || child["@id"]) || "Object";
+            dd.append(properties(child,name));
+          } else if (typeof child==="string" && /^https?:\/\//i.test(child)) dd.append(safeLink(child,child));
+          else dd.textContent=String(child);
+          rows.append(el("dt",Array.isArray(value) ? String(Number(key)+1) : key),dd);
+        }
+        offset+=50;
+        section.append(rows);
+        if (offset<entries.length) section.append(more);
+      }
+      more.onclick=next;
+      next();
+    });
+    return section;
+  }
+  function record(item) {
+    const types=typesOf(item);
+    const kind=types.includes("Book")?"Book":types.map(t=>Object.hasOwn(groups,t)?groups[t]:t).find(t=>Object.hasOwn(fields,t)) || "graph";
+    const card=el("article",null,"record");
+    card.dataset.kind=kind;
+    const summary=el("div",null,"summary");
+    const copy=el("div",null,"copy");
+    const meta=el("div",null,"kind");
+    const type=el("span",types.join(" · ") || "JSON-LD","type");
+    type.prepend(icon(kind));
+    meta.append(type);
+    const link=label(item.url || item.mainEntityOfPage?.["@id"] || item["@id"]);
+    if (/^https?:\/\//i.test(link) && URL.canParse(link)) {
+      const source=safeLink(link,new URL(link).hostname.replace(/^www\./,""));
+      source.className="source";
+      source.append(icon("external"));
+      meta.append(source);
+    }
+    copy.append(meta);
+    const heading=label(item.headline || item.name || item.caption);
+    if (heading) copy.append(el("h2",heading));
+    const path=artwork(item,kind);
+    if (path) {
+      const figure=el("figure");
+      const img=el("img");
+      img.alt=label(item.image?.caption);
+      img.loading="lazy";
+      img.onerror=()=>figure.remove();
+      img.src=new URL(path.split("/").map(encodeURIComponent).join("/")+"{% if not STATIC_EXPORT %}?raw=1{% endif %}",base);
+      figure.append(img);
+      summary.append(figure);
+    } else if(kind==="Event" && /^\d{4}-\d\d-\d\d/.test(item.startDate)) {
+      const start=new Date(item.startDate.slice(0,10)+"T00:00:00");
+      if (Number.isFinite(+start)) {
+        const date=el("div",start.getDate(),"calendar");
+        date.prepend(el("b",start.toLocaleDateString(undefined,{month:"short"})));
+        summary.append(date);
+      }
+    }
+    facts(item,copy,kind);
+    const body=label(item.articleBody || item.reviewBody || item.text || item.abstract || item.description);
+    if (body && body!==heading) {
+      const text=el("p",body);
+      if (body.length>420) {
+        const rest=panel("Read more");
+        const intro=el("p",body.slice(0,310).replace(/\s+\S*$/,"")+"…");
+        rest.append(text);
+        rest.addEventListener("toggle",()=>{
+          intro.hidden=rest.open;
+          rest.firstChild.textContent=rest.open ? "Show less" : "Read more";
+        });
+        copy.append(intro,rest);
+      } else copy.append(text);
+    }
+    summary.append(copy);
+    card.append(summary);
+    const raw=properties(item,"Properties ("+Object.keys(item).length+")");
+    raw.className="properties";
+    raw.open=!heading && !body && copy.childElementCount===1;
+    card.append(raw);
+    if (item.comment) comments(item.comment,card,item.commentCount);
+    return card;
+  }
+  let index=0;
+  const more=el("button","Show more records");
+  function batch() {
+    more.remove();
+    for (const item of nodes.slice(index,index+30)) {
+      index++;
+      post.append(record(item));
+    }
+    if (index<nodes.length) post.append(more);
+  }
+  more.addEventListener("click",batch);
+  batch();
+  if (!nodes.length) post.textContent="No JSON-LD records found.";
+});
+</script></body></html>

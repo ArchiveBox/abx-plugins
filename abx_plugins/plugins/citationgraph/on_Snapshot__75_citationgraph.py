@@ -1,65 +1,43 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
-"""Save OpenAlex works and emit their authors' profile URLs as Snapshots."""
+"""Save paper metadata and citations and emit authors' profile URLs as Snapshots."""
 
 import json
 import re
 import sys
 import time
 from html.parser import HTMLParser
+from http.client import HTTPException
 from pathlib import Path
-from urllib.parse import unquote, urlencode, urlsplit
+from urllib.error import HTTPError
+from urllib.parse import quote, unquote, urlsplit
 
 import click
 
 from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from abx_plugins.plugins.base.utils import (
-    build_request,
     emit_archive_result_record,
     emit_snapshot_record,
     load_config,
-    resolve_user_agent,
     write_text_atomic,
 )
-from abx_plugins.plugins.papersdl import (
-    extract_arxiv_id_from_url,
-    extract_doi_from_url,
-    normalize_identifier,
+from abx_plugins.plugins.citationgraph import (
+    DOI,
+    MAX_WORKS,
+    paper_doi,
+    byline_for,
+    lookup,
+    request_json,
 )
 
 # Metadata checks need no binary discovery or Chrome persona file reads.
 CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
 OUTPUT_DIR = SNAP_DIR / "citationgraph"
-WORKS_FILE = OUTPUT_DIR / "works.json"
+PAPERS_FILE = OUTPUT_DIR / "ScholarlyArticle.jsonld"
 URLS_FILE = OUTPUT_DIR / "urls.jsonl"
-DOI = re.compile(r"10\.\d{4,9}/[-._;()/:a-z0-9]+", re.I | re.ASCII)
-MAX_WORKS = 100
-
-
-def paper_doi(value: str) -> str:
-    try:
-        doi = extract_doi_from_url(value)
-        arxiv = None
-        if (
-            not doi
-            and (urlsplit(value).hostname or "").removeprefix("www.") == "arxiv.org"
-        ):
-            arxiv = extract_arxiv_id_from_url(value)
-    except ValueError:
-        return ""
-    if not doi and not arxiv:
-        return ""
-    identifier = normalize_identifier(doi or f"arxiv:{arxiv}")
-    if identifier.lower().startswith("arxiv:"):
-        # OpenAlex indexes arXiv works by the DOI shared by all versions.
-        identifier = "10.48550/arxiv." + re.sub(r"v\d+$", "", identifier[6:])
-    # Commas and pipes are OpenAlex filter operators even when URL-encoded.
-    if len(identifier) <= 256 and DOI.fullmatch(identifier):
-        return identifier
-    return ""
 
 
 class PaperMetadata(HTMLParser):
@@ -95,13 +73,6 @@ class PaperMetadata(HTMLParser):
                 break
             if doi := paper_doi(match[0]):
                 self.links[doi] = None
-
-
-def remaining(deadline: float) -> float:
-    seconds = deadline - time.monotonic()
-    if seconds <= 0:
-        raise TimeoutError("Citation discovery timed out")
-    return seconds
 
 
 def discover(url: str) -> tuple[list[str], bool]:
@@ -148,52 +119,238 @@ def discover(url: str) -> tuple[list[str], bool]:
     return [], False
 
 
-def lookup(field: str, ids: list[str], deadline: float) -> list[dict]:
-    from urllib.request import urlopen
+def paper_works(doi: str, deadline: float) -> list[dict]:
+    from concurrent.futures import ThreadPoolExecutor
 
-    # One OR filter per set of works avoids serial lookups per citation or
-    # author. Only a captured paper's immediate references are expanded.
-    params = urlencode(
-        {
-            "filter": field + ":" + "|".join(ids),
-            "select": "id,doi,title,authorships,referenced_works",
-            "per_page": MAX_WORKS,
-        },
-    )
-    req = build_request(
-        "https://api.openalex.org/works?" + params,
-        headers={"User-Agent": resolve_user_agent(CONFIG.model_dump())},
-    )
-    if CONFIG.CITATIONGRAPH_OPENALEX_API_KEY:
-        req.add_unredirected_header(
-            "Authorization",
-            "Bearer " + CONFIG.CITATIONGRAPH_OPENALEX_API_KEY,
+    # One request per provider, only for the primary paper. A bibliography
+    # still uses one batched lookup, never three calls per cited paper.
+    path = quote(doi)
+    config = CONFIG.model_dump()
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        alex = pool.submit(lookup, "doi", [doi], deadline, config=config)
+        crossref = pool.submit(
+            request_json,
+            "https://api.crossref.org/works/" + path,
+            deadline,
+            config=config,
         )
-    with urlopen(req, timeout=remaining(deadline)) as response:
-        works = json.load(response)["results"]
-    if not isinstance(works, list):
-        raise ValueError("Invalid OpenAlex results")
+        incoming = pool.submit(
+            request_json,
+            "https://api.opencitations.net/index/v2/citations/doi:" + path,
+            deadline,
+            config=config,
+        )
+        works: list[dict] = alex.result()
+        metadata = (crossref.result() or {}).get("message", {})
+        citations = incoming.result() or []
+
+    # Keep the existing work/author representation even when only Crossref
+    # knows this DOI. Missing identifiers must never be inferred from names.
+    if not works and metadata.get("DOI"):
+        identifier = "https://doi.org/" + doi
+        works = [
+            {
+                "id": identifier,
+                "doi": identifier,
+                "title": (metadata.get("title") or [doi])[0],
+                "authorships": [
+                    {
+                        "author": {
+                            "display_name": author.get("name")
+                            or " ".join(
+                                filter(
+                                    None,
+                                    [author.get("given"), author.get("family")],
+                                ),
+                            ),
+                        },
+                        "raw_orcid": author.get("ORCID"),
+                    }
+                    for author in metadata.get("author", [])
+                ],
+                "referenced_works": [],
+            },
+        ]
+    if works:
+        paper = works[0]
+        paper["reference_titles"] = {}
+        for ref in metadata.get("reference", []):
+            title = ref.get("article-title")
+            if ref.get("DOI") and title:
+                paper["reference_titles"]["https://doi.org/" + ref["DOI"].lower()] = (
+                    title
+                )
+        # Crossref already supplied the references. Keep publication details
+        # from the same record, including conference names missing in OpenAlex.
+        for field in (
+            "container-title",
+            "event",
+            "page",
+            "published",
+            "publisher",
+            "type",
+            "volume",
+            "issue",
+            "URL",
+        ):
+            if metadata.get(field):
+                paper[field] = metadata[field]
+        if index := paper.pop("abstract_inverted_index", None):
+            paper["abstract"] = " ".join(
+                word
+                for _, word in sorted(
+                    (position, word)
+                    for word, positions in index.items()
+                    for position in positions
+                )
+            )
+        elif metadata.get("abstract"):
+            from html import unescape
+
+            paper["abstract"] = unescape(
+                re.sub(r"<[^>]+>", " ", metadata["abstract"]),
+            ).strip()
+        # Source objects include institution trees and full license records.
+        # Store just the links and names needed to find alternative copies.
+        if paper.get("locations"):
+            paper["locations"] = [
+                {
+                    "landing_page_url": loc.get("landing_page_url"),
+                    "pdf_url": loc.get("pdf_url"),
+                    "source": (loc.get("source") or {}).get("display_name"),
+                    "is_oa": loc.get("is_oa"),
+                }
+                for loc in paper["locations"]
+                if loc.get("landing_page_url") or loc.get("pdf_url")
+            ]
+        for authorship, author in zip(paper["authorships"], metadata.get("author", [])):
+            # Do not associate an ORCID by author order alone.
+            if (
+                name := " ".join(
+                    filter(None, (author.get("given"), author.get("family"))),
+                )
+            ) and name.casefold() == (
+                authorship["author"].get("display_name") or ""
+            ).casefold():
+                if not authorship.get("raw_orcid") and author.get("ORCID"):
+                    authorship["raw_orcid"] = author["ORCID"]
+                if not authorship.get("institutions"):
+                    authorship["institutions"] = [
+                        {"display_name": org["name"]}
+                        for org in author.get("affiliation", [])
+                        if org.get("name")
+                    ]
+        # Keep resolvable DOIs separate from OpenAlex IDs: the two sources
+        # overlap, so summing their counts would double-count papers.
+        for field, values in (
+            (
+                "references",
+                (ref.get("DOI", "") for ref in metadata.get("reference", [])),
+            ),
+            (
+                "citations",
+                (
+                    pid[4:]
+                    for row in citations
+                    for pid in row["citing"].split()
+                    if pid.startswith("doi:")
+                ),
+            ),
+        ):
+            works[0][field] = list(
+                dict.fromkeys(
+                    "https://doi.org/" + value.lower()
+                    for value in values
+                    if value and DOI.fullmatch(value) and value.lower() != doi.lower()
+                ),
+            )
     return works
+
+
+def resolve_references(works, deadline, include_references):
+    """Resolve a neighborhood in at most one batch per identifier type."""
+    paper = works[0]
+    titles = paper.setdefault("reference_titles", {})
+    authors = paper.setdefault("reference_authors", {})
+
+    def remember(work):
+        # Compact references still identify the same paper when the response
+        # includes both its OpenAlex ID and DOI.
+        if work.get("id") and work.get("doi"):
+            paper.setdefault("reference_aliases", {})[work["id"]] = work["doi"]
+        byline = byline_for(work)
+        if title := work.get("title"):
+            if key := work.get("id"):
+                titles[key] = title
+                authors[key] = byline
+            if doi := work.get("doi"):
+                titles[doi.lower()] = title
+                authors[doi.lower()] = byline
+
+    for work in works[1:]:
+        remember(work)
+    # OpenAlex returns both identifiers. Resolve these first so the DOI
+    # batch only needs citing papers and gaps in the saved bibliography.
+    refs = paper.get("referenced_works") or []
+    related = paper.get("related_works") or []
+    urls = refs + related if include_references else related + refs
+    ids = [
+        u.rsplit("/", 1)[1]
+        for u in dict.fromkeys(urls)
+        if re.fullmatch(r"https://openalex.org/W\d+", u)
+        and u != paper.get("id")
+        and (u not in authors or include_references)
+    ][:MAX_WORKS]
+    if ids:
+        for work in lookup(
+            "openalex",
+            ids,
+            deadline,
+            config=CONFIG.model_dump(),
+            compact=not include_references,
+        ):
+            remember(work)
+            # Related works are labels, never new capture targets.
+            if include_references and work.get("id") in refs:
+                works.append(work)
+    missing = []
+    for urls in (paper.get("citations", []), paper.get("references", [])):
+        for url in urls:
+            doi = url.removeprefix("https://doi.org/")
+            if url not in authors and DOI.fullmatch(doi) and len(doi) <= 128:
+                missing.append(doi)
+            if len(missing) == MAX_WORKS:
+                break
+        if len(missing) == MAX_WORKS:
+            break
+    if missing:
+        for work in lookup(
+            "doi",
+            missing,
+            deadline,
+            config=CONFIG.model_dump(),
+            compact=True,
+        ):
+            remember(work)
 
 
 def profiles(works: list[dict], depth: int) -> list[dict]:
     records = {}
     for work in works:
-        for authorship in work["authorships"]:
-            author = authorship["author"]
+        for author in work.get("author", []):
             # OpenAlex can infer an ORCID from other works. Only emit an
             # ORCID supplied for this authorship, never a name-based guess.
             urls = []
             if match := re.fullmatch(
                 r"https://openalex.org/(A\d+)",
-                author.get("id") or "",
+                author.get("@id") or "",
             ):
                 urls.append("https://openalex.org/authors/" + match[1])
-            orcid = authorship.get("raw_orcid") or ""
+            orcid = author.get("identifier") or ""
             if re.fullmatch(r"https://orcid.org/(?:\d{4}-){3}\d{3}[\dX]", orcid):
                 urls.append(orcid)
             for profile in urls:
-                # Keep all edges in works.json, but queue a shared author
+                # Keep all edges in ScholarlyArticle.jsonld, but queue a shared author
                 # only once even when they wrote several cited papers.
                 records.setdefault(
                     profile,
@@ -201,14 +358,179 @@ def profiles(works: list[dict], depth: int) -> list[dict]:
                         "type": "Snapshot",
                         "plugin": "citationgraph",
                         "url": profile,
-                        "title": author.get("display_name")
-                        or authorship.get("raw_author_name")
-                        or "",
-                        "source_url": work.get("doi") or work["id"],
+                        "title": author.get("name") or "",
+                        "source_url": work["@id"],
                         "depth": depth + 1,
                     },
                 )
     return list(records.values())
+
+
+def paper_graph(works, url, primary):
+    """Publish both directions of every saved citation without repeating whole papers."""
+
+    def clean(**values):
+        return {
+            k: v for k, v in values.items() if v is not None and v != "" and v != []
+        }
+
+    def person(entry):
+        author = entry.get("author", entry)
+        identifier = author.get("id") or entry.get("raw_orcid") or author.get("orcid")
+        return clean(
+            **{"@type": "Person", "@id": identifier},
+            url=identifier,
+            identifier=entry.get("raw_orcid"),
+            sameAs=author.get("orcid"),
+            name=author.get("display_name") or entry.get("raw_author_name"),
+            affiliation=[
+                clean(
+                    **{"@type": "Organization", "@id": org.get("id")},
+                    name=org["display_name"],
+                    sameAs=org.get("ror"),
+                )
+                for org in entry.get("institutions") or []
+                if org.get("display_name")
+            ]
+            or [
+                {"@type": "Organization", "name": s}
+                for s in entry.get("raw_affiliation_strings") or []
+            ],
+        )
+
+    # A reference may use OpenAlex while Crossref identifies the same work by DOI.
+    # Only collapse aliases explicitly supplied by the provider.
+    aliases = {w["id"]: w["doi"] for w in works if w.get("id") and w.get("doi")}
+    aliases.update(works[0].get("reference_aliases", {}))
+    graph = {}
+
+    def article(key):
+        key = aliases.get(key, key)
+        return graph.setdefault(key, {"@id": key, "@type": "ScholarlyArticle"})
+
+    for work in works:
+        post = article(work.get("doi") or work["id"])
+        source = work.get("primary_location") or {}
+        journal = (work.get("container-title") or [None])[0] or (
+            source.get("source") or {}
+        ).get("display_name")
+        biblio = work.get("biblio") or {}
+        post.update(
+            clean(
+                url=post["@id"],
+                headline=work.get("title"),
+                author=[person(a) for a in work.get("authorships") or []],
+                description=work.get("abstract"),
+                datePublished=work.get("publication_date")
+                or str(work.get("publication_year") or ""),
+                identifier=work.get("doi"),
+                sameAs=work.get("id") if work.get("doi") else None,
+                isPartOf=clean(
+                    **{"@type": "PublicationIssue"},
+                    name=journal,
+                    issueNumber=work.get("issue") or biblio.get("issue"),
+                    isPartOf=clean(
+                        **{"@type": "PublicationVolume"},
+                        volumeNumber=work.get("volume") or biblio.get("volume"),
+                        isPartOf={"@type": "Periodical", "name": journal}
+                        if journal
+                        else None,
+                    ),
+                )
+                if journal or biblio
+                else None,
+                publisher={"@type": "Organization", "name": work["publisher"]}
+                if work.get("publisher")
+                else None,
+                pagination=work.get("page"),
+                publication={
+                    "@type": "PublicationEvent",
+                    "name": work["event"].get("name"),
+                    "location": work["event"].get("location"),
+                }
+                if work.get("event")
+                else None,
+                genre=work.get("type"),
+                pageStart=biblio.get("first_page"),
+                pageEnd=biblio.get("last_page"),
+                keywords=[
+                    t["display_name"]
+                    for t in work.get("topics") or []
+                    if t.get("display_name")
+                ],
+                encoding=[
+                    clean(
+                        **{"@type": "MediaObject"},
+                        encodingFormat="application/pdf"
+                        if loc.get("pdf_url")
+                        else None,
+                        contentUrl=loc.get("pdf_url"),
+                        url=loc.get("landing_page_url"),
+                        isAccessibleForFree=loc.get("is_oa"),
+                    )
+                    for loc in work.get("locations") or []
+                    if loc.get("pdf_url") or loc.get("landing_page_url")
+                ],
+                interactionStatistic=[
+                    {
+                        "@type": "InteractionCounter",
+                        "interactionType": "http://purl.org/spar/cito/cites",
+                        "userInteractionCount": row["cited_by_count"],
+                        **(
+                            {
+                                "startTime": f"{row['year']}-01-01",
+                                "endTime": f"{row['year']}-12-31",
+                            }
+                            if row.get("year")
+                            else {}
+                        ),
+                    }
+                    for row in [work, *(work.get("counts_by_year") or [])]
+                    if isinstance(row.get("cited_by_count"), int)
+                ],
+            ),
+        )
+
+    for work in works:
+        post = article(work.get("doi") or work["id"])
+        for field in ("references", "referenced_works", "citations", "related_works"):
+            for key in work.get(field) or []:
+                other = article(key)
+                if other is post:
+                    continue
+                title = work.get("reference_titles", {}).get(key)
+                if title:
+                    other.setdefault("headline", title)
+                authors = work.get("reference_authors", {}).get(key)
+                if authors:
+                    other.setdefault("author", [person(a) for a in authors])
+                # Incoming citations point back to the paper. Related papers
+                # are recommendations, never evidence of a citation.
+                start, end = (other, post) if field == "citations" else (post, other)
+                edges = start.setdefault(
+                    "http://purl.org/dc/terms/relation"
+                    if field == "related_works"
+                    else "citation",
+                    [],
+                )
+                edge = {"@id": end["@id"]}
+                if edge not in edges:
+                    edges.append(edge)
+
+    document = {"@context": "https://schema.org", "@graph": list(graph.values())}
+    if not primary:
+        return document
+    post = document["@graph"][0]
+    post["mainEntityOfPage"] = {"@id": url}
+    # Attach a cover only if the PDF preview is unambiguous.
+    previews = SNAP_DIR / "pdftoppm" / "papersdl"
+    if not previews.parent.is_symlink() and not previews.is_symlink():
+        images = [
+            p for p in previews.glob("*.pdf.png") if not p.is_symlink() and p.is_file()
+        ]
+        if len(images) == 1:
+            post["image"] = "../" + quote(images[0].relative_to(SNAP_DIR).as_posix())
+    return document
 
 
 @click.command(
@@ -223,25 +545,31 @@ def main(url: str, depth: int):
     deadline = time.monotonic() + min(CONFIG.TIMEOUT, CONFIG.CITATIONGRAPH_TIMEOUT)
     try:
         dois, primary = discover(url)
-        works = lookup("doi", dois, deadline) if dois else []
-        if primary and works and CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES:
-            ids = [
-                ref.rsplit("/", 1)[-1]
-                for ref in works[0]["referenced_works"]
-                if re.fullmatch(r"https://openalex.org/W\d+", ref)
-                and ref != works[0]["id"]
-            ]
-            if ids:
-                works.extend(lookup("openalex", ids[:MAX_WORKS], deadline))
-        records = profiles(works, depth)
+        works = []
+        document = {}
+        if dois:
+            OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+            raw = (
+                paper_works(dois[0], deadline)
+                if primary
+                else lookup("doi", dois, deadline, config=CONFIG.model_dump())
+            )
+            if primary and raw:
+                resolve_references(
+                    raw,
+                    deadline,
+                    CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES,
+                )
+            document = paper_graph(raw, url, primary) if raw else {}
+            works = [item for item in document.get("@graph", []) if item.get("url")]
         if not works:
             if OUTPUT_DIR.is_dir():
-                WORKS_FILE.unlink(missing_ok=True)
+                PAPERS_FILE.unlink(missing_ok=True)
                 URLS_FILE.unlink(missing_ok=True)
             emit_archive_result_record("noresults", "No matching papers")
             return
-        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(WORKS_FILE, json.dumps(works, ensure_ascii=False) + "\n")
+        records = profiles(works, depth)
+        write_text_atomic(PAPERS_FILE, json.dumps(document, ensure_ascii=False) + "\n")
         write_text_atomic(URLS_FILE, "".join(json.dumps(row) + "\n" for row in records))
         for record in records:
             emit_snapshot_record(record)
@@ -249,7 +577,34 @@ def main(url: str, depth: int):
             "succeeded",
             f"{len(works)} paper{'s' if len(works) != 1 else ''}, {len(records)} author profile{'s' if len(records) != 1 else ''}",
         )
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except HTTPError as error:
+        # A quota failure at either stage leaves the requested graph incomplete.
+        # Keep OpenAlex's deadline separate from retry_at, which throttles
+        # the captured site's host across crawls, not the metadata provider.
+        details: dict[str, int | str] = {"status": error.code}
+        if error.code == 429:
+            for name in (
+                "Retry-After",
+                "X-RateLimit-Remaining-USD",
+                "X-RateLimit-Reset",
+            ):
+                if value := error.headers.get(name):
+                    details[name] = value[:64]
+            # Error bodies can include account details. Only keep the reason code.
+            try:
+                body = json.loads(error.read(4096))
+            except (OSError, ValueError, HTTPException, RecursionError):
+                body = {}
+            reason = body.get("reason") if isinstance(body, dict) else None
+            if isinstance(reason, str) and re.fullmatch(r"[a-z_]{1,64}", reason):
+                details["reason"] = reason
+        emit_archive_result_record(
+            "failed",
+            f"HTTP {error.code}: {urlsplit(error.url).hostname} {details.get('reason', error.reason)}",
+            output_json=details,
+        )
+        sys.exit(1)
+    except (OSError, ValueError, KeyError, TypeError, HTTPException) as error:
         emit_archive_result_record("failed", f"{type(error).__name__}: {error}")
         sys.exit(1)
 

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -7,7 +7,7 @@
 import re
 from urllib.parse import urlencode, urlsplit
 from abx_plugins.plugins.base.public_api import capture
-from abx_plugins.plugins.base.social import _counter, _post
+from abx_plugins.plugins.jsonld.social import _counter, _post
 
 
 def extract(url, api):
@@ -19,7 +19,7 @@ def extract(url, api):
         {
             "uri": f"at://{actor}/app.bsky.feed.post/{key}",
             "depth": 6,
-            "parentHeight": 0,
+            "parentHeight": 6,
         },
     )
     raw = api.fetch(
@@ -43,6 +43,7 @@ def extract(url, api):
             identifier=uri,
             reply=parent,
         )
+        result["author"]["url"] = f"https://bsky.app/profile/{handle}"
         result["interactionStatistic"] = [
             metric
             for key, action in [
@@ -61,7 +62,7 @@ def extract(url, api):
             local = None
             # Reply counts can be huge. Preserve their references in the
             # thread, but only fetch the selected post's own attachments.
-            if not parent and urlsplit(src).hostname in {
+            if uri == raw["thread"]["post"]["uri"] and urlsplit(src).hostname in {
                 "cdn.bsky.app",
                 "video.bsky.app",
             }:
@@ -77,7 +78,7 @@ def extract(url, api):
         quote = embed.get("record", {})
         quote = quote.get("record", quote)
         if quote.get("value") and quote.get("author"):
-            result["sharedContent"] = post({**quote, "record": quote["value"]}, uri)
+            result["sharedContent"] = post({**quote, "record": quote["value"]})
         elif external := media.get("external"):
             result["sharedContent"] = {
                 "@type": "WebPage",
@@ -95,7 +96,16 @@ def extract(url, api):
         ]
         return entry
 
-    return thread(raw["thread"])
+    # Parent objects contain only the path to the selected reply. Never
+    # invent siblings or download their attachments to reconstruct it.
+    node = raw["thread"]
+    result = thread(node)
+    while (node := node.get("parent")) and node.get("post"):
+        parent = post(node["post"])
+        result.update({"@type": "Comment", "parentItem": {"@id": parent["@id"]}})
+        parent["comment"] = [result]
+        result = parent
+    return result
 
 
 if __name__ == "__main__":

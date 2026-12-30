@@ -3,6 +3,7 @@
 
 import json
 import os
+import selectors
 import signal
 import subprocess
 import tempfile
@@ -19,12 +20,12 @@ from abx_plugins.plugins.twocaptcha.tests.test_twocaptcha import (
     CONFIG_SCRIPT,
     NAVIGATE_HOOK,
     SNAPSHOT_HOOK,
+    TEST_URL,
     _TwoCaptchaRuntime,
     configure_twocaptcha,
     install_twocaptcha_extension,
     kill_chrome,
     launch_chrome,
-    read_captcha_progress,
     twocaptcha_install_state,
 )
 
@@ -139,6 +140,59 @@ class TestTwoCaptcha(_TwoCaptchaRuntime):
             finally:
                 kill_chrome(process, chrome_dir)
 
+    def test_detected_without_a_solve_fails(self, tmp_path):
+        assert self.api_key
+        # Use a real widget and a fresh Chrome profile without a solver. The
+        # result must survive normal daemon shutdown, even if the tab is closing.
+        with chrome_session(
+            tmp_path,
+            test_url=TEST_URL,
+            timeout=CHROME_STARTUP_TIMEOUT_SECONDS,
+        ) as (_, _, chrome_dir, env):
+            with subprocess.Popen(
+                [str(SNAPSHOT_HOOK), f"--url={TEST_URL}"],
+                cwd=chrome_dir.parent,
+                env={
+                    **env,
+                    "TWOCAPTCHA_API_KEY": self.api_key,
+                    "TWOCAPTCHA_ENABLED": "true",
+                },
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                start_new_session=True,
+            ) as hook:
+                assert hook.stderr
+                events = b""
+                try:
+                    with selectors.DefaultSelector() as selector:
+                        selector.register(hook.stderr, selectors.EVENT_READ)
+                        while b"1 captcha detected" not in events and selector.select(
+                            20,
+                        ):
+                            chunk = os.read(hook.stderr.fileno(), 4096)
+                            if not chunk:
+                                break
+                            events += chunk
+                finally:
+                    if hook.poll() is None:
+                        os.killpg(hook.pid, signal.SIGTERM)
+                    out, err = hook.communicate(timeout=20)
+                stdout = out.decode()
+                assert b"1 captcha detected" in events + err, (stdout, err)
+                assert hook.returncode == 1, (stdout, err)
+                results = [
+                    record
+                    for record in parse_jsonl_records(stdout)
+                    if record.get("type") == "ArchiveResult"
+                ]
+                assert len(results) == 1
+                assert results[0]["status"] == "failed"
+                assert (
+                    results[0]["output_str"] == "1 captcha detected, 0 captchas solved"
+                )
+                assert b"detected=true solved=0" in err
+                assert b"status=failed" in err
+
     def test_snapshot_hook_reports_noresults_without_captcha(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             tmpdir = Path(tmpdir)
@@ -179,10 +233,12 @@ class TestTwoCaptcha(_TwoCaptchaRuntime):
                 )
 
                 try:
-                    assert (
-                        read_captcha_progress(hook_process)
-                        == "twocaptcha observer attached"
-                    )
+                    assert hook_process.stdout is not None
+                    assert json.loads(hook_process.stdout.readline()) == {
+                        "type": "Process",
+                        "status": "ready",
+                        "output_str": "twocaptcha observer attached",
+                    }
                     navigate = subprocess.run(
                         [
                             str(NAVIGATE_HOOK),

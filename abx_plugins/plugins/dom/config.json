@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
-  "title": "DOM",
+  "name": "dom",
+  "title": "Chrome DOM",
   "description": "Save the fully rendered DOM HTML from the live page.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "1.5 s",
     "output_size": "190 KB",
@@ -13,7 +10,6 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "text/html"
   ],
@@ -42,6 +38,8 @@
   "display_order": 10,
   "snapshot_output_group": "html",
   "snapshot_output_order": 4,
-  "snapshot_html_replay": true,
-  "snapshot_html_replay_order": 1
+  "default_output_path": "output.html",
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 1, "encodingFormat": "text/html"}
+  ]
 }

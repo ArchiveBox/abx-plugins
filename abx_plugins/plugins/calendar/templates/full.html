@@ -213,7 +213,8 @@
         return u;
       };
       $("raw").href = manifestURL;
-      const filesURL = new URL("files/?files=1", manifestURL);
+      {% load core_tags %}{% snapshot_url snapshot plugin|add:"/files/" as folder %}
+      const filesURL = new URL("{% if STATIC_EXPORT_ROOT %}{{ folder|escapejs }}index.html{% else %}files/?files=1{% endif %}", {% if STATIC_EXPORT_ROOT %}document.baseURI{% else %}manifestURL{% endif %});
       $("files").href = filesURL;
       const fileURL = (f) =>
         new URL(
@@ -231,7 +232,7 @@
         return (
           f.path.startsWith("files/") &&
           u.origin === manifestURL.origin &&
-          u.pathname.startsWith(filesURL.pathname) &&
+          u.pathname.startsWith(new URL("./", filesURL).pathname) &&
           !u.search &&
           !u.hash
         );

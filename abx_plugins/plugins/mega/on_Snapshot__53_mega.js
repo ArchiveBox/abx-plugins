@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const fs = require("fs");
@@ -25,7 +25,7 @@ async function main() {
   const config = loadConfig();
   const { url } = parseArgs();
   if (!url) throw new Error("Missing --url");
-  if (!getEnvBool("MEGA_ENABLED", true)) {
+  if (!getEnvBool("MEGA_ENABLED", false)) {
     console.error("MEGA_ENABLED=False");
     return emitArchiveResultRecord("skipped", "MEGA_ENABLED=False");
   }

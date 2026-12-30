@@ -1,16 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "parse_netscape_urls",
   "title": "Parse Netscape URLs",
   "description": "Parse Netscape bookmark HTML exports and emit discovered URLs as JSONL snapshot records.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "2.2 s",
     "error_rate": "0%"
   },
-  "required_plugins": [],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/x-ndjson"
   ],
@@ -27,5 +22,7 @@
   "x-accepts-internal-input": true,
   "category": "postprocessing",
   "display_order": 40,
-  "snapshot_output_group": "metadata"
+  "snapshot_files": true,
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 14
 }

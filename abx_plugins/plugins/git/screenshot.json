@@ -1,4 +1,6 @@
 {
-  "url": "https://github.com/ArchiveBox/abxpkg",
-  "public_lane": "git"
+  "url": "https://github.com/ArchiveBox/abx-dl/pull/16",
+  "config_overrides": {"GIT_CLONE_ANY_SUBPATH": true},
+  "public_lane": "git",
+  "wait_for_text": "README.md"
 }

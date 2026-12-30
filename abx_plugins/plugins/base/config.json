@@ -1,12 +1,14 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "base",
   "title": "Base",
   "description": "Provide shared utilities, helpers, and test support used by other plugins.",
-  "type": "object",
-  "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
+  "previewers": {
+    "image": ["image"],
+    "audio": ["audio"],
+    "video": ["video"],
+    "pdf": ["application/pdf", ".pdf"],
+    "source": ["*"]
+  },
   "properties": {
     "ABX_RUNTIME": {
       "type": "string",
@@ -21,18 +23,6 @@
         "type": "string"
       },
       "description": "Runtime-derived install preflight cache keyed by binary name",
-      "x-scope": "crawl_execution"
-    },
-    "PLUGIN_CACHE_DIR": {
-      "type": "string",
-      "default": "",
-      "description": "Local directory for the current user's plugin caches",
-      "x-scope": "crawl_execution"
-    },
-    "CACHE_CANDIDATES": {
-      "type": "string",
-      "default": "[]",
-      "description": "Runtime JSON list of prior snapshot URLs and collection-relative directories",
       "x-scope": "crawl_execution"
     },
     "SNAP_DIR": {

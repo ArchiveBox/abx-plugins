@@ -1,0 +1,68 @@
+{% load static core_tags %}
+{% if output_path_raw or discussion_sources %}
+{% if STATIC_EXPORT %}
+  {% plugin_ui "jsonld" "static_threads" %}
+{% else %}
+  <link rel="stylesheet" href="{% static 'jsonld/discussions.css' %}">
+{% endif %}
+<div id="snapshot-discussion" role="region" aria-label="Discussion"{% if discussion_sources %} hidden{% endif %}></div>
+<script type="module">
+const footer = document.getElementById('snapshot-discussion');
+const source = '{{ snapshot.url|escapejs }}';
+// A long article may never be scrolled far enough to need the saved replies.
+const observer = new IntersectionObserver(async entries => {
+    if (!entries.some(entry => entry.isIntersecting)) return;
+    observer.disconnect();
+    const modules = window.archiveboxThreadModules || {};
+    const records = document.getElementById('thread-records');
+    const files = records ? JSON.parse(records.textContent) : {};
+    {% if discussion_sources and not STATIC_EXPORT %}
+    // The collection origin only exposes authorized preview metadata.
+    for (const path of JSON.parse('{{ discussion_sources|escapejs }}')) {
+        const url = new URL(location.href);
+        url.searchParams.set('preview_metadata', path);
+        files[path] = url.href;
+    }
+    {% elif not STATIC_EXPORT %}
+    {% plugin_ui "jsonld" "sources" as sources_list %}
+    {% if discussion_captures is None %}{% snapshot_results snapshot sources_list as discussion_captures %}{% endif %}
+    // The preview can be on a different origin from the collection. Read only
+    // saved JSON-LD from this snapshot's manifest, never URLs from the page.
+    const base = new URL('{% snapshot_url snapshot "index.html" %}', location.href);
+    for (const file of [{% manifest_sources discussion_captures sources_list False %}]) {
+        if (!file.path.endsWith('.jsonld') || file.size > 8 * 1024 * 1024) continue;
+        const path = file.root ? file.path : file.plugin + '/' + file.path;
+        const parts = path.split('/');
+        if (parts.some(part => !part || part === '.' || part === '..')) continue;
+        files[path] = new URL(parts.map(encodeURIComponent).join('/') + '?raw=1', base).href;
+    }
+    {% endif %}
+    if (!Object.keys(files).length) return footer.remove();
+    const {discussions} = await import(modules.posts || "{% static 'jsonld/posts.js' %}");
+    const rows = await discussions(files, undefined, source).catch(() => []);
+    const row = rows.find(row => row.url === source && row.replies.length) || rows.find(row => row.replies.length);
+    if (!row) return footer.remove();
+    const {replies} = await import(modules.discussions || "{% static 'jsonld/discussions.js' %}");
+    const thread = document.createElement('div');
+    thread.className = 'abx-posts';
+    thread.append(replies(row, source, null, files));
+    footer.append(thread);
+}, {rootMargin: '250px'});
+{% if discussion_sources %}
+const outputs = new Set(JSON.parse('{{ discussion_outputs|escapejs }}'));
+function select(card) {
+    // The same card can lead to an individual file with its own preview.
+    const query = new URLSearchParams(location.hash.split('?')[1]);
+    footer.hidden = !outputs.has(card?.dataset.outputPath) || query.has('previewer');
+}
+document.addEventListener('snapshot-preview-selected', event => select(event.detail.card));
+select(document.querySelector('.thumb-card.selected-card'));
+observer.observe(footer);
+{% else %}
+// An exported thumbnail shares its document with the full preview.
+if (window.name === 'file-preview' || new URLSearchParams(location.search).get('titlebar') !== '0') {
+    observer.observe(footer);
+}
+{% endif %}
+</script>
+{% endif %}

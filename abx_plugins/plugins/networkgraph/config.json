@@ -1,23 +1,22 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Network Graph",
-  "description": "Network Graph",
-  "type": "object",
-  "additionalProperties": false,
-  "app_module": "abx_plugins.plugins.networkgraph.app",
-  "screenshot": "screenshot.json",
+  "name": "networkgraph",
+  "title": "Graph",
+  "description": "Explore clusters of domains and follow incoming and outgoing links between archived pages.",
   "category": "utilities",
+  "inputs": ["parse_dom_outlinks/urls.jsonl", "*/urls.jsonl"],
+  "snapshot_output_group": "metadata",
   "display_order": 1010,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": [],
   "x-auto-run": false,
   "properties": {
     "NETWORKGRAPH_ENABLED": {
+      "title": "Enable Graph",
+      "description": "Show the Graph viewer for collections, folders and individual snapshots.",
       "type": "boolean",
       "default": true
     },
     "NETWORKGRAPH_BATCH_SIZE": {
+      "title": "Graph batch size",
+      "description": "Number of snapshots to read per request when loading saved links.",
       "type": "integer",
       "default": 8,
       "minimum": 1,

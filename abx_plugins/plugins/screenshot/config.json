@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "screenshot",
   "title": "Screenshot",
   "description": "Capture PNG screenshots of the rendered page.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "3.1 s",
     "output_size": "440 KB",
@@ -13,7 +10,6 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "image/png",
     "image/jpeg"
@@ -53,22 +49,21 @@
     },
     "SCREENSHOT_RESOLUTION": {
       "type": "string",
-      "default": "1440,2000",
-      "pattern": "^\\d+,\\d+$",
-      "x-fallback": "RESOLUTION",
-      "description": "Screenshot resolution (width,height)"
+      "default": "",
+      "pattern": "^(\\d+,\\d+)?$",
+      "description": "Screenshot viewport (width,height). Leave blank to use the current browser viewport."
     }
   },
   "category": "main",
   "display_order": 20,
+  "snapshot_files": true,
   "snapshot_output_group": "images",
   "snapshot_output_order": 0,
   "default_output_path": "screenshot.png",
-  "snapshot_primary_preview": true,
   "archive_result_aliases": ["chrome_extension_screenshot", "chrome_extension_viewport"],
-  "snapshot_thumbnail_cards": [
-    {"archive_result_name": "screenshot", "order": 0},
-    {"archive_result_name": "chrome_extension_screenshot", "order": 1},
-    {"archive_result_name": "chrome_extension_viewport", "order": 2}
+  "canonical_outputs": [
+    {"@type": "ImageObject", "name": "thumbnail", "position": 0},
+    {"@type": "ImageObject", "name": "primary_preview", "position": 0},
+    {"@type": "ImageObject", "name": "initial_preview", "position": 2}
   ]
 }

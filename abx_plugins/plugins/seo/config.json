@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "seo",
   "title": "SEO",
   "description": "Capture SEO-related metadata such as meta tags and Open Graph fields.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "4.6 s",
     "output_size": "32 KB",
@@ -13,9 +10,9 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
-    "application/json"
+    "application/json",
+    "application/ld+json"
   ],
   "properties": {
     "SEO_ENABLED": {
@@ -37,9 +34,10 @@
   },
   "category": "metadata",
   "display_order": 90,
+  "snapshot_files": true,
   "snapshot_output_group": "metadata",
-  "presentation_module": "abx_plugins.plugins.seo.presentation",
-  "snapshot_thumbnail_cards": [
-    {"archive_result_name": "seo", "order": 3}
+  "snapshot_output_order": 7,
+  "canonical_outputs": [
+    {"@type": "CreativeWork", "name": "thumbnail", "position": 3}
   ]
 }

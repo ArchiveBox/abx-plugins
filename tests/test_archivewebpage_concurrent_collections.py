@@ -1,9 +1,10 @@
 import json
 import gzip
+import hashlib
 import re
 import shutil
 import signal
-import time
+import threading
 import subprocess
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ from abx_plugins.plugins.base.testing import (
     parse_jsonl_output,
     wait_for_file,
 )
+from abx_plugins.plugins.base.wacz import extract
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     chrome_runtime_dir,
     CHROME_UTILS,
@@ -277,7 +279,6 @@ def test_crawl_setup_clears_only_archivewebpage_recording_storage(
     httpserver_ipv4,
     tmp_path,
 ):
-    import hashlib
     import psutil
 
     env, chrome_dir, tab_processes = archivewebpage_crawl
@@ -796,14 +797,9 @@ const chromeSessionDir = process.argv[3];
   try {
     const { id: extensionId } = awpInternal.resolveAwpExtension(chromeSessionDir);
     if (!extensionId) throw new Error("ArchiveWeb.page extension is not loaded");
-    const tabId = await awpInternal.getChromeTabIdForPage(
-      browser,
-      page,
-      extensionId,
-      10000
-    );
     const helperPage = await awpInternal.openAwpHelperTab(browser, extensionId, 10000);
     try {
+      const tabId = await awpInternal.getChromeTabIdForPage(helperPage, page);
       const status = await helperPage.evaluate(async (targetTabId) => {
         const port = document.querySelector("wr-popup-viewer")?.port;
         if (!port) throw new Error("AWP popup port is not ready");
@@ -900,14 +896,9 @@ const collectionTitle = process.argv[4];
   try {
     const { id: extensionId } = awpInternal.resolveAwpExtension(chromeSessionDir);
     if (!extensionId) throw new Error("ArchiveWeb.page extension is not loaded");
-    const tabId = await awpInternal.getChromeTabIdForPage(
-      browser,
-      page,
-      extensionId,
-      10000
-    );
     const helperPage = await awpInternal.openAwpHelperTab(browser, extensionId, 10000);
     try {
+      const tabId = await awpInternal.getChromeTabIdForPage(helperPage, page);
       const messages = await helperPage.evaluate(
         async ({ targetTabId, collectionTitle }) => {
           const port = document.querySelector("wr-popup-viewer")?.port;
@@ -1054,6 +1045,109 @@ def _publish_child_snapshot_session(
     )
 
 
+@pytest.mark.parametrize("inherited", [False, True])
+def test_start_preserves_blank_document_and_other_tab_cache(
+    archivewebpage_crawl,
+    httpserver_ipv4,
+    tmp_path,
+    inherited,
+):
+    """Starting the recorder must leave navigation to Chrome and other tabs alone."""
+    env, crawl_chrome_dir, tab_processes = archivewebpage_crawl
+    httpserver_ipv4.expect_request("/").respond_with_data(
+        "<title>ArchiveWeb.page</title>",
+        content_type="text/html",
+    )
+    httpserver_ipv4.expect_request("/cached").respond_with_data(
+        b"cached",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+    httpserver_ipv4.expect_request("/favicon.ico").respond_with_data("", status=204)
+    url = httpserver_ipv4.url_for("/")
+    snapshot = tmp_path / "before-navigation"
+    chrome = snapshot / "chrome"
+    output = snapshot / "archivewebpage"
+    output.mkdir(parents=True)
+    snapshot_env = env | {"SNAP_DIR": str(snapshot)}
+    if inherited:
+        opener, opener_env = _start_snapshot_recording(
+            tmp_path,
+            env,
+            tab_processes,
+            snapshot_id="opener",
+            url=url,
+        )
+        child_id = _open_child_target(opener / "chrome", opener_env)
+        _publish_child_snapshot_session(
+            crawl_chrome_dir,
+            chrome,
+            child_id,
+            snapshot_env,
+        )
+        assert _read_awp_status(chrome, snapshot_env)["recording"] is True
+    else:
+        chrome.mkdir()
+        tab_processes.append(
+            launch_snapshot_tab(
+                snapshot_chrome_dir=chrome,
+                tab_env=snapshot_env,
+                test_url=url,
+                snapshot_id=snapshot.name,
+                crawl_id="test-archivewebpage-lifecycle",
+            ),
+        )
+    script = r"""
+const utils = require(process.argv[1]);
+const {execFile} = require('node:child_process');
+(async () => {
+  const {browser, page} = await utils.connectToPage({
+    chromeSessionDir:process.argv[2], requireTargetId:true,
+  });
+  try {
+    // A new visible tab would itself inherit the opener's recorder and disable caching.
+    const other = await utils.openHiddenPage(browser, 'about:blank', 10000);
+    await other.goto(process.argv[4]);
+    // only-if-cached rejects on a missing entry instead of fetching it again.
+    const cached = cache => other.evaluate(cache =>
+      fetch('/cached', {cache, mode:'same-origin'}).then(
+        async response => response.ok && (await response.text()) === 'cached',
+        () => false
+      ), cache);
+    if (!await cached('default') || !await cached('only-if-cached')) throw new Error('Cold cache');
+    const session = await page.createCDPSession();
+    const loader = async () => (await session.send('Page.getFrameTree')).frameTree.frame.loaderId;
+    const before = await loader();
+    await require('node:util').promisify(execFile)(process.argv[3], ['--url='+process.argv[4]]);
+    console.log(JSON.stringify({sameDocument:before === await loader(), cached:await cached('only-if-cached')}));
+  } finally { await browser.disconnect(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            script,
+            str(CHROME_UTILS),
+            str(chrome),
+            str(ARCHIVEWEBPAGE_START_HOOK),
+            url,
+        ],
+        cwd=output,
+        env=snapshot_env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"sameDocument": True, "cached": True}
+    status = _read_awp_status(chrome, snapshot_env)
+    assert status["recording"] is True
+    assert (
+        status["collId"]
+        == json.loads((output / "recording.json").read_text())["collId"]
+    )
+
+
 def test_helper_popup_is_ready_without_taking_recorded_tab_focus(
     archivewebpage_crawl,
     chrome_test_url,
@@ -1085,7 +1179,13 @@ const chromeSessionDir = process.argv[3];
     const { id } = awpInternal.resolveAwpExtension(chromeSessionDir);
     const helper = await awpInternal.openAwpHelperTab(browser, id, 5000);
     try {
+      // The recorder owns its port. Loading the interactive popup here
+      // would start a second subscription and parse its whole UI.
+      const recorder = await awpInternal.openAwpHelperTab(browser, id, 5000, {requirePopupPort: false});
+      const scripts = await recorder.evaluate(() => document.scripts.length);
+      await recorder.close();
       process.stdout.write(JSON.stringify({
+        scripts,
         recordedVisibility: await page.evaluate(() => document.visibilityState),
         helper: await helper.evaluate(() => ({
           visibility: document.visibilityState,
@@ -1120,6 +1220,7 @@ const chromeSessionDir = process.argv[3];
     assert result.returncode == 0, result.stderr
     observed = json.loads(result.stdout)
     assert observed["recordedVisibility"] == "visible", observed
+    assert observed["scripts"] == 0, observed
     assert observed["helper"] == {"visibility": "hidden", "portReady": True}, observed
 
 
@@ -1157,7 +1258,6 @@ const awpInternal = require(process.argv[2]);
   const helpers = [];
   try {
     const { id } = awpInternal.resolveAwpExtension(process.argv[3]);
-    const tabId = await awpInternal.getChromeTabIdForPage(browser, page, id, 10000);
     const readStatus = (helper, stop = false) => helper.evaluate(
       ({ tabId, stop }) => new Promise((resolve, reject) => {
         const port = document.querySelector("wr-popup-viewer").port;
@@ -1179,6 +1279,7 @@ const awpInternal = require(process.argv[2]);
     await page.bringToFront();
     const older = await awpInternal.openAwpHelperTab(browser, id, 10000);
     helpers.push(older);
+    const tabId = await awpInternal.getChromeTabIdForPage(older, page);
     const olderStatus = await readStatus(older);
     const current = await awpInternal.openAwpHelperTab(browser, id, 10000);
     helpers.push(current);
@@ -1252,8 +1353,8 @@ const fs = require('fs');
   try {
     await page.goto(process.argv[4]);
     const {id} = awp.resolveAwpExtension(process.argv[3]);
-    const tabId = await awp.getChromeTabIdForPage(browser, page, id, 10000);
     helper = await awp.openAwpHelperTab(browser, id, 10000);
+    const tabId = await awp.getChromeTabIdForPage(helper, page);
     const statuses = await helper.evaluate(async ({tabId}) => {
       const earlier = chrome.runtime.connect({name: 'popup-port'});
       const intervening = chrome.runtime.connect({name: 'popup-port'});
@@ -1636,20 +1737,49 @@ const utils = require(process.argv[1]);
 def test_wacz_export_does_not_wait_for_another_singlefile_capture(
     archivewebpage_crawl,
     tmp_path,
-    httpserver,
+    request,
 ):
     """A real pending SingleFile must not serialize another tab's WACZ export.
 
     WHY: Cabbage's two independent captures shared a browser download-policy
     lock. One timed-out SingleFile held the other snapshot's export for 87 seconds.
-    Use SingleFile's own processing delay to keep genuine capture work active,
-    then require the other real extension to publish before that work finishes.
+    Hold the stylesheet that SingleFile is embedding until the other extension
+    publishes. This proves overlap without imposing an arbitrary capture delay.
     Both artifacts must retain their own page content, not merely exit cleanly.
     """
+    from pytest_httpserver import HTTPServer
+    from werkzeug.wrappers import Response
+
     env, _crawl_chrome_dir, tab_processes = archivewebpage_crawl
+    # The held request must leave the other tab's favicon and WACZ traffic free.
+    httpserver = HTTPServer(host="127.0.0.1", threaded=True)
+    httpserver.start()
+    request.addfinalizer(httpserver.stop)
+    capturing = threading.Event()
+    requested = threading.Event()
+    release = threading.Event()
+
+    def stylesheet(_request):
+        # Chrome loads the stylesheet at navigation. SingleFile needs the bytes
+        # again for its inline copy, so only that second request blocks.
+        if capturing.is_set():
+            requested.set()
+            release.wait()
+        return Response(
+            "h1{letter-spacing:3.45px}",
+            content_type="text/css",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    httpserver.expect_request("/singlefile.css").respond_with_handler(stylesheet)
     for name in ("singlefile", "wacz"):
+        link = (
+            '<link rel="stylesheet" href="/singlefile.css">'
+            if name == "singlefile"
+            else ""
+        )
         httpserver.expect_request(f"/{name}").respond_with_data(
-            f"<!doctype html><title>{name}</title><h1>Exact {name} capture</h1>",
+            f"<!doctype html><title>{name}</title>{link}<h1>Exact {name} capture</h1>",
             content_type="text/html",
         )
     httpserver.expect_request("/favicon.ico").respond_with_data(b"", status=204)
@@ -1664,41 +1794,11 @@ def test_wacz_export_does_not_wait_for_another_singlefile_capture(
         for name in ("singlefile", "wacz")
     ]
     snapshot, singlefile_env = runs[0]
-    script = r"""
-const utils = require(process.argv[1]);
-(async () => {
-  const {browser, page, extensions} = await utils.connectToPage({
-    chromeSessionDir: process.argv[2], requireTargetId: true,
-    waitForNavigationComplete: true,
-  });
-  const extension = utils.findExtensionMetadataByName(extensions, 'singlefile');
-  const helper = await utils.openExtensionPage(browser,
-    `chrome-extension://${extension.id}/src/ui/pages/offscreen-document.html`);
-  try {
-    const tabId = await helper.evaluate(async url =>
-      (await chrome.tabs.query({})).find(tab => tab.url === url).id, await page.url());
-    await helper.evaluate(async tabId => {
-      const [result] = await chrome.scripting.executeScript({target: {tabId},
-        func: () => chrome.runtime.sendMessage({method: 'bootstrap.init'})});
-      await chrome.runtime.sendMessage({method: 'config.updateProfile',
-        profileName: result.result.options.profileName,
-        profile: {delayBeforeProcessing: 30}});
-    }, tabId);
-  } finally { await helper.close(); await browser.disconnect(); }
-})().catch(error => {console.error(error); process.exitCode = 1;});
-"""
-    configured = subprocess.run(
-        [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), str(snapshot / "chrome")],
-        env=singlefile_env,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert configured.returncode == 0, configured.stderr
     output = snapshot / "singlefile"
     output.mkdir()
     log = tmp_path / "singlefile.stderr.log"
     hook_path = CHROME_UTILS.parent.parent / "singlefile/on_Snapshot__50_singlefile.py"
+    capturing.set()
     with (
         log.open("w") as stderr,
         subprocess.Popen(
@@ -1711,12 +1811,7 @@ const utils = require(process.argv[1]);
         ) as hook,
     ):
         try:
-            deadline = time.monotonic() + 15
-            while (
-                "phase=capture started" not in log.read_text() and hook.poll() is None
-            ):
-                assert time.monotonic() < deadline, log.read_text()
-                time.sleep(0.05)
+            assert requested.wait(timeout=15), log.read_text()
             assert "phase=capture started" in log.read_text(), log.read_text()
             stopped = _run_stop_hook(
                 runs[1][0],
@@ -1724,9 +1819,11 @@ const utils = require(process.argv[1]);
                 httpserver.url_for("/wacz"),
             )
             exported_while_singlefile_running = hook.poll() is None
+            release.set()
             (tmp_path / "wacz.stderr.log").write_text(stopped.stderr)
             stdout, _ = hook.communicate(timeout=60)
         finally:
+            release.set()
             if hook.poll() is None:
                 hook.terminate()
                 hook.wait(timeout=10)
@@ -1740,7 +1837,9 @@ const utils = require(process.argv[1]);
     assert wacz_result is not None and wacz_result["status"] == "succeeded", (
         stopped.stdout
     )
-    assert "Exact singlefile capture" in (output / "singlefile.html").read_text()
+    saved = (output / "singlefile.html").read_text()
+    assert "Exact singlefile capture" in saved
+    assert "3.45px" in saved
     with zipfile.ZipFile(runs[1][0] / "archivewebpage/archivewebpage.wacz") as archive:
         assert archive.testzip() is None
         warcs = [name for name in archive.namelist() if name.endswith(".warc.gz")]
@@ -2037,6 +2136,23 @@ def test_empty_recordings_are_classified_from_awp_collection_counts(
         output = snapshot_dir / "archivewebpage" / "archivewebpage.wacz"
         assert output.is_file() and output.stat().st_size > 0
         assert result["output_size"] == output.stat().st_size
+        if snapshot_id == "attachment-only":
+            # A download never commits a new document. Verify the response
+            # was stored without fabricating a page to satisfy the recorder.
+            assert result["num_pages"] == 0, result
+            with zipfile.ZipFile(output) as wacz:
+                records = [
+                    json.loads(line.split(" ", 2)[2])
+                    for line in wacz.read("indexes/index.cdx").decode().splitlines()
+                ]
+                assert any(
+                    entry["url"] == url
+                    and entry["status"] == 200
+                    and entry["mime"] == "image/png"
+                    for entry in records
+                ), records
+                with gzip.open(wacz.open("archive/data.warc.gz")) as warc:
+                    assert b"\x89PNG\r\n\x1a\n" in warc.read()
 
 
 MINIMAL_PDF = (
@@ -2136,15 +2252,20 @@ def test_ublock_never_replaces_the_recorded_page_with_strictblock(
     "delivery",
     ["network", "worker", "redirect-network", "redirect-worker"],
 )
+@pytest.mark.parametrize("body_size", [1024, 1025])
 def test_top_level_document_body_survives_navigation_commit(
     archivewebpage_crawl,
     httpserver_ipv4,
     tmp_path,
     delivery,
+    body_size,
 ):
     """A rendered document must retain its real HTTP body in the exported WARC."""
     env, _chrome_dir, tabs = archivewebpage_crawl
     document = "<!doctype html><title>Recorded document</title><main>Complete response body</main>"
+    # ArchiveWeb.page stores bodies over 1024 bytes separately by digest.
+    # Exercise both storage paths and verify the exact bytes in the export.
+    document = document.ljust(body_size)
     httpserver_ipv4.expect_request("/document").respond_with_data(
         document,
         content_type="text/html",
@@ -2265,7 +2386,8 @@ const chrome = require(process.argv[1]);
     assert observed["workerStart"] > 0, observed
     stop = _run_stop_hook(snapshot, snapshot_env, url)
     assert stop.returncode == 0, (stop.stdout, stop.stderr)
-    with zipfile.ZipFile(snapshot / "archivewebpage/archivewebpage.wacz") as archive:
+    wacz = snapshot / "archivewebpage/archivewebpage.wacz"
+    with zipfile.ZipFile(wacz) as archive:
         rows = [
             json.loads(line.split(" ", 2)[2])
             for line in archive.read("indexes/index.cdx").decode().splitlines()
@@ -2278,6 +2400,10 @@ const chrome = require(process.argv[1]);
         for row in rows:
             if row["url"] != url:
                 continue
+            assert (
+                row["digest"]
+                == "sha256:" + hashlib.sha256(document.encode()).hexdigest()
+            )
             compressed = archive.read("archive/" + row["filename"])
             offset, length = int(row["offset"]), int(row["length"])
             records.append(gzip.decompress(compressed[offset : offset + length]))
@@ -2286,6 +2412,7 @@ const chrome = require(process.argv[1]);
         "Rendered document was archived without its response body",
         records,
     )
+    assert extract(wacz, navigation_url) == document.encode()
 
 
 def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
@@ -2303,7 +2430,7 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
 
     from jinja2 import Environment
 
-    from abx_plugins.plugins.archivewebpage.presentation import serve_replay_asset
+    from abx_plugins.plugins.archivewebpage.staticfiles import serve_static_asset
 
     env, _crawl_chrome_dir, tab_processes = archivewebpage_crawl
     # Use ArchiveBox's actual replay viewer to capture Webrecorder's published
@@ -2313,10 +2440,10 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
     config = SimpleNamespace(
         ABXPKG_LIB_DIR=Path(env["CHROMEWEBSTORE_EXTENSIONS_DIR"]).parent.parent,
     )
-    replay_base = "/replay/"
+    static_base = "/_static/"
     for file in ("ui.js", "sw-index.js", "replay.html"):
-        path = f"{replay_base}{file}"
-        asset = serve_replay_asset(path.lstrip("/"), config)
+        path = f"{static_base}{file}"
+        asset = serve_static_asset(path.lstrip("/"), config)
         assert asset is not None, path
         body, mime_type, headers = asset
         httpserver_ipv4.expect_request(path).respond_with_data(
@@ -2333,8 +2460,8 @@ def test_webrecorder_embedded_replay_keeps_worker_response_in_wacz(
             output_path=source,
             output_path_raw="Webrecorder's tweet archive",
             archived_url="page:0",
-            replay_base=replay_base,
-            replay_index={},
+            static_base=static_base,
+            wacz_index={},
         )
     )
     httpserver_ipv4.expect_request("/viewer/").respond_with_data(
@@ -2392,7 +2519,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     puppeteer,
   });
   try {
-    const shellPath = "/replay/replay.html";
+    const shellPath = "/_static/replay.html";
     const replayResponses = [];
     // buffer() waits for Puppeteer's completion event before sending its
     // separately bounded CDP body command. Keep both event streams so a hang
@@ -2507,7 +2634,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     // replay frames attached after scrolling, inside the existing probe budget.
     await page.waitForFrame(async (frame) => {
       try {
-        if (!new URL(frame.url()).pathname.startsWith("/replay/w/")) return false;
+        if (!new URL(frame.url()).pathname.startsWith("/_static/w/")) return false;
         const ready = await frame.waitForFunction(() =>
           document.readyState === "complete" &&
           new TextEncoder().encode(document.body?.innerText || "").length > 1000 &&
@@ -2534,9 +2661,9 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
           url: frame.url(),
           pathKind: parsed.pathname === shellPath
             ? "replay-shell"
-            : parsed.pathname.startsWith("/replay/w/")
+            : parsed.pathname.startsWith("/_static/w/")
               ? "archived-replay"
-              : parsed.pathname.startsWith("/replay/")
+              : parsed.pathname.startsWith("/_static/")
                 ? "replay-resource"
                 : "other",
           state,
@@ -2617,7 +2744,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
     assert observed["navigation"]["code"] == 0, observed
     assert observed["infiniscroll"]["code"] == 0, observed
     assert observed["worker"] is not None, (
-        "ReplayWeb.page's /replay/ application was not served by its service "
+        "ReplayWeb.page's /_static/ application was not served by its service "
         f"worker with response bytes: {observed}"
     )
     assert "error" not in observed["worker"], observed
@@ -2673,15 +2800,15 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         if fields.get("WARC-Type") == "response":
             target = urlsplit(fields.get("WARC-Target-URI", ""))
             http_header_end = payload.find(b"\r\n\r\n")
-            if target.path.startswith("/replay/") and http_header_end >= 0:
+            if target.path.startswith("/_static/") and http_header_end >= 0:
                 status_line = payload[:http_header_end].split(b"\r\n", 1)[0]
                 response_headers = payload[:http_header_end].lower()
                 response_body = payload[http_header_end + 4 :]
                 if status_line.startswith(b"HTTP/") and b" 200 " in status_line:
-                    if target.path == "/replay/replay.html":
+                    if target.path == "/_static/replay.html":
                         replay_shell_bodies.append(response_body)
                     elif (
-                        target.path.startswith("/replay/w/")
+                        target.path.startswith("/_static/w/")
                         and b"content-type: text/html" in response_headers
                     ):
                         archived_page_bodies.append(response_body)
@@ -2689,7 +2816,7 @@ const progress = (...args) => console.error(`Replay probe +${Date.now() - starte
         while warc_bytes[offset : offset + 4] == b"\r\n\r\n":
             offset += 4
     assert any(body for body in replay_shell_bodies), (
-        "WACZ has no non-empty HTTP 200 body for the service-worker /replay/ page"
+        "WACZ has no non-empty HTTP 200 body for the service-worker /_static/ page"
     )
     assert any(body for body in archived_page_bodies), (
         "WACZ has no non-empty HTTP 200 HTML body for the embedded archived page"

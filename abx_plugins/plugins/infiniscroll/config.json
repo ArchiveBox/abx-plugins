@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "infiniscroll",
   "title": "Infinite Scroll",
   "description": "Expand infinite-scroll pages and load additional content before downstream capture plugins run.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "14 s",
     "error_rate": "13%"
@@ -12,8 +9,6 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
-  "output_mimetypes": [],
   "properties": {
     "INFINISCROLL_ENABLED": {
       "type": "boolean",
@@ -34,7 +29,7 @@
       "type": "integer",
       "default": 2000,
       "minimum": 500,
-      "description": "Delay between scrolls in milliseconds"
+      "description": "Time in milliseconds to let new content load between scrolls"
     },
     "INFINISCROLL_SCROLL_DISTANCE": {
       "type": "integer",

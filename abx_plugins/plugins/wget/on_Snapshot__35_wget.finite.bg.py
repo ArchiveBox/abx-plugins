@@ -24,18 +24,18 @@
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
-# shutdown signal before the hard SIGKILL deadline. This hook is a finite
-# downloader, so treating SIGTERM as "stop now" corrupts the normal contract:
-# an in-flight download becomes a failed ArchiveResult even though cleanup would
-# have allowed it to finish within the hook timeout. Installing SIG_IGN before
-# any heavy imports or subprocess creation also makes downloader children inherit
+# Snapshot cleanup sends SIGTERM to the whole hook process group before
+# the SIGKILL deadline. This finite background hook can still finish in
+# time. Exiting on SIGTERM would record a failed ArchiveResult.
+# Setting SIG_IGN before imports or subprocess creation also makes wget inherit
 # the same disposition across exec, so the whole process group either finishes
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 
+from abx_plugins.plugins.base.utils import emit_process_ready
+
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("wget download started", flush=True)
+    emit_process_ready("wget download started")
 
 import json
 import os
@@ -48,17 +48,15 @@ from urllib.parse import unquote
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     has_netscape_cookie_entries,
-    has_staticfile_output,
     iri_to_uri,
     load_config,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 import rich_click as click
 
 
 # Extractor metadata
-PLUGIN_NAME = "wget"
-BIN_NAME = "wget"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
@@ -148,15 +146,13 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
 
     Returns: (success, output_path, error_message)
     """
-    # Load config from config.json (auto-resolves x-aliases and x-fallback from env)
-    config = load_config()
-    timeout = config.WGET_TIMEOUT
-    user_agent = config.WGET_USER_AGENT
-    check_ssl = config.WGET_CHECK_SSL_VALIDITY
-    cookies_file = config.WGET_COOKIES_FILE
-    wget_args = config.WGET_ARGS
-    wget_args_extra = config.WGET_ARGS_EXTRA
-    warc_enabled = config.WGET_WARC_ENABLED
+    timeout = CONFIG.WGET_TIMEOUT
+    user_agent = CONFIG.WGET_USER_AGENT
+    check_ssl = CONFIG.WGET_CHECK_SSL_VALIDITY
+    cookies_file = CONFIG.WGET_COOKIES_FILE
+    wget_args = CONFIG.WGET_ARGS
+    wget_args_extra = CONFIG.WGET_ARGS_EXTRA
+    warc_enabled = CONFIG.WGET_WARC_ENABLED
 
     # --timeout resets the connection timeout too. Apply the shorter TCP
     # deadline afterwards so one unreachable asset cannot consume minutes of
@@ -276,10 +272,8 @@ def main(url: str):
     error = ""
 
     try:
-        config = load_config()
-
         # Check if wget is enabled
-        if not config.WGET_ENABLED:
+        if not CONFIG.WGET_ENABLED:
             print("Skipping wget (WGET_ENABLED=False)", file=sys.stderr)
             emit_archive_result_record("skipped", "WGET_ENABLED=False")
             sys.exit(0)
@@ -294,7 +288,7 @@ def main(url: str):
             sys.exit(0)
 
         # Get binary from environment
-        binary = config.WGET_BINARY
+        binary = CONFIG.WGET_BINARY
 
         # Run extraction
         success, output, error = save_wget(url, binary)

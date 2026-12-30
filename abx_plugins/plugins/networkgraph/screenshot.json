@@ -1,8 +1,40 @@
 {
-  "view": "Graph Explorer",
+  "view": "Graph",
   "app_page": {
-    "path": "/admin/graph/",
-    "source": "templates/index.html",
-    "wait_for_selector": "#networkgraph-ui canvas"
+    "path": "/admin/core/snapshot/?viewer=graph",
+    "source": "templates/viewers/graph.html",
+    "wait_for_selector": "iframe.networkgraph-viewer",
+    "plugins": ["title", "favicon", "parse_dom_outlinks"],
+    "urls": [
+      "https://archivebox.io/",
+      "https://github.com/ArchiveBox/ArchiveBox",
+      "https://docs.archivebox.io/",
+      "https://pypi.org/project/archivebox/",
+      "https://www.python.org/",
+      "https://www.djangoproject.com/",
+      "https://news.ycombinator.com/",
+      "https://news.ycombinator.com/item?id=51102137",
+      "https://github.com/colombo-77/trapman",
+      "https://www.sqlite.org/",
+      "https://docs.python.org/3/library/itertools.html",
+      "https://www.postgresql.org/",
+      "https://fastapi.tiangolo.com/",
+      "https://www.starlette.io/",
+      "https://docs.pydantic.dev/latest/",
+      "https://nodejs.org/en",
+      "https://www.npmjs.com/",
+      "https://vite.dev/",
+      "https://vuejs.org/",
+      "https://react.dev/",
+      "https://developer.mozilla.org/en-US/",
+      "https://www.w3.org/",
+      "https://web.dev/",
+      "https://developer.chrome.com/",
+      "https://archive.org/",
+      "https://commoncrawl.org/",
+      "https://webrecorder.net/",
+      "https://replayweb.page/",
+      "https://browsertrix.com/"
+    ]
   }
 }

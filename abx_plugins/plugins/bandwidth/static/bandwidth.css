@@ -60,10 +60,10 @@
   font-variant-numeric: tabular-nums;
 }
 #bandwidth-ui #connection {
-  color: #15966b;
+  color: light-dark(#15966b, #81d7aa);
 }
 #bandwidth-ui #connection.error {
-  color: #dc2626;
+  color: light-dark(#dc2626, #ff9996);
 }
 #bandwidth-ui #dashboard {
   display: grid;
@@ -99,7 +99,7 @@
   gap: 8px;
 }
 #bandwidth-ui .bandwidth-card {
-  --card-accent: #176b84;
+  --card-accent: light-dark(#176b84, #7edbd5);
   --card-tint: color-mix(in srgb, var(--card-accent) 12%, var(--body-bg, #fff));
   padding: 7px 9px;
   display: grid;
@@ -112,13 +112,13 @@
   contain-intrinsic-block-size: auto 78px;
 }
 #bandwidth-ui .crawls-card {
-  --card-accent: #a04c4c;
+  --card-accent: light-dark(#a04c4c, #ff9996);
 }
 #bandwidth-ui .plugins-card {
-  --card-accent: #6256a3;
+  --card-accent: light-dark(#6256a3, #c5b0ff);
 }
 #bandwidth-ui .interfaces-card {
-  --card-accent: #397857;
+  --card-accent: light-dark(#397857, #81d7aa);
 }
 #bandwidth-ui .bandwidth-card > header,
 #bandwidth-ui .traffic-strip,
@@ -164,8 +164,8 @@
   white-space: nowrap;
 }
 #bandwidth-ui .status-badge.started {
-  background: #dbeafe;
-  color: #1e40af;
+  background: light-dark(#dbeafe, #43232e);
+  color: light-dark(#1e40af, #9fc6ee);
 }
 #bandwidth-ui .traffic-strip {
   padding: 4px 7px;
@@ -413,9 +413,23 @@
 #domain-limits:not(:has(input[name="day:global"]:is(:hover, :focus, :not(:placeholder-shown)))) [data-scope="day:global"]:not(:hover) {
   color: var(--body-quiet-color, #64748b);
 }
-@media (max-width: 820px) {
+#bandwidth-ui #domain-limits.with-storage { max-width: 1260px; }
+#bandwidth-ui #domain-limits.with-storage .limit-rule {
+  grid-template-columns: minmax(0, 2fr) repeat(6, minmax(0, 1fr)) 26px;
+}
+#bandwidth-ui #domain-limits .remove-rule { grid-column: -2; }
+#bandwidth-ui #domain-limits .storage-domain { overflow-wrap: anywhere; }
+#bandwidth-ui #domain-limits .storage-domain span { display: block; font-size: 12px; }
+#bandwidth-ui #domain-limits label:has(output) { position: relative; }
+#bandwidth-ui #domain-limits output {
+  position: absolute; top: calc(100% + 3px); left: 0; font-size: 12px; font-weight: 600;
+}
+#bandwidth-ui #domain-limits .limit-rule:has(output) { padding-bottom: 30px; }
+@media (max-width: 960px) {
   #bandwidth-ui #domain-limits .headings { display: none; }
-  #bandwidth-ui #domain-limits .limit-rule { grid-template-columns: 1fr 1fr; padding: 14px 0; }
+  #bandwidth-ui #domain-limits .limit-rule,
+  #bandwidth-ui #domain-limits.with-storage .limit-rule { grid-template-columns: 1fr 1fr; padding: 14px 0; }
+  #bandwidth-ui #domain-limits.with-storage .limit-rule:has(output) { padding-bottom: 30px; }
   #bandwidth-ui #domain-limits .limit-rule > :first-child { grid-area: 1 / 1 / 2 / -1; max-width: calc(100% - 36px); }
   #bandwidth-ui #domain-limits .remove-rule { grid-area: 1 / 2; justify-self: end; width: 32px; }
   #bandwidth-ui #domain-limits label span { display: block; font-size: 12px; margin-bottom: 4px; }

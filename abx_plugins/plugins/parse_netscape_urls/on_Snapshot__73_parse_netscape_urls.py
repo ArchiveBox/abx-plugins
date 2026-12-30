@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -27,9 +27,9 @@ from abx_plugins.plugins.base.utils import (
     emit_snapshot_record,
     emit_tag_record,
     load_config,
-    read_snapshot_source_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 
 import rich_click as click
 
@@ -304,7 +304,11 @@ def main(
     depth: int = 0,
 ):
     """Parse Netscape bookmark HTML and extract URLs."""
-    print("parsing 1 files for urls...")
+    if not CONFIG.PARSE_NETSCAPE_URLS_ENABLED:
+        emit_archive_result_record("skipped", "PARSE_NETSCAPE_URLS_ENABLED=False")
+        return
+
+    print("parsing 1 files for urls...", file=sys.stderr)
     try:
         content = read_snapshot_source_text(
             url,
@@ -318,7 +322,6 @@ def main(
             # artifact exists. Normal webpages, blocked requests, or transient
             # network errors should not make this parser hook look broken.
             status, output_str = persist_records([])
-            print(output_str)
             emit_result(status, output_str)
             sys.exit(0)
         emit_result("failed", f"Failed to fetch {url}: {e}")
@@ -326,7 +329,6 @@ def main(
 
     if not looks_like_bookmark_export(content):
         status, output_str = persist_records([])
-        print(output_str)
         emit_result(status, output_str)
         sys.exit(0)
 
@@ -374,7 +376,6 @@ def main(
 
     # Emit ArchiveResult record to mark completion
     status, output_str = persist_records(urls_found)
-    print(output_str)
     emit_result(status, output_str)
     sys.exit(0)
 

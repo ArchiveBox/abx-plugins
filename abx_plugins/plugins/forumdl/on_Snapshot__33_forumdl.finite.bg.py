@@ -13,12 +13,10 @@
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
-# shutdown signal before the hard SIGKILL deadline. This hook is a finite
-# downloader, so treating SIGTERM as "stop now" corrupts the normal contract:
-# an in-flight download becomes a failed ArchiveResult even though cleanup would
-# have allowed it to finish within the hook timeout. Installing SIG_IGN before
-# any heavy imports or subprocess creation also makes downloader children inherit
+# Snapshot cleanup sends SIGTERM to the whole hook process group before
+# the SIGKILL deadline. This finite background hook can still finish in
+# time. Exiting on SIGTERM would record a failed ArchiveResult.
+# Setting SIG_IGN before imports or subprocess creation also makes forum-dl inherit
 # the same disposition across exec, so the whole process group either finishes
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -31,19 +29,19 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from abx_plugins.plugins.base.utils import (
+    write_text_atomic,
+    emit_process_ready,
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     load_config,
     load_required_binary_from_config,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 import rich_click as click
 
 
 # Extractor metadata
-PLUGIN_NAME = "forumdl"
-BIN_NAME = "forum-dl"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 # Imported by forum-dl at interpreter startup through PYTHONPATH.
 FORUMDL_PATCHES_DIR = Path(__file__).resolve().with_name("forum-dl-patches")
@@ -67,6 +65,153 @@ def rel_output(path_str: str | None) -> str | None:
         return path.name or path_str
 
 
+def save_threads(source):
+    """Preserve board boundaries and parent links, even for out-of-order posts."""
+    from datetime import UTC, datetime
+    from html import unescape
+    import re
+
+    groups = {}
+    with source.open(encoding="utf-8") as stream:
+        for line in stream:
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            item = record.get("item") or {}
+            group = groups.setdefault(tuple(item.get("path") or []), {"posts": []})
+            if record["type"] == "thread":
+                group["topic"] = item
+            elif record["type"] == "post":
+                group["posts"].append((item, record.get("extractor")))
+    threads = []
+    for group in groups.values():
+        entries = group["posts"]
+        if not entries:
+            continue
+        topic = group.get("topic", {})
+        metadata = topic.get("data") or {}
+        first = next(
+            (
+                item
+                for item, _ in entries
+                if not item.get("subpath")
+                or (item.get("data") or {}).get("post_number") == 1
+            ),
+            entries[0][0],
+        )
+        root: dict = {}
+        nodes: dict[str, dict] = {}
+        parents = []
+        for item, extractor in entries:
+            data = item.get("data") or {}
+            path = item.get("subpath") or []
+            key = path[-1] if path else data.get("id")
+            link = item.get("url")
+            if extractor == "hackernews" and key:
+                link = f"https://news.ycombinator.com/item?id={key}"
+            node: dict = root if item is first else {}
+            node["@type"] = "DiscussionForumPosting" if item is first else "Comment"
+            if link:
+                node["url"] = link
+            if key is not None:
+                node["identifier"] = str(key)
+            for value in (
+                key,
+                data.get("post_number"),
+                data.get("id"),
+                data.get("post_id"),
+                link,
+            ):
+                if value is not None:
+                    nodes[str(value)] = node
+            if item is first:
+                heading = (
+                    topic.get("title")
+                    or metadata.get("title")
+                    or metadata.get("topic_title")
+                    or metadata.get("subject")
+                    or data.get("title")
+                )
+                if heading:
+                    node["headline"] = heading
+                if topic.get("url"):
+                    node["url"] = topic["url"]
+                if metadata.get("url"):
+                    node["sharedContent"] = {"@type": "WebPage", "url": metadata["url"]}
+            else:
+                parent = (
+                    data.get("reply_to_post_number")
+                    or data.get("parent")
+                    or data.get("parent_id")
+                    or (path[-2] if len(path) > 1 else None)
+                )
+                parents.append((node, str(parent)))
+            author = (
+                item.get("author")
+                or data.get("by")
+                or data.get("username")
+                or data.get("display_username")
+            )
+            if author:
+                node["author"] = {"@type": "Person", "name": str(author)}
+            date = (
+                item.get("creation_time") or data.get("created_at") or data.get("time")
+            )
+            if isinstance(date, (int, float)) and 0 < date < 253402300800:
+                date = datetime.fromtimestamp(date, UTC).isoformat()
+            if isinstance(date, str):
+                node["datePublished"] = date
+            text = (
+                item.get("content")
+                or data.get("cooked")
+                or data.get("text")
+                or data.get("raw")
+                or data.get("body")
+            )
+            if text:
+                node["text"] = unescape(re.sub(r"<[^>]*>", " ", str(text))).strip()
+            score = data.get(
+                "score",
+                data.get("upvoteCount", item.get("score", data.get("votes"))),
+            )
+            if score is not None:
+                node["upvoteCount"] = score
+            likes = data.get(
+                "like_count",
+                data.get("likes_count", item.get("like_count")),
+            )
+            if likes is not None:
+                node["interactionStatistic"] = {
+                    "@type": "InteractionCounter",
+                    "interactionType": "https://schema.org/LikeAction",
+                    "userInteractionCount": likes,
+                }
+        # Malformed exports may include cycles or very deep reply chains.
+        ancestry = {}
+        for node, key in parents:
+            parent = nodes.get(key, root)
+            cursor = parent
+            while cursor is not None and cursor is not node:
+                cursor = ancestry.get(id(cursor))
+            if cursor is node:
+                parent = root
+            ancestry[id(node)] = parent
+            parent.setdefault("comment", []).append(node)
+        threads.append(root)
+    if threads:
+        document = threads[0] if len(threads) == 1 else {"@graph": threads}
+        target = source.with_name("DiscussionForumPosting.jsonld")
+        write_text_atomic(
+            target,
+            json.dumps(
+                {"@context": "https://schema.org", **document},
+                ensure_ascii=False,
+            ),
+        )
+        return target
+    return None
+
+
 def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
     """
     Download forum using forum-dl.
@@ -78,7 +223,8 @@ def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
     timeout = config.FORUMDL_TIMEOUT
     forumdl_args = config.FORUMDL_ARGS
     forumdl_args_extra = config.FORUMDL_ARGS_EXTRA
-    output_format = config.FORUMDL_OUTPUT_FORMAT
+    structured = config.FORUMDL_OUTPUT_FORMAT == "jsonld"
+    output_format = "jsonl" if structured else config.FORUMDL_OUTPUT_FORMAT
 
     # Output directory is current directory (hook already runs in output dir)
     output_dir = Path(OUTPUT_DIR)
@@ -87,11 +233,12 @@ def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
     if output_format == "warc":
         output_file = output_dir / "forum.warc.gz"
     elif output_format == "jsonl":
-        output_file = output_dir / "forum.jsonl"
+        # A probe can return board metadata without posts. Keep the last
+        # complete JSONL file until a replacement thread has been validated.
+        output_file = output_dir / ".forum.jsonl"
+        output_file.unlink(missing_ok=True)
     elif output_format == "maildir":
         output_file = output_dir / "forum"  # maildir is a directory
-    elif output_format in ("mbox", "mh", "mmdf", "babyl"):
-        output_file = output_dir / f"forum.{output_format}"
     else:
         output_file = output_dir / f"forum.{output_format}"
 
@@ -191,6 +338,15 @@ def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
                 output_file.unlink()
                 return True, "No forum found", ""
 
+            saved = save_threads(output_file)
+            if structured:
+                output_file.unlink()
+                if not saved:
+                    return True, "No forum found", ""
+                output_file = saved
+            else:
+                output_file = output_file.replace(output_dir / "forum.jsonl")
+
         # Check if output file was created with content
         if output_file.exists() and output_file.stat().st_size > 0:
             return True, str(output_file), ""
@@ -265,7 +421,7 @@ def main(url: str):
         if not binary.loaded_abspath:
             raise RuntimeError("forum-dl binary could not be resolved")
 
-        print("forum-dl download started", flush=True)
+        emit_process_ready("forum-dl download started")
         success, output, error = save_forum(url, str(binary.loaded_abspath))
 
         if success:

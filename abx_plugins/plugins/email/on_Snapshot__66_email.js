@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries node
 // /// script
 // ///
 const fs = require("node:fs");
@@ -39,7 +39,7 @@ function documentURL(value) {
   // resources. Only decode percent-encoded unreserved characters.
   return url.href.replace(/%[\da-f]{2}/gi, (encoded) => {
     const char = String.fromCharCode(parseInt(encoded.slice(1), 16));
-    return /^[\w.~\-]$/.test(char) ? char : encoded.toUpperCase();
+    return /^[\w.~-]$/.test(char) ? char : encoded.toUpperCase();
   });
 }
 
@@ -103,10 +103,22 @@ async function savedEmail(root, url) {
   );
   const mailType = isEmail(navigation?.content_type);
   const folder = path.join(root, "staticfile");
-  if (fs.existsSync(folder)) {
-    const files = fs.readdirSync(folder).filter((name) => /\.eml$/i.test(name));
-    if (files.length === 1) {
-      const mail = await exportedMessage(folder, files[0]);
+  if (exported || mailType) {
+    // Prefer the current download record. Standalone exports without a
+    // record must match the document name, even if there is just one .eml.
+    let name;
+    try {
+      const result = JSON.parse(fs.readFileSync(path.join(folder, "result.json"), "utf8"));
+      if (result?.status === "succeeded" && typeof result.output_str === "string"
+          && result.output_str.startsWith("staticfile/")) {
+        name = result.output_str.slice("staticfile/".length);
+      }
+    } catch (error) {
+      if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+    }
+    if (!name && exported) name = path.basename(decodeURIComponent(new URL(final).pathname));
+    if (name && (mailType || /\.eml$/i.test(name))) {
+      const mail = await exportedMessage(folder, name);
       if (mail) return mail;
     }
   }
@@ -139,8 +151,9 @@ async function savedEmail(root, url) {
       )
         continue;
       if (documentURL(item.url) !== final) continue;
-      if (!exported && !mailType && !isEmail(item.mimeType)) return;
-      return await exportedMessage(responses, item.path);
+      if (!exported && !mailType && !isEmail(item.mimeType)) continue;
+      const mail = await exportedMessage(responses, item.path);
+      if (mail) return mail;
     }
   } finally {
     stream.destroy();

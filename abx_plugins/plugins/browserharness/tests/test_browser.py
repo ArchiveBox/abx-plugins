@@ -20,8 +20,10 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 from abx_plugins.plugins.browserharness.runtime import task_tab
 from abx_plugins.plugins.browserharness.runtime import capture_failure
 from abx_plugins.plugins.browserharness.runtime import ReplayFailure, replay
-from abx_plugins.plugins.importers_browser import importer
-from abx_plugins.plugins.importers_browser.importer import learn
+
+importer = importlib.import_module(
+    "abx_plugins.plugins.importers_browser.commands.import",
+)
 
 PLUGIN = Path(__file__).parents[2] / "opencode"
 
@@ -458,8 +460,9 @@ if __name__ == '__main__':
     emit_collection(request, links,""",
             )
             (standalone_workspace / "importer.py").write_text(reader)
+            assert importer.__file__ is not None
             standalone = subprocess.run(
-                [sys.executable, str(Path(importer.__file__))],
+                [sys.executable, importer.__file__],
                 input=json.dumps(
                     {
                         **request,
@@ -545,7 +548,7 @@ emit({'type':'ImporterResult','status':'succeeded','account':source,'checkpoint'
             # Load the process owner before measuring the client wait budget.
             importlib.import_module("abx_plugins.plugins.opencode.runtime")
             with pytest.raises(subprocess.TimeoutExpired):
-                learn(
+                importer.learn(
                     str(opencode.loaded_abspath),
                     "Inspect the supplied browser session.",
                     {

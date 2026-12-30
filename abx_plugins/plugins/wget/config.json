@@ -1,18 +1,12 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
-  "title": "wget",
+  "name": "wget",
+  "title": "Wget",
   "description": "Archive pages and their requisites with wget, optionally writing WARC captures.",
-  "type": "object",
-  "additionalProperties": false,
+  "concurrency": 12,
   "performance_impacts": {
     "output_size": "810 KB",
     "error_rate": "10%"
   },
-  "hook_output_groups": {
-    "on_Snapshot__35_wget.finite.bg": ["saved-documents"]
-  },
-  "required_plugins": [],
   "required_binaries": [
     {
       "name": "{WGET_BINARY}",
@@ -86,7 +80,6 @@
         "type": "string"
       },
       "default": [
-        "--no-verbose",
         "--adjust-extension",
         "--convert-links",
         "--force-directories",
@@ -117,12 +110,11 @@
       "description": "Extra arguments to append to wget command"
     }
   },
-  "app_module": "abx_plugins.plugins.wget.app",
   "category": "main",
   "display_order": 50,
   "snapshot_output_group": "html",
   "snapshot_output_order": 3,
-  "snapshot_html_replay": true,
-  "snapshot_html_replay_order": 2,
-  "presentation_module": "abx_plugins.plugins.wget.presentation"
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 2, "encodingFormat": "text/html"}
+  ]
 }

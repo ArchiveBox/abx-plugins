@@ -1,0 +1,129 @@
+"""Read-only Linkwarden bookmark search, scoped to an account or collection."""
+
+import re
+from urllib.parse import urlencode, urlsplit
+from uuid import NAMESPACE_URL, uuid5
+
+from .archivebox import credential_url, origin
+from .archives import public_result
+from .transport import fetch, private_host
+
+
+def collection(url):
+    parts = urlsplit(url.strip())
+    base = origin(parts._replace(path="").geturl())
+    if parts.path in ("", "/"):
+        return base, None, False
+    match = re.fullmatch(r"/(public/)?collections/([1-9][0-9]{0,9})/?", parts.path)
+    if not match:
+        raise ValueError("Enter a Linkwarden server or collection URL.")
+    return base, int(match[2]), bool(match[1])
+
+
+def request(base, path, token, data):
+    local = data.get("local", False)
+    if token:
+        # Linkwarden accepts a bearer token for the entire account. Only a
+        # local-mode instance can exchange it on plain HTTP over loopback.
+        credential_url(base, {"local": local})
+    host = urlsplit(base).hostname
+    return fetch(
+        base + "/api/v1/" + path,
+        token=token,
+        public=not (private_host(host) or (local and host == "localhost")),
+        loopback=local,
+    )
+
+
+def add(args, data):
+    from .models import Peer
+
+    base, number, public = collection(args["url"])
+    token = args.get("token", "").strip()
+    if public and token:
+        raise ValueError("Leave the access token blank for a public collection.")
+    if not public and not token:
+        raise ValueError("Enter a Linkwarden access token or a public collection URL.")
+    url = base
+    name = urlsplit(base).hostname
+    assert name  # collection() validates the origin before returning it.
+    if number:
+        path = ("public/" if public else "") + f"collections/{number}"
+        info = request(base, path, token, data).get("response")
+        if (
+            not isinstance(info, dict)
+            or info.get("id") != number
+            or (public and info.get("isPublic") is not True)
+        ):
+            raise ValueError("Linkwarden collection unavailable.")
+        url += "/" + path
+        name += f"-{number}"
+    else:
+        page = request(base, "search", token, data)
+        if not isinstance(page.get("data"), dict) or not isinstance(
+            page["data"].get("links"),
+            list,
+        ):
+            raise ValueError("Enter a Linkwarden server URL.")
+    _, created = Peer.objects.get_or_create(
+        pk=uuid5(NAMESPACE_URL, url),
+        defaults=dict(
+            adapter="linkwarden",
+            name=name,
+            addresses=[url],
+            api_key=token,
+            status="connected",
+            version="",
+        ),
+    )
+    if not created:
+        raise ValueError("This Linkwarden peer is already listed.")
+
+
+def search(peer, query, *, data, user, stop_event, **options):
+    if not query.strip() or stop_event.is_set():
+        return
+    base, number, public = collection(peer.addresses[0])
+    if not public and not user.is_superuser:
+        return
+    params = {"searchQueryString": query.strip()}
+    if number:
+        params["collectionId"] = str(number)
+    path = "public/collections/links" if public else "search"
+    page = request(
+        base,
+        path + "?" + urlencode(params),
+        "" if public else peer.api_key,
+        data,
+    )
+    if not page.get("data"):
+        return
+    for item in page["data"]["links"]:
+        if stop_event.is_set():
+            return
+        link = item.get("id")
+        if (
+            not isinstance(link, int)
+            or link <= 0
+            or (number and item.get("collectionId") != number)
+        ):
+            continue
+        # Linkwarden also stores uploads and bookmarklets. Never offer a
+        # script URL or follow a file path supplied by a remote server.
+        snapshot = base + ("/public" if public else "") + f"/links/{link}"
+        url = item.get("url") or snapshot
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")):
+            continue
+        preview = ""
+        if public and str(item.get("preview")).startswith("archives/preview/"):
+            preview = f"{base}/api/v1/archives/{link}?format=1&preview=true"
+        result = public_result(
+            url,
+            item.get("name"),
+            snapshot,
+            preview,
+            item.get("createdAt", ""),
+        )
+        if not public:
+            result["permissions"] = "private"
+        yield result

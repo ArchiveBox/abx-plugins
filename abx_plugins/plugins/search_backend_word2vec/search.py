@@ -33,7 +33,7 @@ from abx_plugins.plugins.base.search_command import run_search_command
 from abx_plugins.plugins.base.utils import (
     get_hydrated_required_binary,
     load_required_binary,
-    load_required_binary_from_config,
+    load_required_binary_path,
 )
 
 PLUGIN_DIR = Path(__file__).resolve().parent
@@ -85,13 +85,12 @@ def binary_path(name: str, environ=os.environ) -> Path:
     # Search can run in the host process without a hook's projected PATH.
     # A lookup must never install dependencies while serving a query.
     try:
-        binary = load_required_binary_from_config(
+        record = get_hydrated_required_binary(
             name,
             PLUGIN_DIR / "config.json",
             environ=environ,
-            install=False,
         )
-        return Path(binary.loaded_abspath)
+        return load_required_binary_path(record, environ=environ, for_exec=True)
     except Exception as exc:
         raise RuntimeUnavailable(f"Cannot load {name}: {exc}") from exc
 
@@ -141,7 +140,15 @@ def dimension(runtime: Path, environ=os.environ) -> int:
     return value
 
 
-def invoke(payload, budget: float, *, environ=os.environ):
+def _runtime_paths(environ, *, install=False) -> tuple[Path, Path, Path]:
+    return (
+        model_root(environ, install=install),
+        binary_path("archivebox-word2vec-runtime", environ),
+        binary_path("node", environ),
+    )
+
+
+def invoke(payload, budget: float, *, environ=os.environ, paths=None):
     if budget <= 0:
         raise RuntimeUnavailable
     deadline = time.monotonic() + budget
@@ -156,9 +163,7 @@ def invoke(payload, budget: float, *, environ=os.environ):
                     if deadline <= time.monotonic():
                         raise RuntimeUnavailable from None
                     time.sleep(min(0.025, max(0.0, deadline - time.monotonic())))
-            runtime = model_root(environ)
-            runner = binary_path("archivebox-word2vec-runtime", environ)
-            node = binary_path("node", environ)
+            runtime, runner, node = paths or _runtime_paths(environ)
             timeout = deadline - time.monotonic()
             if timeout <= 0:
                 raise RuntimeUnavailable
@@ -194,11 +199,15 @@ def index_id(value: str) -> str:
 def index_text(snapshot_id: str, text: str) -> None:
     if not enabled():
         raise RuntimeUnavailable("Enable Word2Vec Search before indexing")
-    runtime = model_root(install=True)
+    # A host indexer can start without the hook's resolved binaries. Do cold
+    # provider discovery alongside model setup, before taking the collection
+    # lock or starting the embedding budget. Queries keep their full deadline.
+    paths = _runtime_paths(os.environ, install=True)
+    runtime, _, _ = paths
     directory = index_dir()
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     vector = base64.b64decode(
-        invoke({"operation": "embed", "texts": [text[:4096]]}, 8.0),
+        invoke({"operation": "embed", "texts": [text[:4096]]}, 8.0, paths=paths),
     )
     if len(vector) != dimension(runtime) * 4:
         raise RuntimeUnavailable

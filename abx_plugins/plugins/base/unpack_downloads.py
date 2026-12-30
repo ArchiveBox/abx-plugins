@@ -16,6 +16,29 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 
+def downloaded_files(directory: Path) -> list[Path] | None:
+    """Read published files, distinguishing no manifest from a broken export."""
+    try:
+        with (directory / "downloads.json").open() as stream:
+            manifest = json.load(stream)
+    except FileNotFoundError:
+        return None
+    except (ValueError, OSError):
+        return []
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    if not isinstance(files, list):
+        return []
+    published = []
+    for entry in files:
+        name = entry.get("path") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name.startswith("files/"):
+            continue
+        path = directory / name
+        if ".." not in path.parts and path.is_file():
+            published.append(path)
+    return published
+
+
 def unpack_downloads(output: Path, request: dict) -> dict:
     output.mkdir(parents=True, exist_ok=True)
     manifest = {"title": request["title"], "files": []}

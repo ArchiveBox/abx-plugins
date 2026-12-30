@@ -81,11 +81,11 @@ def json_object_to_entry(link: dict) -> dict | None:
 
     # Parse title
     title = None
-    if link.get("title"):
+    if isinstance(link.get("title"), str) and link["title"]:
         title = link["title"].strip()
-    elif link.get("description"):
+    elif isinstance(link.get("description"), str) and link["description"]:
         title = link["description"].replace(" — Readability", "").strip()
-    elif link.get("name"):
+    elif isinstance(link.get("name"), str) and link["name"]:
         title = link["name"].strip()
     if title:
         entry["title"] = title if archivebox_record else unescape(title)
@@ -113,11 +113,11 @@ def json_object_to_entry(link: dict) -> dict | None:
         pocket_timestamp = link.get("time_added")
         tags = tags.replace("|", ",")
     elif isinstance(tags, list):
-        tags = ",".join(tags)
+        tags = ",".join(tag for tag in tags if isinstance(tag, str))
     elif not archivebox_record and isinstance(tags, str) and "," not in tags and tags:
         # If no comma, assume space-separated
         tags = tags.replace(" ", ",")
-    if tags:
+    if isinstance(tags, str) and tags:
         entry["tags"] = tags if archivebox_record else unescape(tags)
     bookmarked_at = parse_bookmarked_at(link, pocket_timestamp=pocket_timestamp)
     if bookmarked_at:

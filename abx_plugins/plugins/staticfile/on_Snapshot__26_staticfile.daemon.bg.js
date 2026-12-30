@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -20,11 +20,7 @@ const installShutdownHandler = require("../base/daemon_lifecycle.js").captureShu
 
 const fs = require("fs");
 const path = require("path");
-const {
-  getExtensionFromMimeType,
-  getExtensionFromUrl,
-  getResponseAliasPath,
-} = require("../responses/filename_utils.js");
+const { createInterface } = require("node:readline");
 
 // Import generic helpers from base/utils.js
 const {
@@ -35,6 +31,7 @@ const {
   parseArgs,
   emitArchiveResultRecord,
   writeFileAtomic,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -43,10 +40,8 @@ const {
   connectToPage,
   copyBrowserDownload,
   captureOriginalResponseBodies,
-  resolvePuppeteerModule,
   resolveChromeLaunchOptions,
 } = require("../chrome/chrome_utils.js");
-const puppeteer = resolvePuppeteerModule();
 
 const PLUGIN_NAME = "staticfile";
 const PLUGIN_DIR = path.basename(__dirname);
@@ -54,7 +49,10 @@ const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
 const RESPONSES_INDEX_PATH = path.join(SNAP_DIR, "responses", "index.jsonl");
-const PRENAV_MARKER_PATH = path.join(OUTPUT_DIR, "prenav.json");
+// Responses atomically replaces the index on its first current write. A
+// previous attempt may have left a valid-looking document and URL alias.
+const previousIndex = fs.statSync(RESPONSES_INDEX_PATH, { throwIfNoEntry: false });
+const maxSize = hookConfig.STATICFILE_MAX_SIZE;
 const RESULT_PATH = path.join(OUTPUT_DIR, "result.json");
 if (!fs.existsSync(OUTPUT_DIR)) {
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
@@ -140,7 +138,6 @@ const STATIC_CONTENT_TYPE_PREFIXES = [
 ];
 
 // Global state
-let originalUrl = "";
 let detectedContentType = null;
 let isStaticFile = false;
 let savedOutputPath = null;
@@ -170,7 +167,10 @@ function isStaticContentType(contentType) {
 }
 
 function sanitizeFilename(str, maxLen = 200) {
-  return str.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, maxLen);
+  const name = str.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, maxLen);
+  // The hook writes result.json after publication, including on volumes
+  // where case alone does not distinguish two names.
+  return name.toLowerCase() === "result.json" ? "downloaded_result.json" : name;
 }
 
 function getFilenameFromUrl(url) {
@@ -180,17 +180,6 @@ function getFilenameFromUrl(url) {
     return sanitizeFilename(filename);
   } catch (e) {
     return "downloaded_file";
-  }
-}
-
-function normalizeUrl(url) {
-  try {
-    const parsed = new URL(url);
-    let path = parsed.pathname || "";
-    if (path === "/") path = "";
-    return `${parsed.origin}${path}`;
-  } catch (e) {
-    return url;
   }
 }
 
@@ -220,78 +209,41 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function writePrenavMarker(status) {
-  fs.writeFileSync(
-    PRENAV_MARKER_PATH,
-    JSON.stringify(
-      {
-        status,
-        timestamp: new Date().toISOString(),
-      },
-      null,
-      2
-    )
-  );
-}
-
-function removePrenavMarker() {
-  try {
-    fs.unlinkSync(PRENAV_MARKER_PATH);
-  } catch (error) {}
-}
-
-function getResponsesOutputInfo(url, mimeType) {
-  try {
-    const extension =
-      getExtensionFromMimeType(mimeType) || getExtensionFromUrl(url);
-    const alias = getResponseAliasPath(url, extension);
-    if (!alias) return null;
-    const relativePath = path.posix.join("responses", alias);
-    return {
-      relativePath,
-      absolutePath: path.join(SNAP_DIR, ...relativePath.split("/")),
-    };
-  } catch (error) {
-    return null;
-  }
-}
-
-function isSavedResponseReady(filePath) {
-  if (!filePath || !fs.existsSync(filePath)) return false;
-
-  try {
-    const stats = fs.statSync(filePath);
-    return stats.isFile() && stats.size > 0;
-  } catch (error) {
-    return false;
-  }
-}
-
-async function waitForResponsesOutput(outputInfo, timeoutMs, downloadStarted) {
-  if (!outputInfo) return null;
-
-  const startupDeadline = Date.now() + Math.min(timeoutMs, 2000);
-  while (Date.now() < startupDeadline && !downloadStarted()) {
-    if (fs.existsSync(RESPONSES_INDEX_PATH)) break;
-    await sleep(100);
-  }
-
-  if (!fs.existsSync(RESPONSES_INDEX_PATH) || downloadStarted()) {
-    return null;
-  }
-
+async function waitForResponsesOutput(url, timeoutMs, downloadStarted) {
   const deadline = Date.now() + timeoutMs;
+  const startupDeadline = Date.now() + Math.min(timeoutMs, 2000);
+  const root = path.dirname(RESPONSES_INDEX_PATH);
+  let scanned = 0;
   while (Date.now() < deadline && !downloadStarted()) {
-    if (isSavedResponseReady(outputInfo.absolutePath)) {
-      return outputInfo.relativePath;
+    const info = fs.statSync(RESPONSES_INDEX_PATH, { throwIfNoEntry: false });
+    if (!info && Date.now() >= startupDeadline) return null;
+    if (info && info.ino !== previousIndex?.ino && info.size > scanned) {
+      const stream = fs.createReadStream(RESPONSES_INDEX_PATH, {start: scanned, end: info.size - 1});
+      try {
+        for await (const line of createInterface({input: stream, crlfDelay: Infinity})) {
+          let entry;
+          try {
+            entry = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          if (!entry?.isMainNavigationResponse || entry.resourceType !== "document"
+              || entry.url !== url || !(entry.status >= 200 && entry.status < 300)
+              || typeof entry.path !== "string") continue;
+          const file = fs.realpathSync(path.join(root, entry.path));
+          if (!file.startsWith(root + path.sep)) continue;
+          const stats = fs.statSync(file);
+          if (!stats.isFile() || !stats.size) continue;
+          if (stats.size > maxSize) throw new Error("File too large: " + stats.size + " bytes");
+          return path.relative(SNAP_DIR, file).split(path.sep).join("/");
+        }
+      } finally {
+        stream.destroy();
+      }
+      scanned = info.size;
     }
     await sleep(100);
   }
-
-  if (isSavedResponseReady(outputInfo.absolutePath)) {
-    return outputInfo.relativePath;
-  }
-
   return null;
 }
 
@@ -369,7 +321,6 @@ async function setupStaticFileListener() {
   const connection = await connectToPage({
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
-    puppeteer,
   });
   browser = connection.browser;
   page = connection.page;
@@ -441,7 +392,6 @@ async function setupStaticFileListener() {
     if (relativeSource.startsWith("..") || path.isAbsolute(relativeSource)) {
       throw new Error("Browser download escaped shared directory");
     }
-    const maxSize = getEnvInt("STATICFILE_MAX_SIZE", 1024 * 1024 * 1024);
     do {
       const size = fs.existsSync(sourcePath) ? fs.statSync(sourcePath).size : 0;
       if (size === event.receivedBytes && size > 0) {
@@ -529,20 +479,13 @@ async function setupStaticFileListener() {
       );
       const deadline = Date.now() + timeout;
       if (!isAttachment && responsesEnabled) {
-        const responsesOutputInfo = getResponsesOutputInfo(url, detectedContentType);
         const responsesOutputPath = await waitForResponsesOutput(
-          responsesOutputInfo,
+          url,
           timeout,
           () => Boolean(downloadGuid)
         );
         if (responsesOutputPath) {
-          // The URL-shaped alias may have no extension and is not inventoried
-          // as captured bytes. Publish its canonical response file so manifests
-          // and previews retain the real MIME suffix without duplicating it.
-          savedOutputPath = path.relative(
-            SNAP_DIR,
-            fs.realpathSync(path.join(SNAP_DIR, responsesOutputPath))
-          ).split(path.sep).join("/");
+          savedOutputPath = responsesOutputPath;
           finish();
           return;
         }
@@ -563,7 +506,6 @@ async function setupStaticFileListener() {
       console.error("Saving static file fallback locally...");
 
       // Download the file
-      const maxSize = getEnvInt("STATICFILE_MAX_SIZE", 1024 * 1024 * 1024); // 1GB default
       let buffer;
       try {
         if (detectedContentType === "application/pdf") {
@@ -598,10 +540,14 @@ async function setupStaticFileListener() {
 
       // Check content-disposition header for better filename
       const contentDisp = headers["content-disposition"] || "";
-      if (contentDisp.includes("filename=")) {
-        const match = contentDisp.match(/filename[*]?=["']?([^"';\n]+)/);
-        if (match) {
-          filename = sanitizeFilename(match[1].trim());
+      const extended = contentDisp.match(/filename\*\s*=\s*UTF-8'[^']*'([^;\r\n]+)/i);
+      const regular = contentDisp.match(/filename\s*=\s*["']?([^"';\r\n]+)/i);
+      if (regular) filename = sanitizeFilename(regular[1].trim());
+      if (extended) {
+        try {
+          filename = sanitizeFilename(decodeURIComponent(extended[1].trim()));
+        } catch {
+          // A malformed extended value still permits the ordinary filename.
         }
       }
 
@@ -634,7 +580,6 @@ async function setupStaticFileListener() {
     }
   });
 
-  writePrenavMarker("ready");
   return { browser, page, mainResponseHandled, originalPdfResponses };
 }
 
@@ -662,7 +607,6 @@ async function handleShutdown(signal) {
     process.exit(0);
   }
   finalized = true;
-  removePrenavMarker();
   await emitResult(buildArchiveResult());
   process.exit(0);
 }
@@ -676,18 +620,14 @@ async function main() {
     process.exit(1);
   }
 
-  originalUrl = url;
   fs.rmSync(RESULT_PATH, {force: true});
-  writePrenavMarker("starting");
 
   if (!getEnvBool("STATICFILE_ENABLED", true)) {
     console.error("Skipping (STATICFILE_ENABLED=False)");
-    writePrenavMarker("skipped");
     emitArchiveResultRecord("skipped", "STATICFILE_ENABLED=False");
     process.exit(0);
   }
 
-  const timeout = getEnvInt("STATICFILE_TIMEOUT", 30) * 1000;
 
   // Register signal handlers for graceful shutdown
   installShutdownHandler(handleShutdown);
@@ -697,12 +637,11 @@ async function main() {
     // first successful main-document response.
     const connection = await setupStaticFileListener();
     pendingMainResponse = connection.mainResponseHandled;
-    console.log("staticfile listener attached");
+    emitProcessReady("staticfile listener attached");
     console.error("waiting for initial response...");
     const result = await connection.mainResponseHandled;
     await connection.originalPdfResponses?.close();
     finalized = true;
-    removePrenavMarker();
     await emitResult(result);
     if (browser) {
       try {
@@ -713,7 +652,6 @@ async function main() {
   } catch (e) {
     const error = `${e.name}: ${e.message}`;
     console.error(`ERROR: ${error}`);
-    removePrenavMarker();
 
     await emitResult({
       type: "ArchiveResult",
@@ -726,7 +664,6 @@ async function main() {
 
 main().catch(async (e) => {
   console.error(`Fatal error: ${e.message}`);
-  removePrenavMarker();
   const error = `${e.name}: ${e.message}`;
   await emitResult({
     type: "ArchiveResult",

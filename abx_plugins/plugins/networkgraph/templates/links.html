@@ -1,0 +1,54 @@
+<script type="module">
+{{ links|safe }}
+const status = document.getElementById("status");
+const frame = document.getElementById("map");
+const root = new URL("{{ snapshot.url|escapejs }}");
+const source = new URL("{{ output_path|escapejs }}", location.href);
+source.search = "";
+// Only the selected snapshot's own saved links belong in this preview.
+// Bound both the read and layout even for very large link lists.
+async function showLinks() {
+  const response = await fetch(source, {headers:{Range:"bytes=0-65535"}});
+  if (!response.ok) throw new Error(response.status);
+  const list = document.getElementById("outlinks");
+  const nodes = pageLinks(root, await response.text(), JSON.parse("{{ filters|escapejs }}"), list ? 6 : 101);
+  if (nodes.length === 1) { status.textContent = "No links found"; return; }
+  if (list) {
+    // Leave the dot in place until a saved icon loads. Offline cards only
+    // have the snapshot's own icon, and a cache miss returns no image.
+    function addIcon(parent, node) {
+      const src = node.community === 0 ? frame.dataset.icon :
+        frame.dataset.icons.replace("HOST", encodeURIComponent(new URL(node.key).hostname));
+      if (!src) return;
+      const icon = new Image();
+      icon.alt = "";
+      icon.onload = () => parent.append(icon);
+      icon.src = src;
+    }
+    addIcon(frame, nodes[0]);
+    // The card has a fixed row for each destination. Let the full preview
+    // handle interactive layout without loading its solver in every thumbnail.
+    frame.querySelector("strong").textContent = nodes[0].caption.replaceAll(".", ".\u200b");
+    const svg = frame.querySelector("svg");
+    nodes.slice(1).forEach((node, i) => {
+      const row = document.createElement("li");
+      addIcon(row, node);
+      row.title = node.title;
+      row.appendChild(document.createElement("span")).textContent = node.caption;
+      list.append(row);
+      const y = 50 + (i - (nodes.length - 2) / 2) * 18;
+      const path = document.createElementNS(svg.namespaceURI, "path");
+      path.setAttribute("d", `M0 50 C78 50 48 ${y} 100 ${y}`);
+      svg.append(path);
+    });
+    frame.hidden = false;
+  } else {
+    const edges = nodes.slice(1).map(b => ({a:nodes[0], b, weight:1, color:"#6487ab"}));
+    window.networkGraph(frame)(nodes, edges, point => {
+      document.getElementById("caption").textContent = point.title;
+    });
+  }
+  status.remove();
+}
+showLinks().catch(error => {status.textContent = "Could not load links"; console.error(error);});
+</script>

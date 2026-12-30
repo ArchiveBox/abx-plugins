@@ -9,6 +9,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 
 import pytest
@@ -70,10 +71,27 @@ class TestDNSWithChrome:
         """Clean up."""
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
-    def test_dns_records_captured(self, require_chrome_runtime):
+    @pytest.mark.parametrize("missing_helper", [False, True])
+    def test_dns_records_captured(self, require_chrome_runtime, missing_helper):
         """DNS hook should capture DNS records from a real URL."""
         test_url = TEST_URL
         snapshot_id = "test-dns-snapshot"
+        assert DNS_HOOK is not None, "DNS hook not found in plugin directory"
+        hook = DNS_HOOK
+        if missing_helper:
+            # Exercise a partial plugin installation without changing the source
+            # tree. Chrome and the listener must work even if diagnostics fail.
+            plugins = self.temp_dir / "plugins"
+            hook = plugins / "dns" / DNS_HOOK.relative_to(PLUGIN_DIR)
+            hook.parent.mkdir(parents=True)
+            for name in ("base", "chrome"):
+                (plugins / name).symlink_to(
+                    PLUGIN_DIR.parent / name,
+                    target_is_directory=True,
+                )
+            for name in ("config.json", "records.js"):
+                shutil.copy2(PLUGIN_DIR / name, plugins / "dns" / name)
+            shutil.copy2(DNS_HOOK, hook)
 
         with chrome_session(
             self.temp_dir,
@@ -89,7 +107,7 @@ class TestDNSWithChrome:
             dns_output = dns_dir / "dns.jsonl"
             result = start_process_and_wait_for_file(
                 [
-                    str(DNS_HOOK),
+                    str(hook),
                     f"--url={test_url}",
                     f"--snapshot-id={snapshot_id}",
                 ],
@@ -115,6 +133,7 @@ class TestDNSWithChrome:
             result.terminate()
             stdout, stderr = result.communicate(timeout=30)
 
+            assert result.returncode == 0, stderr
             assert "Traceback" not in stderr
 
             assert dns_output.exists(), "dns.jsonl not created"
@@ -163,6 +182,98 @@ class TestDNSWithChrome:
                 None,
             )
             assert archive_result.get("output_str") == expected_ip
+
+            if missing_helper:
+                assert all(row["type"] != "RESOLVERS" for row in records)
+                return
+
+            # Resolver observations describe this capture, never extra answers
+            # for the page or a replacement for the target IP in ArchiveResult.
+            metadata = [row for row in records if row["type"] == "RESOLVERS"]
+            assert len(metadata) == 1
+            assert not metadata[0].get("ip") and not metadata[0].get("hostname")
+            assert metadata[0]["ts"]
+            resolvers = metadata[0]["resolvers"]
+            assert [r["server"] for r in resolvers] == expected_nameservers
+            for resolver in resolvers:
+                assert resolver["scope"]
+                assert resolver.get("error") or resolver["query"] in {
+                    "whoami.akamai.net",
+                    "o-o.myaddr.l.google.com",
+                }
+                if resolver["server"] == "127.0.0.11":
+                    assert resolver["service"] == "Docker embedded DNS"
+                    assert resolver["scope"] == "Loopback"
+                # A forwarder may block these diagnostics or use multiple
+                # services. Every reported match must retain its DNS evidence.
+                assert isinstance(resolver["diagnostics"], list)
+                for match in resolver["diagnostics"]:
+                    assert (
+                        match["query"]
+                        == {
+                            "Cloudflare 1.1.1.1": "is-cf.help.every1dns.net",
+                            "Google Public DNS": "test.dns.google.com",
+                            "Quad9": "proto.on.quad9.net",
+                            "OpenDNS": "debug.opendns.com",
+                            "Control D": "verify.controld.com",
+                        }[match["service"]]
+                    )
+                    assert match["answer"]
+                    if match["service"] == "OpenDNS":
+                        assert match["answer"].startswith("server ")
+                    if match["service"] == "Cloudflare 1.1.1.1":
+                        assert match["answer"] == "target.every1dns.net"
+                        for marker in match.get("protocols", []):
+                            assert marker["protocol"] in {"doh", "dot"}
+                            assert (
+                                marker["query"]
+                                == f"is-{marker['protocol']}.help.every1dns.net"
+                            )
+                            assert marker["answer"] == match["answer"]
+                    if match["service"] == "Quad9":
+                        assert match["protocols"][0]["protocol"] == match["answer"]
+                if egress := resolver.get("egress"):
+                    address = ip_address(egress["ip"])
+                    for route in egress.get("routes", []):
+                        assert address in ip_network(route["prefix"])
+                        assert route["asn"] > 0
+                        assert route["source"] == "asn.cymru.com"
+
+            if expected_nameservers and any(
+                r.get("hostname") == "archivebox.io" and r.get("ip") for r in records
+            ):
+                check = metadata[0]["dnssec"]
+                assert check["hostname"] == "archivebox.io"
+                assert check["server"] == expected_nameservers[0]
+                assert check["type"] in {"A", "AAAA"}
+                assert check["ts"]
+                assert check["status"] in {
+                    "validated",
+                    "unsigned",
+                    "unverified",
+                    "unavailable",
+                    "incomplete",
+                }
+                if check["status"] == "validated":
+                    assert check["addresses"]
+                    assert "RRSIG" in check["answer"]
+                    assert "; fully validated" in check["answer"]
+
+            domains = metadata[0]["domains"]
+            hosts = [domain["hostname"] for domain in domains]
+            assert len(hosts) == len(set(hosts))
+            assert "archivebox.io" in hosts
+            primary = next(d for d in domains if d["hostname"] == "archivebox.io")
+            assert primary["ts"]
+            assert primary["zone"] == "archivebox.io"
+            zone = metadata[0]["zones"]["archivebox.io"]
+            assert {"NS", "SOA"} <= {row["type"] for row in zone["records"]}
+            for domain in domains:
+                for row in domain["records"]:
+                    assert row["name"] and row["value"]
+            if metadata[0].get("dnssec", {}).get("status") == "validated":
+                trace = metadata[0]["dnssec"]["trace"]
+                assert "DNSKEY" in trace and "RRSIG" in trace and "DS" in trace
 
 
 if __name__ == "__main__":

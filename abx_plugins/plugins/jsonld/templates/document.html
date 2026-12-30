@@ -1,0 +1,141 @@
+{% load core_tags static %}
+{% plugin_ui "base" "snapshot_head" %}
+{% if STATIC_EXPORT %}
+{% plugin_ui "jsonld" "static_threads" %}
+{% else %}
+<link rel="stylesheet" href="{% static 'jsonld/discussions.css' %}">
+{% endif %}
+{% if not standalone %}{% snapshot_results snapshot 'seo' as captures %}{% endif %}
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1c2837;background:var(--bg,#f3f5f8);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:8px;padding:10px 18px;background:white;border-bottom:1px solid #dfe5ed;font-size:14px}
+header a{margin-left:auto;font-size:13px}
+main{width:min(var(--width,940px),96%);margin:24px auto;border-radius:18px;background:white;padding:clamp(14px,3vw,30px);box-shadow:0 3px 18px #19345712}
+h1,h2,p{margin:0 0 16px}h1{line-height:1.17;font-size:clamp(26px,4vw,38px);letter-spacing:-.03em}
+small{color:#526678;font-size:14px}p,a{white-space:pre-line}a{color:var(--accent,#205f8a);text-decoration:none}a:hover{text-decoration:underline}
+details:not(.abx-post-replies){margin-top:16px;border-top:1px solid #dfe5ed;padding-top:12px}details:not(.abx-post-replies)>summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+img{width:100%;display:block;border-radius:12px;object-fit:contain;max-height:70vh}
+.split:has(>img){display:grid;gap:26px;grid-template-columns: minmax(0,var(--cover,32%)) minmax(0,1fr)}
+@media(max-width:600px){main{margin:10px auto}.split:has(>img){display:block}.split>img{max-height:310px;margin-bottom:18px}}
+@media(max-height:320px){body main.split:has(>img){display:grid;grid-template-columns:35% 1fr;gap:12px}main.split>img{max-height:85vh}main.split h1{font-size:22px}}
+/* Include the post's bottom margin when reporting its height to the snapshot. */
+body { display: flow-root; }
+</style>
+<header>{{ plugin_icon }}<strong>{{ title }}</strong><a id="json">View JSON</a></header>
+<main></main>
+<script>
+const post = document.querySelector("main");
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text != null) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+function safeLink(value, label) {
+  if (!URL.canParse(value) || !/^https?:$/.test(new URL(value).protocol)) return el("span",label);
+  const link = el("a", label || value);
+  link.href = value;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+function panel(title) {
+  const section = el("details");
+  section.append(el("summary",title));
+  return section;
+}
+function engagement(item) {
+  const stats = [];
+  const labels = {LikeAction:"♥ likes",VoteAction:"▲ points",ViewAction:"views",WatchAction:"views",ShareAction:"shares",DislikeAction:"dislikes",ReactAction:"reactions",DownloadAction:"downloads"};
+  for (const metric of [item.interactionStatistic].flat()) {
+    if (!metric) continue;
+    const type = String(metric.interactionType?.["@type"] || metric.interactionType).split("/").pop();
+    const value = metric.userInteractionCount ?? metric.description;
+    if (type === "ReactAction" && metric.name && value != null) {
+      stats.push(metric.name + " " + value.toLocaleString());
+    } else if (value != null && labels[type]) {
+      const label = Number(value) === 1 ? labels[type].replace(/s$/, "") : labels[type];
+      const icon = /^[♥▲] /.test(label) ? label.slice(0,2) : "";
+      stats.push(icon + value.toLocaleString() + " " + label.slice(icon.length));
+    }
+  }
+  for (const [key,one,many] of [["upvoteCount","upvote","upvotes"],["downvoteCount","downvote","downvotes"],["commentCount","reply","replies"]]) {
+    const value = item[key];
+    if (value == null || (key === "commentCount" && !Number(value))) continue;
+    stats.push(value.toLocaleString()+" "+(Number(value) === 1 ? one : many));
+  }
+  return stats.join(" · ");
+}
+async function comments(value, parent, commentCount) {
+  if (!value || (Array.isArray(value) && !value.length)) return;
+  // Reserve the original position even if a viewer draws more posts while
+  // the shared renderer loads. The JSON is already local to this viewer.
+  const container = el("div", null, "abx-posts snapshot-card");
+  parent.append(container);
+  const modules = window.archiveboxThreadModules || {};
+  const [{post}, {preview}] = await Promise.all([
+    import(modules.posts || "{% static 'jsonld/posts.js' %}"),
+    import(modules.discussions || "{% static 'jsonld/discussions.js' %}"),
+  ]);
+  const panel = preview(post({comment:value, commentCount}), "{{ snapshot.url|escapejs }}", null, {},true);
+  if (panel) {
+    panel.open = true;
+    container.append(panel);
+  }
+}
+
+function savedFile(filename) {
+  // Preview URLs include a query string. Resolve sibling files against
+  // the archived JSON itself, never a URL supplied by the original page.
+  const url = new URL("{{ output_path|escapejs }}", location.href);
+  return new URL(filename + "?raw=1", url).href;
+}
+
+async function render(draw) {
+  const output = new URL("{{ output_path|escapejs }}",location.href);
+  output.searchParams.delete("preview");
+  output.searchParams.delete("titlebar");
+  {% if not STATIC_EXPORT %}output.searchParams.set("raw","1");{% endif %}
+  document.getElementById("json").href = output;
+  const records = JSON.parse(document.getElementById("thread-records")?.textContent || "null");
+  const read = async (url, path) => {
+    {% if not STATIC_EXPORT %}
+    if (!records) {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(response.status);
+      return response.json();
+    }
+    {% endif %}
+    if (!records || !(path in records)) throw new Error("Missing metadata");
+    return records[path];
+  };
+  try {
+    const result = await read(output, "{{ output_path_raw|escapejs }}");
+    if (Array.isArray(result) || !result || typeof result !== "object") return await draw(result, {});
+    const files = [{% for capture in captures %}{% if capture.plugin == "seo" %}{% for path in capture.output_files %}"{{ path|escapejs }}",{% endfor %}{% endif %}{% endfor %}];
+    const metadata = files.find(file => ["Article.jsonld","WebPage.jsonld"].includes(file));
+    const data = metadata ? await read(new URL("../seo/"+metadata+"?raw=1",output),"seo/"+metadata).catch(()=>null) || {} : {};
+    // Resolve only the JSON pointers emitted by the capture hooks. A page's
+    // own isBasedOn property must never trigger a network request.
+    let source;
+    const ref = result?.isBasedOn;
+    if (typeof ref === "string" && /^\.\.\/jsonld\/graph\.jsonld#\/\d+(?:\/(?:@graph|\d+))*$/.test(ref)) {
+      const graph = await read(new URL("../jsonld/graph.jsonld?raw=1",output),"jsonld/graph.jsonld").catch(()=>null);
+      source = ref.split("#/")[1].split("/").reduce((item,key)=>item?.[key],graph);
+
+    }
+    const featured = files.find(file=>/^featured-image\.[a-z0-9]+$/i.test(file));
+    let image;
+    if (featured) {
+      image = el("img");
+      image.alt = data.image?.caption || "";
+      image.src = new URL("../seo/"+featured+"?raw=1",output);
+      image.onerror = ()=>image.remove();
+    }
+    await draw({...source,...result},data,image);
+  } catch {
+    post.textContent = "Content unavailable";
+  }
+}
+</script>
+{% include "includes/preview_height.html" %}

@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "dns",
   "title": "DNS",
   "description": "Record DNS activity observed while loading the page in Chrome.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "output_size": "750 B",
     "error_rate": "0%"
@@ -12,7 +9,6 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/x-ndjson"
   ],
@@ -36,6 +32,9 @@
   },
   "category": "metadata",
   "display_order": 80,
+  "snapshot_files": true,
   "snapshot_output_group": "metadata",
+  "snapshot_output_order": 1,
+  "default_output_path": "dns.jsonl",
   "output_str_type": "text"
 }

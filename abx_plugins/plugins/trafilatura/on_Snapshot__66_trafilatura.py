@@ -13,12 +13,12 @@ from pathlib import Path
 
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     find_article_html_source,
     load_config,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config()
@@ -152,7 +152,12 @@ def run_trafilatura(
     for fmt in formats:
         if fmt not in outputs:
             return False, f"trafilatura returned no format={fmt} output"
+    # Validate every requested format before replacing the previous capture.
+    for fmt in formats:
         write_text_atomic(OUTPUT_DIR / FORMAT_TO_FILE[fmt], outputs[fmt] or "")
+    for fmt, filename in FORMAT_TO_FILE.items():
+        if fmt not in formats:
+            (OUTPUT_DIR / filename).unlink(missing_ok=True)
     return True, ""
 
 
@@ -192,7 +197,7 @@ def main() -> None:
             emit_archive_result_record("skipped", "TRAFILATURA_ENABLED=False")
             sys.exit(0)
 
-        print("Trafilatura extraction started", flush=True)
+        print("Trafilatura extraction started", file=sys.stderr, flush=True)
         status, output = extract_trafilatura(args.url, config.TRAFILATURA_BINARY)
 
         if status == "failed":

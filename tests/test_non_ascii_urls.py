@@ -149,6 +149,23 @@ def test_favicon_fetches_non_ascii_page_and_icon_urls(tmp_path, httpserver):
         "type": "ArchiveResult",
         "status": "succeeded",
         "output_str": "favicon/favicon.ico",
+        "output_json": {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "ImageObject",
+                    "name": "thumbnail",
+                    "position": 5,
+                    "contentUrl": "favicon.ico",
+                },
+                {
+                    "@type": "ImageObject",
+                    "name": "list_icon",
+                    "position": 0,
+                    "contentUrl": "favicon.ico",
+                },
+            ],
+        },
     }, result.stdout + result.stderr
     assert (tmp_path / "favicon" / "favicon.ico").read_bytes() == TEST_ICON_BYTES
     assert [request.environ["REQUEST_URI"] for request, _ in httpserver.log] == [
@@ -169,7 +186,7 @@ def test_rss_importer_fetches_non_ascii_feed_url(tmp_path, httpserver):
         "settings": {"IMPORTER_RSS_URL": httpserver.url_for("/flux/über.xml")},
     }
     result = subprocess.run(
-        [str(PLUGINS_DIR / "importer_rss" / "importer.py")],
+        [str(PLUGINS_DIR / "importer_rss" / "commands" / "import.py")],
         input=json.dumps(request),
         cwd=tmp_path,
         env=os.environ.copy(),
@@ -312,7 +329,7 @@ def test_rss_importer_sends_url_credentials(tmp_path, httpserver, credentials):
         },
     }
     result = subprocess.run(
-        [str(PLUGINS_DIR / "importer_rss" / "importer.py")],
+        [str(PLUGINS_DIR / "importer_rss" / "commands" / "import.py")],
         input=json.dumps(request),
         cwd=tmp_path,
         env=os.environ.copy(),
@@ -386,6 +403,18 @@ def test_wget_reports_non_ascii_output_and_sends_credentials(
         "type": "ArchiveResult",
         "status": "succeeded",
         "output_str": saved,
+        "output_json": {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": "MediaObject",
+                    "name": "html",
+                    "position": 2,
+                    "contentUrl": saved.removeprefix("wget/"),
+                    "encodingFormat": "text/html",
+                },
+            ],
+        },
     }, result.stdout + result.stderr
     assert "Grüße" in (tmp_path / saved).read_text(encoding="utf-8")
     assert {request.environ["REQUEST_URI"] for request, _ in httpserver.log} == {

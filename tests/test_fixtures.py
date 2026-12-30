@@ -225,7 +225,28 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     assert len(assignments) == len({path for path, _, _ in assignments})
     assert len(matrix) < len(expected)
     assert all(1 <= len(item["paths"]) <= 8 for item in matrix)
-    assert all(item["workers"] in (0, 2) for item in matrix)
+    durations = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())[
+        "seconds"
+    ]
+    if platform == "linux":
+        for item in matrix:
+            if len(item["paths"]) > 1:
+                assert sum(durations[path] for path in item["paths"]) <= 90
+    for item in matrix:
+        if any(
+            "# ci-workers: 1" in (REPO_ROOT / path).read_text().splitlines()[:5]
+            for path in item["paths"]
+        ):
+            assert item["workers"] == 0
+        elif (
+            platform == "linux"
+            and not item.get("local")
+            and item["path"] in ordinary_paths
+            and durations.get(item["path"], 0) >= 240
+        ):
+            assert item["workers"] == 3
+        else:
+            assert item["workers"] in (0, 2)
     assert all(
         item["workers"] == 0
         for item in matrix
@@ -637,9 +658,61 @@ ensure_chromium_and_puppeteer_installed = pytest.fixture(scope="session")(
 )
 
 
+def skip_if_claude_out_of_credits(*errors: str) -> None:
+    # Match only the API and CLI credit messages on failed calls. Other billing,
+    # authentication and rate-limit errors still need the original assertions.
+    for error in errors:
+        message = error.lower()
+        if (
+            "your credit balance is too low to access the anthropic api" in message
+            or "credit balance is too low · add funds:" in message
+            or "credit balance too low" in message
+        ):
+            # A skipped test exits successfully, so the JUnit failure classifier
+            # cannot surface it. Keep provider output and credentials out of logs.
+            print("::warning::Claude credits exhausted. Live test skipped.")
+            pytest.skip("Claude credits exhausted")
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Your credit balance is too low to access the Anthropic API.",
+        "Credit balance is too low · Add funds: clau.de/add-funds",
+        "Credit balance too low · Add funds: https://platform.claude.com/spending/billing",
+    ],
+)
+def test_claude_credit_errors_skip_live_tests(message, capsys):
+    with pytest.raises(pytest.skip.Exception, match="Claude credits exhausted"):
+        skip_if_claude_out_of_credits(message)
+    assert "::warning::Claude credits exhausted" in capsys.readouterr().out
+
+
+def test_claude_authentication_errors_do_not_skip_live_tests():
+    try:
+        skip_if_claude_out_of_credits(
+            "API error: authentication_error: invalid x-api-key",
+        )
+    except pytest.skip.Exception:
+        pytest.fail("Invalid credentials must fail the integration test")
+
+
 @pytest.fixture(scope="session")
-def installed_claude_code_prereqs(tmp_path_factory):
+def installed_claude_code_prereqs(request):
     """Install Claude Code once without changing the pytest process environment."""
+    # Check for credentials before installing the CLI. A configured CLI must
+    # actually run to distinguish a rejected credential from exhausted credits.
+    if not (
+        os.environ.get("ANTHROPIC_API_KEY", "").strip()
+        or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
+    ):
+        pytest.skip("Claude Code requires ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN")
+
+    return request.getfixturevalue("installed_claude_code_cli")
+
+
+@pytest.fixture(scope="session")
+def installed_claude_code_cli(tmp_path_factory):
     from abxpkg import BinProvider
     from abx_plugins.plugins.base.utils import load_required_binary_from_config
 
@@ -683,17 +756,8 @@ def installed_claude_code_prereqs(tmp_path_factory):
     )
     exec_env["CLAUDECODE_BINARY"] = claude_bin
 
-    # Check auth. Claude Code accepts both API-key auth and the OAuth token used
-    # by the official action; plugin tests should exercise either real path.
-    api_key = exec_env.get("ANTHROPIC_API_KEY", "")
-    oauth_token = exec_env.get("CLAUDE_CODE_OAUTH_TOKEN", "")
-    if not api_key and not oauth_token:
-        raise AssertionError(
-            "ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN not set. Claude Code "
-            "integration tests require real Claude Code auth.",
-        )
-
-    # Smoke-test the exact environment that dependent tests will receive.
+    # The provider's environment belongs to the CLI subprocess. The Claude
+    # hook also builds it on invocation, after the other fixtures have run.
     result = subprocess.run(
         [claude_bin, "--version"],
         capture_output=True,
@@ -706,7 +770,34 @@ def installed_claude_code_prereqs(tmp_path_factory):
             f"'claude --version' failed (rc={result.returncode}): {result.stderr}",
         )
 
-    return claude_bin, exec_env
+    # A session-wide copy of PATH and NODE_PATH replaces Chrome's Puppeteer
+    # installation when Claude was installed first. Replaying HOME and CRAWL_DIR
+    # also undoes per-test isolation. Share only the Claude settings.
+    return claude_bin, {
+        "CLAUDECODE_BINARY": claude_bin,
+        "CLAUDECODE_ENABLED": env["CLAUDECODE_ENABLED"],
+    }
+
+
+def test_claude_code_keeps_chrome_module_paths(
+    installed_claude_code_cli,
+    ensure_chrome_test_prereqs,
+    isolated_test_env,
+):
+    # Cleanup installs Claude before Chrome and invokes both in the same test.
+    # Checking the CLI and loading Puppeteer need no paid API call.
+    claude_bin, overrides = installed_claude_code_cli
+    env = {**os.environ, **overrides}
+    subprocess.run([claude_bin, "--version"], check=True, env=env)
+    subprocess.run(
+        [env["NODE_BINARY"], "-p", "require.resolve('puppeteer')"],
+        check=True,
+        env=env,
+    )
+    for key in ("PATH", "NODE_PATH", "NODE_MODULES_DIR", "PNPM_HOME"):
+        assert env[key] == os.environ[key]
+    assert Path(env["HOME"]) == isolated_test_env["home"]
+    assert Path(env["CRAWL_DIR"]) == isolated_test_env["crawl"]
 
 
 @pytest.fixture
@@ -733,10 +824,7 @@ def ensure_anthropic_api_key():
 
     Used by plugins that call the Anthropic API directly (e.g. claudechrome).
     """
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     if not api_key:
-        raise AssertionError(
-            "ANTHROPIC_API_KEY not set.  Integration tests that call the "
-            "Anthropic API require a valid API key.",
-        )
+        pytest.skip("Anthropic API requires ANTHROPIC_API_KEY")
     return api_key

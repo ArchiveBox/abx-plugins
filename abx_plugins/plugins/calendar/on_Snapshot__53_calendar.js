@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const fs = require("fs");
@@ -158,6 +158,7 @@ async function main() {
     temporary = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), "abx-calendar-"),
     );
+    let restricted = false;
     const downloads = [],
       events = [],
       names = [];
@@ -172,11 +173,11 @@ async function main() {
           timeoutMs: remaining(),
         });
       } catch (error) {
-        if (/HTTP (401|403)\b/.test(error.message) && candidates.size === 1)
-          return result(
-            "skipped",
-            "Calendar access requires an authorized persona",
-          );
+        // A private feed can appear alongside public invitations.
+        if (/HTTP (401|403)\b/.test(error.message)) {
+          restricted = true;
+          continue;
+        }
         throw error;
       }
       const data = await fs.promises.readFile(filePath, "utf8");
@@ -234,12 +235,15 @@ async function main() {
         filePath,
         suggestedFilename:
           String(name)
+            // oxlint-disable-next-line no-control-regex -- Strip control bytes from filenames.
             .replace(/[\\/\x00-\x1f]/g, "_")
             .slice(0, 120) + ".ics",
       });
     }
     if (!downloads.length)
-      return result("noresults", "No calendar feed or ICS invitation");
+      return result("noresults", restricted
+        ? "Calendar access requires an authorized persona"
+        : "No calendar feed or ICS invitation");
     const output = path.join(snapshot, "calendar");
     const title =
       names.length === 1 ? names[0] : discovered.title || "Saved calendars";
@@ -248,24 +252,20 @@ async function main() {
     });
     manifest.event_count = events.length;
     manifest.events = events.sort((a, b) => a.start.localeCompare(b.start));
-    await fs.promises.copyFile(
-      path.join(__dirname, "vendor/ical.cjs"),
-      path.join(output, "ical.js"),
-    );
-    await fs.promises.copyFile(
-      path.join(__dirname, "vendor/LICENSE"),
-      path.join(output, "ICAL-LICENSE.txt"),
-    );
+    // Copy the viewer bytes without libuv's ownership-preserving fchown.
+    for (const [source, target] of [["ical.cjs", "ical.js"], ["LICENSE", "ICAL-LICENSE.txt"]]) {
+      writeFileAtomic(path.join(output, target), await fs.promises.readFile(path.join(__dirname, "vendor", source)));
+    }
     writeFileAtomic(
       path.join(output, "downloads.json"),
       JSON.stringify(manifest, null, 2),
     );
-    result("succeeded", "calendar/downloads.json");
   } finally {
     if (temporary)
       await fs.promises.rm(temporary, { recursive: true, force: true });
     await browser.disconnect();
   }
+  result("succeeded", "calendar/downloads.json");
 }
 main().catch((error) => {
   result("failed", error.message);

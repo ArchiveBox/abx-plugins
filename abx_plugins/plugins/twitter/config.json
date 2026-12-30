@@ -1,40 +1,32 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "twitter",
   "title": "X (Twitter)",
-  "description": "Save X (Twitter) posts, reply chains and engagement from archived pages as JSON-LD.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__55_twitter": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "x.com",
-        "twitter.com"
-      ],
-      "noresults": "No matching twitter URL"
-    }
-  },
+  "description": "Save X (Twitter) posts, reply chains and engagement from archived pages and optional saved responses as JSON-LD.",
+  "urls": [
+    "https://*.x.com/*",
+    "https://*.twitter.com/*"
+  ],
+  "hooks": {"twitter": {"run": "all"}},
   "required_plugins": [
-    "dom",
-    "seo"
+    "dom"
   ],
   "output_mimetypes": [
     "application/ld+json",
-    "application/json"
+    "application/json",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif"
   ],
   "properties": {
     "TWITTER_ENABLED": {
       "type": "boolean",
       "default": true,
-      "description": "Save X (Twitter) posts, reply chains and engagement from archived pages as JSON-LD."
+      "description": "Save X (Twitter) posts, reply chains and engagement from archived pages and optional saved responses as JSON-LD."
     }
   },
   "category": "text",
   "display_order": 252,
-  "required_binaries": [],
-  "snapshot_display_name": "X (Twitter)",
   "snapshot_output_group": "article_text",
-  "default_output_path": "twitter.json"
+  "default_output_path": "SocialMediaPosting.jsonld"
 }

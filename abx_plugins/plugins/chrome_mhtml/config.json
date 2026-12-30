@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "chrome_mhtml",
   "title": "Chrome MHTML",
   "description": "Save a browser-generated MHTML snapshot of the rendered page.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "2.5 s",
     "output_size": "960 KB",
@@ -13,7 +10,6 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "multipart/related",
     "message/rfc822"
@@ -40,5 +36,8 @@
   "display_order": 70,
   "snapshot_output_group": "html",
   "snapshot_output_order": 2,
-  "archive_result_aliases": ["chrome_extension_mhtml"]
+  "archive_result_aliases": ["chrome_extension_mhtml"],
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "initial_preview", "position": 1}
+  ]
 }

@@ -1,0 +1,85 @@
+{
+  "name": "whosampled",
+  "title": "WhoSampled",
+  "description": "Find the original tracks a song samples and who recorded them.\nSends audio/metadata to 3rd party service to look up music.",
+  "category": "metadata",
+  "display_order": 92,
+  "required_plugins": ["chrome"],
+  "required_binaries": [
+    {
+      "name": "{FFPROBE_BINARY}",
+      "binproviders": "env,apt,brew",
+      "min_version": null,
+      "overrides": {
+        "apt": {
+          "install_args": [
+            "ffmpeg"
+          ]
+        },
+        "brew": {
+          "install_args": [
+            "ffmpeg"
+          ]
+        }
+      }
+    },
+    {
+      "name": "node-html-parser",
+      "binproviders": "env,pnpm",
+      "min_version": "9.0.23",
+      "min_release_age": 4,
+      "postinstall_scripts": false,
+      "overrides": {
+        "env": {
+          "library_names": [
+            "node-html-parser"
+          ]
+        },
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser",
+          "install_args": [
+            "node-html-parser@9.0.23"
+          ],
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/node-html-parser/node_modules/node-html-parser/dist/index.cjs",
+          "version": "9.0.23",
+          "min_release_age": 4
+        }
+      }
+    }
+  ],
+  "snapshot_output_group": "metadata",
+  "output_mimetypes": [
+    "application/json"
+  ],
+  "default_output_path": "whosampled.json",
+  "properties": {
+    "WHOSAMPLED_ENABLED": {
+      "type": "boolean",
+      "default": false,
+      "description": "Look up samples on saved WhoSampled pages or use track metadata from recordings 30 seconds to 30 minutes long.\nSends audio/metadata to 3rd party service to look up music."
+    },
+    "WHOSAMPLED_TIMEOUT": {
+      "type": "integer",
+      "default": 1800,
+      "minimum": 5,
+      "description": "WhoSampled timeout in seconds."
+    },
+    "TUNEMYMUSIC_API_KEY": {
+      "type": "string",
+      "default": "",
+      "x-sensitive": true,
+      "description": "Create a TuneMyMusic transfer link for identified tracks and samples."
+    },
+    "FFPROBE_BINARY": {
+      "type": "string",
+      "default": "ffprobe",
+      "description": "Path to ffprobe for reading media tags and duration."
+    }
+  },
+  "hooks": {
+    "whosampled": {
+      "after": ["shazam/Snapshot/shazam"],
+      "run": "all"
+    }
+  }
+}

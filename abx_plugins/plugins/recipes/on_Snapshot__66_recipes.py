@@ -43,10 +43,12 @@ def recipe_output(recipe, source):
         if recipe.get(key)
     }
     # A site scraper may correct, split or reorder steps. Only reference the
-    # archived graph when replay will produce exactly the same checklist.
+    # archived graph as provenance for exactly the same checklist.
     try:
-        blocks = json.loads(source.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        if source.is_symlink() or source.stat().st_size > 8 * 1024 * 1024:
+            return result
+        blocks = json.loads(source.read_bytes())
+    except (OSError, ValueError, RecursionError):
         return result
     if not isinstance(blocks, list):
         return result
@@ -62,7 +64,7 @@ def recipe_output(recipe, source):
             != result["instructions_list"]
         ):
             continue
-        result["isBasedOn"] = f"../seo/jsonld.json#/{index}"
+        result["isBasedOn"] = f"../jsonld/graph.jsonld#/{index}"
         for key in ("title", "ingredients", "instructions_list"):
             del result[key]
         if node.get("description") == result.get("description"):
@@ -122,7 +124,36 @@ def main(url: str):
         and recipe.get("instructions_list")
     ):
         return emit_archive_result_record("noresults", "No complete recipe")
-    recipe = recipe_output(recipe, output.parent / "seo/jsonld.json")
+    # The native viewer can reuse a pointer, but independent readers need
+    # a complete recipe even if no embedded page graph was captured.
+    document = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "url": url,
+        "name": recipe["title"],
+        "recipeIngredient": recipe["ingredients"],
+        "recipeInstructions": [
+            {"@type": "HowToStep", "text": text} for text in recipe["instructions_list"]
+        ],
+    }
+    for key, field in (
+        ("description", "description"),
+        ("image", "image"),
+        ("yields", "recipeYield"),
+        ("prep_time", "prepTime"),
+        ("cook_time", "cookTime"),
+        ("total_time", "totalTime"),
+    ):
+        if value := recipe.get(key):
+            if key.endswith("_time"):
+                if not isinstance(value, int):
+                    continue
+                value = f"PT{value}M"
+            document[field] = value
+    if recipe.get("author"):
+        document["author"] = {"@type": "Person", "name": recipe["author"]}
+    write_text_atomic(Path("Recipe.jsonld"), json.dumps(document, ensure_ascii=False))
+    recipe = recipe_output(recipe, output.parent / "jsonld/graph.jsonld")
     write_text_atomic(
         Path("recipes.json"),
         json.dumps(recipe, ensure_ascii=False, indent=2),

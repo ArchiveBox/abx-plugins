@@ -1,0 +1,9 @@
+{
+  "name": "discussions",
+  "title": "Discussions",
+  "description": "Read saved posts, threaded replies and reactions from forums and social networks.",
+  "category": "utilities",
+  "display_order": 1080,
+  "previewers": {"discussions":["SocialMediaPosting.jsonld", "DiscussionForumPosting.jsonld", "Question.jsonld", "Review.jsonld"]},
+  "x-auto-run": false
+}

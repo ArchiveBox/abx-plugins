@@ -4,7 +4,7 @@ Integration tests for wget plugin
 Tests verify:
 1. Validate hook checks for wget binary
 2. Verify deps with abxpkg
-3. Config options work (WGET_ENABLED, WGET_SAVE_WARC, etc.)
+3. Config options work (WGET_ENABLED, WGET_WARC_ENABLED, etc.)
 4. Extraction works against real example.com
 5. Output files contain actual page content
 6. Skip cases work (WGET_ENABLED=False, staticfile present)
@@ -234,17 +234,21 @@ def test_config_save_wget_false_skips():
         assert result_json["output_str"] == "WGET_ENABLED=False", result_json
 
 
-def test_config_save_warc(local_example_url):
-    """Test that WGET_SAVE_WARC=True creates WARC files."""
+@pytest.mark.parametrize(
+    "key,enabled",
+    [("WGET_WARC_ENABLED", True), ("WGET_SAVE_WARC", False)],
+)
+def test_config_save_warc(local_example_url, key, enabled):
+    """Test that WGET_WARC_ENABLED=True creates WARC files."""
 
     install_required_binary_from_config(PLUGIN_DIR, "wget")
 
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir = Path(tmpdir)
 
-        # Set WGET_SAVE_WARC=True explicitly
         env = os.environ.copy()
-        env["WGET_SAVE_WARC"] = "True"
+        env.pop("WGET_WARC_ENABLED", None)
+        env[key] = str(enabled)
         env["SNAP_DIR"] = str(tmpdir)
 
         result = subprocess.run(
@@ -268,14 +272,29 @@ def test_config_save_warc(local_example_url):
             "type": "ArchiveResult",
             "status": "succeeded",
             "output_str": result_json["output_str"],
+            "output_json": {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "MediaObject",
+                        "name": "html",
+                        "position": 2,
+                        "contentUrl": result_json["output_str"].removeprefix("wget/"),
+                        "encodingFormat": "text/html",
+                    },
+                ],
+            },
         }, result_json
         assert result_json["output_str"].startswith("wget/"), result_json
         assert (tmpdir / result_json["output_str"]).is_file(), result_json
 
         warc_dir = tmpdir / "wget" / "warc"
+        if not enabled:
+            assert not any(path.is_file() for path in warc_dir.rglob("*"))
+            return
         assert warc_dir.is_dir(), "WARC output directory was not created"
         warc_files = [f for f in warc_dir.rglob("*") if f.is_file()]
-        assert warc_files, "WARC file not created when WGET_SAVE_WARC=True"
+        assert warc_files, "WARC file not created when WGET_WARC_ENABLED=True"
         assert any(f.suffix == ".gz" and f.stat().st_size > 0 for f in warc_files), (
             f"Expected a non-empty compressed WARC file, got: {warc_files}"
         )

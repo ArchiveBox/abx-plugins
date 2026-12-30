@@ -18,12 +18,12 @@ from pathlib import Path
 from abx_plugins.plugins.base.utils import (
     load_config,
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     write_text_atomic,
     find_article_html_source,
     preserve_article_image_dimensions,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 # The shebang provisions Defuddle. Parsing saved HTML needs neither the
@@ -42,7 +42,8 @@ _PARSER_API_SCRIPT = r"""
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import {Defuddle} from 'defuddle/node';
-const {parseHTML} = createRequire(import.meta.resolve('defuddle/node'))('linkedom');
+// Use the hook's NODE_PATH for the declared package. ESM import ignores it.
+const {parseHTML} = createRequire(import.meta.url)('linkedom');
 const {document} = parseHTML(fs.readFileSync(process.argv[1], 'utf8'));
 // Saved linkedom documents have no URL. Give the parser the original address
 // so its own resolver preserves relative links, base elements and fragments.
@@ -82,7 +83,7 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
             if "--json" not in cmd and "-j" not in cmd:
                 cmd.append("--json")
         else:
-            node = shutil.which(os.path.expanduser(os.getenv("NODE_BINARY") or "node"))
+            node = shutil.which(os.path.expanduser(config.NODE_BINARY))
             if not node:
                 raise RuntimeError("Node.js is unavailable for captured HTML parsing")
             # The CLI cannot disable small-image removal, which treats percentage
@@ -168,7 +169,15 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
             title = " ".join(str(parsed.get("title") or "").split())
             markdown = (f"# {title}\n\n" if title else "") + parsed["contentMarkdown"]
             write_text_atomic(output_dir / MARKDOWN_FILE, markdown)
+        else:
+            (output_dir / MARKDOWN_FILE).unlink(missing_ok=True)
         write_text_atomic(output_dir / METADATA_FILE, json.dumps(metadata, indent=2))
+        from abx_plugins.plugins.jsonld import article_document
+
+        write_text_atomic(
+            output_dir / "Article.jsonld",
+            json.dumps(article_document(url, metadata), ensure_ascii=False),
+        )
 
         return "succeeded", f"{PLUGIN_DIR}/{HTML_FILE}"
     except subprocess.TimeoutExpired:
@@ -191,7 +200,7 @@ def main():
             sys.exit(0)
 
         binary = shutil.which(config.DEFUDDLE_BINARY) or config.DEFUDDLE_BINARY
-        print("Defuddle extraction started", flush=True)
+        print("Defuddle extraction started", file=sys.stderr, flush=True)
         status, output = extract_defuddle(args.url, binary)
         if status == "failed":
             print(f"ERROR: {output}", file=sys.stderr)

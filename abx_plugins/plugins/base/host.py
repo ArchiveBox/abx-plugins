@@ -1,18 +1,23 @@
 """Interfaces supplied by a host to optional plugin web integrations."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime
 from typing import Any, Protocol
 
 
 class Host(Protocol):
+    def public_domain_favicon(self, domain: str) -> tuple[bytes, str] | None: ...
+
+    def domain_favicon_files(self, domain: str) -> Iterator[tuple[bytes, str]]: ...
+
     def domain_favicons(
         self,
         request: Any,
         domains: list[str],
         *,
         preferred: dict[str, str] | None = None,
-    ) -> dict[str, str]: ...
+        fallbacks: bool = False,
+    ) -> dict[str, str] | dict[str, list[str]]: ...
 
     def download_reporters(
         self,
@@ -49,46 +54,57 @@ class Host(Protocol):
         limit: int = 256,
     ) -> dict[str, Any]: ...
 
+    def storage_domain(self, request: Any) -> str: ...
+
     def group_domains(self, request: Any, hosts: list[str]) -> dict[str, str]: ...
+
+    def can_view_snapshots(self, request: Any) -> bool: ...
+
+    def collection_matches(
+        self,
+        request: Any,
+        *,
+        query: str,
+        ids: list[str],
+        domains: list[str],
+    ) -> list[str]: ...
 
     def outlink_records(
         self,
         request: Any,
         *,
-        after: str | None = None,
-        limit: int = 32,
-    ) -> dict[str, Any]: ...
+        ids: list[str],
+    ) -> list[dict[str, Any]]: ...
+
+    def snapshot_output_files(
+        self,
+        request: Any,
+        *,
+        ids: list[str],
+        paths: tuple[str, ...],
+    ) -> dict[str, tuple[str, bytes]]: ...
 
     def collection_records(
         self,
         request: Any,
         *,
         after: str | None = None,
-        limit: int = 512,
+        limit: int = 1024,
+        root: str | None = None,
+        urls: tuple[str, ...] = (),
+        domain: str | None = None,
+        indexed: bool = False,
+        url_plugins: tuple[str, ...] = (),
+        outputs: tuple[str, ...] = (),
+        connected: bool = False,
     ) -> dict[str, Any]: ...
 
     def domain_records(
         self,
         request: Any,
         *,
-        cursor: Any = None,
-        limit: int = 16,
-    ) -> dict[str, Any]: ...
-
-    def snapshot_records(
-        self,
-        request: Any,
-        *,
-        domain: str,
-        after: str | None = None,
-        limit: int = 16,
-    ) -> dict[str, Any]: ...
-
-    def resolve_snapshot_urls(
-        self,
-        request: Any,
-        urls: list[str],
-    ) -> dict[str, str]: ...
+        exclude_url: Callable[[str], bool] | None = None,
+    ) -> tuple[Iterator[tuple[str, str, int]], Iterator[tuple[str, str, str]]]: ...
 
     def group_snapshot_urls(
         self,
@@ -124,6 +140,22 @@ class Host(Protocol):
     def websocket_request(self, scope: dict[str, Any]) -> Any: ...
 
     def browser_sources(self) -> dict[str, Any]: ...
+
+    def open_persona_browser(self, name: str) -> None: ...
+
+    def save_plugin_config(
+        self,
+        request: Any,
+        plugin: str,
+        values: dict[str, Any],
+    ) -> None: ...
+
+    @staticmethod
+    def recent_hook_starts(
+        seconds: int,
+        *,
+        persona_setting: str | None = None,
+    ) -> list[tuple[Any, ...]]: ...
 
     def browser_binding(
         self,

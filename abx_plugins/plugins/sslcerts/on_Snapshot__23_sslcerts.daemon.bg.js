@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -29,6 +29,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitProcessReady,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -39,7 +40,6 @@ const {
   waitForNavigationComplete,
 } = require("../chrome/chrome_utils.js");
 
-const PLUGIN_NAME = "sslcerts";
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
@@ -52,12 +52,11 @@ const OUTPUT_FILE = "sslcerts.jsonl";
 const CHROME_SESSION_DIR = "../chrome";
 
 let browser = null;
-let page = null;
 let sslCaptured = false;
 let shuttingDown = false;
 let sslIssuer = null;
-const seenCertificates = new Set();
-let certCount = 0;
+let certificateWrite = null;
+let writeError = null;
 let lastProgressLine = "";
 
 function emitProgress(line) {
@@ -265,27 +264,19 @@ async function setupListener(url) {
     ) {
       return;
     }
-    const sanList = Array.isArray(record.subjectAlternativeNames)
-      ? record.subjectAlternativeNames
-      : [];
-    const certKey = JSON.stringify([
-      resolvedHost,
-      record.protocol || "",
-      record.subjectName || "",
-      record.issuer || "",
-      record.validFrom || "",
-      record.validTo || "",
-      ...sanList,
-    ]);
-    if (seenCertificates.has(certKey)) {
-      return;
-    }
-    seenCertificates.add(certKey);
-    certCount += 1;
     sslCaptured = true;
     sslIssuer = record.issuer || record.subjectName || sslIssuer;
-    emitProgress(`${certCount} SSL certificate${certCount === 1 ? "" : "s"}`);
+    emitProgress("1 SSL certificate");
 
+    // Shutdown may interrupt the asynchronous certificate chain fetch.
+    // Retain its promise until all files and the JSONL record are published.
+    certificateWrite = saveCertificate(record, resolvedUrl).catch((error) => {
+      writeError = error;
+    });
+    await certificateWrite;
+  };
+
+  async function saveCertificate(record, resolvedUrl) {
     if (
       resolvedUrl.startsWith("https://") &&
       !record.chainError &&
@@ -336,7 +327,7 @@ async function setupListener(url) {
     }
 
     fs.appendFileSync(outputPath, JSON.stringify(record) + "\n");
-  };
+  }
 
   page.on("response", async (response) => {
     try {
@@ -493,7 +484,7 @@ async function setupListener(url) {
             sslInfo.certificateNetworkError =
               certificateSecurityState.certificateNetworkError;
           }
-          await writeSslRecord(sslInfo, url);
+          await writeSslRecord(sslInfo, page.url());
         } catch (error) {
           // Ignore errors
         }
@@ -530,11 +521,16 @@ function responseHostFromUrl(url) {
 
 async function handleShutdown(signal) {
   console.error(`\nReceived ${signal}, emitting final results...`);
+  await certificateWrite;
+  let exitCode = 0;
   // The runner stops listeners even after navigation fails. A clean listener
   // shutdown is not evidence that Chrome captured a certificate.
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const navigationPath = path.join(CHROME_SESSION_DIR, "navigation.json");
-  if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
+  if (writeError) {
+    exitCode = 1;
+    await emitResult("failed", writeError.message);
+  } else if (fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0) {
     await emitResult("succeeded");
   } else {
     let navigationError = "";
@@ -545,6 +541,7 @@ async function handleShutdown(signal) {
         navigationError = `Invalid navigation state: ${error.message}`;
       }
     }
+    if (navigationError) exitCode = 1;
     await emitResult(
       navigationError ? "failed" : "noresults",
       navigationError || "No SSL certificate captured"
@@ -555,7 +552,7 @@ async function handleShutdown(signal) {
       browser.disconnect();
     } catch (e) {}
   }
-  process.exit(0);
+  process.exit(exitCode);
 }
 
 async function main() {
@@ -568,14 +565,12 @@ async function main() {
   }
 
   if (!getEnvBool("SSLCERTS_ENABLED", true)) {
-    fs.writeFileSync(path.join(OUTPUT_DIR, OUTPUT_FILE), "");
     console.error("Skipping (SSLCERTS_ENABLED=False)");
     emitArchiveResultRecord("skipped", "SSLCERTS_ENABLED=False");
     process.exit(0);
   }
 
   if (!url.startsWith("https://")) {
-    fs.writeFileSync(path.join(OUTPUT_DIR, OUTPUT_FILE), "");
     emitArchiveResultRecord("noresults", "URL is not HTTPS");
     process.exit(0);
   }
@@ -584,8 +579,7 @@ async function main() {
     // Set up listener BEFORE navigation
     const connection = await setupListener(url);
     browser = connection.browser;
-    page = connection.page;
-    console.log("sslcerts listener attached");
+    emitProcessReady("sslcerts listener attached");
     emitProgress("0 SSL certificates");
 
     // Register signal handlers for graceful shutdown

@@ -3,7 +3,7 @@
   "enabled": true,
   "app_page": {
     "path": "/admin/agent/",
-    "source": "archivebox/views.py",
+    "source": "views.py",
     "wait_for_text": "ArchiveBox AI Agent",
     "port_setting": "OPENCODE_PORT"
   },

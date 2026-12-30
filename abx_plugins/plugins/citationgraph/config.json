@@ -1,19 +1,19 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "citationgraph",
   "title": "Citation Graph",
-  "description": "Find OpenAlex and ORCID profiles for authors of research papers.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
+  "description": "Find author profiles and citations with OpenAlex, Crossref and OpenCitations.",
+  "previewers": {
+    "citations": ["ScholarlyArticle.jsonld"]
+  },
   "output_mimetypes": [
     "application/json",
+    "application/ld+json",
     "application/x-ndjson"
   ],
-  "default_output_path": "works.json",
+  "default_output_path": "ScholarlyArticle.jsonld",
   "category": "postprocessing",
   "display_order": 22,
+  "snapshot_files": true,
   "snapshot_output_group": "embedded_media",
   "snapshot_output_order": 1,
   "properties": {
@@ -41,6 +41,7 @@
       ],
       "format": "password",
       "x-sensitive": true,
+      "x-scope": "crawl_execution",
       "description": "OpenAlex API key"
     }
   },

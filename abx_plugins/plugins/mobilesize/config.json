@@ -1,14 +1,10 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "mobilesize",
   "title": "Mobile Size",
   "description": "Briefly resize the captured tab to phone width after desktop outputs, letting active response and WACZ recorders save responsive assets.",
-  "type": "object",
-  "additionalProperties": false,
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
-  "output_mimetypes": [],
   "properties": {
     "MOBILESIZE_ENABLED": {
       "type": "boolean",
@@ -41,7 +37,6 @@
       "description": "Maximum seconds to wait for responsive requests to become idle"
     }
   },
-  "screenshot": "screenshot.json",
   "category": "page_setup",
   "display_order": 80
 }

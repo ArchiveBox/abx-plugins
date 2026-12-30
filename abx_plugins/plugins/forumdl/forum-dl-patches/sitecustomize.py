@@ -10,9 +10,9 @@ the patch a no-op. Delete a patch once the pinned forum-dl includes its fix.
 from urllib.parse import urljoin, urlparse
 
 # This module runs inside forum-dl's interpreter, not abx-plugins'.
-from forum_dl.extractors.common import normalize_url  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
-from forum_dl.extractors.phpbb import PhpbbExtractor  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
-from forum_dl.writers.jsonl import JsonlWriter  # pyright: ignore[reportMissingImports]  # ty: ignore[unresolved-import]
+from forum_dl.extractors.common import normalize_url  # pyright: ignore[reportMissingImports]  # ty: ignore[import-not-found]
+from forum_dl.extractors.phpbb import PhpbbExtractor  # pyright: ignore[reportMissingImports]  # ty: ignore[import-not-found]
+from forum_dl.writers.jsonl import JsonlWriter  # pyright: ignore[reportMissingImports]  # ty: ignore[import-not-found]
 
 
 # forum-dl 0.3.0 was written for Pydantic 1, but config.json installs Pydantic 2,

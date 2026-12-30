@@ -1,6 +1,7 @@
 """Domain Rate Limits use hook starts as a proxy for requests."""
 
 import time
+from struct import Struct
 from concurrent.futures import ThreadPoolExecutor
 
 SCOPES = {
@@ -23,16 +24,17 @@ def _read(host, window, personas=None):
         WINDOWS[window],
         persona_setting=setting,
     ):
-        for network in {ip, None}:
-            total, oldest, until = counts.get((domain, network), (0, first, 0))
-            counts[domain, network] = [
-                total + n,
-                min(first, oldest),
-                max(until, retry if network else 0),
-            ]
         if personas is not None:
-            persona, overrides = details
+            persona, overrides, *details = details
             personas[ip, domain, persona] = overrides or {}
+        for network in {ip, None}:
+            total, oldest, deadlines = counts.get((domain, network), (0, first, {}))
+            # Quotas cover the whole site, but Retry-After comes from one
+            # server. A sibling host need not share its maintenance window.
+            if retry and network:
+                authority = details[0] if details else domain
+                deadlines[authority] = max(deadlines.get(authority, 0), retry)
+            counts[domain, network] = [total + n, min(first, oldest), deadlines]
     return counts
 
 
@@ -41,8 +43,9 @@ def _refresh(host, window, now):
     # sample the larger 24h window at most once a minute, only when enabled.
     future = _pending.get(window)
     if future and future.done() and now != _checked[window]:
+        # A failed sample must leave the next admission free to schedule a new one.
+        _pending.pop(window)
         _counts[window] = future.result()
-        _pending.pop(window, None)
     if window not in _pending and now - _checked.get(window, 0) >= (
         2 if window == "min" else 60
     ):
@@ -54,26 +57,33 @@ def _refresh(host, window, now):
 def _rules(limits, domain, overrides=None):
     overrides = overrides or {}
     return {
-        **limits["*"],
+        **limits.get("*", {}),
         **overrides.get("*", {}),
         **limits.get(domain, {}),
         **overrides.get(domain, {}),
     }
 
 
-def _usage(rules, ip, domain, windows, now):
+def _usage(rules, ip, domain, windows, now, authority=None):
     for scope, limit in rules.items():
         if scope not in SCOPES:
             continue
         window, group = scope.split(":")
         key = domain, None if group == "global" else ip
-        bucket = windows[window].setdefault(key, [0, now, 0])
-        count, first, retry = bucket
+        bucket = windows[window].setdefault(key, [0, now, {}])
+        count, first, deadlines = bucket
+        retry = (
+            deadlines.get(authority, 0)
+            if authority
+            else max(deadlines.values(), default=0)
+        )
         due = first + WINDOWS[window] if limit and count >= limit else 0
         yield scope, limit, bucket, max(retry, due)
 
 
 def get_snapshot_admission(host, config, ip_public):
+    if not config.get("BANDWIDTH_ENABLED", True):
+        return None
     limits = config["DOMAIN_RATE_LIMITS"]
     enabled = {
         k.split(":")[0]
@@ -90,7 +100,7 @@ def get_snapshot_admission(host, config, ip_public):
     batch = None
     windows = {}
 
-    def admit(domain, now):
+    def admit(domain, now, *, authority=None):
         nonlocal batch
         # Every candidate in a batch shares a timestamp. A background read
         # finishing mid-batch must not erase reservations for earlier URLs.
@@ -101,7 +111,14 @@ def get_snapshot_admission(host, config, ip_public):
                     _refresh(host, window, now) if window in enabled else {}
                 )
         usage = list(
-            _usage(_rules(limits, domain), ip_public or "", domain, windows, now),
+            _usage(
+                _rules(limits, domain),
+                ip_public or "",
+                domain,
+                windows,
+                now,
+                authority,
+            ),
         )
         due = max((row[3] for row in usage), default=0)
         if due > now:
@@ -138,3 +155,106 @@ def site_limits(host, config):
         if usage:
             rows.append(dict(ip=ip, domain=domain, persona=persona, usage=usage))
     return rows
+
+
+_STATE = Struct("dQQQQ")
+TRANSFER_SCOPES = {
+    "download:machine": "Download (KiB/s)",
+    "upload:machine": "Upload (KiB/s)",
+}
+
+
+def get_transfer_limits(config, domain):
+    if domain and config.get("BANDWIDTH_ENABLED", True):
+        return TransferLimits(config, domain)
+
+
+class TransferLimits:
+    def __init__(self, config, domain):
+        from hashlib import sha256
+        from pathlib import Path
+
+        self.domain = domain
+        self.rules = _rules(config["DOMAIN_RATE_LIMITS"], domain)
+        # The machine's scratch directory is shared by web, CLI and storage
+        # workers. A collection may override it with the same path as a peer.
+        key = sha256(f"{config['DATA_DIR']}:{domain}".encode()).hexdigest()
+        self.directory = Path(config["TMP_DIR"]) / "bandwidth" / key
+
+    def limit(self, direction):
+        return self.rules.get(f"{direction}:machine", 0)
+
+    def chunk_size(self, direction):
+        # Bound outstanding reservations even with dozens of concurrent PUTs.
+        limit = self.limit(direction)
+        return min(65536, limit * 1024 // 64) if limit else 65536
+
+    def record(self, direction, size):
+        # Scratch space is best effort. A missing or full cache must never
+        # abort an archive upload or prevent replay of an existing object.
+        import fcntl
+        import os
+
+        path = self.directory / direction
+        limit = self.limit(direction)
+        try:
+            if not self.directory.exists():
+                self.directory.mkdir(parents=True, exist_ok=True)
+            # Share the schedule across SDK threads and processes, but release
+            # the lock before sleeping so another reader can reserve its turn.
+            with open(
+                os.open(path, os.O_RDWR | os.O_CREAT, 0o600),
+                "r+b",
+                buffering=0,
+            ) as state:
+                fcntl.flock(state, fcntl.LOCK_EX)
+                now = time.monotonic()
+                due, total, second, current, previous = _sample(state, now)
+                due = max(now, due) + size / (limit * 1024) if limit else now
+                state.seek(0)
+                state.write(
+                    _STATE.pack(due, total + size, second, current + size, previous),
+                )
+        except OSError:
+            return
+        if (delay := due - time.monotonic()) > 0:
+            time.sleep(delay)
+
+    def sample(self):
+        import fcntl
+
+        result = {"domain": self.domain}
+        for direction in ("download", "upload"):
+            try:
+                with (self.directory / direction).open("rb") as state:
+                    fcntl.flock(state, fcntl.LOCK_SH)
+                    now = time.monotonic()
+                    _, total, second, current, previous = _sample(state, now)
+                    rate = current + round(previous * (1 - (now - second)))
+            except OSError:
+                total = rate = 0
+            result[direction] = dict(
+                bytes=total,
+                rate=rate,
+                limit=self.limit(direction),
+            )
+        return result
+
+
+def _sample(state, now):
+    # Keep only two seconds for an immediate rolling rate on first paint,
+    # plus a cumulative byte count for deltas between dashboard polls.
+    second = int(now)
+    raw = state.read(_STATE.size)
+    if len(raw) != _STATE.size:
+        return 0, 0, second, 0, 0
+    due, total, last, current, previous = _STATE.unpack(raw)
+    if last == second:
+        return due, total, last, current, previous
+    return (
+        due if last < second else 0,
+        total,
+        second,
+        0,
+        current if last == second - 1 else 0,
+    )

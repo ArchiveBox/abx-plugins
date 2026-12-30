@@ -65,7 +65,7 @@ def extract(path: Path, requested: str) -> bytes:
         with archive.open(info) as stream:
             raw = stream.read(MAX_INDEX + 1)
         if index_name.endswith(".gz"):
-            # ArchiveWeb.page switches to concatenated 1024-row gzip blocks
+            # The recorder switches to concatenated 1024-row gzip blocks
             # at 2048 resources. GzipFile validates every consumed block's CRC;
             # a bounded full index read avoids implementing a second IDX parser.
             with gzip.GzipFile(fileobj=io.BytesIO(raw)) as index_stream:
@@ -138,19 +138,27 @@ def extract(path: Path, requested: str) -> bytes:
             if checker is None or checker.problems:
                 raise Unsupported("WARC digest mismatch")
             record = next(ArchiveIterator(io.BytesIO(expanded), check_digests=True))
-            if record.rec_type != "response" or record.http_headers is None:
-                raise Unsupported("revisit/nonresponse requires explicit resolver")
+            if (
+                record.rec_type not in {"response", "revisit"}
+                or record.http_headers is None
+            ):
+                raise Unsupported("expected HTTP response headers")
             if record.rec_headers.get_header("WARC-Target-URI") != url:
                 raise Unsupported("target mismatch")
             status = int(record.http_headers.get_statuscode())
             if status != int(row["status"]):
                 raise Unsupported("index status mismatch")
+            # The recorder can deduplicate a redirect's empty body against
+            # an unrelated request. The revisit has its own Location header,
+            # so only the final document needs a complete response body.
             if status in {301, 302, 303, 307, 308}:
                 location = record.http_headers.get_header("Location")
                 if not location:
                     raise Unsupported("redirect without location")
                 url = urljoin(url, location)
                 continue
+            if record.rec_type == "revisit":
+                raise Unsupported("revisit body requires explicit resolver")
             mime = (
                 (record.http_headers.get_header("Content-Type") or "")
                 .split(";")[0]
@@ -182,11 +190,18 @@ def find_wacz_html_source(url: str) -> str | None:
     """Materialize a verified HTML input beside the consumer's own outputs."""
     if not url:
         return None
-    from abx_plugins.plugins.base.utils import write_text_atomic
+    from abx_plugins.plugins.base.utils import html_output_dirs, write_text_atomic
     import sys
 
-    for base in (Path.cwd(), Path.cwd().parent):
-        path = base / "archivewebpage/archivewebpage.wacz"
+    # Consume only a producer's declared archive, never a matching download
+    # or a partial export elsewhere under the capture directory.
+    paths = (
+        directory / filename
+        for base in (Path.cwd(), Path.cwd().parent)
+        for directory, schema in html_output_dirs(base)
+        if (filename := schema.get("default_output_path", "")).endswith(".wacz")
+    )
+    for path in paths:
         if not path.is_file():
             continue
         try:

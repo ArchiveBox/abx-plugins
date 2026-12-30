@@ -10,5 +10,5 @@ than row position, so reordering does not reimport them. Changed rows are new
 discoveries; ordinary ArchiveBox URL deduplication avoids recapturing existing URLs.
 HTML/login responses and missing columns fail without advancing progress.
 
-`importer.py` is also a standalone command using the version 1 stdin/JSONL contract
+`commands/import.py` is also a standalone command using the version 1 stdin/JSONL contract
 in `base.importers`; dependencies, UI fields, and setup guidance live in `config.json`.

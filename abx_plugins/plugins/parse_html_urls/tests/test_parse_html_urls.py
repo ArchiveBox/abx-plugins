@@ -652,7 +652,7 @@ class TestParseHtmlUrls:
         entry = json.loads(file_lines[0])
         assert entry["url"] == "https://example.com/from-html"
 
-    def test_skips_when_no_urls_found(self, tmp_path):
+    def test_noresults_when_no_urls_found(self, tmp_path):
         """Test that script succeeds without output when no URLs are found."""
         input_file = tmp_path / "page.html"
         input_file.write_text("<html><body>No links here</body></html>")
@@ -739,13 +739,13 @@ def test_stream_saved_html_without_publishing_a_partial_manifest(tmp_path):
         '<a href="https://schema.org/Person">Person</a>'
         '<a href="/article?about=theme.css">Article</a>',
     )
-    command = json.loads((PLUGIN_DIR / "config.json").read_text())["commands"][
-        "parse_urls"
+    rule = json.loads((PLUGIN_DIR / "config.json").read_text())["hooks"][
+        PLUGIN_DIR.name
     ]
+    assert rule["run"] == "each" and rule["inputs"]["primary"]
     run = subprocess.run(
         [
-            str(PLUGIN_DIR / command[0]),
-            *command[1:],
+            str(SCRIPT_PATH),
             "--url=https://archivebox.io",
             f"--source={source}",
         ],
@@ -763,3 +763,36 @@ def test_stream_saved_html_without_publishing_a_partial_manifest(tmp_path):
         ("Snapshot", "https://archivebox.io/article?about=theme.css"),
     ]
     assert not (tmp_path / "parse_html_urls/urls.jsonl").exists()
+
+
+def test_published_html_merges_links_and_embedded_resources(tmp_path):
+    pages = [tmp_path / "dom/output.html", tmp_path / "readability/content.html"]
+    for page in pages:
+        page.parent.mkdir()
+    pages[0].write_text('<a href="/docs/">Docs</a><img src="/logo.png">')
+    pages[1].write_text('<a href="/docs/">Docs</a><a href="/blog/">Blog</a>')
+
+    def parse(index, path):
+        subprocess.run(
+            [
+                str(SCRIPT_PATH),
+                "--url=https://archivebox.io/",
+                f"--source={path}",
+                f"--source-index={index}",
+            ],
+            cwd=tmp_path,
+            env={**os.environ, "SNAP_DIR": str(tmp_path)},
+            check=True,
+        )
+        output = tmp_path / "parse_html_urls/urls.jsonl"
+        return [json.loads(line) for line in output.read_text().splitlines()]
+
+    assert len(parse(0, pages[0])) == 2
+    result = parse(1, pages[1])
+    assert [row["url"] for row in result] == [
+        "https://archivebox.io/blog",
+        "https://archivebox.io/docs",
+        "https://archivebox.io/logo.png",
+    ]
+    assert result[-1]["resourceType"]
+    assert parse(0, pages[1]) == result[:2]

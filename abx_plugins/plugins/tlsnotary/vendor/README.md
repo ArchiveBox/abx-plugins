@@ -24,7 +24,7 @@ to replace a running deployment.
 Set `TLSNOTARY_EXTENSION_DIR` to the generated `extension/` directory and configure
 `TLSNOTARY_VERIFIER_URL` and `TLSNOTARY_TRUSTED_KEY` for that matching verifier.
 Crawl setup checks the generated bundle hashes before using its local proof export.
-An empty extension-directory setting retains the normal official release.
+An empty extension-directory setting uses the pinned ArchiveBox beta.1 release.
 
 The patches preserve private-response commitments and local-only transcript
 export. They do not increase byte limits, relax signature verification, or add
@@ -63,5 +63,5 @@ version 0.1.1, derives notices from emitted Webpack chunks and the locked
 WebAssembly dependency graph, and checks the browser manifest and local
 build paths. The workflow retains the existing ZIP/checksum artifact names
 and uses those exact bytes in the strict signed receipt/body witness.
-This is a test artifact, not a published release. The legacy and beta.1
-command-line builds without this option and the stock client pin are unchanged.
+The [published beta.1 pair](https://github.com/ArchiveBox/abx-plugins/releases/tag/tlsnotary-beta1-0e1a8a39)
+uses the ZIP and verifier tested together in run 49038915810.

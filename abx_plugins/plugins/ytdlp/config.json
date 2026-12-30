@@ -1,14 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "ytdlp",
   "title": "yt-dlp",
   "description": "Download video and audio media with metadata, subtitles, thumbnails, and description sidecars.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
+  "concurrency": 3,
   "performance_impacts": {
     "error_rate": "3.3%"
   },
-  "required_plugins": [],
   "required_binaries": [
     {
       "name": "{YTDLP_BINARY}",
@@ -51,6 +48,7 @@
     "application/x-subrip",
     "text/vtt",
     "application/json",
+    "application/ld+json",
     "text/plain"
   ],
   "properties": {
@@ -85,12 +83,6 @@
       "type": "string",
       "default": "ffmpeg",
       "description": "Path to ffmpeg binary for yt-dlp media remuxing and downloads"
-    },
-    "YTDLP_CACHE_TTL": {
-      "type": "integer",
-      "minimum": -1,
-      "default": 7776000,
-      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
     },
     "YTDLP_TIMEOUT": {
       "type": "integer",
@@ -172,11 +164,9 @@
       "description": "Extra arguments to append to yt-dlp command. Media output templates remain configurable; info JSON sidecars use sanitized title-based filenames and raw JSON attachments are disabled to keep cookies out of archives."
     }
   },
-  "app_module": "abx_plugins.plugins.ytdlp.app",
   "category": "media",
   "display_order": 40,
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "YouTube-DL",
   "archive_result_aliases": [
     "yt-dlp",
     "youtube-dl"

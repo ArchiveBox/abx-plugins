@@ -38,7 +38,7 @@ def test_delivered_ids_reject_real_rss_reemission(tmp_path):
 
     def discover(current):
         process = subprocess.run(
-            [sys.executable, "-m", "abx_plugins.plugins.importer_rss.importer"],
+            [sys.executable, "-m", "abx_plugins.plugins.importer_rss.commands.import"],
             input=json.dumps(current),
             text=True,
             capture_output=True,

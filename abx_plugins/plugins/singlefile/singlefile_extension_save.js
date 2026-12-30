@@ -33,9 +33,10 @@ const hookConfig = loadConfig();
 const CHROME_DOWNLOADS_DIR =
   chromeUtils.resolveChromeLaunchOptions(hookConfig).CHROME_DOWNLOADS_DIR;
 const DOWNLOAD_WAIT_RESERVE_MS = 10000;
-// The native offscreen document registers capture processors. Opening it as a
-// tab duplicates those listeners and races the extension's own offscreen worker.
-const SERVICE_WORKER_WAKE_PATH = "/src/ui/pages/options.html";
+// A passive document on the extension origin can observe messages and
+// downloads without opening settings or registering a duplicate offscreen
+// processor. Every installed extension supplies its own manifest.
+const SERVICE_WORKER_WAKE_PATH = "/manifest.json";
 
 function getSinglefileDownloadWaitTimeoutMs(
   config = hookConfig,
@@ -48,7 +49,11 @@ function getSinglefileDownloadWaitTimeoutMs(
     Number.isFinite(configuredTimeoutSeconds) && configuredTimeoutSeconds > 0
       ? configuredTimeoutSeconds * 1000
       : 60000;
-  return Math.max(3000, totalTimeoutMs - DOWNLOAD_WAIT_RESERVE_MS - elapsedMs);
+  // Zero is an unbounded Puppeteer timeout. Reject exhausted budgets
+  // and never grant a minimum wait past the remaining hook deadline.
+  const remaining = totalTimeoutMs - elapsedMs;
+  if (remaining <= 0) throw new Error("SingleFile capture timed out");
+  return Math.min(remaining, Math.max(3000, remaining - DOWNLOAD_WAIT_RESERVE_MS));
 }
 
 async function getExactChromeTab(extension, page) {
@@ -328,8 +333,6 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     // bypasses its bundled entrypoint and breaks bare imports in current releases.
     // Register download listeners first; a small page can finish immediately.
     console.error(`[singlefile] phase=helper-bindings started elapsed_ms=${Date.now() - saveStartedAt}`);
-    const installed = (await page.browser().extensions()).get(extension.id);
-    if (!installed) throw new Error("SingleFile is no longer installed in this browser");
     await helperPage.exposeFunction("archiveboxReleaseProfile", releaseProfile);
     // Once Chrome owns the download a source tab can close normally.
     await helperPage.exposeFunction("archiveboxContentReady", stopWatching);
@@ -341,15 +344,20 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       return matches;
     });
     await helperPage.exposeFunction("archiveboxStartCapture", async () => {
-      // Chrome actions target the selected tab. Select the exact saved CDP page;
-      // opening the observer page above otherwise leaves that helper selected.
+      // Another snapshot can have focus in this shared browser. Chrome
+      // actions must be dispatched on the exact saved tab.
       await page.bringToFront();
       if (TIMELINE_ENABLED) {
         console.error(`[timeline] event=singlefile_capture_begin monotonic_ns=${process.hrtime.bigint()}`);
       }
       console.error(`[singlefile] phase=capture started elapsed_ms=${Date.now() - saveStartedAt}`);
       captureStarted = true;
-      await page.triggerExtensionAction(installed);
+      // Puppeteer's extension objects cover unpacked builds only. Chrome's
+      // toolbar command also accepts the profile's original Web Store ID.
+      // It requires the enclosing tab target, not its page or chrome.tabs ID.
+      await chromeUtils.sendBrowserCommand(page.browser(), "Extensions.triggerAction", {
+        id: extension.id, targetId: page._tabId,
+      });
     });
     sourceSession = await page.createCDPSession();
     await sourceSession.send("Page.enable");
@@ -523,6 +531,7 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       // Browser interruption can detach the helper during capture and cleanup.
       // Retain the initiating error, but still fail a successful capture if its
       // normal profile restoration fails.
+      // oxlint-disable-next-line no-unsafe-finally -- Only propagate cleanup failures after a successful capture.
       if (!captureError) throw error;
       console.error(`SingleFile profile restoration failed: ${error.stack || error.message}`);
     } finally {
@@ -606,14 +615,14 @@ async function main() {
     );
     if (!savedPath) {
       console.error(`[singlefile] unsupported URL scheme: ${url}`);
-      process.exit(3);
+      process.exitCode = 3;
+      return;
     }
     console.log(savedPath);
-    process.exit(0);
   } catch (error) {
     // Context-loss messages alone cannot distinguish helper setup from capture.
     console.error(`[❌] ${error.stack || error.message || error}`);
-    process.exit(4);
+    process.exitCode = 4;
   } finally {
     if (browser) await browser.disconnect().catch(() => {});
   }

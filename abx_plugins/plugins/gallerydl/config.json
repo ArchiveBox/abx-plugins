@@ -1,14 +1,10 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "gallerydl",
   "title": "gallery-dl",
   "description": "Download image and media galleries along with metadata sidecars from supported sites.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "error_rate": "0%"
   },
-  "required_plugins": [],
   "required_binaries": [
     {
       "name": "{GALLERYDL_BINARY}",
@@ -18,7 +14,7 @@
         "uv": {
           "postinstall_scripts": true,
           "install_args": [
-            "gallery-dl==1.32.22"
+            "gallery-dl==1.32.23"
           ],
           "min_release_age": 0
         }
@@ -27,6 +23,7 @@
     }
   ],
   "output_mimetypes": [
+    "application/ld+json",
     "image/",
     "video/",
     "application/json",
@@ -47,12 +44,6 @@
       "type": "string",
       "default": "gallery-dl",
       "description": "Path to gallery-dl binary"
-    },
-    "GALLERYDL_CACHE_TTL": {
-      "type": "integer",
-      "minimum": -1,
-      "default": 7776000,
-      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
     },
     "GALLERYDL_TIMEOUT": {
       "type": "integer",
@@ -103,6 +94,5 @@
   },
   "category": "media",
   "display_order": 50,
-  "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Gallery-DL"
+  "snapshot_output_group": "embedded_media"
 }

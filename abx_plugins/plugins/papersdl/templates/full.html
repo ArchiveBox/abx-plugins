@@ -1,3 +1,7 @@
+{% if STATIC_EXPORT %}
+{% load core_tags %}
+{% with folder=plugin|add:"/" file=output_path_raw layout="preview" %}{% plugin_ui "base" "directory" %}{% endwith %}
+{% else %}
 <!-- Use a document frame so the native PDF viewer works without allowing
      object/embed execution in the trusted preview's Content-Security-Policy. -->
 {# Paper titles can contain line breaks. Browsers strip literal tabs and newlines from iframe URLs, so encode them before linking the saved PDF. #}
@@ -5,3 +9,4 @@
        title="Archived scientific paper"
        class="extractor-fullscreen pdf-fullscreen"
        style="width: 100%; height: 100vh; border: 0; display: block;"></iframe>
+{% endif %}

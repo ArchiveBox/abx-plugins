@@ -1,0 +1,41 @@
+{
+  "name": "gitlab",
+  "title": "GitLab",
+  "description": "Save GitLab issues, merge requests and their discussions.",
+  "urls": [
+    "https://*.gitlab.com/*",
+    "https://*.gitlab.gnome.org/*",
+    "https://*.gitlab.freedesktop.org/*",
+    "https://*.gitlab.archlinux.org/*",
+    "https://*.gitlab.debian.org/*",
+    "https://*.salsa.debian.org/*",
+    "https://*.invent.kde.org/*",
+    "https://*.gitlab.alpinelinux.org/*",
+    "https://*.gitlab.wikimedia.org/*",
+    "https://*.gitlab.torproject.org/*",
+    "https://*.gitlab.xfce.org/*",
+    "https://*.gitlab.haskell.org/*"
+  ],
+  "output_mimetypes": [
+    "application/ld+json",
+    "application/json"
+  ],
+  "properties": {
+    "GITLAB_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save GitLab issues, merge requests and their discussions."
+    },
+    "GITLAB_TIMEOUT": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "x-fallback": "TIMEOUT",
+      "description": "Time limit in seconds for the entire capture"
+    }
+  },
+  "category": "text",
+  "display_order": 265,
+  "snapshot_output_group": "article_text",
+  "default_output_path": "DiscussionForumPosting.jsonld"
+}

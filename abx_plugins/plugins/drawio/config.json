@@ -1,24 +1,14 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "drawio",
   "title": "draw.io",
   "description": "Save draw.io / diagrams.net diagrams as editable SVG files.",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_drawio": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": [
-        "app.diagrams.net",
-        "app.draw.io"
-      ],
-      "noresults": "Not a shared draw.io diagram"
-    }
-  },
+  "urls": [
+    "https://*.app.diagrams.net/*",
+    "https://*.app.draw.io/*"
+  ],
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/json",
     "image/svg+xml"
@@ -40,6 +30,5 @@
   "category": "media",
   "display_order": 207,
   "snapshot_output_group": "embedded_media",
-  "default_output_path": "downloads.json",
-  "screenshot": "screenshot.json"
+  "default_output_path": "downloads.json"
 }

@@ -89,7 +89,8 @@ function renderContents() {
     for (const entry of positive) {
       const button = el("button");
       const hash = Array.from(entry.path).reduce((sum, char) => ((sum * 31) + char.codePointAt(0)) >>> 0, 0);
-      button.style.background = colors[hash % colors.length];
+      const color = colors[hash % colors.length];
+      button.style.background = `light-dark(${color}, color-mix(in srgb, ${color} 30%, #181818))`;
       button.dataset.path = entry.path;
       button.title = `${entry.path}\n${size(entry[state.metric])}`;
       button.setAttribute("aria-label", `${name(entry)}, ${size(entry[state.metric])}`);
@@ -290,7 +291,23 @@ async function startScan(refresh = false) {
 }
 
 $("rescan").addEventListener("click", () => startScan(true));
-$("cancel").addEventListener("click", stopScan);
+$("cancel").addEventListener("click", async () => {
+  // A second tab may be watching a scan whose POST belongs to another page.
+  stopScan();
+  try {
+    const response = await fetch("data/", {
+      method: "POST",
+      headers: { "X-CSRFToken": root.querySelector("[name=csrfmiddlewaretoken]").value },
+      body: new URLSearchParams({ action: "cancel" }),
+    });
+    if (!response.ok) throw new Error(`Storage request failed (${response.status})`);
+  } catch (error) {
+    $("error").hidden = false;
+    $("error").textContent = error.message;
+  } finally {
+    load();
+  }
+});
 window.addEventListener("pagehide", stopScan);
 window.addEventListener("pageshow", (event) => { if (event.persisted) startScan(); });
 document.addEventListener("visibilitychange", () => {

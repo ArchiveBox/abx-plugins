@@ -13,12 +13,10 @@
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM to the whole hook process group as the polite
-# shutdown signal before the hard SIGKILL deadline. This hook is a finite
-# downloader, so treating SIGTERM as "stop now" corrupts the normal contract:
-# an in-flight download becomes a failed ArchiveResult even though cleanup would
-# have allowed it to finish within the hook timeout. Installing SIG_IGN before
-# any heavy imports or subprocess creation also makes downloader children inherit
+# Snapshot cleanup sends SIGTERM to the whole hook process group before
+# the SIGKILL deadline. This finite background hook can still finish in
+# time. Exiting on SIGTERM would record a failed ArchiveResult.
+# Setting SIG_IGN before imports or subprocess creation also makes gallery-dl inherit
 # the same disposition across exec, so the whole process group either finishes
 # its work and exits normally or is stopped by the later SIGKILL deadline.
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
@@ -27,24 +25,27 @@ import json
 import os
 import subprocess
 import threading
+import time
+from collections import deque
+from mimetypes import guess_type
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
+    detach_shared_files,
+    write_text_atomic,
+    emit_process_ready,
     emit_archive_result_record,
     has_netscape_cookie_entries,
-    has_staticfile_output,
     load_config,
     load_required_binary_from_config,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 import rich_click as click
 
 
 # Extractor metadata
-PLUGIN_NAME = "gallerydl"
-BIN_NAME = "gallery-dl"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config(hydrate_binaries=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
@@ -73,23 +74,83 @@ def rel_output(path_str: str | None) -> str | None:
         return path.name or path_str
 
 
+def save_media_graph(url):
+    """Expose only public fields and local files, never the full extractor response."""
+    from urllib.parse import quote
+
+    items = []
+    target = OUTPUT_DIR / "ItemList.jsonld"
+    for file in sorted(OUTPUT_DIR.rglob("*")):
+        mime = guess_type(file.name)[0] or ""
+        if (
+            not mime.startswith(("image/", "video/", "audio/"))
+            or file.is_symlink()
+            or not file.is_file()
+        ):
+            continue
+        node = {
+            "@type": mime.split("/")[0].capitalize() + "Object",
+            "encodingFormat": mime,
+            "contentUrl": quote(file.relative_to(OUTPUT_DIR).as_posix()),
+            "url": url,
+            "name": file.stem,
+        }
+        for source in (file.with_name(file.name + ".json"), file.with_suffix(".json")):
+            try:
+                if source.is_symlink() or source.stat().st_size > 8 * 1024 * 1024:
+                    continue
+                info = json.loads(source.read_bytes())
+            except (ValueError, OSError, RecursionError):
+                continue
+            if not isinstance(info, dict):
+                continue
+            for key, field in (
+                ("title", "name"),
+                ("description", "description"),
+                ("content", "caption"),
+                ("date", "datePublished"),
+                ("post_url", "url"),
+            ):
+                if isinstance(info.get(key), str) and info[key]:
+                    node[field] = info[key]
+            author = info.get("author") or info.get("uploader") or info.get("user")
+            if isinstance(author, dict):
+                author = author.get("name") or author.get("username")
+            if isinstance(author, str):
+                node["creator"] = {"@type": "Person", "name": author}
+            break
+        items.append(node)
+    if items:
+        write_text_atomic(
+            target,
+            json.dumps(
+                {
+                    "@context": "https://schema.org",
+                    "@type": "ItemList",
+                    "itemListElement": items,
+                },
+                ensure_ascii=False,
+            ),
+        )
+    else:
+        target.unlink(missing_ok=True)
+
+
 def save_gallery(
     url: str,
     binary: str,
-    cache: DownloadCache,
 ) -> tuple[bool, str | None, str]:
     """
     Download gallery using gallery-dl.
 
     Returns: (success, output_path, error_message)
     """
-    # Load config from config.json (auto-resolves x-aliases and x-fallback from env)
-    config = load_config(hydrate_binaries=False)
-    timeout = config.GALLERYDL_TIMEOUT
-    check_ssl = config.GALLERYDL_CHECK_SSL_VALIDITY
-    gallerydl_args = config.GALLERYDL_ARGS
-    gallerydl_args_extra = config.GALLERYDL_ARGS_EXTRA
-    cookies_file = config.GALLERYDL_COOKIES_FILE
+    timeout = CONFIG.GALLERYDL_TIMEOUT
+    deadline = time.monotonic() + timeout
+    check_ssl = CONFIG.GALLERYDL_CHECK_SSL_VALIDITY
+    gallerydl_args = CONFIG.GALLERYDL_ARGS
+    gallerydl_args_extra = CONFIG.GALLERYDL_ARGS_EXTRA
+    cookies_file = CONFIG.GALLERYDL_COOKIES_FILE
 
     # Output directory is current directory (hook already runs in output dir)
     output_dir = Path(OUTPUT_DIR)
@@ -103,7 +164,7 @@ def save_gallery(
             [binary, "--extractor-info", url],
             capture_output=True,
             text=True,
-            timeout=timeout,
+            timeout=max(0, deadline - time.monotonic() - 1),
         )
         if '"wiki" / "wikimedia"' in info.stdout:
             try:
@@ -146,7 +207,7 @@ def save_gallery(
     cmd = [
         binary,
         # Share Chrome identity while leaving native user arguments in control.
-        *(["--user-agent", config.USER_AGENT] if config.USER_AGENT else []),
+        *(["--user-agent", CONFIG.USER_AGENT] if CONFIG.USER_AGENT else []),
         "--option",
         "actions=" + json.dumps(actions),
         *gallerydl_args,
@@ -158,7 +219,9 @@ def save_gallery(
         cmd.append("--no-check-certificate")
 
     if has_netscape_cookie_entries(cookies_file):
-        cmd.extend(["-C", cookies_file])
+        # A response cookie belongs to this download. Writing the jar back
+        # could undo an extension sync while another snapshot is starting.
+        cmd.extend(["-C", cookies_file, "--option", "cookies-update=false"])
 
     if gallerydl_args_extra:
         cmd.extend(gallerydl_args_extra)
@@ -168,7 +231,7 @@ def save_gallery(
     try:
         print("downloading gallery media...", file=sys.stderr)
         print(f"[gallerydl] Starting download (timeout={timeout}s)", file=sys.stderr)
-        output_lines: list[str] = []
+        output_lines: deque[str] = deque(maxlen=256)
         process = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -181,16 +244,17 @@ def save_gallery(
             if not process.stdout:
                 return
             for line in process.stdout:
-                output_lines.append(line)
+                output_lines.append(line[-4096:])
                 sys.stderr.write(line)
 
         reader = threading.Thread(target=_read_output, daemon=True)
         reader.start()
 
         try:
-            process.wait(timeout=timeout)
+            process.wait(timeout=max(0, deadline - time.monotonic() - 1))
         except subprocess.TimeoutExpired:
             process.kill()
+            process.wait()
             reader.join(timeout=1)
             return False, None, f"Timed out after {timeout} seconds"
 
@@ -198,58 +262,34 @@ def save_gallery(
         combined_output = "".join(output_lines)
 
         # Check if any gallery files were downloaded (search recursively)
-        gallery_extensions = (
-            ".jpg",
-            ".jpeg",
-            ".png",
-            ".gif",
-            ".webp",
-            ".bmp",
-            ".svg",
-            ".mp4",
-            ".webm",
-            ".mkv",
-            ".avi",
-            ".mov",
-            ".flv",
-            ".json",
-            ".txt",
-            ".zip",
-        )
-
-        downloaded_files = [
-            f
-            for f in output_dir.rglob("*")
-            if f.is_file()
-            and f.suffix.lower() in gallery_extensions
-            and not any(
-                f.name.endswith(suffix) for suffix in EXECUTOR_ARTIFACT_SUFFIXES
-            )
-        ]
+        # Use the same MIME detection as the saved ItemList, including
+        # newer image formats and audio supported by gallery-dl.
+        downloaded_files = []
+        media = []
+        images = []
+        for file in sorted(output_dir.rglob("*")):
+            if (
+                file.is_symlink()
+                or not file.is_file()
+                or file.name.endswith(EXECUTOR_ARTIFACT_SUFFIXES)
+            ):
+                continue
+            mime = guess_type(file.name)[0] or ""
+            if mime.startswith("image/"):
+                images.append(file)
+            if (
+                mime.startswith(("image/", "video/", "audio/"))
+                or file.suffix.lower() == ".zip"
+            ):
+                media.append(file)
+            elif file.suffix.lower() in {".json", ".txt"}:
+                downloaded_files.append(file)
 
         # Metadata is written before downloads, and previous captures remain
-        # on reruns. Neither may hide a real downloader failure.
+        # on reruns. Neither may hide a gallery-dl failure.
         if process.returncode == 0:
-            # gallery-dl can rewrite metadata even when every image was skipped.
-            media = [
-                f for f in downloaded_files if f.suffix.lower() not in {".json", ".txt"}
-            ]
-            images = [
-                f
-                for f in media
-                if f.suffix.lower()
-                in (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp")
-            ]
             if media:
-                primary = (images or media)[0]
-                files = [primary, *(f for f in downloaded_files if f != primary)]
-                if cache.feed:
-                    cache.restore(files)
-                else:
-                    cache.remember(files)
-                return True, str(primary), ""
-            if cache.feed and (previous := cache.restore([])):
-                return True, str(previous[0]), ""
+                return True, str((images or media)[0]), ""
             if downloaded_files:
                 return True, str(downloaded_files[0]), ""
             return True, "No gallery found", ""
@@ -296,10 +336,8 @@ def main(url: str):
     error = ""
 
     try:
-        config = load_config(hydrate_binaries=False)
-
         # Check if gallery-dl is enabled
-        if not config.GALLERYDL_ENABLED:
+        if not CONFIG.GALLERYDL_ENABLED:
             print("Skipping gallery-dl (GALLERYDL_ENABLED=False)", file=sys.stderr)
             emit_archive_result_record("skipped", "GALLERYDL_ENABLED=False")
             sys.exit(0)
@@ -310,31 +348,25 @@ def main(url: str):
                 "Skipping gallery-dl - staticfile extractor already downloaded this",
                 file=sys.stderr,
             )
-            emit_archive_result_record("succeeded", "staticfile already handled")
-            sys.exit(0)
-
-        cache = DownloadCache.for_media(OUTPUT_DIR, config, url)
-        if reused := cache.restore():
-            emit_archive_result_record(
-                "succeeded",
-                str(reused[0].relative_to(SNAP_DIR)),
-            )
+            emit_archive_result_record("noresults", "staticfile already handled")
             sys.exit(0)
 
         detach_shared_files(OUTPUT_DIR)
         binary = load_required_binary_from_config(
-            config.GALLERYDL_BINARY,
+            CONFIG.GALLERYDL_BINARY,
             Path(__file__).with_name("config.json"),
             install=True,
         )
         if not binary.loaded_abspath:
             raise RuntimeError("gallery-dl binary could not be resolved")
 
-        print("gallery-dl download started", flush=True)
-        success, output, error = save_gallery(url, str(binary.loaded_abspath), cache)
+        emit_process_ready("gallery-dl download started")
+        success, output, error = save_gallery(url, str(binary.loaded_abspath))
 
         if success:
             status = "noresults" if output == "No gallery found" else "succeeded"
+            if status == "succeeded":
+                save_media_graph(url)
             # Success - emit ArchiveResult
             emit_archive_result_record(status, rel_output(output) or "")
             sys.exit(0)

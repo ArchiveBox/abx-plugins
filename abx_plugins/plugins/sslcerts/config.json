@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "sslcerts",
   "title": "SSL Certificates",
   "description": "Capture TLS certificate and connection metadata for the loaded page.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "output_size": "14 KB",
     "error_rate": "3.2%"
@@ -12,9 +9,9 @@
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
-    "application/x-ndjson"
+    "application/x-ndjson",
+    "application/x-pem-file"
   ],
   "properties": {
     "SSLCERTS_ENABLED": {
@@ -36,5 +33,9 @@
   },
   "category": "metadata",
   "display_order": 70,
-  "snapshot_output_group": "metadata"
+  "snapshot_files": true,
+  "default_output_path": "sslcerts.jsonl",
+  "output_str_type": "text",
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 3
 }

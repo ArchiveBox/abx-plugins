@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -7,7 +7,7 @@
  * Requires a Chrome session (from chrome plugin) and connects to it via CDP
  * to get the page title (which includes JS-rendered content).
  *
- * Usage: on_Snapshot__10_title.js --url=<url>
+ * Usage: on_Snapshot__54_title.js --url=<url>
  * Output: Writes title/title.txt
  *
  * Environment variables:
@@ -24,13 +24,16 @@ const {
   emitArchiveResultRecord,
   writeFileAtomic,
 } = require("../base/utils.js");
+const hookConfig = loadConfig();
+if (!hookConfig.TITLE_ENABLED) {
+  emitArchiveResultRecord("skipped", "TITLE_ENABLED=False");
+  process.exit(0);
+}
 ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 
 // Extractor metadata
-const PLUGIN_NAME = "title";
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
 if (!fs.existsSync(OUTPUT_DIR)) {
@@ -40,7 +43,7 @@ process.chdir(OUTPUT_DIR);
 const OUTPUT_FILE = "title.txt";
 const CHROME_SESSION_DIR = "../chrome";
 
-async function extractTitle(url) {
+async function extractTitle() {
   // Output directory is current directory (hook already runs in output dir)
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const timeoutMs = getEnvInt("TITLE_TIMEOUT", getEnvInt("TIMEOUT", 30)) * 1000;
@@ -56,7 +59,6 @@ async function extractTitle(url) {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("Title extraction started");
 
     // Social posts can keep a brand-only document.title after rendering (e.g.
     // Instagram). Prefer their descriptive sharing metadata without relying on
@@ -87,19 +89,18 @@ async function main() {
   const url = args.url;
 
   if (!url) {
-    console.error("Usage: on_Snapshot__10_title.js --url=<url>");
+    console.error("Usage: on_Snapshot__54_title.js --url=<url>");
     emitArchiveResultRecord("failed", "missing required args");
     process.exit(1);
   }
 
-  const startTs = new Date();
   let status = "failed";
   let output = null;
   let error = "";
   let extractedTitle = null;
 
   try {
-    const result = await extractTitle(url);
+    const result = await extractTitle();
 
     if (result.success) {
       if (result.noresults) {

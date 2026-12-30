@@ -1,15 +1,12 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "git",
   "title": "Git",
   "description": "Save Git repositories as a ZIP containing the checkout and .git.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
+  "concurrency": 2,
   "performance_impacts": {
     "output_size": "15 MB",
     "error_rate": "3.3%"
   },
-  "required_plugins": [],
   "required_binaries": [
     {
       "name": "{GIT_BINARY}",
@@ -40,12 +37,6 @@
       "default": "git",
       "description": "Path to git binary"
     },
-    "GIT_CACHE_TTL": {
-      "type": "integer",
-      "minimum": -1,
-      "default": 7776000,
-      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
-    },
     "GIT_TIMEOUT": {
       "type": "integer",
       "default": 120,
@@ -58,20 +49,23 @@
       "default": "github.com,gitlab.com,bitbucket.org,gist.github.com,codeberg.org,gitea.com,git.sr.ht",
       "description": "Comma-separated list of domains to treat as git repositories"
     },
+    "GIT_CLONE_ANY_SUBPATH": {
+      "type": "boolean",
+      "default": false,
+      "description": "Clone the repository when archiving subpages such as issues, files, and commits"
+    },
     "GIT_ARGS": {
       "type": "array",
       "items": {
         "type": "string"
       },
       "default": [
-        "clone",
-        "--depth=1",
-        "--recursive"
+        "--depth=1"
       ],
       "x-aliases": [
         "GIT_DEFAULT_ARGS"
       ],
-      "description": "Default git arguments"
+      "description": "Default git clone arguments"
     },
     "GIT_ARGS_EXTRA": {
       "type": "array",
@@ -82,12 +76,10 @@
       "x-aliases": [
         "GIT_EXTRA_ARGS"
       ],
-      "description": "Extra arguments to append to git command"
+      "description": "Extra arguments for git clone"
     }
   },
-  "app_module": "abx_plugins.plugins.git.app",
   "category": "media",
   "display_order": 60,
-  "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Git"
+  "snapshot_output_group": "embedded_media"
 }

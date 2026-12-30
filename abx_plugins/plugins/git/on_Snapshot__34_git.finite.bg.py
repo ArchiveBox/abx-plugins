@@ -13,20 +13,21 @@
 import signal
 import sys
 
-# Snapshot cleanup sends SIGTERM before the hard SIGKILL deadline. This finite
-# downloader must finish within its hook timeout instead of corrupting a fetch
+# Snapshot cleanup sends SIGTERM before the hard SIGKILL deadline. The git
+# hook must finish within its hook timeout instead of corrupting a fetch
 # or checkout during polite cleanup. Git installs its own SIGTERM handlers, so
 # SIG_IGN does not survive inside Git: block the signal across child execs.
 # The runner's hard SIGKILL deadline still applies to the entire process tree.
 signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
 
+from abx_plugins.plugins.base.utils import emit_process_ready
+
 if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
-    print("git clone started", flush=True)
+    emit_process_ready("git clone started")
 
 import os
 import fcntl
 import hashlib
-import json
 import shutil
 import tempfile
 import subprocess
@@ -37,15 +38,12 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from abx_plugins.plugins.git import normalize_git_url
 
-from abx_plugins.plugins.base.download_cache import DownloadCache, share_file
 from abx_plugins.plugins.base.utils import emit_archive_result_record, load_config
 
 import rich_click as click
 
 
 # Extractor metadata
-PLUGIN_NAME = "git"
-BIN_NAME = "git"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config()
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
@@ -57,20 +55,14 @@ SNAP_DIR.mkdir(parents=True, exist_ok=True)
 os.chdir(SNAP_DIR)
 
 
-def is_git_url(url: str) -> bool:
-    """Return True only for URLs we can normalize into a cloneable repo URL."""
-    return normalize_git_url(url, CONFIG.GIT_DOMAINS) is not None
-
-
 def run_git(
     cmd: list[str | Path],
-    timeout: int,
+    deadline: float,
     *,
-    capture: bool = False,
-    lock_fd: int | None = None,
+    lock_fd: int,
 ):
     """Let Git release its own locks before killing its owned process group."""
-    deadline = time.monotonic() + timeout
+    started = time.monotonic()
     # Every caller uses git -C <repo> <verb>. Log only that verb, never remote
     # arguments that may contain credentials. Separate fetch/ref publication
     # from checkout/submodules: a timeout does not necessarily mean slow network.
@@ -84,9 +76,10 @@ def run_git(
         cmd,
         env=env,
         start_new_session=True,
-        pass_fds=(lock_fd,) if lock_fd is not None else (),
-        stdout=subprocess.PIPE if capture else None,
-        stderr=subprocess.STDOUT if capture else None,
+        pass_fds=(lock_fd,),
+        # Hook stdout is JSONL. Capture Git's diagnostics for failed results.
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
     )
 
@@ -108,16 +101,31 @@ def run_git(
         except subprocess.TimeoutExpired:
             pass
         finally:
-            # Also stop helpers if their parent exited without waiting for them.
+            # On Darwin a process group signal can leave the blocked HTTP
+            # helper alive. Stop the children before their parent's exit,
+            # while they can still be identified as this invocation's own.
+            import psutil
+
+            try:
+                children = psutil.Process(proc.pid).children(recursive=True)
+            except psutil.NoSuchProcess:
+                children = []
+            for child in reversed(children):
+                try:
+                    child.kill()
+                except psutil.NoSuchProcess:
+                    pass
             signal_group(signal.SIGKILL)
+            if proc.poll() is None:
+                proc.kill()
         proc.communicate(timeout=max(0, deadline - time.monotonic()))
-        raise subprocess.TimeoutExpired(cmd, timeout) from None
+        raise subprocess.TimeoutExpired(cmd, CONFIG.GIT_TIMEOUT) from None
     finally:
         if proc.poll() is None:
             signal_group(signal.SIGKILL)
         if proc.stdout is not None:
             proc.stdout.close()
-        elapsed = time.monotonic() - (deadline - timeout)
+        elapsed = time.monotonic() - started
         print(
             f"[*] {operation} ended after {elapsed:.3f}s",
             file=sys.stderr,
@@ -141,7 +149,7 @@ def measure_git_phase(phase: str):
         )
 
 
-def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
+def publish_archive(source: Path) -> None:
     # Readers and uploaders must never see a half-written archive at the saved path.
     # Leave the current output intact until the new bytes are all on its filesystem.
     with (
@@ -175,13 +183,8 @@ def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
                         )
                         shutil.copyfileobj(contents, projected)
                         projected.flush()
-        # Reuse only the ZIP from a retained checkout. A new checkout's
-        # temporary source disappears when the hook exits.
         with measure_git_phase("stage ZIP"):
-            if preserve_mtime:
-                share_file(source, staged, OUTPUT_DIR / REPOSITORY_ZIP)
-            else:
-                shutil.copyfile(source, staged)
+            shutil.copyfile(source, staged)
         # Avoid uploading the temporary README while the ZIP is still copying.
         staged_writers.close()
         with measure_git_phase("publish ZIP and README"):
@@ -222,105 +225,21 @@ def write_repository_zip(repo: Path, output: Path) -> None:
                     raise ValueError(f"Unexpected type in Git checkout: {relative}")
 
 
-def cached_repository_zip(
-    url: str,
-    ttl: int,
-    binary: str,
-    cache: DownloadCache,
-) -> Path | None:
-    """Reuse the original repository archive, not another capture's sidecars."""
-    try:
-        if not ttl or os.environ.get("CACHE_CANDIDATES", "[]") == "[]":
-            return None
-        root = Path(os.environ["DATA_DIR"]).resolve()
-        hints = json.loads(os.environ["CACHE_CANDIDATES"])
-        matches = sorted(
-            (
-                hint
-                for hint in hints
-                if isinstance(hint, dict)
-                and isinstance(hint.get("url"), str)
-                and normalize_git_url(hint["url"], CONFIG.GIT_DOMAINS) == url
-            ),
-            key=lambda hint: hint.get("created_at", ""),
-            reverse=True,
-        )
-        # Prefer the original acquisition when many sibling pages point at
-        # one repository. Keep verifying the embedded origin and fetch time.
-        if files := cache.lookup():
-            matches.sort(
-                key=lambda hint: (
-                    root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP != files[0]
-                ),
-            )
-        checked = 0
-        for hint in matches:
-            try:
-                source = root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP
-                # On remote storage the latest captures may all be links.
-                # Only count actual ZIPs against the origin verification budget.
-                if source.is_symlink() or not source.is_file():
-                    continue
-                if checked >= 3:
-                    break
-                checked += 1
-                if (
-                    source.resolve(strict=True) != source
-                    or source.name != REPOSITORY_ZIP
-                    or source.parent.name != PLUGIN_DIR
-                    or source == OUTPUT_DIR / REPOSITORY_ZIP
-                    or not source.is_relative_to(root)
-                ):
-                    continue
-                age = time.time() - source.stat().st_mtime
-                if age < 0 or (ttl != -1 and age > ttl):
-                    continue
-                with zipfile.ZipFile(source) as archive:
-                    git_config = archive.read(".git/config")
-                origin = subprocess.check_output(
-                    [
-                        binary,
-                        "config",
-                        "--no-includes",
-                        "--file",
-                        "-",
-                        "--get",
-                        "remote.origin.url",
-                    ],
-                    input=git_config,
-                    timeout=1,
-                )
-                if os.fsdecode(origin).rstrip("\n") != url:
-                    continue
-                return source
-            except (
-                KeyError,
-                OSError,
-                RuntimeError,
-                subprocess.SubprocessError,
-                zipfile.BadZipFile,
-            ):
-                continue
-    except (KeyError, TypeError, ValueError, OSError, RuntimeError):
-        pass
-    return None
-
-
 def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
     """
     Clone git repository.
 
     Returns: (success, output_path, error_message)
     """
-    config = load_config()
-    timeout = config.GIT_TIMEOUT
+    timeout = CONFIG.GIT_TIMEOUT
+    deadline = time.monotonic() + timeout
     error_prefix = "git clone failed"
     # A snapshot restart is a fresh capture. SIGKILL cannot release Git's ref
     # locks, and reusing that repository can poison every later attempt. Acquire
     # independently; leave previous complete or partial output intact on failure.
     runtime_tmp = (
-        Path(config.TMP_DIR).expanduser()
-        if config.TMP_DIR
+        Path(CONFIG.TMP_DIR).expanduser()
+        if CONFIG.TMP_DIR
         else Path(tempfile.gettempdir())
     )
     scratch = (
@@ -343,55 +262,32 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
             # Never clear another live attempt; after all owners exit, startup
             # discards only this snapshot's scratch instead of accumulating GBs.
             fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            cache = DownloadCache(OUTPUT_DIR, config.GIT_CACHE_TTL, url)
-            if cached := cached_repository_zip(
-                url,
-                config.GIT_CACHE_TTL,
-                binary,
-                cache,
-            ):
-                error_prefix = "git publication failed"
-                publish_archive(cached, preserve_mtime=True)
-                if cache.entry and not cache.entry.exists():
-                    cache.remember([], [cached])
-                return True, REPOSITORY_OUTPUT, ""
             acquisition_succeeded = False
             try:
                 if repo_dir.exists():
                     with measure_git_phase("remove prior checkout"):
                         shutil.rmtree(repo_dir)
-                repo_dir.mkdir()
-                init_cmd = [binary, "-C", repo_dir, "init"]
-                add_remote_cmd = [
-                    binary,
-                    "-C",
-                    repo_dir,
-                    "remote",
-                    "add",
-                    "origin",
-                    url,
-                ]
-                for cmd, error_prefix in (
-                    (init_cmd, "git init failed"),
-                    (add_remote_cmd, "git remote add failed"),
-                ):
-                    result = run_git(cmd, timeout, lock_fd=owner.fileno())
-                    if result.returncode != 0:
-                        return False, None, f"{error_prefix} (exit={result.returncode})"
-
-                # Fetch HEAD explicitly while retaining every other shallow branch
-                # tip: the first wildcard FETCH_HEAD entry is not necessarily HEAD.
+                # Clone negotiates the remote's object format before writing
+                # refs. A separate git init would pick the local default and
+                # reject a remote using a different format. Keep checkout
+                # separate and retain every branch tip even with --depth.
                 fetch_cmd = [
                     binary,
                     "-C",
-                    repo_dir,
-                    "fetch",
-                    "--depth=1",
+                    scratch,
+                    "clone",
+                    *CONFIG.GIT_ARGS,
+                    *CONFIG.GIT_ARGS_EXTRA,
+                    "--quiet",
+                    "--no-single-branch",
+                    "--no-checkout",
+                    "--origin",
                     "origin",
-                    "HEAD",
-                    "+refs/heads/*:refs/remotes/origin/*",
+                    "--",
+                    url,
+                    repo_dir.name,
                 ]
-                reset_cmd = [binary, "-C", repo_dir, "reset", "--hard", "FETCH_HEAD"]
+                reset_cmd = [binary, "-C", repo_dir, "reset", "--hard", "HEAD"]
                 submodule_cmd = [
                     binary,
                     "-C",
@@ -407,7 +303,7 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                     (reset_cmd, "git reset failed"),
                     (submodule_cmd, "git submodule update failed"),
                 ):
-                    result = run_git(cmd, timeout, capture=True, lock_fd=owner.fileno())
+                    result = run_git(cmd, deadline, lock_fd=owner.fileno())
                     if result.returncode != 0:
                         output = result.stdout or ""
                         if (
@@ -430,8 +326,6 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                     with measure_git_phase("write ZIP"):
                         write_repository_zip(repo_dir, local_archive)
                     publish_archive(local_archive)
-                    with measure_git_phase("record download cache"):
-                        cache.remember([OUTPUT_DIR / REPOSITORY_ZIP])
                 finally:
                     elapsed = time.monotonic() - publication_started
                     print(
@@ -479,17 +373,28 @@ def main(url: str):
     error = ""
 
     try:
+        if not CONFIG.GIT_ENABLED:
+            emit_archive_result_record("skipped", "GIT_ENABLED=False")
+            return
         git_url = normalize_git_url(url, CONFIG.GIT_DOMAINS)
         if git_url is None:
             print(f"Skipping git clone for non-git URL: {url}", file=sys.stderr)
             emit_archive_result_record("noresults", "Not a git URL")
             sys.exit(0)
+        # ONLY_NEW compares snapshot URLs. Route even homepage fragments and
+        # query strings through the same homepage as issues and file links.
+        if not CONFIG.GIT_CLONE_ANY_SUBPATH and git_url != url:
+            emit_archive_result_record(
+                "noresults",
+                "Is git URL but is not homepage",
+                output_json={"repo_url": git_url},
+            )
+            return
         if git_url != url:
             print(f"Normalizing git URL to repo root: {git_url}", file=sys.stderr)
 
-        config = load_config()
         # Get binary from environment
-        binary = config.GIT_BINARY
+        binary = CONFIG.GIT_BINARY
 
         # Run extraction
         success, output, error = clone_git(git_url, binary)

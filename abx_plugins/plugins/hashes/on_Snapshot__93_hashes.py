@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -26,7 +26,6 @@ import click
 
 from abx_plugins.plugins.hashes.files import sha256_file, deduplicate_files
 
-from abx_plugins.plugins.base.download_cache import shared_file_metadata
 from abx_plugins.plugins.base.utils import (
     walk_output_dir,
     emit_archive_result_record,
@@ -53,8 +52,6 @@ def collect_files(
 ) -> list[tuple[Path, str, int]]:
     """Recursively collect all files in snapshot directory."""
     exclude_dirs = exclude_dirs or [
-        "hashes",
-        "opentimestamps",
         ".git",
         "__pycache__",
         "chrome_profile",
@@ -69,7 +66,11 @@ def collect_files(
         if root == snapshot_dir:
             # Session state belongs to the runner and can change after this
             # snapshot finishes (or be shared with the next snapshot).
-            dirs[:] = [d for d in dirs if d not in {".persona", ".abx-dl"}]
+            dirs[:] = [
+                d
+                for d in dirs
+                if d not in {".persona", ".abx-dl", "hashes", "opentimestamps"}
+            ]
 
         for filename in filenames:
             filepath = root / filename
@@ -106,11 +107,7 @@ def collect_files(
         # Each metadata request crosses the VM boundary on Windows. One
         # lstat supplies both the link check and the size of a settled file.
         info = filepath.lstat()
-        if stat.S_ISLNK(info.st_mode):
-            if len(rel_path.parts) == 2 and (
-                entry := shared_file_metadata(filepath, os.environ)
-            ):
-                return rel_path, entry["hash"], entry["size"]
+        if not stat.S_ISREG(info.st_mode):
             return None
         return rel_path, sha256_file(filepath), info.st_size
 

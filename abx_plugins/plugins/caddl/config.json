@@ -1,24 +1,22 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "caddl",
   "title": "CAD/3D Downloader",
   "description": "Download linked and embedded CAD, 3D, and geospatial assets without processing them.",
-  "presentation_module": "abx_plugins.plugins.caddl.presentation",
-  "file_preview_extensions": [".3ds", ".3mf", ".amf", ".blend", ".dae", ".dxf", ".dwg", ".fbx", ".geojson", ".glb", ".gltf", ".gpx", ".igs", ".iges", ".kml", ".kmz", ".obj", ".ply", ".prj", ".sat", ".shp", ".shx", ".sldasm", ".sldprt", ".step", ".stl", ".stp", ".usd", ".usda", ".usdc", ".usdz", ".vrm", ".vrml", ".wrl", ".x3d"],
-  "replay_assets": {
+  "static_assets": {
     "file-preview": [
-      "replay/model-viewer/viewer.js",
-      "replay/model-viewer/three.bundle.js",
-      "replay/model-viewer/LICENSE.three.txt",
-      "replay/model-viewer/LICENSE.chevrotain.txt",
-      "replay/model-viewer/LICENSE.fflate.txt"
+      "_static/model-viewer/viewer.js",
+      "_static/model-viewer/three.bundle.js",
+      "_static/model-viewer/LICENSE.three.txt",
+      "_static/model-viewer/LICENSE.chevrotain.txt",
+      "_static/model-viewer/LICENSE.fflate.txt"
     ]
   },
-  "type": "object",
-  "additionalProperties": false,
+  "previewers": {
+    "model": [".3ds", ".3mf", ".amf", ".blend", ".dae", ".dxf", ".dwg", ".fbx", ".geojson", ".glb", ".gltf", ".gpx", ".igs", ".iges", ".kml", ".kmz", ".obj", ".ply", ".prj", ".sat", ".shp", ".shx", ".sldasm", ".sldprt", ".step", ".stl", ".stp", ".usd", ".usda", ".usdc", ".usdz", ".vrm", ".vrml", ".wrl", ".x3d"]
+  },
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "model/",
     "application/octet-stream",
@@ -59,9 +57,7 @@
   },
   "category": "media",
   "display_order": 45,
-  "screenshot": "screenshot.json",
   "default_output_path": "downloads.json",
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "CAD / 3D",
   "snapshot_output_order": 45
 }

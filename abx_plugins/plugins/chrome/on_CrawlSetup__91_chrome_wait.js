@@ -24,20 +24,16 @@ const {
   parseArgs,
   loadConfig,
 } = require("../base/utils.js");
+const hookConfig = loadConfig();
+if (!hookConfig.CHROME_ENABLED) process.exit(0);
 ensureNodeModuleResolution(module);
 
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const CRAWL_DIR = path.resolve((hookConfig.CRAWL_DIR || ".").trim());
 const OUTPUT_DIR = path.join(CRAWL_DIR, PLUGIN_DIR);
 const CHROME_BINARY = String(hookConfig.CHROME_BINARY || "chromium")
   .split("/")
   .at(-1);
-const CHROME_TAB_TIMEOUT_SECONDS =
-  Number(hookConfig.CHROME_TAB_TIMEOUT) ||
-  Number(hookConfig.CHROME_TIMEOUT) ||
-  Number(hookConfig.TIMEOUT) ||
-  60;
 const CHROME_ISOLATION =
   String(hookConfig.CHROME_ISOLATION || "crawl").toLowerCase() === "snapshot"
     ? "snapshot"
@@ -62,7 +58,7 @@ async function main() {
     process.exit(1);
   }
 
-  const timeoutMs = CHROME_TAB_TIMEOUT_SECONDS * 1000;
+  const timeoutMs = hookConfig.CHROME_TIMEOUT * 1000;
   const isolation = CHROME_ISOLATION;
 
   if (isolation === "snapshot") {
@@ -70,15 +66,14 @@ async function main() {
     process.exit(10);
   }
 
-  console.log(`waiting for ${CHROME_BINARY} to launch...`);
-  // console.error(`Waiting Chrome session...`);
+  console.error(`waiting for ${CHROME_BINARY} to launch...`);
 
   const readySession = await waitForChromeSessionState(CHROME_SESSION_DIR, {
     timeoutMs,
     requireConnectable: true,
     probeTimeoutMs: 1000,
   });
-  console.log(`verifying ${CHROME_BINARY} is ready...`);
+  console.error(`verifying ${CHROME_BINARY} is ready...`);
   if (!readySession?.cdpUrl) {
     const error = CHROME_SESSION_REQUIRED_ERROR;
     console.error(`ERROR: ${error}`);
@@ -86,17 +81,8 @@ async function main() {
   }
 
   const pid = readySession.pid || "external";
-  let port = "?";
-  try {
-    const endpoint = new URL(readySession.cdpUrl);
-    port =
-      endpoint.port ||
-      (endpoint.protocol === "https:" || endpoint.protocol === "wss:"
-        ? "443"
-        : "80");
-  } catch (error) {}
 
-  console.log(
+  console.error(
     `${CHROME_BINARY} ready pid=${pid} cdp=${
       readySession.cdpUrl.split("/devtools/")[0]
     }`

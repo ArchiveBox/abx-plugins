@@ -1,12 +1,4 @@
-"""Optional Django app, routes, WebSockets, and CLI commands."""
-
-from django.apps import AppConfig as DjangoAppConfig
-
-
-class AppConfig(DjangoAppConfig):
-    name = "abx_plugins.plugins.opencode"
-    label = "abx_opencode"
-    default_auto_field = "django.db.models.BigAutoField"
+"""OpenCode WebSockets and CLI commands."""
 
 
 def get_cli_commands(host):
@@ -16,14 +8,9 @@ def get_cli_commands(host):
     return [browser_command(host), context_command(host)]
 
 
-def get_urlpatterns(host):
-    from .archivebox.urls import get_urlpatterns
-
-    return get_urlpatterns(host)
-
-
 def get_websocket_views(host):
     from functools import partial
-    from .archivebox.views import websocket_view
+
+    from .views import websocket_view
 
     return {"opencode-proxy": partial(websocket_view, host=host)}

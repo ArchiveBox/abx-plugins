@@ -2,7 +2,7 @@
 // /// script
 // ///
 const { loadConfig, emitArchiveResultRecord } = require("../base/utils.js");
-const { capture } = require("../base/jsonld.js");
+const { capture } = require("../jsonld/social.js");
 
 const routes = new Map([
   ["imdb.com", /^\/title\/tt\d+\/?$/],
@@ -96,7 +96,7 @@ async function extract(page, url, entries) {
   }, site);
 }
 
-capture("imdb", loadConfig(), matches, extract).catch((error) => {
+capture("imdb", loadConfig(), matches, extract, {TVSeries:"TVSeries.jsonld", TVEpisode:"TVEpisode.jsonld", TVSeason:"TVSeason.jsonld"}).catch((error) => {
   emitArchiveResultRecord("failed", error.message);
   process.exitCode = 1;
 });

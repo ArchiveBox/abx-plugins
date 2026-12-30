@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 const fs = require("fs");
@@ -103,7 +103,7 @@ async function main() {
   // The hook supervisor can stop us at the deadline before JS reports an
   // error, so leave the last started phase in the existing stderr log.
   const trace = (phase, extra = {}) => {
-    if (traceEnabled) console.error("Microsoft365 export:", JSON.stringify({
+    if (traceEnabled) console.error("Microsoft 365 export:", JSON.stringify({
       phase, elapsedMs: Date.now() - startedAt, ...extra,
     }));
   };
@@ -148,10 +148,10 @@ async function main() {
       return sharepointCandidate(candidate) || officeSource(candidate);
     })
   ) {
-    console.error("Not a Microsoft365 document URL");
+    console.error("Not a Microsoft 365 document URL");
     return emitArchiveResultRecord(
       "noresults",
-      "Not a Microsoft365 document URL",
+      "Not a Microsoft 365 document URL",
     );
   }
   trace("connect");
@@ -170,10 +170,10 @@ async function main() {
       sharepointCandidate(attached) ||
       Boolean(officeSource(original) || officeSource(attached));
     if (!initialDocument) {
-      console.error("Not a Microsoft365 document URL");
+      console.error("Not a Microsoft 365 document URL");
       return emitArchiveResultRecord(
         "noresults",
-        "Not a Microsoft365 document URL",
+        "Not a Microsoft 365 document URL",
       );
     }
     trace("source-navigation");
@@ -274,13 +274,13 @@ async function main() {
     ) {
       console.error("Persona must be logged in to microsoft.com");
       return emitArchiveResultRecord(
-        "skipped",
+        "noresults",
         "Persona must be logged in to microsoft.com",
       );
     }
     if (originalDocument)
       throw new Error(
-        "Microsoft365 document requires an authorized browser session or a supported native Download control",
+        "Microsoft 365 document requires an authorized browser session or a supported native Download control",
       );
     if (
       current.protocol !== "https:" ||

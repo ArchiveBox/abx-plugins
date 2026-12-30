@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -38,11 +38,11 @@ from abx_plugins.plugins.base.utils import (
     has_failed_source_navigation,
     has_binary_source_navigation,
     iri_to_uri,
-    iter_staticfile_text_inputs,
     load_config,
     read_file_url_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import iter_staticfile_text_inputs
 
 import rich_click as click
 
@@ -96,17 +96,22 @@ SOCIAL_HOSTS = (
     "weibo.com",
     "weibo.cn",
     "vk.com",
+    "vk.ru",
     "odnoklassniki.ru",
     "ok.ru",
     "telegram.org",
     "t.me",
+    "telegram.dog",
+    "telegram.me",
     "wa.me",
+    "whatsapp.com",
     "snapchat.com",
     "quora.com",
     "dev.to",
     "medium.com",
     "substack.com",
     "stackoverflow.com",
+    "stackexchange.com",
     "superuser.com",
     "serverfault.com",
     "askubuntu.com",
@@ -391,7 +396,7 @@ def _within_snap_dir(resolved: Path) -> bool:
     return True
 
 
-def iter_html_source_paths():
+def iter_html_source_paths(url: str):
     search_patterns = [
         "readability/content.html",
         "*_readability/content.html",
@@ -408,7 +413,7 @@ def iter_html_source_paths():
     ]
 
     seen_paths: set[Path] = set()
-    for source_path in iter_staticfile_text_inputs(SNAP_DIR):
+    for source_path in iter_staticfile_text_inputs(SNAP_DIR, url):
         resolved = source_path.resolve()
         if not _within_snap_dir(resolved):
             # Globbed/imported inputs must not follow symlinks outside SNAP_DIR.
@@ -496,9 +501,13 @@ def persist_records(records: list[dict]) -> tuple[str, str]:
     context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
 )
 @click.option("--url", required=True, help="URL to parse")
+@click.option("--source", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--source-index", type=int)
 @click.option("--depth", type=int, default=0, help="Current depth level")
 def main(
     url: str,
+    source: Path | None = None,
+    source_index: int | None = None,
     depth: int = 0,
 ):
     """Parse HTML and extract social media links."""
@@ -511,10 +520,11 @@ def main(
         sys.exit(0)
 
     urls_found = set()
-    source_paths = tuple(iter_html_source_paths())
+    source_paths = (source,) if source else tuple(iter_html_source_paths(url))
     root_url = resolve_root_url(url)
     print(
         f"parsing {len(source_paths) if source_paths else 1} files for social links...",
+        file=sys.stderr,
     )
     try:
         if source_paths:
@@ -571,14 +581,19 @@ def main(
     except Exception as e:
         if not source_paths and url.startswith(("http://", "https://")):
             status, output_str = persist_records([])
-            print(output_str)
             emit_result(status, output_str)
             sys.exit(0)
         emit_result("failed", f"Failed to fetch {url}: {e}")
         sys.exit(1)
 
+    # The runner serializes matching inputs. Emit each link once and keep
+    # the complete, sorted set on disk for the collection viewer.
+    previous = set()
+    if source_index and URLS_FILE.is_file():
+        with URLS_FILE.open(encoding="utf-8") as existing:
+            previous = {json.loads(line)["url"] for line in existing}
     records = []
-    for found_url in sorted(urls_found):
+    for found_url in sorted(urls_found | previous):
         record = {
             "type": "Snapshot",
             "url": found_url,
@@ -586,10 +601,10 @@ def main(
             "depth": depth + 1,
         }
         records.append(record)
-        emit_snapshot_record(record)
+        if found_url not in previous:
+            emit_snapshot_record(record)
 
     status, output_str = persist_records(records)
-    print(output_str)
     emit_result(status, output_str)
     sys.exit(0)
 

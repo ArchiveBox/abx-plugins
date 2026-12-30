@@ -5,7 +5,7 @@
 body{--accent:#af0619;--cover:48%}main a{display:inline-block;border-radius:40px;background:#b50619;color:white;font-weight:600;padding:10px 20px}
 main small{display:block;margin-bottom:16px}
 </style></head><body>
-{% with title="Pinterest" %}{% plugin_ui "base" "jsonld" %}{% endwith %}
+{% with title="Pinterest" %}{% plugin_ui "jsonld" "document" %}{% endwith %}
 <script>
 render((entry, data, image) => {
   const copy = el("div");
@@ -15,10 +15,10 @@ render((entry, data, image) => {
   }
   const count = [entry.interactionStatistic].flat().find(item => item?.description === "Saves")?.userInteractionCount;
   if (count != null) copy.append(el("small",Number(count).toLocaleString() + " saves"));
-  copy.append(el("h1",entry.headline || data["og:title"]?.split(" | ")[0]));
+  copy.append(el("h1",entry.headline || data.name?.split(" | ")[0]));
   if (entry.author?.name || entry.datePublished) copy.append(el("small", [entry.author?.name, entry.datePublished?.slice(0,10)].filter(Boolean).join("   ·   ")));
-  copy.append(el("p",entry.articleBody || data["og:description"]));
-  const source = entry.sharedContent?.url || data["og:see_also"];
+  copy.append(el("p",entry.articleBody || data.description));
+  const source = entry.sharedContent?.url || data.relatedLink;
   if (URL.canParse(source)) copy.append(safeLink(source,"Visit " + new URL(source).hostname + " ↗"));
   comments(entry.comment,copy);
   post.append(copy);

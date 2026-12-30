@@ -1,21 +1,11 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "tldraw",
   "title": "tldraw",
   "description": "Save editable tldraw files and SVG previews of the current page.",
-  "type": "object",
-  "additionalProperties": false,
-  "input_url_patterns": {
-    "on_Snapshot__53_tldraw": {
-      "navigation_file": "chrome/navigation.json",
-      "scheme": "https",
-      "domain": "tldraw.com",
-      "noresults": "Not a tldraw board"
-    }
-  },
+  "urls": ["https://*.tldraw.com/*"],
   "required_plugins": [
     "chrome"
   ],
-  "required_binaries": [],
   "output_mimetypes": [
     "application/json",
     "image/svg+xml"
@@ -37,6 +27,5 @@
   "category": "media",
   "display_order": 205,
   "snapshot_output_group": "embedded_media",
-  "default_output_path": "downloads.json",
-  "screenshot": "screenshot.json"
+  "default_output_path": "downloads.json"
 }

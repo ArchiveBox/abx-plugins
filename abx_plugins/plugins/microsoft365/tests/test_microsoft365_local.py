@@ -1,4 +1,4 @@
-"""Reject non-document Microsoft365 URLs using a real loopback Chrome session."""
+"""Reject non-document Microsoft 365 URLs using a real loopback Chrome session."""
 
 import subprocess
 from pathlib import Path

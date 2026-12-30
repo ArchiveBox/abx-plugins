@@ -1,17 +1,20 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "name": "archiveimport",
   "title": "Archive Import",
   "description": "Download Internet Archive items and available original WARC or WACZ exports from archive services.",
-  "screenshot": "screenshot.json",
-  "type": "object",
-  "additionalProperties": false,
-  "required_plugins": [],
-  "required_binaries": [],
-  "output_mimetypes": ["application/json", "application/warc", "application/zip", "application/octet-stream"],
+  "urls": [
+    "https://*.archive.org/*",
+    "http://*.archive.org/*",
+    "https://ghostarchive.org/archive/*",
+    "http://ghostarchive.org/archive/*",
+    "https://*.perma.cc/*",
+    "http://*.perma.cc/*"
+  ],
+  "output_mimetypes": ["application/json", "application/warc", "application/wacz+zip", "application/zip", "application/octet-stream"],
   "category": "media",
   "display_order": 66,
+  "snapshot_files": true,
   "snapshot_output_group": "embedded_media",
-  "snapshot_display_name": "Archive Import",
   "default_output_path": "metadata.json",
   "properties": {
     "ARCHIVEIMPORT_ENABLED": {"type": "boolean", "default": true, "description": "Download supported archive items and exports"},

@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import memory from "./memory.cjs";
+import { VERIFIER_KEYS } from "./web/verify.mjs";
 const MiB = 1024 * 1024;
 const sessionHeadroom = Number(process.env.TLSNOTARY_MIN_AVAILABLE_MEMORY_MB || 1024) * MiB;
 if (!Number.isSafeInteger(sessionHeadroom) || sessionHeadroom < 512 * MiB)
@@ -29,15 +30,14 @@ const sessions = new Map(),
   byId = new Map(),
   receipts = new Map();
 const lifetime = 180000;
-// The browser's wasm32 prover can exhaust its 4 GiB address space during
-// reveal even with RAM free on both machines. Check before MPC and on upgrade.
-// Proofs around 47 KB hit the WASM allocation limit intermittently.
-const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 40960);
+// The beta.1 verifier has a 120 s deadline. Leave margin below the
+// 436 KB proofs that took up to 81 s locally, including the response headers.
+const maxRecv = Number(process.env.TLSNOTARY_MAX_RECV_BYTES || 294912);
 // The browser sometimes failed to open a mux stream before reveal.
 // Leave room below the failures seen with a 2,500-byte query plus headers.
 const maxSent = Number(process.env.TLSNOTARY_MAX_SENT_BYTES || 2560);
-if (!Number.isInteger(maxRecv) || maxRecv < 1024 || maxRecv > 262144)
-  throw new Error("TLSNOTARY_MAX_RECV_BYTES must be an integer from 1024 to 262144");
+if (!Number.isInteger(maxRecv) || maxRecv < 1024 || maxRecv > 294912)
+  throw new Error("TLSNOTARY_MAX_RECV_BYTES must be an integer from 1024 to 294912");
 if (!Number.isInteger(maxSent) || maxSent < 512 || maxSent > 16384)
   throw new Error("TLSNOTARY_MAX_SENT_BYTES must be an integer from 512 to 16384");
 function proofMemoryAvailable(required) {
@@ -97,6 +97,8 @@ const app = http.createServer((req, res) => {
     return error ? json(res, 503, { error }) :
       json(res, 200, { ok: true, maxRecvData: maxRecv, maxSentData: maxSent });
   }
+  if (u.pathname === "/keys")
+    return json(res, 200, { algorithm: "Ed25519", keys: VERIFIER_KEYS });
   if (u.pathname === "/key")
     return json(res, 200, { algorithm: "Ed25519", publicKey });
   if (u.pathname.startsWith("/receipts/")) {
@@ -460,8 +462,14 @@ app.on("upgrade", async (req, socket, head) => {
         tcp.on("drain", () => client.resume());
         tcp.on("data", (bytes) => {
           received += bytes.length;
-          if (received > maxRecv + 65536)
+          if (received > maxRecv + 65536) {
+            // A fast origin can reach the encrypted transport cap before
+            // the SDK reports its transcript limit. Preserve the reason
+            // before terminating any sockets so the client can distinguish
+            // a size refusal from an unrelated disconnect.
+            session.failure(413, "TLSNotary response limit exceeded.");
             return session.close("proxy receive cap");
+          }
           client.send(bytes, (error) => {
             if (error) return session.close("proxy forwarding error");
             if (client.bufferedAmount < 1024 * 1024) tcp.resume();
@@ -562,6 +570,7 @@ http
       }
       if (
         !expected.equals(Buffer.from(p.transcript.recv)) ||
+        // oxlint-disable-next-line no-control-regex -- The transcript can contain NUL padding.
         !/^\x00*$/.test(p.transcript.sent)
       )
         throw Error("Unexpected plaintext");

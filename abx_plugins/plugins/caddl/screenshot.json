@@ -4,17 +4,17 @@
   "outputs": [
     {
       "name": "Model preview (STL)",
-      "path": "files/slotted_disk.stl?preview=1&raw=1"
+      "path": "files/slotted_disk.stl?preview=1&raw=1&previewer=model"
     },
     {
       "name": "Model preview (3MF)",
-      "path": "files/cube_gears.3mf?preview=1&raw=1",
+      "path": "files/cube_gears.3mf?preview=1&raw=1&previewer=model",
       "url": "https://threejs.org/examples/webgl_loader_3mf.html"
     },
     {
       "name": "Model preview (GLB)",
       "url": "https://modelviewer.dev/",
-      "path": "files/NeilArmstrong.glb?preview=1&raw=1"
+      "path": "files/NeilArmstrong.glb?preview=1&raw=1&previewer=model"
     }
   ],
   "source_config_overrides": {
@@ -24,8 +24,7 @@
   },
   "public_lane": "cad",
   "output_ready": {
-    "selector": "#model[data-state=\"ready\"]",
-    "positive_attribute": "data-rendered-triangles",
+    "selector": "#model[data-state=\"ready\"][data-rendered-triangles]:not([data-rendered-triangles=\"0\"])",
     "error_selector": "#model[data-state=\"error\"]"
   }
 }

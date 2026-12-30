@@ -22,7 +22,6 @@ const {
 ensureNodeModuleResolution(module);
 
 const chromeUtils = require("../chrome/chrome_utils.js");
-const puppeteer = chromeUtils.resolvePuppeteerModule();
 const {
   openAwpHelperTab,
   resolveChromeDirs,
@@ -138,18 +137,17 @@ async function stopExactRecording(helperPage, state, timeoutMs) {
           !message.collId &&
           typeof message.failureMsg === "string";
         port.postMessage({ type: "startUpdates", tabId, requireRecorder: true });
-        const initialUpdate = await waitFor(
-          (message) => message?.type === "collections" || recorderMissing(message),
-          "collections"
-        );
-        if (recorderMissing(initialUpdate)) {
-          port.disconnect();
-          throw new Error(initialUpdate.failureMsg);
-        }
+        // We already have the collection ID from start. The popup's list
+        // walks unrelated collections in IndexedDB and can stall behind
+        // concurrent writes even after this recorder has reported its state.
         const initialStatus = await waitFor(
-          (message) => message?.type === "status" && Boolean(message.collId),
+          (message) => message?.type === "status" && (message.collId || recorderMissing(message)),
           "active recorder status"
         );
+        if (recorderMissing(initialStatus)) {
+          port.disconnect();
+          throw new Error(initialStatus.failureMsg);
+        }
         if (initialStatus.collId !== expectedCollId) {
           throw new Error(
             `recording collection changed: expected ${expectedCollId}, got ${initialStatus.collId}`
@@ -254,6 +252,22 @@ async function downloadExactWacz(
     // browser completion and the exact filesystem publication event before we
     // take ownership of the WACZ.
     await completed;
+    // Chrome can complete a download of an error page or a truncated ZIP.
+    // Check AWP's manifest and ZIP trailer before replacing the last archive
+    // and releasing the only copy of the temporary recorder collection.
+    const file = await fs.promises.open(downloadedPath, "r");
+    try {
+      const { size } = await file.stat();
+      const length = Math.min(size, 65536);
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, size - length);
+      const end = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
+      if (end < 0 || end + 22 > bytesRead || end + 22 + buffer.readUInt16LE(end + 20) !== bytesRead ||
+          !buffer.subarray(0, end).includes("datapackage.json")) {
+        throw new Error("ArchiveWeb.page returned an incomplete WACZ");
+      }
+    } finally {
+      await file.close();
+    }
     reportExport("move-started");
     // cwd already pins this hook's output directory. Absolute publication/stat
     // walks expired directory entries and can list thousands of sibling snapshots
@@ -293,7 +307,7 @@ async function main() {
   // A dead recorder must not hold the shared export lock for the whole
   // WACZ download timeout. Match start's local popup and CDP budgets.
   const handshakeMs = budgetMs * 3;
-  console.log("stopping archiveweb.page recording...");
+  console.error("stopping archiveweb.page recording...");
 
   let browser = null;
   let releaseExportLock = null;
@@ -308,7 +322,6 @@ async function main() {
       chromeSessionDir,
       timeoutMs,
       requireTargetId: true,
-      puppeteer,
     });
     browser = connection.browser;
     const connectedTargetId = chromeUtils.getTargetIdFromPage(connection.page);
@@ -362,6 +375,9 @@ async function main() {
           }; exporting what it captured`
         );
       }
+      if (!Number.isSafeInteger(finalStatus?.numUrls) || finalStatus.numUrls < 0) {
+        throw new Error(`ArchiveWeb.page stop status has invalid numUrls: ${String(finalStatus?.numUrls)}`);
+      }
       // Keep AWP's popup port connected while its service worker serves the
       // virtual WACZ download URL. Closing it first can leave Page.navigate
       // with net::ERR_FILE_NOT_FOUND before a download begins.
@@ -411,11 +427,6 @@ async function main() {
     const numUrls = finalStatus?.numUrls;
     const numPages = finalStatus?.numPages;
     const sizeTotal = finalStatus?.sizeTotal;
-    if (!Number.isSafeInteger(numUrls) || numUrls < 0) {
-      throw new Error(
-        `ArchiveWeb.page stop status has invalid numUrls: ${String(numUrls)}`
-      );
-    }
     console.error(
       `[archivewebpage] collection urls=${numUrls} pages=${
         numPages ?? "unknown"
@@ -427,7 +438,7 @@ async function main() {
         `[archivewebpage] stop hook took ${elapsed}ms (budget=${budgetMs}ms, wacz size=${outputSize} bytes)`
       );
     }
-    console.log(
+    console.error(
       `archiveweb.page recording saved to ${path.relative(
         SNAP_DIR,
         destPath

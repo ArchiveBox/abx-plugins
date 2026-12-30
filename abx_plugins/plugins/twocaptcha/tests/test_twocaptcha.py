@@ -12,8 +12,11 @@ from abx_plugins.plugins.base.testing import (
     parse_jsonl_records,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+    create_target_via_cdp,
+    fetch_devtools_targets,
     kill_chromium_session,
     launch_chromium_session,
+    setup_test_env,
     wait_for_extensions_metadata,
 )
 
@@ -32,8 +35,8 @@ CHROME_STARTUP_TIMEOUT_SECONDS = 120
 
 def read_captcha_progress(process: subprocess.Popen[str]) -> str:
     """Read one production progress event from the 2Captcha snapshot hook."""
-    assert process.stdout is not None
-    line = process.stdout.readline()
+    assert process.stderr is not None
+    line = next((line for line in process.stderr if line[:1].isdigit()), "")
     if not line:
         returncode = process.wait(timeout=5)
         assert process.stderr is not None
@@ -109,7 +112,9 @@ def test_config_uses_one_vendor_attempt_by_default():
     assert config["properties"]["TWOCAPTCHA_RETRY_COUNT"]["default"] == 0
 
 
-def test_snapshot_hook_reports_skipped_when_disabled():
+# The executable resolves Chrome dependencies in its shebang before the JS
+# can inspect TWOCAPTCHA_ENABLED. Keep installation outside the hook timeout.
+def test_snapshot_hook_reports_skipped_when_disabled(ensure_chrome_test_prereqs):
     env = os.environ.copy()
     env["TWOCAPTCHA_ENABLED"] = "false"
 
@@ -130,7 +135,7 @@ def test_snapshot_hook_reports_skipped_when_disabled():
     assert archive_result["output_str"] == "TWOCAPTCHA_ENABLED=False", archive_result
 
 
-def test_snapshot_hook_reports_skipped_when_api_key_missing():
+def test_snapshot_hook_reports_skipped_when_api_key_missing(ensure_chrome_test_prereqs):
     env = os.environ.copy()
     env["TWOCAPTCHA_ENABLED"] = "true"
     env.pop("TWOCAPTCHA_API_KEY", None)
@@ -151,6 +156,100 @@ def test_snapshot_hook_reports_skipped_when_api_key_missing():
     )
     assert archive_result["status"] == "skipped", archive_result
     assert archive_result["output_str"] == "TWOCAPTCHA_API_KEY=None", archive_result
+
+
+def test_missing_key_leaves_cached_extension_out_of_browser(
+    tmp_path,
+    ensure_chrome_test_prereqs,
+):
+    env = setup_test_env(tmp_path)
+    for key in ("TWOCAPTCHA_API_KEY", "API_KEY_2CAPTCHA", "CAPTCHA2_API_KEY"):
+        env.pop(key, None)
+    env.update(
+        PLUGINS="chrome,twocaptcha",
+        TWOCAPTCHA_ENABLED="true",
+        CHROME_CDP_URL="",
+    )
+    install_twocaptcha_extension(env)
+    cache = Path(env["CHROMEWEBSTORE_EXTENSIONS_DIR"]) / "twocaptcha.extension.json"
+    original = cache.read_bytes()
+    crawl = Path(env["CRAWL_DIR"])
+    result = subprocess.run(
+        [str(PLUGIN_DIR / "on_CrawlSetup__80_twocaptcha_prepare.py")],
+        cwd=crawl,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    # A skipped snapshot hook cannot undo document-start content scripts.
+    # Check the actual browser launch, including the first-run options page.
+    directory = crawl / "chrome"
+    process, endpoint = launch_chrome(env, directory, "no-key")
+    try:
+        extensions = json.loads((directory / "browser.json").read_text())["extensions"]
+        assert all(e["name"] != EXTENSION_NAME for e in extensions)
+        assert not any(
+            t["url"].endswith("/options/options.html")
+            for t in fetch_devtools_targets(endpoint)
+        )
+        assert cache.read_bytes() == original
+    finally:
+        kill_chrome(process, directory)
+
+
+def test_first_run_options_cleanup_on_reused_browser(
+    tmp_path,
+    ensure_chrome_test_prereqs,
+):
+    env = setup_test_env(tmp_path)
+    env.pop("TWOCAPTCHA_API_KEY", None)
+    env.pop("API_KEY_2CAPTCHA", None)
+    env.update(TWOCAPTCHA_ENABLED="true", CHROME_CDP_URL="", TMP_DIR=str(tmp_path))
+    owner_dir = tmp_path / "owner" / "chrome"
+    owner, cdp = launch_chrome(env, owner_dir, "owner")
+    try:
+        install_twocaptcha_extension(env)
+        # The same settings URL can belong to a user or to onInstalled.
+        # Open it between crawls so the next setup must preserve its target.
+        user_tab = None
+        for name in ("first", "second"):
+            directory = tmp_path / name / "chrome"
+            attached = env | {
+                "CHROME_CDP_URL": cdp,
+                "CHROME_KEEPALIVE": "true",
+                "CHROME_IS_LOCAL": "false",
+                "PERSONAS_DIR": str(tmp_path / name / "personas"),
+            }
+            process, endpoint = launch_chrome(attached, directory, name)
+            try:
+                assert endpoint == cdp
+                extensions = wait_for_extensions_metadata(directory, timeout_seconds=10)
+                extension = next(e for e in extensions if e["name"] == EXTENSION_NAME)
+                url = f"chrome-extension://{extension['id']}/options/options.html"
+                result = subprocess.run(
+                    [str(CONFIG_SCRIPT), "--url=https://archivebox.io/"],
+                    cwd=directory,
+                    env=attached,
+                    capture_output=True,
+                    text=True,
+                    timeout=30,
+                )
+                assert result.returncode == 10, result.stderr
+                pages = [
+                    t["id"] for t in fetch_devtools_targets(cdp) if t["url"] == url
+                ]
+                if user_tab is None:
+                    assert "Closed first-run options tab" in result.stderr
+                    assert pages == []
+                    user_tab = create_target_via_cdp(cdp, url)["id"]
+                else:
+                    assert pages == [user_tab]
+            finally:
+                kill_chrome(process, directory)
+    finally:
+        kill_chrome(owner, owner_dir)
 
 
 class _TwoCaptchaRuntime:

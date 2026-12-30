@@ -1,4 +1,4 @@
-"""A real downloader write failure must not become a successful paper capture."""
+"""A papers-dl write failure must not become a successful paper capture."""
 
 import hashlib
 import json
@@ -24,22 +24,26 @@ def test_partial_pdf_write_is_failed_and_preserved(tmp_path):
     def limit_file_size():
         resource.setrlimit(resource.RLIMIT_FSIZE, (65536, 65536))
 
-    result = subprocess.run(
-        [str(PAPERSDL_HOOK), "--url=https://arxiv.org/abs/1706.03762"],
-        cwd=tmp_path,
-        env={
-            **os.environ,
-            "SNAP_DIR": str(tmp_path),
-            "PAPERSDL_BINARY": binary,
-            "PAPERSDL_ARGS_EXTRA": json.dumps(["--providers", "arxiv"]),
-            "PYTHONDONTWRITEBYTECODE": "1",
-        },
-        preexec_fn=limit_file_size,
-        capture_output=True,
-        text=True,
-        timeout=120,
-    )
-    partial = list(output.glob("*.pdf"))
+    def capture():
+        return subprocess.run(
+            [str(PAPERSDL_HOOK), "--url=https://arxiv.org/abs/1706.03762"],
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "SNAP_DIR": str(tmp_path),
+                "PAPERSDL_BINARY": binary,
+                "PAPERSDL_ARGS_EXTRA": json.dumps(["--providers", "arxiv"]),
+                "PYTHONDONTWRITEBYTECODE": "1",
+            },
+            preexec_fn=limit_file_size,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+
+    result = capture()
+    assert not list(output.glob("*.pdf"))
+    partial = list(output.glob("*.pdf.part"))
     assert len(partial) == 1, (result.stdout, result.stderr)
     data = partial[0].read_bytes()
     assert data.startswith(b"%PDF-")
@@ -48,3 +52,11 @@ def test_partial_pdf_write_is_failed_and_preserved(tmp_path):
     record = parse_jsonl_output(result.stdout)
     assert record and record["status"] == "failed", record
     assert hashlib.sha256(previous.read_bytes()).hexdigest() == before
+
+    # An earlier partial write with the same title forces the collision path.
+    # Neither failed attempt should be exposed to PDF readers.
+    partial[0].write_bytes(data[:32768])
+    retry = capture()
+    assert retry.returncode == 1, (retry.stdout, retry.stderr)
+    assert not list(output.glob("*.pdf"))
+    assert sorted(p.stat().st_size for p in output.glob("*.pdf.part")) == [32768, 65536]

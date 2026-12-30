@@ -522,6 +522,34 @@ def test_empty_extension_directory_uses_managed_cache(tmp_path):
         kill_chromium_session(process, chrome_dir)
 
 
+@pytest.mark.parametrize(
+    "plugin_name",
+    ["archivewebpage", "istilldontcareaboutcookies", "ublock"],
+)
+def test_disabled_extension_prepare_skips_missing_metadata(tmp_path, plugin_name):
+    lib_dir = tmp_path / "lib"
+    env = _isolated_test_env(tmp_path, ABXPKG_LIB_DIR=str(lib_dir))
+    env[f"{plugin_name.upper()}_ENABLED"] = "false"
+    plugin = CHROME_UTILS.parent.parent / plugin_name
+    # A disabled hook must skip both the launcher's dependency installation
+    # and the preparation script's metadata lookup.
+    result = subprocess.run(
+        [str(plugin / f"on_CrawlSetup__80_{plugin_name}_prepare.py")],
+        cwd=env["CRAWL_DIR"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert not list(Path(env["CRAWL_DIR"]).iterdir())
+    assert not list(Path(env["CHROMEWEBSTORE_EXTENSIONS_DIR"]).iterdir())
+    assert not (lib_dir / "pnpm").exists()
+    assert not (lib_dir / "puppeteer").exists()
+    assert not (lib_dir / "chromewebstore").exists()
+
+
 def test_prepared_awp_extension_respects_selection_and_preserves_provider_cache(
     tmp_path,
 ):
@@ -1484,47 +1512,47 @@ def test_verify_chrome_available():
     )
     assert support_result.returncode == 0, support_result.stderr
     assert support_result.stdout == "true", (
-        f"Chromium >=149.0.0 is required for Extensions.loadUnpacked support, got: {result.stdout}"
+        f"Chromium >=156 is required, got: {result.stdout}"
     )
 
 
-def test_chrome_launch_autodetects_sandbox_from_display():
-    """A Linux host without a display should launch with the sandbox disabled."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        crawl_dir = Path(tmpdir) / "crawl"
-        chrome_dir = crawl_dir / "chrome"
-        chrome_dir.mkdir(parents=True)
-
-        env = _isolated_test_env(
-            tmpdir,
-            CHROME_HEADLESS="true",
-            CHROME_SANDBOX="true",
-            DISPLAY="",
+@pytest.mark.parametrize(
+    ("in_docker", "sandbox", "enabled"),
+    [
+        ("false", None, True),
+        ("true", None, False),
+        ("true", "true", True),
+        ("false", "false", False),
+    ],
+)
+def test_chrome_launch_sandbox(tmp_path, in_docker, sandbox, enabled):
+    """Headless Chrome uses the Docker default unless explicitly configured."""
+    env = _isolated_test_env(
+        tmp_path,
+        IN_DOCKER=in_docker,
+        CHROME_HEADLESS="true",
+        DISPLAY="",
+    )
+    if sandbox is None:
+        env.pop("CHROME_SANDBOX", None)
+    else:
+        env["CHROME_SANDBOX"] = sandbox
+    chrome_dir = Path(env["CRAWL_DIR"]) / "chrome"
+    chrome_dir.mkdir(exist_ok=True)
+    chrome_launch_process = None
+    try:
+        chrome_launch_process, _cdp_url = launch_chromium_session(
+            env,
+            chrome_dir,
+            "test-sandbox",
         )
-
-        chrome_launch_process = None
-
-        def assert_sandbox_args() -> None:
-            cmd_contents = (chrome_dir / "cmd.sh").read_text()
-            if sys.platform.startswith("linux"):
-                assert "--no-sandbox" in cmd_contents, cmd_contents
-                assert "--disable-setuid-sandbox" in cmd_contents, cmd_contents
-            else:
-                assert "--headless=new" in cmd_contents, cmd_contents
-
-        try:
-            chrome_launch_process, _cdp_url = launch_chromium_session(
-                env,
-                chrome_dir,
-                "test-sandbox-disabled",
-            )
-        except RuntimeError:
-            assert_sandbox_args()
-        else:
-            assert_sandbox_args()
-        finally:
-            if chrome_launch_process is not None:
-                kill_chromium_session(chrome_launch_process, chrome_dir)
+        cmd_contents = (chrome_dir / "cmd.sh").read_text()
+        assert "--headless=new" in cmd_contents, cmd_contents
+        assert ("--no-sandbox" in cmd_contents) is not enabled, cmd_contents
+        assert ("--disable-setuid-sandbox" in cmd_contents) is not enabled, cmd_contents
+    finally:
+        if chrome_launch_process is not None:
+            kill_chromium_session(chrome_launch_process, chrome_dir)
 
 
 def test_chrome_launch_configures_downloads_via_cdp_not_profile_prefs():
@@ -2083,6 +2111,91 @@ def test_crawl_isolation_external_cdp_keepalive_true_reinvocation_reuses_same_br
                 assert not is_pid_alive(provider_pid), (
                     "manual cleanup should terminate adopted provider browser"
                 )
+
+
+def test_external_browser_keeps_extension_with_different_runtime_id(tmp_path):
+    env = _isolated_test_env(tmp_path)
+    cached = _install_test_extension(Path(get_extensions_dir(env=env)), env)
+    _, provider_dir, _, ws, pid = _launch_keepalive_local_provider_browser(
+        tmp_path,
+        crawl_dir_name="provider",
+    )
+    try:
+        [original] = json.loads((provider_dir / "browser.json").read_text())[
+            "extensions"
+        ]
+        assert original["id"] != cached["webstore_id"]
+        # The adopter has neither the provider's profile key nor its cached
+        # package path. Both still refer to the same real Web Store package.
+        other = tmp_path / "adopter"
+        env = _isolated_test_env(other, CHROME_CDP_URL=ws, CHROME_KEEPALIVE="true")
+        _install_test_extension(Path(get_extensions_dir(env=env)), env)
+        directory = Path(env["CRAWL_DIR"]) / "chrome"
+        directory.mkdir()
+        launch = _run_keepalive_launch(
+            [str(CHROME_LAUNCH_HOOK), "--crawl-id=adopter"],
+            cwd=str(directory),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=env,
+        )
+        assert launch.returncode == 0, launch.stderr
+        [adopted] = json.loads((directory / "browser.json").read_text())["extensions"]
+        assert adopted["id"] == original["id"]
+        assert adopted["unpacked_path"] == original["unpacked_path"]
+        assert is_pid_alive(pid)
+    finally:
+        if is_pid_alive(pid):
+            assert kill_chrome(pid, str(provider_dir))
+
+
+@pytest.mark.parametrize("endpoint", ["http", "ws"])
+def test_external_keepalive_extensions_survive_crawl_cleanup(tmp_path, endpoint):
+    """The browser outlives each crawl's disposable copy of the persona."""
+    _, provider_dir, _, ws, pid = _launch_keepalive_local_provider_browser(
+        tmp_path,
+        crawl_dir_name="provider",
+    )
+    try:
+        url = ws if endpoint == "ws" else f"http://{urlsplit(ws).netloc}"
+        env = _isolated_test_env(
+            tmp_path,
+            CHROME_CDP_URL=url,
+            CHROME_KEEPALIVE="true",
+            TMP_DIR=str(tmp_path / "tmp"),
+        )
+        _install_test_extension(Path(get_extensions_dir(env=env)), env)
+        installed = []
+        for name in ("first", "second"):
+            crawl = tmp_path / name
+            directory = crawl / "chrome"
+            directory.mkdir(parents=True)
+            with tempfile.TemporaryDirectory(dir=crawl) as personas:
+                launch = _run_keepalive_launch(
+                    [str(CHROME_LAUNCH_HOOK), f"--crawl-id={name}"],
+                    cwd=str(directory),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    env=env | {"CRAWL_DIR": str(crawl), "PERSONAS_DIR": personas},
+                )
+                assert launch.returncode == 0, launch.stderr
+                metadata = json.loads((directory / "browser.json").read_text())
+                extension = next(
+                    e
+                    for e in metadata["extensions"]
+                    if e["name"] == TEST_EXTENSION_NAME
+                )
+                installed.append((extension["id"], Path(extension["unpacked_path"])))
+            # Chromium reads files lazily, including after worker suspension.
+            # A surviving PID alone doesn't mean extensions can still run.
+            assert is_pid_alive(pid)
+            assert (installed[-1][1] / "manifest.json").is_file()
+        assert installed[0] == installed[1]
+    finally:
+        if is_pid_alive(pid):
+            assert kill_chrome(pid, str(provider_dir))
 
 
 def test_snapshot_isolation_launches_and_cleans_up_local_browser(chrome_test_url):
@@ -2779,6 +2892,7 @@ def test_crawl_isolation_external_cdp_keepalive_false_closes_adopted_browser_on_
             CHROME_IS_LOCAL="false",
             CHROME_KEEPALIVE="false",
         )
+        _install_test_extension(Path(get_extensions_dir(env=adopt_env)), adopt_env)
 
         adopt_process = subprocess.Popen(
             [str(CHROME_LAUNCH_HOOK), "--crawl-id=test-external-crawl-close"],
@@ -2827,8 +2941,17 @@ def test_crawl_isolation_external_cdp_keepalive_false_closes_adopted_browser_on_
                 f"crawl wait should succeed for adopted external browser:\nStdout: {crawl_wait.stdout}\nStderr: {crawl_wait.stderr}"
             )
 
+            metadata = json.loads((adopted_chrome_dir / "browser.json").read_text())
+            extension = next(
+                e for e in metadata["extensions"] if e["name"] == TEST_EXTENSION_NAME
+            )
+            runtime = Path(extension["unpacked_path"])
+            assert (runtime / "manifest.json").is_file()
             adopt_process.send_signal(signal.SIGTERM)
             adopt_process.wait(timeout=20)
+            assert adopt_process.returncode == 0
+            assert not runtime.exists()
+            assert Path(extension["source_unpacked_path"]).is_dir()
             assert not is_pid_alive(provider_pid), (
                 "adopted external browser should be closed when crawl keepalive=false hook shuts down"
             )
@@ -3222,8 +3345,8 @@ def test_crawl_wait_accepts_http_cdp_url_for_external_browser(chrome_test_url):
                 f"crawl wait should succeed for adopted HTTP endpoint:\n"
                 f"Stdout: {crawl_wait.stdout}\nStderr: {crawl_wait.stderr}"
             )
-            assert "pid=external" in crawl_wait.stdout
-            assert provider_http_url in crawl_wait.stdout
+            assert "pid=external" in crawl_wait.stderr
+            assert provider_http_url in crawl_wait.stderr
         finally:
             _cleanup_launch_process(provider_process, provider_chrome_dir)
 
@@ -3430,6 +3553,9 @@ def test_chrome_navigation(chrome_test_url):
             f"Should get valid HTTP status: {nav_data}"
         )
         assert nav_data.get("finalUrl"), "Should have final URL"
+        record = json.loads(result.stdout)
+        assert record["output_json"]["final_url"] == nav_data["finalUrl"]
+        assert record["output_json"]["status"] == nav_data["status"]
 
         # Cleanup
         tab_process.send_signal(signal.SIGTERM)
@@ -3490,7 +3616,11 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
             )
             assert crawl_screencast_process.stdout is not None
             screencast_start = crawl_screencast_process.stdout.readline()
-            assert screencast_start.strip() == "chrome screencast ready"
+            assert json.loads(screencast_start) == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "chrome screencast ready",
+            }
 
             wait_for_chrome_session_state(
                 chrome_dir,
@@ -3527,7 +3657,9 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
                 f"Stderr: {screencast_stderr}"
             )
             assert "chrome screencast starting" in screencast_stderr
-            assert '"type"' not in screencast_start + screencast_stdout
+            # readline() consumed the required Process record above. Setup
+            # must exit without publishing any further records or diagnostics.
+            assert screencast_stdout == ""
             assert not (shared_dir / "chrome_screencast" / "latest.jpg").exists(), (
                 "crawl setup should not publish a blank bootstrap frame"
             )
@@ -3551,8 +3683,8 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
                 f"crawl wait should succeed before snapshot setup:\n"
                 f"Stdout: {crawl_wait.stdout}\nStderr: {crawl_wait.stderr}"
             )
-            assert f"pid={chrome_pid_before}" in crawl_wait.stdout
-            assert f":{port_before}" in crawl_wait.stdout
+            assert f"pid={chrome_pid_before}" in crawl_wait.stderr
+            assert f":{port_before}" in crawl_wait.stderr
             assert not any(path.exists() for path in snapshot_files.values()), (
                 "crawl wait should not create snapshot-scoped files"
             )
@@ -3567,7 +3699,7 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
                 capture_output=True,
                 text=True,
                 timeout=15,
-                env=env | {"CHROME_TAB_TIMEOUT": "1", "CHROME_TIMEOUT": "1"},
+                env=env | {"CHROME_TIMEOUT": "1"},
             )
             assert snapshot_wait_before_tab.returncode != 0, (
                 "snapshot wait should fail before snapshot tab creates target_id.txt"
@@ -3586,7 +3718,7 @@ def test_shared_dir_crawl_snapshot_file_order_and_gating(chrome_test_url):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
-                env=env | {"CHROME_TAB_TIMEOUT": "5", "CHROME_TIMEOUT": "5"},
+                env=env | {"CHROME_TIMEOUT": "5"},
             )
             assert delayed_snapshot_wait.poll() is None, (
                 "snapshot wait must remain blocked before tab readiness is published"
@@ -4189,7 +4321,6 @@ def test_chrome_wait_rejects_stale_cdp_markers(chrome_test_url):
         ) as (_process, chrome_pid, snapshot_chrome_dir, wait_env):
             assert kill_chrome(chrome_pid)
             assert not is_pid_alive(chrome_pid)
-            wait_env["CHROME_TAB_TIMEOUT"] = "1"
             wait_env["CHROME_TIMEOUT"] = "1"
             result = subprocess.run(
                 [
@@ -4258,7 +4389,6 @@ def test_crawl_wait_rechecks_connectability_with_and_without_file_changes(
                 CRAWL_DIR=str(adopted_dir),
                 CHROME_IS_LOCAL="false",
                 CHROME_TIMEOUT="5",
-                CHROME_TAB_TIMEOUT="5",
             )
 
             wait_process = subprocess.Popen(
@@ -4273,8 +4403,8 @@ def test_crawl_wait_rechecks_connectability_with_and_without_file_changes(
                 text=True,
                 env=adopted_env,
             )
-            assert wait_process.stdout is not None
-            startup_line = wait_process.stdout.readline()
+            assert wait_process.stderr is not None
+            startup_line = wait_process.stderr.readline()
             assert startup_line.startswith("waiting for "), startup_line
             assert wait_process.poll() is None, (
                 "crawl wait should still be blocked on the unreachable endpoint"
@@ -4287,7 +4417,7 @@ def test_crawl_wait_rechecks_connectability_with_and_without_file_changes(
                 "crawl wait should accept the newly published connectable endpoint:\n"
                 f"Stdout: {stdout}\nStderr: {stderr}"
             )
-            assert "ready pid=external" in stdout.lower(), stdout
+            assert "ready pid=external" in stderr.lower(), stderr
 
             os.kill(provider_pid, signal.SIGSTOP)
             wait_process = subprocess.Popen(
@@ -4302,8 +4432,8 @@ def test_crawl_wait_rechecks_connectability_with_and_without_file_changes(
                 text=True,
                 env=adopted_env,
             )
-            assert wait_process.stdout is not None
-            startup_line = wait_process.stdout.readline()
+            assert wait_process.stderr is not None
+            startup_line = wait_process.stderr.readline()
             assert startup_line.startswith("waiting for "), startup_line
             time.sleep(1.5)
             assert wait_process.poll() is None
@@ -4314,7 +4444,7 @@ def test_crawl_wait_rechecks_connectability_with_and_without_file_changes(
                 "crawl wait should accept the same endpoint after it resumes:\n"
                 f"Stdout: {stdout}\nStderr: {stderr}"
             )
-            assert "ready pid=external" in stdout.lower(), stdout
+            assert "ready pid=external" in stderr.lower(), stderr
         finally:
             try:
                 os.kill(provider_pid, signal.SIGCONT)
@@ -4739,6 +4869,11 @@ def test_concurrent_same_dir_reuses_one_browser_and_one_target(chrome_test_url):
             )
             assert any(proc.poll() is None for proc in (launch_a, launch_b))
             assert tab_a.poll() is None and tab_b.poll() is None
+            # Both the creator and the reuser gate independently scheduled hooks.
+            for tab in (tab_a, tab_b):
+                assert tab.stdout and select.select([tab.stdout], [], [], 10)[0]
+                ready = json.loads(tab.stdout.readline())
+                assert (ready["type"], ready["status"]) == ("Process", "ready")
         finally:
             for proc in (tab_a, tab_b, launch_a, launch_b):
                 if proc is None:
@@ -4924,10 +5059,17 @@ def test_snapshot_target_loss_preserves_failed_daemon_exit(tmp_path, ending):
             records = []
             while time.monotonic() < deadline:
                 records = parse_jsonl_records(stdout_path.read_text())
-                if records:
+                if len(records) >= 2:
                     break
                 time.sleep(0.05)
-            assert len(records) == 1 and records[0]["status"] == "succeeded"
+            assert len(records) == 2
+            assert records[0] == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "[+] Chrome tab ready",
+            }
+            assert records[1]["type"] == "ArchiveResult"
+            assert records[1]["status"] == "succeeded"
             initial_stdout = stdout_path.read_bytes()
             observed_after = time.monotonic_ns()
             result = None
@@ -5320,10 +5462,11 @@ def test_published_target_is_resolvable_from_fresh_cdp_connections(chrome_test_u
             )
             screencast_start = time.monotonic()
             assert screencast_process.stdout is not None
-            assert (
-                screencast_process.stdout.readline().strip()
-                == "chrome screencast attached"
-            )
+            assert json.loads(screencast_process.stdout.readline()) == {
+                "type": "Process",
+                "status": "ready",
+                "output_str": "chrome screencast attached",
+            }
             assert time.monotonic() - screencast_start < 10
             assert screencast_process.stderr is not None
             frame_deadline = time.monotonic() + 10
@@ -5658,9 +5801,12 @@ def test_chrome_cleanup_on_crawl_end():
         stdout, stderr = chrome_launch_process.communicate(timeout=15)
 
         assert chrome_launch_process.returncode == 0, stderr
-        assert {"succeeded": True, "skipped": False} in [
-            json.loads(line) for line in stdout.splitlines() if line.startswith("{")
-        ]
+        # Crawl setup emits only readiness on stdout. Cleanup reports its
+        # outcome on stderr so the runner never sees a second hook record.
+        [ready] = parse_jsonl_records(stdout)
+        assert (ready["type"], ready["status"]) == ("Process", "ready")
+        assert ready["output_str"].endswith(" session started")
+        assert "exited successfully" in stderr
         assert not is_pid_alive(chrome_pid), "Chrome should be killed after SIGTERM"
 
         assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (
@@ -5988,7 +6134,7 @@ def test_kill_zombie_chrome_does_not_kill_its_launcher(tmp_path):
     stdout, stderr = process.communicate(timeout=30)
 
     assert process.returncode == 0, stderr
-    assert "chrome zombies. cpu usage:" in stdout
+    assert "chrome zombies. cpu usage:" in stderr
 
 
 def test_zombie_cleanup_does_not_walk_saved_plugin_outputs(tmp_path):
@@ -6007,7 +6153,7 @@ def test_zombie_cleanup_does_not_walk_saved_plugin_outputs(tmp_path):
     )
     stdout, stderr = first.communicate(timeout=30)
     assert first.returncode == 0, stderr
-    assert "0 chrome zombies." in stdout
+    assert "0 chrome zombies." in stderr
     pid_filename = (
         "on_CrawlSetup__89_chrome_kill_zombies.js.0123456789abcdef0123456789abcdef.pid"
     )
@@ -6031,7 +6177,7 @@ def test_zombie_cleanup_does_not_walk_saved_plugin_outputs(tmp_path):
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert "0 chrome zombies." in result.stdout
+    assert "0 chrome zombies." in result.stderr
     assert not runtime_pid_file.exists(), (
         "The exited real hook's runtime PID file is still cleaned"
     )

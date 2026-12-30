@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -16,7 +16,7 @@
  * Environment variables:
  *     INFINISCROLL_ENABLED: Enable/disable (default: true)
  *     INFINISCROLL_TIMEOUT: Max timeout in seconds (default: 120)
- *     INFINISCROLL_SCROLL_DELAY: Delay between scrolls in ms (default: 2000)
+ *     INFINISCROLL_SCROLL_DELAY: Loading delay between scrolls in ms (default: 2000)
  *     INFINISCROLL_SCROLL_DISTANCE: Pixels per scroll (default: 1600)
  *     INFINISCROLL_SCROLL_LIMIT: Max scroll iterations (default: 10)
  *     INFINISCROLL_MIN_HEIGHT: Min page height to reach in px (default: 16000)
@@ -35,9 +35,9 @@ const {
   getEnvInt,
   parseArgs,
   emitArchiveResultRecord,
-  hasStaticFileOutput,
   isNonHtmlDocument,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 ensureNodeModuleResolution(module);
 
 // Import chrome-specific utilities from chrome_utils.js
@@ -47,7 +47,6 @@ const {
   withTimeout,
 } = require("../chrome/chrome_utils.js");
 
-const PLUGIN_NAME = "infiniscroll";
 const CHROME_SESSION_DIR = "../chrome";
 
 function sleep(ms) {
@@ -192,8 +191,6 @@ async function expandDetails(page, options = {}) {
   let { article = null } = options;
   const stopOutside = await page.evaluate(hasOtherArticle, initialArticle);
   if (stopOutside) article = initialArticle;
-
-  const startTime = Date.now();
 
   // Expand content disclosures, preserving popup controls in their current state.
   const details = await page.evaluate((article, stopOutside) => {
@@ -390,24 +387,33 @@ async function scrollDown(page, options = {}) {
   // Page scripts can remove the body/root during updates. Measure whichever
   // elements exist; a missing body must not hide remaining root content.
   const measurePage = () =>
-    page.evaluate(() => {
+    page.evaluate((step) => {
       const height = Math.max(
         document.body?.scrollHeight || 0,
         document.body?.offsetHeight || 0,
         document.documentElement?.scrollHeight || 0,
         document.documentElement?.offsetHeight || 0,
       );
-      return { height, atBottom: scrollY + innerHeight >= height && document.readyState === "complete" };
-    });
+      const bottom = scrollY + innerHeight;
+      return {
+        height,
+        scrollY,
+        atBottom: bottom >= height && document.readyState === "complete",
+        canAdvance: bottom + step < height && document.readyState === "complete",
+      };
+    }, scrollDistance);
 
   const { height: startingHeight } = await measurePage();
   let lastHeight = startingHeight;
   let scrollCount = 0;
   let scrollPosition = 0;
+  // Chrome clamps offsets to the scrollable area. Page height includes
+  // the viewport and may change even when the page never scrolls.
+  let scrolled = 0;
 
   console.error(`Initial page height: ${startingHeight}px`);
-  console.log(
-    `Scrolled ${startingHeight.toLocaleString()}px | expanded ${expandedTotal.toLocaleString()} sections`,
+  console.error(
+    `Scrolled 0px | expanded ${expandedTotal.toLocaleString()} sections`,
   );
 
   // Instant scrolling also works in background tabs where animation frames pause.
@@ -462,41 +468,57 @@ async function scrollDown(page, options = {}) {
 
       // Background Chrome can render at 1Hz even while focused. Let its
       // native scroll handlers run before moving again or checking the end.
-      const [rendered] = await Promise.all([
-        withTimeout(
-          () =>
-            page.evaluate(
-              (yOffset) =>
-                new Promise((resolve) => {
-                  window.scrollTo({
-                    top: yOffset,
-                    left: 0,
-                    behavior: "instant",
-                  });
-                  requestAnimationFrame(() => resolve(true));
-                }),
-              scrollPosition,
-            ),
-          timeout - elapsed,
-          "Timeout waiting for scroll rendering",
-        ).catch((error) => {
-          if (
-            error.message === "Timeout waiting for scroll rendering" &&
-            Date.now() - startTime >= timeout
-          )
-            return false;
-          throw error;
-        }),
-        sleep(scrollDelay),
-      ]);
+      const stepStarted = Date.now();
+      const rendered = await withTimeout(
+        () =>
+          page.evaluate(
+            (yOffset) =>
+              new Promise((resolve) => {
+                const startY = scrollY;
+                window.scrollTo({
+                  top: yOffset,
+                  left: 0,
+                  behavior: "instant",
+                });
+                // IntersectionObserver runs after animation callbacks. Give
+                // lazy images and scroll listeners a paint before measuring.
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve({ moved: scrollY !== startY })));
+              }),
+            scrollPosition,
+          ),
+        timeout - elapsed,
+        "Timeout waiting for scroll rendering",
+      ).catch((error) => {
+        if (
+          error.message === "Timeout waiting for scroll rendering" &&
+          Date.now() - startTime >= timeout
+        )
+          return false;
+        throw error;
+      });
       scrollCount++;
       if (!rendered) {
         console.error(`Timeout reached after ${scrollCount} scrolls`);
         break;
       }
 
-      // Check if new content was added (infinite scroll detection)
-      const { height: newHeight, atBottom } = await measurePage();
+      // Allow the full loading interval at feed and article boundaries
+      // and while requests or layout changes are in progress. Between
+      // already rendered viewports there is no load to wait for.
+      let measured = await measurePage();
+      // Chrome clamps a scroll past the bottom without firing a scroll event.
+      // Keep both paint checks, but don't sleep again at a stationary bottom.
+      const stationary = measured.atBottom && !rendered.moved;
+      if (initialArticle || pending.size || measured.height !== lastHeight ||
+          (!stationary && (!measured.canAdvance || scrollCount === scrollLimit))) {
+        const remaining = scrollDelay - (Date.now() - stepStarted);
+        if (remaining > 0) {
+          await sleep(remaining);
+          measured = await measurePage();
+        }
+      }
+      const { height: newHeight, atBottom } = measured;
+      scrolled = Math.max(scrolled, Math.round(measured.scrollY));
       const addedPx = newHeight - lastHeight;
 
       const settledBottom = atBottom && addedPx === 0 && !pending.size && !initialArticle;
@@ -520,8 +542,8 @@ async function scrollDown(page, options = {}) {
 
       previousBottom = settledBottom;
       lastHeight = newHeight;
-      console.log(
-        `Scrolled ${lastHeight.toLocaleString()}px | expanded ${expandedTotal.toLocaleString()} sections`,
+      console.error(
+        `Scrolled ${scrolled.toLocaleString()}px | expanded ${expandedTotal.toLocaleString()} sections`,
       );
 
       if (
@@ -572,8 +594,7 @@ async function scrollDown(page, options = {}) {
 
   return {
     scrollCount,
-    finalHeight: lastHeight,
-    startingHeight,
+    scrolled,
     elapsedMs: totalElapsed,
   };
 }
@@ -648,7 +669,7 @@ async function main() {
     }
 
     console.error(`Starting infinite scroll on ${url}`);
-    console.log("Scrolled 0px | expanded 0 sections | scrolling...");
+    console.error("Scrolled 0px | expanded 0 sections | scrolling...");
 
     const initialArticle = await getArticle(page);
     let article = initialArticle;
@@ -696,8 +717,7 @@ async function main() {
     if (initialArticle) await initialArticle.dispose();
     browser.disconnect();
 
-    const finalHeightStr = result.finalHeight.toLocaleString();
-    const outputStr = `scrolled ${finalHeightStr}px`;
+    const outputStr = `scrolled ${result.scrolled.toLocaleString()}px`;
 
     console.error(`Success: ${outputStr}`);
     emitArchiveResultRecord("succeeded", outputStr);

@@ -1,22 +1,13 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "readability",
   "title": "Readability",
   "description": "Extract article HTML, text, and metadata using Mozilla Readability.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "6.4 s",
     "output_size": "34 KB",
     "error_rate": "77%"
   },
-  "required_plugins": [
-    "dom"
-  ],
-  "required_plugin_fallbacks": {
-    "dom": "archivewebpage"
-  },
-  "wait_for_background_cleanup": true,
+  "hooks": {"readability": {"run": "all"}},
   "required_binaries": [
     {
       "name": "{READABILITY_BINARY}",
@@ -35,6 +26,7 @@
     }
   ],
   "output_mimetypes": [
+    "application/ld+json",
     "text/html",
     "text/plain",
     "application/json"
@@ -89,10 +81,12 @@
   },
   "category": "text",
   "display_order": 10,
-  "snapshot_article": true,
+  "snapshot_files": true,
   "snapshot_output_group": "article_text",
   "snapshot_output_order": 0,
-  "snapshot_display_name": "Readability",
-  "snapshot_html_replay": true,
-  "snapshot_html_replay_order": 3
+  "default_output_path": "content.html",
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 4, "encodingFormat": "text/html"},
+    {"@type": "Article", "name": "article", "position": 0}
+  ]
 }

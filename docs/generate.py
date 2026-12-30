@@ -329,6 +329,7 @@ def build_commands(
     hooks: list[dict[str, Any]],
     config_fields: list[dict[str, Any]],
     url: str,
+    viewer: str = "",
 ) -> dict[str, str]:
     has_snapshot = any(hook["phase"] == "Snapshot" for hook in hooks)
     has_setup = any(hook["phase"] == "CrawlSetup" for hook in hooks)
@@ -348,6 +349,11 @@ def build_commands(
         archivebox = f"archivebox init\n{env_prefix}archivebox install"
         abx_dl = f"abx-dl plugins --install {plugin_name}"
         note = "Setup plugins install dependencies or prepare shared runtime state."
+    elif viewer:
+        # A list viewer opens an existing collection without starting a crawl.
+        archivebox = f"{env_prefix}archivebox server 127.0.0.1:5797"
+        abx_dl = f"abx-dl plugins {plugin_name}"
+        note = f"Open the snapshot list in ArchiveBox and select {viewer} from the viewer menu."
     else:
         archivebox = f"archivebox add {quoted_url}"
         abx_dl = f"abx-dl plugins {plugin_name}"
@@ -452,6 +458,8 @@ def template_badges(plugin_dir: Path) -> list[str]:
         badges.append("Embed")
     if (templates_dir / "full.html").exists():
         badges.append("Fullscreen")
+    if any((templates_dir / "viewers").glob("*.html")):
+        badges.append("Viewer")
     return badges
 
 
@@ -468,16 +476,16 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
     template_labels = template_badges(plugin_dir)
     display_title = str(config_schema.get("title") or plugin_dir.name)
     description = str(config_schema.get("description") or "").strip()
-    screenshot = {}
-    if config_schema.get("screenshot"):
-        screenshot = json.loads((plugin_dir / config_schema["screenshot"]).read_text())
+    recipe = plugin_dir / "screenshot.json"
+    screenshot = json.loads(recipe.read_text()) if recipe.is_file() else {}
     # Use the same real input as the plugin's published preview, especially for
-    # downloaders that only accept their provider's share links or a file format.
+    # hooks that only accept their provider's share links or a file format.
     commands = build_commands(
         plugin_dir.name,
         hooks,
         config_fields,
         screenshot.get("url") or "https://news.ycombinator.com/",
+        viewer=display_title if "Viewer" in template_labels else "",
     )
     # Library captures can give an output its own title (e.g. automatic tags).
     # Use that published view name instead of guessing its image filename.
@@ -485,12 +493,24 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         "output_view",
         f"Snapshot View ({plugin_dir.name})",
     )
-    screenshot_slug = re.sub(r"[^a-z0-9]+", "-", screenshot_view.lower()).strip("-")
+    # The card uses the first view. Its expanded gallery must also expose
+    # every named app page output declared by the same recipe.
+    views = [
+        screenshot_view,
+        *(
+            output["name"]
+            for output in screenshot.get("app_page", {}).get("outputs", [])
+        ),
+    ]
+    screenshots = [
+        (re.sub(r"[^a-z0-9]+", "-", view.lower()).strip("-"), view) for view in views
+    ]
     # A new plugin can ship before the central gallery has captured it.
     # Publish complete screenshot sets from the same revision as the viewer.
     screenshot_dir = Path("screenshots") / plugin_dir.name
     bundled = all(
-        (SITE_DIR / screenshot_dir / f"{screenshot_slug}-{size}.png").is_file()
+        (SITE_DIR / screenshot_dir / f"{slug}-{size}.png").is_file()
+        for slug, _ in screenshots
         for size in ("desktop", "tablet", "mobile")
     )
     required_plugins = as_string_list(config_schema.get("required_plugins"))
@@ -532,7 +552,7 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         "display_title": display_title,
         "screenshot_profile": screenshot.get("profile", "desktop"),
         "screenshot_dir": screenshot_dir.as_posix() if bundled else "",
-        "screenshots": [(screenshot_slug, screenshot.get("view", "Snapshot view"))]
+        "screenshots": screenshots
         if screenshot
         or "Fullscreen" in template_labels
         or ("Embed" in template_labels and not config_schema.get("card_hidden"))

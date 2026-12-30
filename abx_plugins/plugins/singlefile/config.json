@@ -1,10 +1,7 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "screenshot": "screenshot.json",
+  "name": "singlefile",
   "title": "SingleFile",
   "description": "Save a complete page as a single self-contained HTML file using the SingleFile Chrome extension.",
-  "type": "object",
-  "additionalProperties": false,
   "performance_impacts": {
     "runtime": "76 s",
     "output_size": "680 KB",
@@ -53,8 +50,10 @@
   "display_order": 40,
   "snapshot_output_group": "html",
   "snapshot_output_order": 1,
-  "snapshot_display_name": "SingleFile",
   "archive_result_aliases": ["chrome_extension_singlefile"],
-  "snapshot_html_replay": true,
-  "snapshot_html_replay_order": 0
+  "default_output_path": "singlefile.html",
+  "canonical_outputs": [
+    {"@type": "MediaObject", "name": "html", "position": 0, "encodingFormat": "text/html"},
+    {"@type": "MediaObject", "name": "initial_preview", "position": 0}
+  ]
 }

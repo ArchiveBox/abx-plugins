@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -34,8 +34,9 @@ console.error("[mobilesize] loading configuration (0ms)");
 const path = require("path");
 const {
   loadConfig, getEnvBool, getEnvInt, parseArgs, emitArchiveResultRecord,
-  hasStaticFileOutput, isNonHtmlDocument,
+  isNonHtmlDocument,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 const {connectToPage, waitForNavigationComplete, withTimeout} = require("../chrome/chrome_utils.js");
 const config = loadConfig();
 console.error(`[mobilesize] configuration loaded (${Date.now() - startedAt}ms)`);
@@ -145,12 +146,12 @@ async function main() {
         await step(() => page.evaluate(({x, y}) => window.scrollTo({left:x, top:y, behavior:"instant"}), original), deadline);
       }
     }
-    emitArchiveResultRecord("succeeded", `resized to ${width}x${height}, restored desktop viewport`);
   } finally {
     console.error(`[mobilesize] disconnecting (${Date.now() - startedAt}ms)`);
     await browser.disconnect();
     console.error(`[mobilesize] disconnected (${Date.now() - startedAt}ms)`);
   }
+  emitArchiveResultRecord("succeeded", `resized to ${width}x${height}, restored desktop viewport`);
 }
 
 main().catch(error => {
