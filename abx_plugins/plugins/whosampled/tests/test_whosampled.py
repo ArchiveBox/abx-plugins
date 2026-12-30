@@ -26,10 +26,16 @@ def catalog_assertions(code):
 
 
 def test_cancel_lookup_closes_only_its_tab(tmp_path, ensure_chrome_test_prereqs):
+    from abx_plugins.plugins.base.testing import install_required_binary_from_config
     from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
         chrome_session,
         fetch_devtools_targets,
     )
+
+    # A cold ffmpeg install can outlast the tab deadline before Node starts.
+    # Resolve the hook's dependencies before timing browser behavior.
+    for name in ("ffprobe", "node-html-parser"):
+        assert install_required_binary_from_config(HOOK.parent, name).abspath
 
     # Cancel on tab creation so this checks ownership independently of
     # catalog availability. The crawl browser and snapshot must survive.
