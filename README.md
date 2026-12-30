@@ -241,7 +241,8 @@ Optional fields: `ready() -> bool`, `bind: (host, port)`, `process_name`,
 `templates/<slot>.html` contributes UI through `{% plugin_ui slot %}`;
 `{% plugin_ui plugin slot %}` selects one plugin. Collection slots: `navigation`,
 `add`, `importers_actions`, `importer_sessions`, `snapshot_head`,
-`admin_archive_results_cards`, `admin_environment_cards`.
+`admin_archive_results_cards`, `admin_machine_cards`, `admin_storage_cards`,
+`admin_network_cards`, `admin_environment_cards`.
 Output slots: `icon`, `card`, `full`. Static assets stay inside the plugin.
 Templates and `template_context` receive the existing context, including Django
 models and `request` when supplied by the view.
