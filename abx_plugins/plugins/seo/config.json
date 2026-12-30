@@ -36,6 +36,7 @@
   "display_order": 90,
   "snapshot_files": true,
   "snapshot_output_group": "metadata",
+  "snapshot_output_order": 7,
   "canonical_outputs": [
     {"@type": "CreativeWork", "name": "thumbnail", "position": 3}
   ]

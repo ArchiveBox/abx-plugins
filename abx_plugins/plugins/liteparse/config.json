@@ -240,5 +240,6 @@
   },
   "category": "text",
   "display_order": 70,
-  "snapshot_output_group": "images"
+  "snapshot_output_group": "images",
+  "snapshot_output_order": 1000
 }
