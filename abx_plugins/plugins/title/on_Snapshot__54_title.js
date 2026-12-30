@@ -59,7 +59,6 @@ async function extractTitle() {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("Title extraction started");
 
     // Social posts can keep a brand-only document.title after rendering (e.g.
     // Instagram). Prefer their descriptive sharing metadata without relying on

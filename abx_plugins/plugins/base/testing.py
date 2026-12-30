@@ -251,30 +251,25 @@ def parse_jsonl_output(
     Returns:
         The parsed JSON dict or None if not found
     """
-    for line in stdout.strip().split("\n"):
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            record = json.loads(line)
-            if record.get("type") == record_type:
-                return record
-        except json.JSONDecodeError:
-            continue
-    return None
+    return next(
+        (
+            record
+            for record in parse_jsonl_records(stdout)
+            if record.get("type") == record_type
+        ),
+        None,
+    )
 
 
 def parse_jsonl_records(stdout: str) -> list[dict[str, Any]]:
-    """Parse all JSONL records from stdout."""
-    records: list[dict[str, Any]] = []
-    for line in stdout.strip().split("\n"):
-        line = line.strip()
-        if not line.startswith("{"):
+    """Parse every record so diagnostics on stdout fail the hook's test."""
+    records = []
+    for line in stdout.split("\n"):
+        if not line.strip():
             continue
-        try:
-            records.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
+        record = json.loads(line)
+        assert isinstance(record, dict), f"Expected a JSON object on stdout: {line}"
+        records.append(record)
     return records
 
 
