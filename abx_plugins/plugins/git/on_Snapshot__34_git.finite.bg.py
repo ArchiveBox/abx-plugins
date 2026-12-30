@@ -37,7 +37,6 @@ import zipfile
 from stat import S_IFLNK, S_ISREG
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from urllib.parse import urlsplit
 from abx_plugins.plugins.git import normalize_git_url
 
 from abx_plugins.plugins.git.download_cache import cache_key
@@ -507,11 +506,9 @@ def main(url: str):
             print(f"Skipping git clone for non-git URL: {url}", file=sys.stderr)
             emit_archive_result_record("noresults", "Not a git URL")
             sys.exit(0)
-        # Compare paths so a trailing slash, query or fragment on the
-        # repository homepage doesn't turn it into a subpage.
-        if not CONFIG.GIT_CLONE_ANY_SUBPATH and (
-            urlsplit(url).path.rstrip("/") != urlsplit(git_url).path.rstrip("/")
-        ):
+        # ONLY_NEW compares snapshot URLs. Route even homepage fragments and
+        # query strings through the same homepage as issues and file links.
+        if not CONFIG.GIT_CLONE_ANY_SUBPATH and git_url != url:
             emit_archive_result_record(
                 "noresults",
                 "Is git URL but is not homepage",

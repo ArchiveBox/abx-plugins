@@ -30,6 +30,8 @@ def normalize_git_url(url: str, domains: str) -> str | None:
     # GitLab separates nested project paths from its own routes with /-/.
     # Never guess that the first subgroup is a project.
     if host == "gitlab.com":
+        if path_parts[0] in {"groups", "users", "explore", "-"}:
+            return None
         if "-" in path_parts:
             path_parts = path_parts[: path_parts.index("-")]
         elif len(path_parts) > 2 and path_parts[2] in {
@@ -48,8 +50,15 @@ def normalize_git_url(url: str, domains: str) -> str | None:
     # GitHub's site routes can have two path components without naming a repo.
     if host == "github.com" and owner.lower() in {"sponsors", "topics", "orgs"}:
         return None
-    if not owner or not repo:
+    if host == "bitbucket.org" and (owner == "workspace" or repo == "workspace"):
         return None
+    # Only these public forges accept the bare project page as a clone URL.
+    # A self-hosted Git server may require the explicit .git suffix.
+    if host in {"github.com", "gitlab.com", "bitbucket.org"}:
+        path_parts[-1] = path_parts[-1].removesuffix(".git")
+        if path_parts[-1] in {"", ".", ".."}:
+            return None
+        return urlunsplit(("https", host, "/" + "/".join(path_parts), "", ""))
 
     return urlunsplit(
         (parsed.scheme, parsed.netloc, "/" + "/".join(path_parts), "", ""),
