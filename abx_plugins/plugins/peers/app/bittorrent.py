@@ -205,7 +205,7 @@ def zim_magnet(path, tracker):
     return ""
 
 
-def openzim(peer, query, *, origin, stop_event, **options):
+def openzim(peer, query, *, stop_event, **options):
     params = urlencode({"q": query, "count": 10})
     catalog = read(KIWIX + "?" + params, public=True)
     tracker = peer.addresses[0]
@@ -217,7 +217,8 @@ def openzim(peer, query, *, origin, stop_event, **options):
             continue
         path = archive.attrib["href"][len(ZIM) :]
         try:
-            digest = info_hash(zim_magnet(path, tracker))
+            link = zim_magnet(path, tracker)
+            digest = info_hash(link)
             if (
                 not digest
                 or stop_event.is_set()
@@ -228,20 +229,20 @@ def openzim(peer, query, *, origin, stop_event, **options):
             # A missing magnet for one edition mustn't discard later matches.
             continue
         book = path.split("/")[-1].removesuffix(".zim")
-        page = reverse("peers-torrent", args=(peer.pk, digest))
         icon = entry.find('{*}link[@rel="http://opds-spec.org/image/thumbnail"]')
         size = (
             filesizeformat(length) + " · " if (length := archive.get("length")) else ""
         )
-        yield public_result(
+        result = public_result(
             BROWSE + book,
             f"{entry.findtext('{*}title')} · {size}{stats}",
-            origin + page + "?" + urlencode({"zim": path}),
+            BROWSE + book,
             "https://opds.library.kiwix.org" + icon.attrib["href"]
             if icon is not None
             else "",
             entry.findtext("{*}updated", ""),
         )
+        yield dict(result, plugin_data={"magnet": link})
 
 
 def search(peer, query, **options):
