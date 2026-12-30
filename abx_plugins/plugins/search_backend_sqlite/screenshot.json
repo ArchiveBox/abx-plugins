@@ -1,0 +1,9 @@
+{
+  "view": "SQLite Search",
+  "app_page": {
+    "path": "/admin/core/snapshot/?q=software&search_mode=contents%3Asqlite",
+    "source": "search.py",
+    "wait_for_selector": "body:has(input[name='search_mode'][value='contents:sqlite']):has(#result_list .field-title_str)"
+  },
+  "config": true
+}
