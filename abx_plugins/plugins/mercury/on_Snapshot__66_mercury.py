@@ -464,7 +464,7 @@ def main():
                 raise RuntimeError(f"{key} was not resolved by abxpkg")
 
         # Run extraction
-        print("Mercury extraction started", flush=True)
+        print("Mercury extraction started", file=sys.stderr, flush=True)
         status, output = extract_mercury(args.url, config, output_dir)
         if status == "failed":
             print(f"ERROR: {output}", file=sys.stderr)

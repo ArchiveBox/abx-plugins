@@ -838,6 +838,12 @@ def test_document_discovery_reads_siblings_not_parser_output(tmp_path, target_su
     (outside / "secret.pdf").write_bytes(_download_pdf(PDF_URL_A) + b"\n% private\n")
     (source.parent / "escape.pdf").symlink_to(outside / "secret.pdf")
     (tmp_path / "dropbox").symlink_to(outside, target_is_directory=True)
+    export = tmp_path / "box"
+    (export / "files").mkdir(parents=True)
+    (export / "files/shared").symlink_to(outside, target_is_directory=True)
+    (export / "downloads.json").write_text(
+        json.dumps({"files": [{"path": "files/shared/secret.pdf"}]}),
+    )
     private = tmp_path / ".persona"
     private.mkdir()
     (private / "private.pdf").write_bytes(_download_pdf(PDF_URL_A) + b"\n% persona\n")
@@ -1322,6 +1328,23 @@ def test_empty_pdf_pages_preserve_literal_markers(tmp_path, formats, page_texts)
     if "json" in formats:
         data = json.loads((tmp_path / "liteparse" / "document.pdf.json").read_text())
         assert [page["text"].strip() for page in data["pages"]] == list(page_texts)
+        if len(page_texts) > 1 and meaningful:
+            result = _run_hook(
+                tmp_path,
+                TEST_URL,
+                {
+                    "LITEPARSE_FORMATS": '["json"]',
+                    "LITEPARSE_TARGET_PAGES": "1",
+                    "LITEPARSE_OCR_ENABLED": "False",
+                },
+            )
+            assert result.returncode == 0, result.stderr
+            record = parse_jsonl_output(result.stdout)
+            assert record and record["output_str"] == "liteparse/document.pdf.json"
+            selected = json.loads((tmp_path / record["output_str"]).read_text())
+            assert [page["text"].strip() for page in selected["pages"]] == [
+                page_texts[0]
+            ]
     assert source.read_bytes() == original
 
 

@@ -41,6 +41,7 @@ from pathlib import Path
 
 from abxbus.retry import retry
 
+from abx_plugins.plugins.base.unpack_downloads import downloaded_files
 from abx_plugins.plugins.base.utils import (
     load_config,
     emit_archive_result_record,
@@ -119,17 +120,27 @@ def find_pdf_sources() -> list[Path]:
     # Enumerate sibling producers once; this parser's output is not an input.
     with os.scandir(SNAP_DIR) as entries:
         root_entries = list(entries)
-    for root_pattern in roots:
+    for root_pattern in (*roots, None):
         for entry in root_entries:
-            if not fnmatch.fnmatchcase(entry.name, root_pattern) or not entry.is_dir():
+            if (
+                root_pattern and not fnmatch.fnmatchcase(entry.name, root_pattern)
+            ) or not entry.is_dir():
                 continue
             # Recursive glob lists each directory twice on Python 3.13. Read it
             # once and overlap sibling listings on shared filesystems.
             matches = (
-                directory / name
-                for directory, _, files in walk_output_dir(Path(entry.path))
-                for name in files
-                if name.lower().endswith(".pdf")
+                (
+                    path
+                    for path in downloaded_files(Path(entry.path)) or []
+                    if path.suffix.lower() == ".pdf"
+                )
+                if root_pattern is None
+                else (
+                    directory / name
+                    for directory, _, files in walk_output_dir(Path(entry.path))
+                    for name in files
+                    if name.lower().endswith(".pdf")
+                )
             )
             for match in matches:
                 resolved = str(match.resolve())
@@ -281,7 +292,7 @@ def extract_opendataloader(
             if not has_url:
                 extra_args.extend(["--hybrid-url", hybrid_url])
 
-    print(f"extracting content from {len(sources)} PDFs...")
+    print(f"extracting content from {len(sources)} PDFs...", file=sys.stderr)
 
     output_dir = Path(OUTPUT_DIR)
     all_md_parts: list[str] = []
@@ -306,7 +317,7 @@ def extract_opendataloader(
                 file=sys.stderr,
             )
             break
-        print(f"processing {source_file.name}...")
+        print(f"processing {source_file.name}...", file=sys.stderr)
         try:
             md_content, text_content = _extract_single_pdf(
                 binary,
@@ -449,10 +460,10 @@ def main(url: str):
         binary = config.OPENDATALOADER_BINARY
 
         # Run extraction
-        print("OpenDataLoader extraction started", flush=True)
+        print("OpenDataLoader extraction started", file=sys.stderr, flush=True)
         # Only actual conversion needs the shared memory slot. Empty HTML
         # captures must not fail merely because another snapshot has PDFs.
-        print("finding PDFs to extract...")
+        print("finding PDFs to extract...", file=sys.stderr)
         sources = find_pdf_sources()
         if sources:
             status, output = asyncio.run(

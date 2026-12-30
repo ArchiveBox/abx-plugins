@@ -52,7 +52,20 @@ async function showMetadata(element) {
     if (!card) return;
     const files=JSON.parse(element.dataset.jsonld || "{}");
     const selected=await select(files,new Set(["Article","TechArticle","BlogPosting","ScholarlyArticle","NewsArticle","Report","WebPage"]));
-    const articles=selected.filter(({node})=>node.url || node.mainEntityOfPage || node.name || node.headline)
+    const page = new URL(card.querySelector('.card-url').href);
+    page.hash = '';
+    // Page graphs also describe linked articles. Only the current article
+    // can supply the byline, publication date and cover for this card.
+    const articles = selected.filter(({node}) => {
+        const main = node.mainEntityOfPage;
+        const target = node.url || (typeof main === 'string' ? main : main?.['@id']) || node['@id'];
+        if (!target) return node.name || node.headline;
+        try {
+            const url = new URL(target, page);
+            url.hash = '';
+            return url.href === page.href;
+        } catch { return false; }
+    })
         .sort((a,b)=>Number(a.node["@type"]==="WebPage")-Number(b.node["@type"]==="WebPage"));
     // Only use an archived image linked by the article. Never request
     // third-party images from the library page.

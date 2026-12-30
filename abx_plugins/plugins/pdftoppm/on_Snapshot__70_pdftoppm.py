@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+from abx_plugins.plugins.base.unpack_downloads import downloaded_files
 from abx_plugins.plugins.base.utils import (
     load_config,
     emit_archive_result_record,
@@ -36,17 +37,20 @@ def main():
         # Use capture directories and published document exports, avoiding
         # incidental PDFs in git checkouts, runtime trees, or parser outputs.
         if producer.name in {"pdf", "responses", "staticfile", "wget", "papersdl"}:
-            source_dir = producer
-        elif (producer / "downloads.json").is_file():
-            source_dir = producer / "files"
+            sources = (
+                directory / name
+                for directory, _, files in walk_output_dir(producer)
+                for name in files
+                if name.lower().endswith(".pdf")
+            )
+        elif producer.is_dir():
+            sources = (
+                path
+                for path in downloaded_files(producer) or []
+                if path.suffix.lower() == ".pdf"
+            )
         else:
             continue
-        sources = (
-            directory / name
-            for directory, _, files in walk_output_dir(source_dir)
-            for name in files
-            if name.lower().endswith(".pdf")
-        )
         for source in sorted(sources):
             if not source.is_file():
                 continue

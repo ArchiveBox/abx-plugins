@@ -94,7 +94,7 @@ def test_extracts_pdf_from_example_com(chrome_test_url):
                 capture_output=True,
                 text=True,
                 timeout=120,
-                env=env | {"PDF_ENABLED": "True"},
+                env=env | {"PDF_ENABLED": "True", "PDF_RESOLUTION": "800,1200"},
             )
 
         result_json = parse_jsonl_output(result.stdout)
@@ -117,6 +117,8 @@ def test_extracts_pdf_from_example_com(chrome_test_url):
         # Check PDF magic bytes
         pdf_data = pdf_file.read_bytes()
         assert pdf_data[:4] == b"%PDF", "Should be valid PDF file"
+        # Chrome converts CSS pixels (96 per inch) to PDF points (72 per inch).
+        assert b"/MediaBox [0 0 600 900]" in pdf_data
         assert not (pdf_dir / "preview.png").exists()
         renderer = PLUGIN_DIR.parent / "pdftoppm/on_Snapshot__70_pdftoppm.py"
         # PDF capture can finish with no native converter. Its independent

@@ -158,6 +158,7 @@ async function main() {
     temporary = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), "abx-calendar-"),
     );
+    let restricted = false;
     const downloads = [],
       events = [],
       names = [];
@@ -172,11 +173,11 @@ async function main() {
           timeoutMs: remaining(),
         });
       } catch (error) {
-        if (/HTTP (401|403)\b/.test(error.message) && candidates.size === 1)
-          return result(
-            "skipped",
-            "Calendar access requires an authorized persona",
-          );
+        // A private feed can appear alongside public invitations.
+        if (/HTTP (401|403)\b/.test(error.message)) {
+          restricted = true;
+          continue;
+        }
         throw error;
       }
       const data = await fs.promises.readFile(filePath, "utf8");
@@ -240,7 +241,9 @@ async function main() {
       });
     }
     if (!downloads.length)
-      return result("noresults", "No calendar feed or ICS invitation");
+      return result("noresults", restricted
+        ? "Calendar access requires an authorized persona"
+        : "No calendar feed or ICS invitation");
     const output = path.join(snapshot, "calendar");
     const title =
       names.length === 1 ? names[0] : discovered.title || "Saved calendars";
@@ -257,12 +260,12 @@ async function main() {
       path.join(output, "downloads.json"),
       JSON.stringify(manifest, null, 2),
     );
-    result("succeeded", "calendar/downloads.json");
   } finally {
     if (temporary)
       await fs.promises.rm(temporary, { recursive: true, force: true });
     await browser.disconnect();
   }
+  result("succeeded", "calendar/downloads.json");
 }
 main().catch((error) => {
   result("failed", error.message);

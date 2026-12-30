@@ -143,6 +143,12 @@ def test_unrelated_page_preserves_target(tmp_path, ensure_chrome_test_prereqs):
         ('<a href="/industrial" type="text/calendar">ICS</a>', False, "failed"),
         ('<a href="/industrial" download="events.ics">ICS</a>', False, "failed"),
         ('<a href="/events.ics">ICS</a>', False, "failed"),
+        ('<a href="/private.ics">ICS</a>', False, "noresults"),
+        (
+            '<a href="/private.ics">ICS</a><a href="/subscription">ICS</a>',
+            True,
+            "succeeded",
+        ),
         (
             '<a href="/industrial">ICS</a><a href="/industrial" type="text/calendar">Feed</a>',
             False,
@@ -165,6 +171,7 @@ def test_calendar_link_evidence(
         b"SUMMARY:ArchiveBox calendar capture\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
     )
     httpserver.expect_request("/").respond_with_data(links, content_type="text/html")
+    httpserver.expect_request("/private.ics").respond_with_data("", status=403)
     for endpoint in ("/industrial", "/events.ics", "/tags/icalendar/", "/topics/ical"):
         httpserver.expect_request(endpoint).respond_with_data(
             "<html><h1>Industrial Control Systems</h1></html>",
@@ -223,6 +230,7 @@ def test_calendar_link_evidence(
             in {
                 "/industrial",
                 "/events.ics",
+                "/private.ics",
                 "/subscription",
                 "/tags/icalendar/",
                 "/topics/ical",
