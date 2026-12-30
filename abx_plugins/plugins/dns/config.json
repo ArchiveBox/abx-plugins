@@ -34,5 +34,6 @@
   "display_order": 80,
   "snapshot_files": true,
   "snapshot_output_group": "metadata",
+  "default_output_path": "dns.jsonl",
   "output_str_type": "text"
 }

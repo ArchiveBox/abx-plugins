@@ -2,7 +2,15 @@
   "name": "archiveimport",
   "title": "Archive Import",
   "description": "Download Internet Archive items and available original WARC or WACZ exports from archive services.",
-  "output_mimetypes": ["application/json", "application/warc", "application/zip", "application/octet-stream"],
+  "urls": [
+    "https://*.archive.org/*",
+    "http://*.archive.org/*",
+    "https://ghostarchive.org/archive/*",
+    "http://ghostarchive.org/archive/*",
+    "https://*.perma.cc/*",
+    "http://*.perma.cc/*"
+  ],
+  "output_mimetypes": ["application/json", "application/warc", "application/wacz+zip", "application/zip", "application/octet-stream"],
   "category": "media",
   "display_order": 66,
   "snapshot_files": true,
