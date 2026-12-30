@@ -233,7 +233,12 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
             if len(item["paths"]) > 1:
                 assert sum(durations[path] for path in item["paths"]) <= 90
     for item in matrix:
-        if (
+        if any(
+            "# ci-workers: 1" in (REPO_ROOT / path).read_text().splitlines()[:5]
+            for path in item["paths"]
+        ):
+            assert item["workers"] == 0
+        elif (
             platform == "linux"
             and not item.get("local")
             and item["path"] in ordinary_paths

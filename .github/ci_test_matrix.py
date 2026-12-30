@@ -282,6 +282,9 @@ if __name__ == "__main__":
             not item["local"]
             and len(item["paths"]) == 1
             and durations.get(item["path"], 60) >= 180
+            # As in ArchiveBox, a suite can require exclusive use of its VM.
+            and "# ci-workers: 1"
+            not in (REPO_ROOT / item["path"]).read_text().splitlines()[:5]
         ):
             # At two workers the longest browser suites still spend over four
             # minutes in pytest alone. Leave one hosted Linux core for Chrome.

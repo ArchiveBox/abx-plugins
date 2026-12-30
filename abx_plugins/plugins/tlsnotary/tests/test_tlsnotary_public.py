@@ -11,7 +11,7 @@ import pytest
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     resolve_node_with_abxpkg,
 )
-from abx_plugins.plugins.tlsnotary.tests.test_capacity_outcomes import (
+from abx_plugins.plugins.tlsnotary.tests.test_proof_memory import (
     PLUGIN_DIR,
     _check_proof_memory,
 )
