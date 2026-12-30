@@ -38,8 +38,9 @@ find("#raw").href = raw;
 fetch(raw).then(r=>r.json()).then(async recipe=>{
   const match = /^\.\.\/jsonld\/graph\.jsonld#\/(\d+)$/.exec(recipe.isBasedOn);
   if (match) {
-    const saved = await fetch(new URL("../jsonld/graph.jsonld?raw=1",raw)).then(res=>res.json());
-    const source = saved[match[1]];
+    // The page graph can change on recapture. Read the exact recipe saved
+    // with this checklist rather than dereferencing a mutable array index.
+    const source = await fetch(new URL("Recipe.jsonld?raw=1",raw)).then(res=>res.json());
     if (source["@type"] !== "Recipe") throw new Error("Missing Recipe");
     recipe.title = source.name;
     recipe.description ??= source.description;

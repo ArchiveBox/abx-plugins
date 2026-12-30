@@ -18,12 +18,11 @@
 
 const fs = require("fs");
 const path = require("path");
+const { pipeline } = require("node:stream/promises");
 
 // Import generic helpers from base/utils.js
 const {
   ensureNodeModuleResolution,
-  getEnvBool,
-  getEnvInt,
   loadConfig,
   writeFileAtomic,
   parseArgs,
@@ -53,7 +52,8 @@ const CHROME_SESSION_DIR = "../chrome";
 async function extractSeo() {
   // Output directory is current directory (hook already runs in output dir)
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
-  const timeout = getEnvInt("SEO_TIMEOUT", getEnvInt("TIMEOUT", 30)) * 1000;
+  const timeout = hookConfig.SEO_TIMEOUT * 1000;
+  const deadline = Date.now() + timeout;
   let browser = null;
 
   try {
@@ -67,7 +67,7 @@ async function extractSeo() {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("extracting seo metadata...");
+    console.error("extracting seo metadata...");
 
     // Extract all meta tags
     const { seoData, embeds } = await page.evaluate(() => {
@@ -126,23 +126,30 @@ async function extractSeo() {
     });
 
     // Archive the social preview image even when it is not displayed in the page.
-    for (const name of fs.readdirSync(OUTPUT_DIR)) {
-      if (/^featured-image\.[a-z0-9]+$/i.test(name)) fs.unlinkSync(path.join(OUTPUT_DIR, name));
-    }
     const imageTypes = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "image/svg+xml": "svg", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico"};
     const imageURLs = [...new Set([seoData["og:image:secure_url"], seoData["og:image"], seoData["og:image:url"], seoData.image].flat().filter(Boolean))];
     let cover;
+    // All candidates share the image budget. A list of unreachable images
+    // should not consume a separate timeout per URL and lose the metadata.
+    const signal = AbortSignal.timeout(Math.max(0, Math.min(deadline - Date.now(), 10000)));
     for (const candidate of imageURLs) {
+      if (signal.aborted) break;
       try {
         const imageURL = new URL(candidate, seoData.url);
         if (!["http:", "https:"].includes(imageURL.protocol)) continue;
-        const response = await fetch(imageURL, {signal: AbortSignal.timeout(Math.min(timeout, 10000))});
+        const response = await fetch(imageURL, {signal});
         const extension = imageTypes[(response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase()];
         if (!response.ok || !extension) { await response.body?.cancel(); continue; }
-        const bytes = Buffer.from(await response.arrayBuffer());
-        if (!bytes.length) continue;
+        if (!response.body) continue;
         const filename = "featured-image." + extension;
-        fs.writeFileSync(path.join(OUTPUT_DIR, filename), bytes);
+        const temporary = path.join(OUTPUT_DIR, `.${filename}.${process.pid}.tmp`);
+        try {
+          await pipeline(response.body, fs.createWriteStream(temporary), { signal });
+          if (!fs.statSync(temporary).size) continue;
+          fs.renameSync(temporary, path.join(OUTPUT_DIR, filename));
+        } finally {
+          fs.rmSync(temporary, { force: true });
+        }
         cover = {"@type":"ImageObject",url:imageURL.href,contentUrl:filename};
         break;
       } catch (error) {
@@ -162,8 +169,6 @@ async function extractSeo() {
     const name = first("og:title") || seoData.title;
     const article = first("og:type") === "article";
     const postFile = path.join(OUTPUT_DIR, article ? "Article.jsonld" : "WebPage.jsonld");
-    // A recapture may change the page type. Leave only the current record.
-    fs.rmSync(path.join(OUTPUT_DIR, article ? "WebPage.jsonld" : "Article.jsonld"), {force:true});
     const author = first("author") || first("article:author") || first("citation_author");
     const site = first("og:site_name");
     const date = first("article:published_time") || first("datePublished") || first("pubdate") || first("citation_publication_date") || first("date");
@@ -180,6 +185,11 @@ async function extractSeo() {
     }));
     writeFileAtomic(outputPath, JSON.stringify(seoData, null, 2));
 
+    for (const name of fs.readdirSync(OUTPUT_DIR)) {
+      if (name !== cover?.contentUrl && /^featured-image\.[a-z0-9]+$/i.test(name)) fs.unlinkSync(path.join(OUTPUT_DIR, name));
+    }
+    // A recapture may change the page type. Leave only the current record.
+    fs.rmSync(path.join(OUTPUT_DIR, article ? "WebPage.jsonld" : "Article.jsonld"), {force:true});
     return { success: true, output: OUTPUT_PATH_STR, seoData };
   } catch (e) {
     return { success: false, error: `${e.name}: ${e.message}` };
@@ -205,8 +215,8 @@ async function main() {
 
   try {
     // Check if enabled
-    if (!getEnvBool("SEO_ENABLED", true)) {
-      console.log("Skipping SEO (SEO_ENABLED=False)");
+    if (!hookConfig.SEO_ENABLED) {
+      console.error("Skipping SEO (SEO_ENABLED=False)");
       emitArchiveResultRecord("skipped", "SEO_ENABLED=False");
       process.exit(0);
     }
@@ -228,7 +238,7 @@ async function main() {
       status = "succeeded";
       output = result.output;
       const metaCount = Object.keys(result.seoData).length - 2; // Subtract url and title
-      console.log(`SEO metadata extracted: ${metaCount} meta tags`);
+      console.error(`SEO metadata extracted: ${metaCount} meta tags`);
     } else {
       error = result.error;
       status = "failed";

@@ -43,7 +43,7 @@ def recipe_output(recipe, source):
         if recipe.get(key)
     }
     # A site scraper may correct, split or reorder steps. Only reference the
-    # archived graph when replay will produce exactly the same checklist.
+    # archived graph as provenance for exactly the same checklist.
     try:
         if source.is_symlink() or source.stat().st_size > 8 * 1024 * 1024:
             return result

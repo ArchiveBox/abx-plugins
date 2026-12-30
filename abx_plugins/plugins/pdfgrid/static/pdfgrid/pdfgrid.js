@@ -43,8 +43,8 @@ customElements.define('abx-papers', class extends HTMLElement {
         for (const card of papers) {
             const link = card.querySelector('.card-url');
             const path = card.dataset.path;
-            const producer = path.split('/')[0];
-            const single = papers.filter(item => item.dataset.path.startsWith(producer + '/')).length === 1;
+            // One provider may save just one of several PDFs on this page.
+            const single = papers.length === 1;
             const title = card.querySelector('.title-text');
             const work = matchWork(works, path, link.href, title.textContent, single);
             const domain = link.querySelector('code');

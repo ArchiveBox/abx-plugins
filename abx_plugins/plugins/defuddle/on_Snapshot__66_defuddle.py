@@ -82,7 +82,7 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
             if "--json" not in cmd and "-j" not in cmd:
                 cmd.append("--json")
         else:
-            node = shutil.which(os.path.expanduser(os.getenv("NODE_BINARY") or "node"))
+            node = shutil.which(os.path.expanduser(config.NODE_BINARY))
             if not node:
                 raise RuntimeError("Node.js is unavailable for captured HTML parsing")
             # The CLI cannot disable small-image removal, which treats percentage
@@ -168,6 +168,8 @@ def extract_defuddle(url: str, binary: str) -> tuple[str, str]:
             title = " ".join(str(parsed.get("title") or "").split())
             markdown = (f"# {title}\n\n" if title else "") + parsed["contentMarkdown"]
             write_text_atomic(output_dir / MARKDOWN_FILE, markdown)
+        else:
+            (output_dir / MARKDOWN_FILE).unlink(missing_ok=True)
         write_text_atomic(output_dir / METADATA_FILE, json.dumps(metadata, indent=2))
         from abx_plugins.plugins.jsonld import article_document
 
@@ -197,7 +199,7 @@ def main():
             sys.exit(0)
 
         binary = shutil.which(config.DEFUDDLE_BINARY) or config.DEFUDDLE_BINARY
-        print("Defuddle extraction started", flush=True)
+        print("Defuddle extraction started", file=sys.stderr, flush=True)
         status, output = extract_defuddle(args.url, binary)
         if status == "failed":
             print(f"ERROR: {output}", file=sys.stderr)

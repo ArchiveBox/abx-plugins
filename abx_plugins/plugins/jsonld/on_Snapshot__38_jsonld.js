@@ -11,7 +11,6 @@ async function main() {
   if (!config.JSONLD_ENABLED) return emitArchiveResultRecord("skipped", "JSONLD_ENABLED=False");
   const root = path.resolve(config.SNAP_DIR || ".");
   const file = path.join(root, "jsonld/graph.jsonld");
-  fs.rmSync(file, {force: true});
   if (hasStaticFileOutput(path.join(root, "staticfile")) || isNonHtmlDocument(path.join(root, "chrome/navigation.json")))
     return emitArchiveResultRecord("noresults", "Not an HTML page");
   const { browser, page } = await connectToPage({
@@ -37,13 +36,17 @@ async function main() {
       }
       return nodes;
     });
-    if (!blocks.length) return emitArchiveResultRecord("noresults", "No JSON-LD");
+    if (!blocks.length) {
+      // Retire stale data only after the current page was read successfully.
+      fs.rmSync(file, {force: true});
+      return emitArchiveResultRecord("noresults", "No JSON-LD");
+    }
     fs.mkdirSync(path.dirname(file), {recursive: true});
     writeFileAtomic(file, JSON.stringify(blocks));
-    emitArchiveResultRecord("succeeded", "jsonld/graph.jsonld");
   } finally {
     await browser.disconnect();
   }
+  emitArchiveResultRecord("succeeded", "jsonld/graph.jsonld");
 }
 
 main().catch(error => {
