@@ -266,7 +266,7 @@ def change(request, data, peer):
     if action == "accept":
         # PATCH returns the other offer directly. Send our proposed share
         # before opening a transaction so a slow peer cannot block writers.
-        body = dict(**profile(data), state="connected", offer=choice)
+        body: dict[str, Any] = dict(**profile(data), state="connected", offer=choice)
         body["addresses"] = [url for _, url in data["addresses"]]
         response = notify(peer, data, body)
         if not response:
