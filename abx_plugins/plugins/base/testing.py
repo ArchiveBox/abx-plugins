@@ -264,7 +264,7 @@ def parse_jsonl_output(
 def parse_jsonl_records(stdout: str) -> list[dict[str, Any]]:
     """Parse every record so diagnostics on stdout fail the hook's test."""
     records = []
-    for line in stdout.splitlines():
+    for line in stdout.split("\n"):
         if not line.strip():
             continue
         record = json.loads(line)

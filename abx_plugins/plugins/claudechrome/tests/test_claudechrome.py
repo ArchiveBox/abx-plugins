@@ -258,7 +258,8 @@ assert.equal(wire.screenshotOptions(viewport, 2).clip.scale, 1568 / 2560);
 
             assert returncode == 10, f"Hook failed: {stderr}"
             assert not stdout.strip()
-            assert stderr.strip() == "CLAUDECHROME_ENABLED=False"
+            # abxpkg writes dependency installation progress before the hook runs.
+            assert stderr.splitlines()[-1] == "CLAUDECHROME_ENABLED=False"
 
     def test_snapshot_hook_skips_when_disabled(self):
         """Snapshot hook should skip when CLAUDECHROME_ENABLED=false."""
@@ -336,7 +337,8 @@ assert.equal(wire.screenshotOptions(viewport, 2).clip.scale, 1568 / 2560);
                 timeout=30,
             )
             assert code == 10, stdout + stderr
-            assert missing in stdout
+            assert not stdout.strip()
+            assert stderr.splitlines()[-1] == f"{missing} not set"
         assert not (tmp_path / "claudechrome").exists()
 
     def test_snapshot_hook_fails_without_chrome_session(self):
