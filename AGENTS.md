@@ -110,7 +110,7 @@ node -c abx_plugins/plugins/title/on_Snapshot__54_title.js
 - For every plugin change, inspect ArchiveBox, `abx-dl`, `abxpkg` and `base` for violations. Verify independent and disabled operation. Update the gallery scenario and inspect desktop, tablet and mobile screenshots of the saved result in action. Never substitute settings screens or failed captures.
 - Every plugin must have `config.json` declaring user-facing settings and `binaries`, `conftest.py`-based pytest tests under `tests/test_*.py` and a `screenshot.json` gallery scenario.
 - Plugins inherit config from `required_plugins`; do not duplicate config already provided by dependencies.
-- Hook ordering is lexicographic by hook filename.
+- Honor `hooks.<action>.after` dependencies among selected hooks. Order ready hooks by numeric order, then filename.
 - Foreground hooks block later work.
 - Background hooks are programmatically distinct only by `bg`, never by `daemon` or `finite` filename text.
 - Background hooks must emit their first stdout line only after they are ready for the next hook to launch; non-ready diagnostics go to stderr.

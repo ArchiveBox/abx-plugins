@@ -136,20 +136,16 @@ pythonPlatform = "Linux"
 # The optional host adapter is shipped here but exercised in ArchiveBox's suite.
 executionEnvironments = [
     { root = "abx_plugins/plugins/opencode/archivebox", reportMissingImports = false },
-    { root = "abx_plugins/plugins/importers_browser/archivebox", reportMissingImports = false },
     { root = "abx_plugins/plugins/chrome/app", reportMissingImports = false },
-    { root = "abx_plugins/plugins/chrome_screencast/app.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/sentry/app.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/opencode/app.py", reportMissingImports = false },
-    { root = "abx_plugins/plugins/networkgraph/app.py", reportMissingImports = false },
-    { root = "abx_plugins/plugins/bandwidth/app.py", reportMissingImports = false },
     { root = "abx_plugins/plugins/twocaptcha/app", reportMissingImports = false },
     { root = "abx_plugins/plugins/base/django.py", reportMissingImports = false },
     { root = "." },
 ]
 
 [[tool.ty.overrides]]
-include = ["abx_plugins/plugins/opencode/archivebox/**", "abx_plugins/plugins/importers_browser/archivebox/**", "abx_plugins/plugins/base/django.py", "abx_plugins/plugins/chrome/app/**", "abx_plugins/plugins/chrome_screencast/app.py", "abx_plugins/plugins/sentry/app.py", "abx_plugins/plugins/opencode/app.py", "abx_plugins/plugins/networkgraph/app.py", "abx_plugins/plugins/bandwidth/app.py", "abx_plugins/plugins/twocaptcha/app/**"]
+include = ["abx_plugins/plugins/opencode/archivebox/**", "abx_plugins/plugins/base/django.py", "abx_plugins/plugins/chrome/app/**", "abx_plugins/plugins/sentry/app.py", "abx_plugins/plugins/opencode/app.py", "abx_plugins/plugins/twocaptcha/app/**"]
 rules = { import-not-found = "ignore" }
 
 [tool.codespell]
