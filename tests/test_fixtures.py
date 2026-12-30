@@ -232,7 +232,16 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
         for item in matrix:
             if len(item["paths"]) > 1:
                 assert sum(durations[path] for path in item["paths"]) <= 90
-    assert all(item["workers"] in (0, 2) for item in matrix)
+    for item in matrix:
+        if (
+            platform == "linux"
+            and not item.get("local")
+            and item["path"] in ordinary_paths
+            and durations.get(item["path"], 0) >= 240
+        ):
+            assert item["workers"] == 3
+        else:
+            assert item["workers"] in (0, 2)
     assert all(
         item["workers"] == 0
         for item in matrix
@@ -653,6 +662,9 @@ def skip_if_claude_out_of_credits(*errors: str) -> None:
             "your credit balance is too low to access the anthropic api" in message
             or "credit balance too low" in message
         ):
+            # A skipped test exits successfully, so the JUnit failure classifier
+            # cannot surface it. Keep provider output and credentials out of logs.
+            print("::warning::Claude credits exhausted. Live test skipped.")
             pytest.skip("Claude credits exhausted")
 
 
@@ -663,9 +675,10 @@ def skip_if_claude_out_of_credits(*errors: str) -> None:
         "Credit balance too low · Add funds: https://platform.claude.com/spending/billing",
     ],
 )
-def test_claude_credit_errors_skip_live_tests(message):
+def test_claude_credit_errors_skip_live_tests(message, capsys):
     with pytest.raises(pytest.skip.Exception, match="Claude credits exhausted"):
         skip_if_claude_out_of_credits(message)
+    assert "::warning::Claude credits exhausted" in capsys.readouterr().out
 
 
 def test_claude_authentication_errors_do_not_skip_live_tests():

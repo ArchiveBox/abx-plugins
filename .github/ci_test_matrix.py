@@ -283,7 +283,11 @@ if __name__ == "__main__":
             and len(item["paths"]) == 1
             and durations.get(item["path"], 60) >= 180
         ):
-            item["workers"] = 2
+            # At two workers the longest browser suites still spend over four
+            # minutes in pytest alone. Leave one hosted Linux core for Chrome.
+            item["workers"] = (
+                3 if platform == "linux" and durations[item["path"]] >= 240 else 2
+            )
 
     assigned = Counter(
         Path(path)

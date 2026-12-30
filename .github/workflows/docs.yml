@@ -216,8 +216,8 @@ jobs:
         env:
           CHROME_HEADLESS: "false"
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          # Claude Code prefers subscription OAuth. CI uses the metered API key alone.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           PYTEST_DEBUG_TEMPROOT: ${{ runner.temp }}/docs-pytest
           # Later nested pytest runs must not remove earlier failure evidence.
           PYTEST_ADDOPTS: "-o tmp_path_retention_count=100"
