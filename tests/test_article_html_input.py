@@ -3,7 +3,7 @@
 """Verify archive input behavior using files and real non-mappable OS pipes."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, chdir
 import errno
 import mmap
 import os
@@ -13,6 +13,7 @@ import pytest
 from abx_plugins.plugins.base.utils import (
     ARTICLE_HTML_BASE64_STRIP_SIZE,
     _article_html_buffer,
+    find_html_source,
     read_article_html,
 )
 
@@ -75,3 +76,33 @@ def test_article_reader_rejects_short_fallback_input(size):
         with pytest.raises(OSError) as error:
             _article_html_buffer(source_file, size, stack)
         assert error.value.errno == errno.EIO
+
+
+def test_find_html_source_prefers_ordered_provider_exports(tmp_path):
+    snapshot = tmp_path / "snapshot"
+    hook = snapshot / "readability"
+    hook.mkdir(parents=True)
+    dom = snapshot / "dom" / "output.html"
+    singlefile = snapshot / "singlefile" / "singlefile.html"
+    for source in (dom, singlefile):
+        source.parent.mkdir()
+        source.write_text("<p>Captured page</p>")
+
+    # Both providers have nested HTML. Only published exports with a
+    # downloads.json should outrank the captured page.
+    for name in ("notion", "box"):
+        provider = snapshot / name
+        files = provider / "files" / "export"
+        files.mkdir(parents=True)
+        (files / "empty.html").touch()
+        (files / "index.HTM").write_text(f"<p>{name}</p>")
+        (provider / "downloads.json").write_text("[]")
+    with chdir(hook):
+        for name in ("box", "notion"):
+            provider = snapshot / name
+            source = provider / "files" / "export" / "index.HTM"
+            assert find_html_source(prefer_dom=True) == str(source)
+            assert find_html_source() == str(source)
+            (provider / "downloads.json").unlink()
+        assert find_html_source(prefer_dom=True) == str(dom)
+        assert find_html_source() == str(singlefile)
