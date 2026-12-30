@@ -3,6 +3,6 @@
   "app_page": {
     "path": "/admin/peers/",
     "source": "templates/index.html",
-    "wait_for_selector": "#peers:has(#peerRows .connected) .advertiseUrl:not([hidden])"
+    "wait_for_selector": "#peers:has(.advertiseUrl:not([hidden])) #peerRows .connected:has(.dot[title='Online']) .peerAddress:not([hidden]) .addressText:not(:empty)"
   }
 }
