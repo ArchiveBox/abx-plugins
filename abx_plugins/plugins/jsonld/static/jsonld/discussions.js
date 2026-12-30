@@ -188,8 +188,8 @@ export function replies(row, base, root, files, preview = false) {
     const summary = el('summary');
     const toggle = el('span', 'abx-post-toggle', replyLabel(count));
     if (row.count > count) toggle.title = count.toLocaleString() + ' saved · ' + Number(row.count).toLocaleString() + ' total';
-    summary.append(toggle);
     if (bar) summary.append(bar);
+    summary.append(toggle);
     if (preview) {
         // Preserve lazy expansion. Read one comment as plain text without
         // instantiating media or links for any of the collapsed replies.

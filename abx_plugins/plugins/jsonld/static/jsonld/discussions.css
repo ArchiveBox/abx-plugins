@@ -176,8 +176,6 @@ abx-discussions { display: block; }
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    border-left: 2px solid var(--rule);
-    padding-left: 10px;
     color: var(--muted);
     font-size: 13px;
     line-height: 20px;
@@ -223,7 +221,6 @@ abx-discussions { display: block; }
     .abx-posts .abx-post-comment { padding-inline-start: 8px; margin-inline-start: 2px; }
     .abx-posts .abx-post-stats { gap: 3px 7px; }
     .abx-posts .abx-post-replies > summary { gap: 7px; flex-wrap: wrap; }
-    .abx-posts .abx-post-replies > summary .abx-post-preview { flex-basis: 100%; }
 }
 @container (max-width: 270px) {
     .abx-posts .abx-post-comment { margin-inline-start: 0; padding-inline-start: 4px; }
