@@ -152,10 +152,13 @@ def extract_htmltotext(url: str) -> tuple[str, str]:
 @click.option("--url", required=True, help="URL that was archived")
 def main(url: str):
     """Convert HTML to plain text for search indexing."""
+    if not CONFIG.HTMLTOTEXT_ENABLED:
+        emit_archive_result_record("skipped", "HTMLTOTEXT_ENABLED=False")
+        return
 
     try:
         # Run extraction
-        print("HTML-to-text extraction started", flush=True)
+        print("HTML-to-text extraction started", file=sys.stderr, flush=True)
         status, output = extract_htmltotext(url)
         if status == "failed":
             print(f"ERROR: {output}", file=sys.stderr)

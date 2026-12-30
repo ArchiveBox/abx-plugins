@@ -23,7 +23,8 @@ from importlib import import_module
 from pathlib import Path
 from datetime import datetime, timezone
 from html import unescape
-from time import mktime
+from calendar import timegm
+from urllib.parse import urljoin
 from typing import Any
 
 from abx_plugins.plugins.base.url_cleaning import sanitize_extracted_url
@@ -100,11 +101,15 @@ def main(
     depth: int = 0,
 ):
     """Parse RSS/Atom feed and extract article URLs."""
+    if not CONFIG.PARSE_RSS_URLS_ENABLED:
+        emit_archive_result_record("skipped", "PARSE_RSS_URLS_ENABLED=False")
+        return
+
     if feedparser is None:
         emit_result("failed", "feedparser library not installed")
         sys.exit(1)
 
-    print("parsing 1 files for urls...")
+    print("parsing 1 files for urls...", file=sys.stderr)
     try:
         content = read_snapshot_source_text(
             url,
@@ -118,7 +123,6 @@ def main(
             # artifact exists. Normal webpages, blocked requests, or transient
             # network errors should not make this parser hook look broken.
             status, output_str = persist_records([])
-            print(output_str)
             emit_result(status, output_str)
             sys.exit(0)
         emit_result("failed", f"Failed to fetch {url}: {e}")
@@ -147,59 +151,55 @@ def main(
     urls_found = []
     all_tags = set()
 
-    if not feed.entries:
-        # No entries - will emit skipped status at end
-        pass
-    else:
-        for item in feed.entries:
-            item_url = item["link"] if "link" in item else None
-            if not item_url:
-                continue
-            item_url = sanitize_extracted_url(item_url)
-            if not item_url:
-                continue
+    for item in feed.entries:
+        item_url = item["link"] if "link" in item else None
+        if not item_url:
+            continue
+        item_url = sanitize_extracted_url(urljoin(url, item_url))
+        if not item_url:
+            continue
 
-            title = item["title"] if "title" in item else None
+        title = item["title"] if "title" in item else None
 
-            # Get bookmarked_at (published/updated date as ISO 8601)
-            bookmarked_at = None
-            if "published_parsed" in item and item.published_parsed:
-                bookmarked_at = datetime.fromtimestamp(
-                    mktime(item.published_parsed),
-                    tz=timezone.utc,
-                ).isoformat()
-            elif "updated_parsed" in item and item.updated_parsed:
-                bookmarked_at = datetime.fromtimestamp(
-                    mktime(item.updated_parsed),
-                    tz=timezone.utc,
-                ).isoformat()
+        # Get bookmarked_at (published/updated date as ISO 8601)
+        bookmarked_at = None
+        if "published_parsed" in item and item.published_parsed:
+            bookmarked_at = datetime.fromtimestamp(
+                timegm(item.published_parsed),
+                tz=timezone.utc,
+            ).isoformat()
+        elif "updated_parsed" in item and item.updated_parsed:
+            bookmarked_at = datetime.fromtimestamp(
+                timegm(item.updated_parsed),
+                tz=timezone.utc,
+            ).isoformat()
 
-            # Get tags
-            tags = ""
-            if "tags" in item and item.tags:
-                try:
-                    tags = ",".join(tag["term"] for tag in item.tags if "term" in tag)
-                    # Collect unique tags
-                    for tag in tags.split(","):
-                        tag = tag.strip()
-                        if tag:
-                            all_tags.add(tag)
-                except (AttributeError, TypeError):
-                    pass
+        # Get tags
+        tags = ""
+        if "tags" in item and item.tags:
+            try:
+                tags = ",".join(tag["term"] for tag in item.tags if "term" in tag)
+                # Collect unique tags
+                for tag in tags.split(","):
+                    tag = tag.strip()
+                    if tag:
+                        all_tags.add(tag)
+            except (AttributeError, TypeError):
+                pass
 
-            entry = {
-                "type": "Snapshot",
-                "url": item_url,
-                "plugin": PLUGIN_NAME,
-                "depth": depth + 1,
-            }
-            if title:
-                entry["title"] = unescape(title)
-            if bookmarked_at:
-                entry["bookmarked_at"] = bookmarked_at
-            if tags:
-                entry["tags"] = tags
-            urls_found.append(entry)
+        entry = {
+            "type": "Snapshot",
+            "url": item_url,
+            "plugin": PLUGIN_NAME,
+            "depth": depth + 1,
+        }
+        if title:
+            entry["title"] = unescape(title)
+        if bookmarked_at:
+            entry["bookmarked_at"] = bookmarked_at
+        if tags:
+            entry["tags"] = tags
+        urls_found.append(entry)
 
     # Emit Tag records first (to stdout as JSONL)
     for tag_name in sorted(all_tags):
@@ -211,7 +211,6 @@ def main(
 
     # Emit ArchiveResult record to mark completion
     status, output_str = persist_records(urls_found)
-    print(output_str)
     emit_result(status, output_str)
     sys.exit(0)
 

@@ -350,7 +350,7 @@ def persist_records(records: list[dict]) -> tuple[str, str]:
     return "noresults", NORESULTS_OUTPUT
 
 
-def iter_html_source_paths():
+def iter_html_source_paths(url: str):
     """Yield HTML source files from other extractors in the snapshot directory."""
     search_patterns = [
         "readability/content.html",
@@ -368,7 +368,7 @@ def iter_html_source_paths():
     ]
 
     seen_paths: set[Path] = set()
-    for source_path in iter_staticfile_text_inputs(SNAP_DIR):
+    for source_path in iter_staticfile_text_inputs(SNAP_DIR, url):
         resolved = source_path.resolve()
         if resolved not in seen_paths:
             seen_paths.add(resolved)
@@ -457,6 +457,10 @@ def main(
     depth: int = 0,
 ):
     """Parse HTML and extract href URLs."""
+    if not CONFIG.PARSE_HTML_URLS_ENABLED:
+        emit_archive_result_record("skipped", "PARSE_HTML_URLS_ENABLED=False")
+        return
+
     root_url = resolve_root_url(url)
 
     urls_found = Links(depth + 1)
@@ -488,8 +492,11 @@ def main(
                     if link not in urls_found or not record.get("resourceType"):
                         urls_found[link] = record.get("resourceType", "")
     else:
-        source_paths = tuple(iter_html_source_paths())
-        print(f"parsing {len(source_paths) if source_paths else 1} files for urls...")
+        source_paths = tuple(iter_html_source_paths(url))
+        print(
+            f"parsing {len(source_paths) if source_paths else 1} files for urls...",
+            file=sys.stderr,
+        )
         try:
             if source_paths:
                 for source_path in source_paths:
@@ -547,7 +554,6 @@ def main(
                 # artifact exists. Normal webpages, blocked requests, or transient
                 # network errors should not make this parser hook look broken.
                 status, output_str = persist_records([])
-                print(output_str)
                 emit_result(status, output_str)
                 sys.exit(0)
             emit_result("failed", f"Failed to fetch {url}: {e}")
@@ -569,7 +575,6 @@ def main(
 
     # Emit ArchiveResult record to mark completion
     status, output_str = persist_records(records)
-    print(output_str)
     emit_result(status, output_str)
     sys.exit(0)
 

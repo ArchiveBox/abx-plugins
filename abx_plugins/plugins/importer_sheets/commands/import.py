@@ -9,6 +9,7 @@ import io
 import re
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from abx_plugins.plugins.base.url_cleaning import fix_url_from_markdown
 from abx_plugins.plugins.base.importers import (
     NeedsLogin,
     emit_collection,
@@ -52,7 +53,9 @@ def main(request):
         )
     records = []
     for row_number, row in enumerate(reader, start=2):
-        for url in re.findall(r'https?://[^\s<>"\)]+', row.get(column) or ""):
+        cell = row.get(column) or ""
+        for match in re.finditer(r'https?://[^\s<>"]+', cell):
+            url = fix_url_from_markdown(match[0], preceding_text=cell[:match.start()])
             records.append(
                 {
                     "id": item_id([row, url]),
