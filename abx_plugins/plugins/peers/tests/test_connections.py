@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 
-from abx_plugins.plugins.peers.app.protocol import credential_url, identify, origin
+from abx_plugins.plugins.peers.app.archivebox import credential_url, identify, origin
 from abx_plugins.plugins.peers.app.state import hostname, offer
 
 
@@ -92,5 +92,51 @@ def test_advertising_addresses():
     addresses, lan, public = interfaces(bind, f"{canonical}/, {local}")
     assert addresses[0] == ["Server URL", canonical]
     assert [url for _, url in addresses] == [canonical, local]
-    assert lan == [local]
+    assert lan == []  # Loopback belongs only in the localhost row.
     assert public == ""
+
+    assert not interfaces(bind, "https://127.0.0.1")[2]
+    assert (
+        interfaces(bind, "https://web.archivebox.io," + local)[2]
+        == "https://web.archivebox.io"
+    )
+
+
+def test_peer_filter():
+    from abx_plugins.plugins.peers.app import peer_filter
+
+    assert peer_filter('peer:"archive.org" "NASA science"') == (
+        {"archive.org"},
+        '"NASA science"',
+    )
+    assert peer_filter("nasa.gov peer:arquivo.pt peer:ARCHIVE.ORG") == (
+        {"archive.org", "arquivo.pt"},
+        "nasa.gov",
+    )
+    for text in (
+        '"peer:archive.org"',
+        "https://archive.org/peer:archive.org",
+        "nasa.gov",
+    ):
+        assert peer_filter(text) == (set(), text)
+
+
+def test_tracker_lookup():
+    from abx_plugins.plugins.peers.app.bittorrent import info_hash
+
+    # Internet Archive's Big Buck Bunny torrent.
+    digest = "68ab7e0045144c33878900df2c5cac0a2ec2dc5b"
+    assert (
+        info_hash(
+            "magnet:?xt=urn:btih:"
+            + digest
+            + "&tr=http://bt1.archive.org:6969/announce",
+        )
+        == digest
+    )
+    assert info_hash("urn:btmh:1220" + digest) == ""
+    assert not info_hash("magnet:?xt=urn:btih:")
+    # https://blog.libtorrent.org/2020/09/bittorrent-v2/
+    v2 = "caf1e1c30e81cb361b9ee167c4aa64228a7fa4fa9f6105232b28ad099f3a302e"
+    assert info_hash("magnet:?xt=urn:btmh:1220" + v2 + "&dn=bittorrent-v2-test") == v2
+    assert info_hash(v2) == v2

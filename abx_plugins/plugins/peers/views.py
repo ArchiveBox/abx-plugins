@@ -1,45 +1,23 @@
 """Django admin UI for managing peer connections."""
 
-import secrets
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
-from django.db import transaction
 from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
+from django.shortcuts import get_object_or_404
 from django.template import engines
+from django.utils.html import format_html
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 
-from .app.models import Folder, Peer, Snapshot
-from .app.protocol import (
-    ERRORS,
-    PATH,
-    QUERIES,
-    connect,
-    credential_url,
-    fetch,
-    lookup,
-    notify,
-)
-from .app.state import METHODS, hostname, listing, offer, profile, state
+from .app import archivebox, bittorrent
+from .app.archivebox import ERRORS
+from .app.models import Peer
+from .app.state import METHODS, hostname, listing, state
 
 ROOT = Path(__file__).parent
-
-
-def count(scope, query):
-    if scope not in ("all", "public", "specific") or (
-        scope == "specific" and not query
-    ):
-        return 0
-    # Compile the same smart-folder predicate used by the grant, without
-    # saving a preview folder or materializing snapshots or domain groups.
-    folder = Folder(name="Shares", rules={"query": QUERIES.get(scope, query)})
-    return Snapshot.objects.in_folder(
-        folder.pk,
-        folders=[folder, *Folder.objects.all()],
-    ).count()
 
 
 def change(request, host, data):
@@ -62,67 +40,21 @@ def change(request, host, data):
             raise ValueError
         host.save_plugin_config(request, "peers", {METHODS[index]: enabled})
         return
-    if action == "lookup":
-        remote = lookup(args["url"], local=data.get("local", False))
-        key = remote["key"]
-        if key == data["key"] or Peer.objects.filter(pk=key).exists():
-            raise ValueError("This server is already listed.")
-        return remote
     peer = Peer.objects.filter(pk=key).first() if key else None
-    expected = {
-        "send": None,
-        "accept": "incoming",
-        "save": "connected",
-        "remove": "connected",
-        "cancel": "sent",
-        "decline": "incoming",
-    }
-    if expected[action] != (peer and peer.status):
-        raise ValueError("This connection has changed. Refresh the page.")
-    if peer and action in ("remove", "cancel", "decline"):
-        notify(peer, data, "remove")
-        peer.revoke()
+    if action == "tracker":
+        return bittorrent.add(args)
+    if peer and peer.adapter != "archivebox":
+        # Public peers never exchange tokens or receive a local grant, even
+        # when an admin submits an ArchiveBox-only action by hand.
+        if action in ("enable", "disable"):
+            peer.status = "connected" if action == "enable" else "available"
+            peer.save(update_fields=["status", "modified_at"])
+        elif action == "delete" and bittorrent.custom(peer):
+            peer.delete()
+        else:
+            raise ValueError("Invalid peer action.")
         return
-    choice = offer(args["share"], args.get("query", ""), "", 0)
-    query = QUERIES.get(choice["share"], choice["query"])
-    if peer:
-        with transaction.atomic():
-            peer.status = "connected"
-            peer.grant(query, request.user)
-        # The other server calls back with its offer. Commit before calling it.
-        notify(peer, data, "update")
-        return
-
-    target = data["discovered"].get(key, {})
-    local = data.get("local", False)
-    remote = lookup(
-        args.get("url") or target["url"],
-        target.get("source", 2),
-        local=local,
-    )
-    if remote["key"] != key or key == data["key"]:
-        raise ValueError("Server identity changed.")
-    url = credential_url(remote["url"], data)
-    if query:
-        Folder(rules={"query": query}, name="Shares").clean()
-    # Send only one callback address until both admins have approved.
-    reply_url = data.get("lanUrl")
-    if not local:
-        reply_url = (
-            data.get("public")
-            if url.startswith("https:")
-            else data.get("tailnetUrl") or reply_url
-        )
-    if not reply_url:
-        raise ValueError("Set a reachable server URL before connecting.")
-    token = secrets.token_hex(16)
-    choice["count"] = count(choice["share"], choice["query"])
-    body = dict(**profile(data), token=token, offer=choice, reply=reply_url)
-    reply = fetch(url + PATH, body, loopback=local)
-    if reply["state"] != "incoming" or reply["key"] != key:
-        raise ValueError("Request was not accepted.")
-    with transaction.atomic():
-        connect(reply, "sent", token, [url]).grant(query, request.user)
+    return archivebox.change(request, data, peer)
 
 
 @never_cache
@@ -152,13 +84,14 @@ def admin(request):
             data = state()
         elif "count" in args:
             return JsonResponse(
-                {"count": count(args["count"], args.get("q", "")[:4096])},
+                {"count": archivebox.count(args["count"], args.get("q", "")[:4096])},
             )
         elif "measure" in args:
             if not HEX.fullmatch(args["measure"]):
                 raise Http404
             if peer := Peer.objects.filter(
                 pk=args["measure"],
+                adapter="archivebox",
                 status="connected",
             ).first():
                 measure(data, peer)
@@ -184,3 +117,32 @@ def admin(request):
         script=(ROOT / "peers.js").read_text(),
     )
     return HttpResponse(template.render(context, request))
+
+
+@never_cache
+@require_http_methods(["GET"])
+def torrent(request, key, digest):
+    host = settings.ARCHIVEBOX_HOST
+    user = host.authenticate(request)
+    if not user or not user.is_staff or not user.is_active:
+        return HttpResponseForbidden()
+    if (
+        not host.request_config(request).get("PEERS_ENABLED", True)
+        or bittorrent.info_hash(digest) != digest
+    ):
+        raise Http404
+    peer = get_object_or_404(Peer, pk=key, adapter="bittorrent", status="connected")
+    # A magnet is a local client action. Keep the library's external links
+    # HTTP-only, and make opening a torrent a separate explicit click.
+    content = format_html(
+        '<h1>{}</h1><p><code>{}</code></p><a class="button" href="{}">Open in BitTorrent client</a>',
+        peer.name,
+        digest,
+        bittorrent.magnet(peer, digest),
+    )
+    template = engines["django"].from_string(
+        '{% extends "admin/base.html" %}{% block content %}{{ content }}{% endblock %}',
+    )
+    return HttpResponse(
+        template.render(dict(host.admin_context(request), content=content), request),
+    )

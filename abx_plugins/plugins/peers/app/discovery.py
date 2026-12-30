@@ -19,7 +19,7 @@ from django.core.cache import caches
 from zeroconf import ServiceBrowser, ServiceInfo, ServiceStateChange, Zeroconf
 
 from . import dnssd, tailnet
-from .protocol import ERRORS, PATH, credential_url, fetch, identify, origin
+from .archivebox import ERRORS, PATH, credential_url, fetch, identify, origin
 from .state import identity, profile
 
 SERVICE = "_archivebox._tcp.local."
@@ -56,9 +56,33 @@ def interfaces(bind, base):
     lan = [
         url
         for name, url in addresses
-        if name != "Server URL" and not tailnet.tailscale_ip(urlsplit(url).hostname)
+        if name != "Server URL"
+        and not ip_address(str(urlsplit(url).hostname)).is_loopback
+        and not tailnet.tailscale_ip(urlsplit(url).hostname)
     ]
-    return addresses, lan, canonical if canonical.startswith("https://") else ""
+    # HTTPS alone doesn't turn loopback or a private network into a WAN address.
+    host = urlsplit(canonical).hostname or ""
+    try:
+        public = ip_address(host).is_global
+    except ValueError:
+        public = "." in host and not host.endswith((".localhost", ".local", ".ts.net"))
+    return (
+        addresses,
+        lan,
+        canonical if public and canonical.startswith("https://") else "",
+    )
+
+
+def reachable(data, url):
+    # A configured IP alone does not show that Django accepts this Host header.
+    # Check our own identity only when presenting the copyable addresses.
+    if url:
+        try:
+            if fetch(url + PATH, loopback=True)["key"] == data["key"]:
+                return url
+        except ERRORS:
+            pass
+    return ""
 
 
 def measure(data, peer):
@@ -164,6 +188,11 @@ def main(bind, base):
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     address, port = bind.rsplit(":", 1)
     local = address.strip("[]") in ("127.0.0.1", "localhost", "::1")
+    host = address.strip("[]")
+    localhost = ""
+    if local or host in ("0.0.0.0", "::"):
+        loopback = "[::1]" if host in ("::", "::1") else "127.0.0.1"
+        localhost = origin(f"http://{loopback}:{port}")
     cache = caches["progress"]
     published = previous = previous_members = None
     error = ""
@@ -224,6 +253,8 @@ def main(bind, base):
                         addresses=addresses,
                         members=list(members),
                         local=local,
+                        localhostUrl=localhost,
+                        lanUrls=lan,
                         public=public,
                         lanUrl=lan[0] if lan else "",
                         tailnetUrl=tail,

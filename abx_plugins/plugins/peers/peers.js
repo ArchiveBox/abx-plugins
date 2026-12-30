@@ -49,7 +49,7 @@
   const button = (action, text, style = '') => `<button data-action="${action}" class="${style}">${text}</button>`
   const identity = (p, description) => `<div class="identity">
     <div class="avatar ${p.color}">${icon('server')}</div><div><div class="name">${esc(p.id)}</div>
-    <div class="sub"><span class="version">${esc(p.version)}</span><span>${description}</span></div></div></div>`
+    <div class="sub"><span class="version">${esc(p.version || '')}</span><span>${description}</span></div></div></div>`
   function total(n, outgoing) {
     if (n == null) return '—'
     const label = (outgoing ? 'You share ' : 'They share ') + count(n)
@@ -57,7 +57,7 @@
       <b>${n.toLocaleString()}</b><span>${outgoing ? 'shared' : 'received'}</span></span>`
   }
   function row(p) {
-    const [symbol, controls] = {
+    let [symbol, controls] = {
       incoming: ['inbox', button('decline', 'Decline') + button('review', 'Review', 'primary')],
       sent: ['send', button('cancel', 'Cancel')],
       connected: [
@@ -67,10 +67,15 @@
       ],
       available: ['radar', button('ask', 'Connect')],
     }[p.state]
+    if (p.adapter) {
+      symbol = p.state === 'available' ? 'globe' : 'check'
+      controls = p.state === 'available' ? button('enable', 'Enable') : button('disable', 'Disable')
+      if (p.removable) controls += button('deleteTracker', 'Remove')
+    }
     const status = p.online == null ? '' : `<i class="dot" title="${p.online ? 'Online' : 'Offline'}"></i>`
     const offline = p.online === false
-    return `<tr class="peer ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}">
-      <td>${identity(p, symbol ? source[p.source] : '<button class="peerAddress"></button>')}</td>
+    return `<tr class="peer ${p.adapter ? 'catalog' : ''} ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}">
+      <td>${identity(p, p.adapter ? (p.adapter === 'bittorrent' ? 'BitTorrent / BitTorrent v2' : 'Web archive') : symbol ? source[p.source] : '<button class="peerAddress"></button>')}</td>
       <td class="status"><span class="flex">${symbol ? icon(symbol) : status}${labels[p.state]}</span>${offline ? '<small>Offline</small>' : ''}</td>
       <td class="shared">${total(p.count, true)}</td><td class="received">${total(p.remote?.count, false)}</td>
       <td class="as">${p.count == null ? '—' : `<span>${esc(mine)}</span>`}</td><td class="controls"><div>${controls}</div></td></tr>`
@@ -172,11 +177,14 @@
   function render(data) {
     peers = data
     $('notice').textContent = data.error
+    $('localhost').hidden = !data.localhostUrl
+    const local = $('localhost').querySelector('.advertiseUrl')
+    local.title = local.firstElementChild.textContent = data.localhostUrl || ''
     $('tailnet').querySelector('a').hidden = !!data.advertiseUrls[2]
     for (const toggle of root.querySelectorAll('.toggle')) {
       const i = +toggle.dataset.index,
         url = data.advertiseUrls[i],
-        unavailable = i === 2 && !url
+        unavailable = i !== 1 && !url
       toggle.disabled = !editable || unavailable
       toggle.ariaChecked = String(!unavailable && data.advertise[i])
       if (toggle.parentElement.classList.contains('restricted')) toggle.parentElement.tabIndex = unavailable ? -1 : 0
@@ -396,7 +404,7 @@
     if (e.target.closest('.restricted')) return
     const btn = e.target.closest('[data-action]')
     if (!btn) {
-      if (e.target.closest('tr.connected') && !e.target.closest('button')) request(forRow(e.target))
+      if (e.target.closest('tr.connected:not(.catalog)') && !e.target.closest('button')) request(forRow(e.target))
       return
     }
     const action = btn.dataset.action,
@@ -413,8 +421,23 @@
     if (action === 'done') return rename(false)
     if (action === 'connect') {
       panel('Connect by URL', $('urlForm').innerHTML, 'next', 'Continue')
+      $('peerType').onchange = () => {
+        const track = $('peerType').value === 'bittorrent'
+        $('nativeFields').hidden = track
+        $('trackerFields').hidden = !track
+        modal.querySelector('[data-action=next]').textContent = track ? 'Add tracker' : 'Continue'
+      }
       $('serverUrl').oninput = () => $('serverUrl').setCustomValidity('')
       return $('serverUrl').focus()
+    }
+    if (action === 'deleteTracker') {
+      selected = p
+      return panel(
+        'Remove ' + esc(p.id) + '?',
+        '<p>This removes the tracker and its catalog settings.</p>',
+        'delete',
+        'Remove'
+      )
     }
     if (action === 'disconnect') {
       selected = p
@@ -429,6 +452,20 @@
     try {
       if (action === 'advertise')
         return await api({ action, index: btn.dataset.index, enabled: btn.ariaChecked === 'false' })
+      if (['enable', 'disable', 'delete'].includes(action)) {
+        await api({ action, key: p.key })
+        return modal.close()
+      }
+      if (action === 'next' && $('peerType').value === 'bittorrent') {
+        if (!$('trackerUrl').reportValidity() || !$('catalogUrl').reportValidity()) return
+        await api({
+          action: 'tracker',
+          url: $('trackerUrl').value,
+          catalog: $('catalogUrl').value,
+          token: $('catalogKey').value,
+        })
+        return modal.close()
+      }
       if (action === 'next') {
         const input = $('serverUrl')
         if (!input.reportValidity()) return

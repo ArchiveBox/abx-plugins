@@ -77,13 +77,25 @@ def offer(scope, query, name, count) -> dict[str, Any]:
 
 
 def listing(data):
+    from .archivebox import message
+    from .discovery import reachable
     from .models import Peer
-    from .protocol import message
 
     cache = caches["progress"]
     rows = data["discovered"].copy()
     for peer in Peer.objects.select_related("folder"):
         key = peer.pk.hex
+        if peer.adapter != "archivebox":
+            from .bittorrent import custom
+
+            rows[key] = dict(
+                key=key,
+                id=peer.name,
+                state=peer.status,
+                adapter=peer.adapter,
+                removable=custom(peer),
+            )
+            continue
         source = rows.get(key, {}).get("source", 2)
         row = dict(
             key=key,
@@ -113,7 +125,12 @@ def listing(data):
         **profile(data),
         peers=list(rows.values()),
         advertise=data["advertise"],
-        advertiseUrls=[data.get(k, "") for k in ("lanUrl", "public", "tailnetUrl")],
+        localhostUrl=reachable(data, data.get("localhostUrl")),
+        advertiseUrls=[
+            next((url for url in data.get("lanUrls", ()) if reachable(data, url)), ""),
+            data.get("public", ""),
+            reachable(data, data.get("tailnetUrl")),
+        ],
         addresses=data["addresses"],
         error=data.get("error", ""),
         directoryAvailable=data["directoryAvailable"],

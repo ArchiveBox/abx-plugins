@@ -9,7 +9,7 @@ import dns.rcode
 import dns.resolver
 import dns.update
 
-from .protocol import identify, origin
+from .archivebox import identify, origin
 
 ZONE = dns.name.from_text("peers.archivebox.io.")
 SERVICE = dns.name.from_text("_archivebox._tcp", origin=ZONE)
