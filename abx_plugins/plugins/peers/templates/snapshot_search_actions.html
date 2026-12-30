@@ -7,6 +7,10 @@
 {% for server,logo in peer_adapters %}
 .snapshot-library [data-external-server="{{ server }}"] { --peer-icon: url("{{ logo }}") }
 {% endfor %}
+.snapshot-library .capture-history {
+  display:block; width:100%; height:100%; border-radius:4px;
+  background:light-dark(#eef3f8,#273240); color:light-dark(#577895,#acbed5);
+}
 /* Preserve the whole cover or collection icon in the wide preview cell. */
 .snapshot-library [data-external-server="archive.org"] .screenshot-thumbnail,
 .snapshot-library [data-external-server="tracker.openzim.org"] .screenshot-thumbnail {

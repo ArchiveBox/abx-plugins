@@ -48,17 +48,17 @@
       {
         "name": "Linkwarden search",
         "path": "/admin/core/snapshot/",
-        "wait_for_selector": "body:has(tr[data-external-server='bookmarks.gadgeteerza.co.za-105'] .field-title_str a[href*='/public/links/'])"
+        "wait_for_selector": "tr[data-external-server='bookmarks.gadgeteerza.co.za-105']:has(.external-tags) .field-title_str a[href*='/public/links/']"
       },
       {
         "name": "Internet Archive search",
         "path": "/admin/core/snapshot/",
-        "wait_for_selector": "body:has(tr[data-external-server='archive.org'] .field-title_str a[href*='https://archive.org/details/'])"
+        "wait_for_selector": "tr[data-external-server='archive.org']:has(.external-tags):has(.external-stats) .field-title_str a[href*='https://archive.org/details/']"
       },
       {
         "name": "Archive.today URL lookup",
         "path": "/admin/core/snapshot/",
-        "wait_for_selector": "body:has(tr[data-external-server='archive.today'] .field-title_str a[href*='https://archive.today/'])"
+        "wait_for_selector": "tr[data-external-server='archive.today']:has(.capture-history):has(.external-tags):has(.external-stats) .field-title_str a[href*='https://archive.today/']"
       },
       {
         "name": "Arquivo.pt URL lookup",

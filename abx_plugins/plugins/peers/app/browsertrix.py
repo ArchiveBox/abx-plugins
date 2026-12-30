@@ -6,7 +6,7 @@ from urllib.parse import urlencode, urlsplit
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from .archivebox import origin
-from .archives import public_result
+from .archives import media_type, number, public_result
 from .transport import fetch
 
 CLOUD_URL = "https://app.browsertrix.com"
@@ -167,6 +167,12 @@ def search(peer, query, *, user, stop_event, **options):
             page.get("title"),
             link,
             date=date,
+            tags=[
+                media_type(page.get("mime")),
+                "Seed" if page.get("isSeed") else "",
+                "WACZ" if str(page.get("filename")).endswith(".wacz") else "",
+            ],
+            stats=f"HTTP {code}" if (code := number(page.get("status"))) else "",
         )
         if peer.api_key:
             result["permissions"] = "private"

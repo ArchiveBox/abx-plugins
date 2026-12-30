@@ -1,6 +1,7 @@
 """ArchiveBox REST adapter. Only an admin can grant a local share."""
 
 import http.client
+import mimetypes
 import secrets
 import time
 from hashlib import sha256
@@ -14,6 +15,7 @@ from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from .archives import count_label, public_result
 from .state import HEX, hostname, offer, profile
 from .transport import fetch
 
@@ -362,13 +364,23 @@ def search(peer, query, *, data, search_mode, user, stop_event):
                 or thumb.scheme != original.scheme
             ):
                 continue
-            yield dict(
-                snapshot_url=replay.geturl(),
-                thumbnail_url=thumb.geturl(),
-                url=item["url"],
-                title=item["title"],
-                created_at=item["created_at"],
-                permissions=item["permissions"],
+            # Shared searches intentionally omit private catalog metadata.
+            # A recognized file extension in the shared URL can still
+            # identify a document without contacting its original host.
+            path = urlsplit(item["url"]).path
+            tags = item.get("tags") or []
+            if not tags and mimetypes.guess_type(path)[0]:
+                tags = [path.rsplit(".", 1)[-1].upper()]
+            result = public_result(
+                item["url"],
+                item["title"],
+                replay.geturl(),
+                thumb.geturl(),
+                item["created_at"],
+                tags=tags,
+                size=item.get("output_size"),
+                stats=count_label(item.get("num_archiveresults"), "result"),
             )
+            yield dict(result, permissions=item["permissions"])
         except (KeyError, ValueError, AttributeError, TypeError):
             continue

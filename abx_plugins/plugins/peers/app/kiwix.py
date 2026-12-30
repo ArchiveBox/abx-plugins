@@ -4,7 +4,7 @@ from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 from xml.etree import ElementTree
 
-from .archives import public_result
+from .archives import count_label, public_result
 from .transport import private_host, read
 
 # Internet-in-a-Box serves multiple languages. Kiwix rejects a search
@@ -162,5 +162,15 @@ def search(peer, query, *, data, stop_event, **options):
         title = item.findtext("title")
         if url and title:
             label = item.findtext("book/title")
-            result = public_result(url, f"{title} · {label}" if label else title, url)
+            # Kiwix wraps search matches in <b>. Reading just .text often
+            # returns only the leading ellipsis. Keep the words as plain text.
+            snippet = item.find("description")
+            result = public_result(
+                url,
+                title,
+                url,
+                tags=[label],
+                stats=count_label(item.findtext("wordCount"), "word"),
+                description="".join(snippet.itertext()) if snippet is not None else "",
+            )
             yield dict(result, favicon_url=collection_icon(base, url))

@@ -195,7 +195,7 @@ exports['Linkwarden search'] = page => search(page, 'linkwarden', 'bookmarks.gad
 exports['Internet Archive search'] = page => search(page, 'archiveorg', 'archive.org', 'linux',
   null, ['https://archive.org/details/'])
 
-exports['Archive.today URL lookup'] = page => search(page, 'archivetoday', 'archive.today', 'https://github.com/',
+exports['Archive.today URL lookup'] = page => search(page, 'archivetoday', 'archive.today', 'url:https://github.com/ArchiveBox/ArchiveBox',
   null, ['https://archive.today/'])
 
 exports['Arquivo.pt URL lookup'] = page => search(page, 'arquivo', 'arquivo.pt', 'https://github.com/',

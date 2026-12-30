@@ -12,10 +12,9 @@ from uuid import NAMESPACE_URL, uuid5
 from xml.etree import ElementTree
 
 from django.apps import apps
-from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
 
-from .archives import public_result
+from .archives import count_label, public_result
 from .transport import read
 
 TRACKER = "http://bt1.archive.org:6969/announce"
@@ -262,19 +261,30 @@ def openzim(peer, query, *, stop_event, **options):
             continue
         book = path.split("/")[-1].removesuffix(".zim")
         icon = entry.find('{*}link[@rel="http://opds-spec.org/image/thumbnail"]')
-        size = (
-            filesizeformat(length) + " · " if (length := archive.get("length")) else ""
-        )
         result = public_result(
             BROWSE + book,
-            f"{entry.findtext('{*}title')} · {size}{stats}",
+            entry.findtext("{*}title"),
             BROWSE + book,
             "https://opds.library.kiwix.org" + icon.attrib["href"]
             if icon is not None
             else "",
             entry.findtext("{*}updated", ""),
+            tags=["ZIM", entry.findtext("{*}language"), entry.findtext("{*}flavour")],
+            size=archive.get("length"),
+            stats=stats.replace(" · ", "\n"),
+            description=" · ".join(
+                filter(
+                    None,
+                    [
+                        count_label(entry.findtext("{*}articleCount"), "article"),
+                        count_label(entry.findtext("{*}mediaCount"), "media file"),
+                        entry.findtext("{*}summary"),
+                    ],
+                ),
+            ),
         )
-        yield dict(result, plugin_data={"magnet": link})
+        result["plugin_data"] = {"magnet": link}
+        yield result
 
 
 def search(peer, query, *, tracker=None, **options):
@@ -282,9 +292,15 @@ def search(peer, query, *, tracker=None, **options):
     if digest:
         lookup = tracker.scrape if tracker else scrape
         if stats := lookup(peer.addresses[0], digest):
-            title = tracker.title if tracker else "BitTorrent · " + stats
+            title = tracker.title if tracker else "BitTorrent"
             url = options["origin"] + reverse("peers-torrent", args=(peer.pk, digest))
-            yield public_result(url, title + " · " + digest, url)
+            yield public_result(
+                url,
+                title + " · " + digest,
+                url,
+                tags=["SHA-256" if len(digest) == 64 else "SHA-1"],
+                stats=stats.replace(" · ", "\n"),
+            )
         return
     if not query.strip() or not peer.catalog_url:
         return
@@ -298,6 +314,7 @@ def search(peer, query, *, tracker=None, **options):
     for item in ElementTree.fromstring(xml).iterfind("channel/item"):
         # Download links often contain a private passkey. Prefer a public
         # details page or the validated info hash, never the enclosure URL.
+        attrs = {a.get("name"): a.get("value", "") for a in item.findall("{*}attr")}
         page = item.findtext("comments", "").strip()
         parts = urlsplit(page)
         if (
@@ -307,7 +324,6 @@ def search(peer, query, *, tracker=None, **options):
         ):
             # Torznab catalogs without item pages can still supply an info
             # hash. Rebuild magnets locally to avoid leaking tracker passkeys.
-            attrs = {a.get("name"): a.get("value", "") for a in item.findall("{*}attr")}
             digest = info_hash(
                 attrs.get("infohash")
                 or attrs.get("magneturl")
@@ -322,4 +338,10 @@ def search(peer, query, *, tracker=None, **options):
             item.findtext("title"),
             page,
             date=parsedate_to_datetime(date).isoformat() if date else "",
+            tags=[
+                item.findtext("category"),
+                count_label(attrs.get("seeders"), "seeder"),
+            ],
+            size=item.findtext("size") or attrs.get("size"),
+            stats=count_label(attrs.get("files"), "file"),
         )

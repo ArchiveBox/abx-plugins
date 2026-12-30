@@ -1,0 +1,11 @@
+{% with history=row.metadata.preview %}
+<svg class="capture-history" role="img" aria-label="Capture {{ row.metadata.stats }} · {{ history.start|stringformat:'d' }}–{{ history.end|stringformat:'d' }}" viewBox="0 0 100 38">
+  <path d="M6 15H94" stroke="currentColor" opacity=".35"/>
+  <path d="{% for x in history.ticks %}M{{ x }} 10v10 {% endfor %}" stroke="currentColor" stroke-width="1.5"/>
+  <path d="M{{ history.position }} 5v19" stroke="var(--archivebox-accent, #94254c)" stroke-width="3" stroke-linecap="round"/>
+  <g fill="currentColor" font-size="9" font-weight="600">
+    <text x="5" y="34">{{ history.start|stringformat:"d" }}</text>
+    {% if history.end != history.start %}<text x="95" y="34" text-anchor="end">{{ history.end|stringformat:"d" }}</text>{% endif %}
+  </g>
+</svg>
+{% endwith %}

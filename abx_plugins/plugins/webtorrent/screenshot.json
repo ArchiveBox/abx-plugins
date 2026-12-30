@@ -13,12 +13,12 @@
       {
         "name": "tracker.openwebtorrent.com lookup",
         "path": "/admin/core/snapshot/",
-        "wait_for_selector": "body:has(tr[data-external-server='tracker.openwebtorrent.com'] .field-title_str a[href*='/admin/peers/'])"
+        "wait_for_selector": "tr[data-external-server='tracker.openwebtorrent.com']:has(.external-stats):has(.external-tags) .field-title_str a[href*='/admin/peers/']"
       },
       {
         "name": "tracker.webtorrent.dev lookup",
         "path": "/admin/core/snapshot/",
-        "wait_for_selector": "body:has(tr[data-external-server='tracker.webtorrent.dev'] .field-title_str a[href*='/admin/peers/'])"
+        "wait_for_selector": "tr[data-external-server='tracker.webtorrent.dev']:has(.external-stats):has(.external-tags) .field-title_str a[href*='/admin/peers/']"
       }
     ]
   }

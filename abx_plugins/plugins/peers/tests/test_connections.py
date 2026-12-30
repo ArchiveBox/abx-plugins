@@ -141,3 +141,41 @@ def test_openzim_scrape():
     assert scrape_activity(active, stack) == "63 seeders · 2 leechers"
     assert not scrape_activity(empty, wacz)
     assert not scrape_activity(active, wacz)
+
+
+def test_archive_today_history():
+    from abx_plugins.plugins.peers.app.archives import capture_history
+
+    # Actual capture times from the ArchiveBox repository TimeMap.
+    dates = ["20251116124044", "20260222145851", "20260913084556"]
+    rows = list(capture_history(dates))
+    assert rows[0]["stats"] == "3 of 3"
+    assert rows[0]["tags"] == ["Latest", "202 days later"]
+    assert rows[0]["preview"]["position"] == 94
+    assert rows[-1]["preview"]["position"] == 6
+    assert rows[-1]["tags"] == ["First capture"]
+    assert list(capture_history([])) == []
+    assert list(capture_history(dates[:1]))[0]["stats"] == "1 capture"
+
+
+def test_archive_subjects():
+    from abx_plugins.plugins.peers.app.archives import public_result
+
+    url = "https://archive.org/details/open-weather-map-wather-conky-master_20220918"
+    row = public_result(
+        url,
+        "Open Weather Map",
+        url,
+        tags=["software", "Linux", "linux", None, "conky"],
+        size=2861603,
+    )
+    assert row["metadata"]["tags"] == ["software", "Linux", "conky"]
+    assert row["metadata"]["output_size"] == 2861603
+    assert not public_result(url, "", url, size=-1)["metadata"]["output_size"]
+
+
+def test_kiwix_word_count():
+    from abx_plugins.plugins.peers.app.archives import count_label
+
+    assert count_label("1,508", "word") == "1,508 words"
+    assert count_label("1,50", "word") == ""

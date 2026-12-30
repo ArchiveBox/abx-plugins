@@ -5,7 +5,7 @@ from urllib.parse import urlencode, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
 from .archivebox import credential_url, origin
-from .archives import public_result
+from .archives import count_label, public_result
 from .transport import fetch, private_host
 
 
@@ -117,12 +117,29 @@ def search(peer, query, *, data, user, stop_event, **options):
         preview = ""
         if public and str(item.get("preview")).startswith("archives/preview/"):
             preview = f"{base}/api/v1/archives/{link}?format=1&preview=true"
+        # Count the saved formats, not the preview (a smaller copy of image).
+        formats = [
+            label
+            for field, label in (
+                ("image", "Screenshot"),
+                ("pdf", "PDF"),
+                ("monolith", "HTML"),
+                ("readable", "Readable"),
+            )
+            if str(item.get(field)).startswith("archives/")
+        ]
+        tags = [
+            tag.get("name") for tag in item.get("tags") or [] if isinstance(tag, dict)
+        ]
         result = public_result(
             url,
             item.get("name"),
             snapshot,
             preview,
             item.get("createdAt", ""),
+            tags=tags or formats or ["Bookmark"],
+            stats=count_label(len(formats), "format") if formats else "",
+            description=item.get("metaDescription"),
         )
         if not public:
             result["permissions"] = "private"
