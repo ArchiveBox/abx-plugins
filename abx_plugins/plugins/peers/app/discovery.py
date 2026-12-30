@@ -165,43 +165,48 @@ def main(bind, base):
     address, port = bind.rsplit(":", 1)
     local = address.strip("[]") in ("127.0.0.1", "localhost", "::1")
     cache = caches["progress"]
-    published = previous = None
+    published = previous = previous_members = None
+    error = ""
     with ExitStack() as announced:
         try:
             while not stop.is_set():
                 enabled = settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]
                 addresses, lan, public = interfaces(bind, base)
                 data = identity()
-                # Compare only local settings and interfaces. An unchanged
-                # server never sends UPDATE or queries other ArchiveBox hosts.
-                current = enabled, data, addresses
-                if current == previous:
+                # Membership can change without a local address change. Only
+                # the serving address affects multicast registration.
+                tail, members = tailnet.status(addresses) if enabled else ("", set())
+                current = enabled, data, addresses, tail
+                if current == previous and members == previous_members and not error:
                     stop.wait(4)
                     continue
-                previous = current
-                announced.close()
-                tail, members = tailnet.status(addresses) if enabled else ("", set())
                 advertise_lan, internet, advertise_tail = data["advertise"]
                 details = profile(data)
-                name = dnssd.service_name(data["id"], data["key"])
-                # Separate records keep tailnet addresses off the LAN.
-                for urls in (
-                    lan if advertise_lan else [],
-                    [tail] if tail and advertise_tail else [],
-                ):
-                    if not enabled or not urls:
-                        continue
-                    ips = [str(urlsplit(u).hostname) for u in urls]
-                    zc = announced.enter_context(Zeroconf(interfaces=ips))
-                    info = ServiceInfo(
-                        SERVICE,
-                        name + "." + SERVICE,
-                        server=name + ".local.",
-                        port=int(port),
-                        parsed_addresses=ips,
-                        properties=dict(details, url=urls[0]),
-                    )
-                    zc.register_service(info)
+                if current != previous:
+                    announced.close()
+                    name = dnssd.service_name(data["id"], data["key"])
+                    # Separate records keep tailnet addresses off the LAN.
+                    for urls in (
+                        lan if advertise_lan else [],
+                        [tail] if tail and advertise_tail else [],
+                    ):
+                        if not enabled or not urls:
+                            continue
+                        ips = [str(urlsplit(u).hostname) for u in urls]
+                        zc = announced.enter_context(Zeroconf(interfaces=ips))
+                        info = ServiceInfo(
+                            SERVICE,
+                            name + "." + SERVICE,
+                            server=name + ".local.",
+                            port=int(port),
+                            parsed_addresses=ips,
+                            properties=dict(details, url=urls[0]),
+                        )
+                        zc.register_service(info)
+                    previous = current
+                previous_members = members
+                # Only successful updates change published. A failed change
+                # remains pending on the next poll without restarting multicast.
                 wanted = (details, public) if enabled and internet and public else None
                 error = ""
                 try:
