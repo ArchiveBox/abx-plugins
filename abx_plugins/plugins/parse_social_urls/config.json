@@ -25,5 +25,6 @@
   "category": "postprocessing",
   "display_order": 21,
   "snapshot_files": true,
-  "snapshot_output_group": "metadata"
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 14
 }

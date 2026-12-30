@@ -75,5 +75,6 @@
     }
   },
   "x-install-in-docker": true,
-  "snapshot_output_group": "metadata"
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 2
 }

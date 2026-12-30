@@ -33,6 +33,7 @@
   "hooks": {"hashes": {"run": "all"}},
   "snapshot_files": true,
   "snapshot_output_group": "metadata",
+  "snapshot_output_order": 15,
   "canonical_outputs": [
     {"@type": "DataDownload", "name": "file_inventory", "position": 0, "contentUrl": "hashes.json"}
   ]
