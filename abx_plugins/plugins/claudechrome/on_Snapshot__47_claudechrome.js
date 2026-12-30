@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries node
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,./config.json:required_binaries node
 // /// script
 // ///
 /**
@@ -54,6 +54,7 @@ if (!prompt || !hookConfig.ANTHROPIC_API_KEY?.trim()) {
 
 ensureNodeModuleResolution(module);
 const {
+  captureBrowserDownloads,
   connectToPage,
   moveBrowserDownload,
   resolvePuppeteerModule,
@@ -75,8 +76,12 @@ process.chdir(OUTPUT_DIR);
 const CHROME_SESSION_DIR = "../chrome";
 const DOWNLOADS_DIR = chromeLaunchOptions.CHROME_DOWNLOADS_DIR;
 
-const PLACEHOLDER_SCREENSHOT_BASE64 =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wn8m0sAAAAASUVORK5CYII=";
+const outputFiles = ["conversation.json", "conversation.txt"];
+
+function saveScreenshot(name, data) {
+  fs.writeFileSync(path.join(OUTPUT_DIR, name), Buffer.from(data, "base64"));
+  outputFiles.push(name);
+}
 
 const {
   appendComputerResults,
@@ -91,38 +96,6 @@ const {
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function snapshotDirFiles(dir) {
-  const files = new Set();
-  if (fs.existsSync(dir)) {
-    for (const entry of fs.readdirSync(dir)) {
-      files.add(entry);
-    }
-  }
-  return files;
-}
-
-async function moveNewDownloads(downloadsDir, outputDir, previousFiles) {
-  const moved = [];
-  if (!fs.existsSync(downloadsDir)) return moved;
-
-  for (const entry of fs.readdirSync(downloadsDir)) {
-    if (previousFiles.has(entry)) continue;
-    if (entry.endsWith(".crdownload") || entry.endsWith(".tmp")) continue;
-
-    const src = path.join(downloadsDir, entry);
-    const dst = path.join(outputDir, entry);
-
-    try {
-      await moveBrowserDownload(src, dst);
-      moved.push(entry);
-      console.error(`[+] Moved download: ${entry}`);
-    } catch (e) {
-      console.error(`[!] Failed to move ${entry}: ${e.message}`);
-    }
-  }
-  return moved;
 }
 
 /**
@@ -438,8 +411,7 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
 
   // Take initial screenshot
   console.error("[*] Taking initial screenshot...");
-  let initialScreenshot = PLACEHOLDER_SCREENSHOT_BASE64;
-  let screenshotAvailable = false;
+  let initialScreenshot;
   let lastScreenshot;
   try {
     // A slow first frame must leave time for both a retry and the API call.
@@ -448,20 +420,13 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
       timeoutMs: Math.min(30_000, Math.floor(timeout * 1000 / 3)),
     });
     lastScreenshot = initialScreenshot;
-    screenshotAvailable = true;
   } catch (error) {
     console.error(
       `[!] Screenshot unavailable, falling back to text-only mode: ${error.message}`
     );
   }
 
-  // Save initial screenshot to output
-  fs.writeFileSync(
-    path.join(OUTPUT_DIR, "screenshot_initial.png"),
-    Buffer.from(initialScreenshot, "base64")
-  );
-
-  if (!screenshotAvailable) {
+  if (!initialScreenshot) {
     const visibleText = await page
       .evaluate(() => document.body?.innerText || "")
       .catch(() => "");
@@ -503,16 +468,12 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
     const textBlocks = (response.content || []).filter(
       (block) => block.type === "text"
     );
-    const text =
-      textBlocks
-        .map((block) => block.text)
-        .join("\n")
-        .trim() ||
-      "Screenshot capture unavailable; no model response returned.";
-    fs.writeFileSync(
-      path.join(OUTPUT_DIR, "screenshot_final.png"),
-      Buffer.from(PLACEHOLDER_SCREENSHOT_BASE64, "base64")
-    );
+    const text = textBlocks.map((block) => block.text).join("\n").trim();
+    if (!text) {
+      const error = "Claude returned no text";
+      conversation.push({ role: "error", text: error });
+      return { success: false, error, conversation, actionCount: 0, iterations: 1 };
+    }
     conversation.push({ role: "assistant", text });
     return {
       success: true,
@@ -521,6 +482,8 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
       iterations: 1,
     };
   }
+
+  saveScreenshot("screenshot_initial.png", initialScreenshot);
 
   // Build initial messages
   const messages = [
@@ -591,7 +554,7 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
       break;
     }
 
-    const assistantContent = response.content;
+    const assistantContent = response.content || [];
     const textParts = assistantContent
       .filter((block) => block.type === "text")
       .map((block) => block.text);
@@ -627,12 +590,9 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
         await sleep(1000);
         lastScreenshot = await takeScreenshot(page, { captureOptions });
 
-        fs.writeFileSync(
-          path.join(
-            OUTPUT_DIR,
-            `screenshot_${String(actionCount).padStart(3, "0")}.png`
-          ),
-          Buffer.from(lastScreenshot, "base64")
+        saveScreenshot(
+          `screenshot_${String(actionCount).padStart(3, "0")}.png`,
+          lastScreenshot
         );
         results.push(toolResult(block, protocol.toolset, lastScreenshot));
       } catch (e) {
@@ -646,8 +606,8 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
     }
     appendComputerResults(messages, assistantContent, results);
 
-    if (textParts.length > 0) {
-      const text = textParts.join("\n");
+    const text = textParts.join("\n").trim();
+    if (text) {
       conversation.push({ role: "assistant", text });
       console.error(
         `[*] Claude: ${text.slice(0, 200)}${text.length > 200 ? "..." : ""}`
@@ -656,7 +616,12 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
 
     // If no tool use, Claude is done
     if (!actions.length) {
-      console.error("[+] Claude finished (no more actions requested)");
+      if (!text) {
+        error = "Claude returned no text or actions";
+        conversation.push({ role: "error", text: error });
+      } else {
+        console.error("[+] Claude finished (no more actions requested)");
+      }
       break;
     }
 
@@ -672,10 +637,7 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
       console.error(`[!] Final screenshot unavailable: ${captureError.message}`);
     }
   }
-  fs.writeFileSync(
-    path.join(OUTPUT_DIR, "screenshot_final.png"),
-    Buffer.from(finalScreenshot, "base64")
-  );
+  saveScreenshot("screenshot_final.png", finalScreenshot);
 
   return {
     success: error === null,
@@ -709,9 +671,6 @@ async function main() {
   let browser = null;
 
   try {
-    // Snapshot pre-existing downloads before we start
-    const previousDownloads = snapshotDirFiles(DOWNLOADS_DIR);
-
     // Connect to the page
     const connectTimeoutMs = Math.min(
       timeout * 1000,
@@ -727,7 +686,7 @@ async function main() {
     browser = connection.browser;
     const page = connection.page;
     const cdpClient = connection.cdpSession;
-    console.log("Claude for Chrome extraction started");
+    console.error("Claude for Chrome extraction started");
 
     // Get viewport dimensions
     const viewport = await page.evaluate(() => ({
@@ -740,16 +699,27 @@ async function main() {
     console.error(`[*] Running Claude on ${url}`);
     console.error(`[*] Prompt: ${prompt.slice(0, 150)}...`);
 
-    // Run the computer-use agentic loop
-    const result = await runComputerUseLoop(page, cdpClient, prompt, {
-      model,
-      timeout,
-      maxActions,
-      viewport,
-      deviceScaleFactor: await page.evaluate(() => window.devicePixelRatio || 1),
+    // Chrome shares one downloads directory across tabs. Collect only this
+    // tab's GUIDs, including any downloads still in progress after the last turn.
+    let result;
+    const downloads = await captureBrowserDownloads({
+      browser,
+      page,
+      downloadPath: DOWNLOADS_DIR,
+      timeoutMs: timeout * 1000,
+      expectedDownloads: 0,
+      trigger: async () => {
+        result = await runComputerUseLoop(page, cdpClient, prompt, {
+          model,
+          timeout,
+          maxActions,
+          viewport,
+          deviceScaleFactor: await page.evaluate(() => window.devicePixelRatio || 1),
+        });
+      },
     });
 
-    browser.disconnect();
+    await browser.disconnect();
     browser = null;
 
     // Save conversation log
@@ -782,29 +752,18 @@ async function main() {
     }
     fs.writeFileSync(readablePath, readableText);
 
-    // Move any new downloads
-    await sleep(2000);
-    const movedFiles = await moveNewDownloads(
-      DOWNLOADS_DIR,
-      OUTPUT_DIR,
-      previousDownloads
-    );
-    if (movedFiles.length > 0) {
-      console.error(
-        `[+] Moved ${movedFiles.length} download(s): ${movedFiles.join(", ")}`
-      );
+    for (const { filePath, suggestedFilename, guid } of downloads) {
+      let name = path.basename(suggestedFilename || guid);
+      if (fs.existsSync(path.join(OUTPUT_DIR, name))) name = guid + path.extname(name);
+      await moveBrowserDownload(filePath, path.join(OUTPUT_DIR, name));
+      outputFiles.push(name);
     }
 
-    // Emit result
-    const outputFiles = ["conversation.json"];
-    outputFiles.push(...movedFiles);
-
-    const outputStr = [
-      result.error,
-      `${result.actionCount} actions, ${outputFiles.join(", ")}`,
-    ].filter(Boolean).join("; ");
-
-    emitArchiveResultRecord(result.success ? "succeeded" : "failed", outputStr);
+    emitArchiveResultRecord(
+      result.success ? "succeeded" : "failed",
+      result.success ? "claudechrome/conversation.json" : result.error,
+      { output_files: outputFiles }
+    );
 
     process.exit(result.success ? 0 : 1);
   } catch (e) {

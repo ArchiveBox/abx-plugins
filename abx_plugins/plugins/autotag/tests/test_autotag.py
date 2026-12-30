@@ -50,6 +50,9 @@ def test_tag_formatting_and_invalid_output():
         {"tags": ["Machine Learning", "Machine Learning", "Hardware"]},
         style="lower_hyphens",
     ) == ["machine-learning", "hardware"]
+    assert module.format_tags({"tags": []}, style="as_generated") == []
+    with pytest.raises(ValueError, match="up to 8"):
+        module.format_tags({"tags": ["Hardware"] * 9}, style="as_generated")
     with pytest.raises(ValueError, match="JSON object"):
         module.format_tags({"tags": [None]}, style="as_generated")
 
@@ -73,7 +76,8 @@ def test_custom_prompt_is_loaded_as_plain_plugin_config():
 
 
 def test_saved_inputs_cannot_follow_external_symlinks(tmp_path):
-    external = PLUGIN_DIR / "README.md"
+    external = PLUGIN_DIR.parents[2] / "README.md"
+    assert external.is_file()
     (tmp_path / "outside.md").symlink_to(external)
     assert saved_text(tmp_path, ["outside.md"]) == ("", "")
     with pytest.raises(ValueError, match="relative snapshot"):

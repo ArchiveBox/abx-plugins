@@ -87,5 +87,6 @@ def test_task_continues_until_done(tmp_path):
         event["type"] == "tool_use"
         and event["part"]["tool"] == "done"
         and event["part"]["state"]["status"] == "completed"
+        and event["part"]["state"]["input"]["status"] == "succeeded"
         for event in events
     )

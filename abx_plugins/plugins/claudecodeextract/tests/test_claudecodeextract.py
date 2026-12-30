@@ -85,6 +85,7 @@ class TestClaudeCodeExtractPlugin:
         assert config["additionalProperties"] is False
         assert config.get("$schema") == "http://json-schema.org/draft-07/schema#"
         assert "claudecode" in config.get("required_plugins", [])
+        assert config["hooks"]["claudecodeextract"]["run"] == "all"
         assert "CLAUDECODEEXTRACT_ENABLED" in config["properties"]
         assert "CLAUDECODEEXTRACT_PROMPT" in config["properties"]
         assert "CLAUDECODEEXTRACT_MODEL" in config["properties"]
@@ -106,6 +107,26 @@ class TestClaudeCodeExtractPlugin:
         assert (templates_dir / "icon.html").exists()
         assert (templates_dir / "card.html").exists()
         assert (templates_dir / "full.html").exists()
+
+    def test_hook_skips_when_claudecode_disabled(self, tmp_path):
+        code, stdout, stderr = run_hook(
+            EXTRACT_HOOK,
+            TEST_URL,
+            None,
+            cwd=tmp_path,
+            env={
+                **os.environ,
+                "SNAP_DIR": str(tmp_path),
+                "CLAUDECODE_ENABLED": "false",
+                "CLAUDECODEEXTRACT_ENABLED": "true",
+            },
+            timeout=30,
+        )
+        assert code == 0, stderr
+        result = parse_jsonl_output(stdout)
+        assert result is not None, f"Expected JSONL output, got: {stdout}"
+        assert result["status"] == "skipped"
+        assert result["output_str"] == "CLAUDECODE_ENABLED=False"
 
     def test_hook_skips_when_disabled(self):
         """Hook should skip when CLAUDECODEEXTRACT_ENABLED=false."""
@@ -183,6 +204,7 @@ class TestClaudeCodeExtractPlugin:
         env = os.environ.copy()
         env.update(
             SNAP_DIR=str(tmp_path),
+            CLAUDECODE_ENABLED="true",
             CLAUDECODEEXTRACT_ENABLED="true",
             ANTHROPIC_API_KEY=key,
             CLAUDE_CODE_OAUTH_TOKEN="  ",
@@ -234,6 +256,7 @@ class TestClaudeCodeExtractIntegration:
             env = os.environ.copy()
             env["SNAP_DIR"] = str(snap_dir)
             env["CRAWL_DIR"] = str(Path(tmpdir) / "crawl")
+            env["CLAUDECODE_ENABLED"] = "true"
             env["CLAUDECODEEXTRACT_ENABLED"] = "true"
             env["CLAUDECODEEXTRACT_PROMPT"] = json.loads(
                 (PLUGIN_DIR / "config.json").read_text(),
@@ -262,6 +285,8 @@ class TestClaudeCodeExtractIntegration:
             )
 
             # Example prompt should generate content.md with markdown from snapshot
+            assert result["output_str"] == "claudecodeextract/content.md"
+            assert "content.md" in result["output_files"]
             content_md = output_dir / "content.md"
             assert content_md.exists(), (
                 f"Example prompt should create content.md. "
@@ -288,6 +313,7 @@ class TestClaudeCodeExtractIntegration:
             env = os.environ.copy()
             env["SNAP_DIR"] = str(snap_dir)
             env["CRAWL_DIR"] = str(Path(tmpdir) / "crawl")
+            env["CLAUDECODE_ENABLED"] = "true"
             env["CLAUDECODEEXTRACT_ENABLED"] = "true"
             env["CLAUDECODEEXTRACT_MODEL"] = "haiku"
             env["CLAUDECODEEXTRACT_TIMEOUT"] = "90"
@@ -315,6 +341,8 @@ class TestClaudeCodeExtractIntegration:
             )
 
             # Verify the custom output file was created
+            assert result["output_str"] == "claudecodeextract/extracted.json"
+            assert "extracted.json" in result["output_files"]
             extracted_file = output_dir / "extracted.json"
             assert extracted_file.exists(), (
                 f"Custom prompt should create extracted.json. "
