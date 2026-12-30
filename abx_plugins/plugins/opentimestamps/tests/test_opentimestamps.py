@@ -1,8 +1,10 @@
 """Real hooks, real TLSNotary evidence, and real OpenTimestamps calendars."""
 
+import errno
 import hashlib
 import json
 import os
+import resource
 import shutil
 import socket
 from pathlib import Path
@@ -159,19 +161,18 @@ def test_hash_failure_invalidates_completion_and_preserves_manifest(tmp_path):
     code, record, stderr = run_plugin("hashes", tmp_path, HASHES_ENABLED="true")
     assert code == 0, stderr
     manifest = (tmp_path / "hashes/hashes.json").read_bytes()
-    # Opening a real socket as a regular file fails even when tests run as root.
-    # Bind a relative path to stay within the Unix socket pathname length limit.
-    with socket.socket(socket.AF_UNIX) as unreadable:
-        original_cwd = Path.cwd()
-        try:
-            os.chdir(tmp_path)
-            unreadable.bind("unreadable.sock")
-        finally:
-            os.chdir(original_cwd)
+    # The hook inherits this limit, so writing the replacement manifest fails
+    # even as root. Special files are deliberately excluded from the inventory.
+    limits = resource.getrlimit(resource.RLIMIT_FSIZE)
+    try:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (len(manifest) // 2, limits[1]))
         code, record, stderr = run_plugin("hashes", tmp_path, HASHES_ENABLED="true")
-        assert code != 0 and record["status"] == "failed", stderr
-        assert not (tmp_path / "hashes/hashes.sha256").exists()
-        assert (tmp_path / "hashes/hashes.json").read_bytes() == manifest
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, limits)
+    assert code != 0 and record["status"] == "failed", stderr
+    assert f"[Errno {errno.EFBIG}]" in record["output_str"]
+    assert not (tmp_path / "hashes/hashes.sha256").exists()
+    assert (tmp_path / "hashes/hashes.json").read_bytes() == manifest
 
 
 def test_live_stamp_preserves_quorum_with_one_unavailable_calendar(tmp_path):
