@@ -24,7 +24,7 @@
 - Open and visually inspect every screenshot at its captured size before showing it. Check correctness, alignment of text and icons, spacing, contrast, readability, clipping, overlap, missing assets, loading states and rendering glitches. Fix problems, recapture and inspect again.
 
 - Never open a PR, including a draft, without an explicit user request.
-- Plugins can supply database migrations in `abx_plugins/plugins/*/app/migrations/`. Never push a migration, schema change or persistent index directly to `main`. Each requires a separate PR explaining the benefit. Wait for the user’s review and explicit approval before merging or publishing. General feature or performance requests do not authorize these changes.
+- Plugins can supply database migrations in `abx_plugins/plugins/*/app/migrations/`. Never push a migration, schema change or persistent index directly to `main`. Include these changes in a PR and explain their benefit. The same PR can include the related feature or fix. Wait for the user’s review and explicit approval before merging or publishing. General feature or performance requests do not authorize these changes.
 - **Every PR description must start with WHY the change is needed.** Explain the alternatives actually considered and why you chose this approach. Include relevant reasoning from WHY comments and links to related issues, code or references. Embed inspected workflow screenshots directly beside the behavior they demonstrate and verify they render. Never add “Validation” or “Evidence” sections.
 
 ## Development Setup
