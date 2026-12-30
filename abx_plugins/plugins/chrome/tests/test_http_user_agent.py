@@ -11,8 +11,8 @@ import pytest
 from abx_plugins.plugins.base.utils import (
     load_config,
     resolve_user_agent,
-    read_snapshot_source_text,
 )
+from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 from abx_plugins.plugins.base.testing import parse_jsonl_output
 from abx_plugins.plugins.favicon.tests.test_favicon import TEST_ICON_BYTES
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (

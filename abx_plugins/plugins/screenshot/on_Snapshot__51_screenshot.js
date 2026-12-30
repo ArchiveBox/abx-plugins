@@ -22,9 +22,9 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
-  hasStaticFileOutput,
   writeFileAtomic,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 ensureNodeModuleResolution(module);
 const {
   connectToPage,

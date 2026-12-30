@@ -38,11 +38,11 @@ from abx_plugins.plugins.base.utils import (
     has_failed_source_navigation,
     has_binary_source_navigation,
     iri_to_uri,
-    iter_staticfile_text_inputs,
     load_config,
     read_file_url_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import iter_staticfile_text_inputs
 
 import rich_click as click
 

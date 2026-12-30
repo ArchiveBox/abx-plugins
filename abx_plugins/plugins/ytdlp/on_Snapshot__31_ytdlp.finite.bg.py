@@ -60,14 +60,14 @@ from abx_plugins.plugins.ytdlp.download_cache import (
 )
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
-    captured_document_path,
     emit_archive_result_record,
     has_netscape_cookie_entries,
-    has_staticfile_output,
     load_config,
     read_source_navigation,
     write_text_atomic,
 )
+from abx_plugins.plugins.responses.documents import captured_document_path
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 import rich_click as click
 

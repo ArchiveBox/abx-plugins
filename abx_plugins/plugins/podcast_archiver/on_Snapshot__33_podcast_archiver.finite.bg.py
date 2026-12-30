@@ -20,12 +20,12 @@ import rich_click as click
 
 from abx_plugins.plugins.base.utils import (
     emit_process_ready,
-    captured_document_path,
     has_binary_source_navigation,
     has_failed_source_navigation,
     emit_archive_result_record,
     load_config,
 )
+from abx_plugins.plugins.responses.documents import captured_document_path
 
 CONFIG_PATH = Path(__file__).resolve().with_name("config.json")
 MEDIA_SUFFIXES = {

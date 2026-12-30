@@ -5,7 +5,6 @@ Provides common helpers used across multiple plugins:
 - JSONL record emission (archive results, installed binaries)
 - Atomic file writing (`write_text_atomic`, `write_file_atomic`)
 - HTML source discovery (`find_html_source`)
-- Sibling plugin output checking (`has_staticfile_output`)
 
 Import directly via the package path::
 
@@ -28,7 +27,7 @@ import sys
 import tempfile
 import time
 from types import GenericAlias
-from urllib.parse import quote, unquote, urldefrag, urljoin, urlparse, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
 from collections.abc import Iterator, Mapping, MutableMapping
 from contextlib import ExitStack
 from functools import lru_cache
@@ -1480,115 +1479,6 @@ TEXT_SOURCE_MIME_TYPES = {
 }
 
 
-def captured_document_path(base: Path, url: str | None = None) -> Path | None:
-    """Find the raw document for this navigation, retaining HTTP for unrelated URLs."""
-    # HTML deliberately has no staticfile result. Reuse the exact raw response,
-    # not DOM/SingleFile (which can transform feeds or bookmark exports). The
-    # response index is reset for each capture and records only completed bodies.
-    try:
-        navigation = _read_navigation(base)
-        if (
-            (
-                url is None
-                or (navigation.get("url") == url and not navigation.get("error"))
-            )
-            and isinstance(navigation.get("finalUrl"), str)
-            and 200 <= navigation.get("status", 0) < 300
-        ):
-            final_url = urldefrag(navigation["finalUrl"])[0]
-            response_dir = base / "responses"
-            document_paths: set[Path] = set()
-            with (response_dir / "index.jsonl").open() as index:
-                for line in index:
-                    try:
-                        entry = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if not isinstance(entry, dict):
-                        continue
-                    mime_type = str(entry.get("mimeType", "")).split(";", 1)[0].lower()
-                    if (
-                        entry.get("resourceType") == "document"
-                        and entry.get("method") == "GET"
-                        and entry.get("status") == 200
-                        and isinstance(entry.get("url"), str)
-                        and urldefrag(entry.get("url", ""))[0] == final_url
-                        and (
-                            mime_type.startswith("text/")
-                            or mime_type in TEXT_SOURCE_MIME_TYPES
-                        )
-                        and isinstance(entry.get("path"), str)
-                    ):
-                        path = (response_dir / entry["path"]).resolve()
-                        if (
-                            path.is_relative_to(base / "responses" / "all")
-                            and path.is_file()
-                            and path.stat().st_size > 0
-                        ):
-                            # Responses records completed requests in order.
-                            # Use the original top-level document even when a
-                            # viewport change later reloads the same URL.
-                            if entry.get("isMainNavigationResponse") is True:
-                                return path
-                            document_paths.add(path)
-            # Older indexes do not identify frames. Multiple same-URL
-            # documents can include an iframe, so retain HTTP if ambiguous.
-            if len(document_paths) == 1:
-                return document_paths.pop()
-    except (OSError, ValueError, TypeError, KeyError):
-        # Missing/malformed optional capture artifacts retain HTTP fallback.
-        pass
-    return None
-
-
-def iter_staticfile_text_inputs(
-    snap_dir: Path | str | None = None,
-    url: str | None = None,
-) -> tuple[Path, ...]:
-    """Return imported text and the captured main document's raw text body."""
-    base = Path(snap_dir or os.environ.get("SNAP_DIR") or ".").expanduser().resolve()
-    staticfile_dir = base / "staticfile"
-    paths = set(staticfile_dir.glob("*.txt"))
-    result_file = staticfile_dir / "result.json"
-    metadata = result_file if result_file.is_file() else staticfile_dir / "stdout.log"
-    if metadata.is_file():
-        for line in metadata.read_text(errors="replace").split("\n"):
-            try:
-                record = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if (
-                not isinstance(record, dict)
-                or record.get("type") != "ArchiveResult"
-                or record.get("status") != "succeeded"
-            ):
-                continue
-            content_type = (
-                str(record.get("content_type", "")).split(";", 1)[0].strip().lower()
-            )
-            output = record.get("output_str")
-            if not isinstance(output, str) or not (
-                content_type.startswith("text/")
-                or content_type in TEXT_SOURCE_MIME_TYPES
-            ):
-                continue
-            # Staticfile reuses the responses-owned body when available. Its
-            # portable result path must still remain inside this snapshot.
-            path = (base / output).resolve()
-            if path.is_relative_to(base):
-                paths.add(path)
-    document = captured_document_path(base, url)
-    if document:
-        paths.add(document)
-    return tuple(
-        path
-        for path in sorted(paths)
-        if path.resolve().is_relative_to(base)
-        and path.is_file()
-        and path.stat().st_size > 0
-    )
-
-
 def matches_url(parsed, patterns: list[str]) -> bool | None:
     """Match an HTTP(S) URL. A leading *. matches the root and subdomains."""
     host = (parsed.hostname or "").lower().removesuffix(".")
@@ -1683,42 +1573,6 @@ def has_binary_source_navigation(url: str, snap_dir: Path) -> bool:
         and not mime.startswith("text/")
         and mime not in TEXT_SOURCE_MIME_TYPES
     )
-
-
-def read_snapshot_source_text(
-    url: str,
-    *,
-    snap_dir: Path,
-    timeout: float,
-    user_agent: str,
-) -> str:
-    """Read captured/imported source, with HTTP fallback for standalone parsers.
-
-    Completed navigation is this capture's attempt. Transport or HTTP failures
-    do not authorize a new origin request per parser. Saved/imported text still
-    takes precedence, and a failure for another URL is unrelated.
-    """
-    source_paths = iter_staticfile_text_inputs(snap_dir, url)
-    if source_paths:
-        return "\n".join(
-            path.read_text(encoding="utf-8", errors="replace") for path in source_paths
-        )
-    file_content = read_file_url_text(url)
-    if file_content is not None:
-        return file_content
-    if not url.startswith(("http://", "https://")):
-        return ""
-    if has_failed_source_navigation(url, snap_dir) or has_binary_source_navigation(
-        url,
-        snap_dir,
-    ):
-        return ""
-
-    import urllib.request
-
-    request = build_request(url, headers={"User-Agent": user_agent})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read().decode("utf-8", errors="replace")
 
 
 # RFC 3986 reserved delimiters plus "%" so existing escapes are not re-encoded.
@@ -2410,51 +2264,6 @@ def is_non_html_document(navigation_path: str | None = None) -> bool:
         return False
     mimetype = content_type.split(";", 1)[0].strip().lower()
     return "/" in mimetype and mimetype not in ("text/html", "application/xhtml+xml")
-
-
-def has_staticfile_output(staticfile_dir: str = "../staticfile") -> bool:
-    """Read portable completion metadata, or legacy logs from older captures."""
-    sf_dir = Path(staticfile_dir)
-    if not sf_dir.exists():
-        return False
-    result_path = sf_dir / "result.json"
-    if result_path.exists():
-        try:
-            result = json.loads(result_path.read_text())
-            if (
-                not isinstance(result, dict)
-                or result.get("type") != "ArchiveResult"
-                or result.get("status") != "succeeded"
-                or not isinstance(result.get("output_str"), str)
-                or Path(result["output_str"]).is_absolute()
-            ):
-                return False
-            snapshot = sf_dir.parent.resolve()
-            output = (snapshot / result["output_str"]).resolve()
-            return (
-                output.is_relative_to(snapshot)
-                and output.is_file()
-                and output.stat().st_size > 0
-            )
-        except (ValueError, OSError):
-            return False
-    stdout_log = sf_dir / "stdout.log"
-    if not stdout_log.exists():
-        return False
-    for line in stdout_log.read_text(errors="ignore").splitlines():
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if (
-            record.get("type") == "ArchiveResult"
-            and record.get("status") == "succeeded"
-        ):
-            return True
-    return False
 
 
 # ---------------------------------------------------------------------------

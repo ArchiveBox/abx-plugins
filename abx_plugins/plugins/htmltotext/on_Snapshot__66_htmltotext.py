@@ -18,11 +18,11 @@ from pathlib import Path
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     find_html_source,
-    has_staticfile_output,
     is_non_html_document,
     load_config,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 import rich_click as click
 

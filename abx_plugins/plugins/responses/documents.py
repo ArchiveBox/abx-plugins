@@ -10,10 +10,72 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from itertools import batched
 from pathlib import Path, PurePosixPath
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, urldefrag, urljoin, urlsplit
 
 from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from abx_plugins.plugins.base.html import Resources
+from abx_plugins.plugins.base.utils import TEXT_SOURCE_MIME_TYPES, _read_navigation
+
+
+def captured_document_path(base: Path, url: str | None = None) -> Path | None:
+    """Find the raw document for this navigation, retaining HTTP for unrelated URLs."""
+    # HTML deliberately has no staticfile result. Reuse the exact raw response,
+    # not DOM/SingleFile (which can transform feeds or bookmark exports). The
+    # response index is reset for each capture and records only completed bodies.
+    try:
+        navigation = _read_navigation(base)
+        if (
+            (
+                url is None
+                or (navigation.get("url") == url and not navigation.get("error"))
+            )
+            and isinstance(navigation.get("finalUrl"), str)
+            and 200 <= navigation.get("status", 0) < 300
+        ):
+            final_url = urldefrag(navigation["finalUrl"])[0]
+            response_dir = base / "responses"
+            document_paths: set[Path] = set()
+            with (response_dir / "index.jsonl").open() as index:
+                for line in index:
+                    try:
+                        entry = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(entry, dict):
+                        continue
+                    mime_type = str(entry.get("mimeType", "")).split(";", 1)[0].lower()
+                    if (
+                        entry.get("resourceType") == "document"
+                        and entry.get("method") == "GET"
+                        and entry.get("status") == 200
+                        and isinstance(entry.get("url"), str)
+                        and urldefrag(entry.get("url", ""))[0] == final_url
+                        and (
+                            mime_type.startswith("text/")
+                            or mime_type in TEXT_SOURCE_MIME_TYPES
+                        )
+                        and isinstance(entry.get("path"), str)
+                    ):
+                        path = (response_dir / entry["path"]).resolve()
+                        if (
+                            path.is_relative_to(response_dir / "all")
+                            and path.is_file()
+                            and path.stat().st_size > 0
+                        ):
+                            # Responses records completed requests in order.
+                            # Use the original top-level document even when a
+                            # viewport change later reloads the same URL.
+                            if entry.get("isMainNavigationResponse") is True:
+                                return path
+                            document_paths.add(path)
+            # Older indexes do not identify frames. Multiple same-URL
+            # documents can include an iframe, so retain HTTP if ambiguous.
+            if len(document_paths) == 1:
+                return document_paths.pop()
+    except (OSError, ValueError, TypeError, KeyError):
+        # Missing/malformed optional capture artifacts retain HTTP fallback.
+        pass
+    return None
 
 
 def get_snapshot_canonical_html(
@@ -24,8 +86,6 @@ def get_snapshot_canonical_html(
     **kwargs,
 ):
     """Prefer the captured navigation. Older results sometimes only stored a count."""
-    from abx_plugins.plugins.base.utils import captured_document_path
-
     if output_str.lower().endswith((".html", ".htm", ".xhtml")):
         yield output_str
     # Reading the index can be expensive on remote storage. Only consult it

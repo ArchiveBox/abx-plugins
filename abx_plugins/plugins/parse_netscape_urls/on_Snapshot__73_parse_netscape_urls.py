@@ -27,9 +27,9 @@ from abx_plugins.plugins.base.utils import (
     emit_snapshot_record,
     emit_tag_record,
     load_config,
-    read_snapshot_source_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 
 import rich_click as click
 

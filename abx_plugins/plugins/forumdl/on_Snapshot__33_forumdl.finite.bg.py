@@ -32,11 +32,11 @@ from abx_plugins.plugins.base.utils import (
     write_text_atomic,
     emit_process_ready,
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     load_config,
     load_required_binary_from_config,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 import rich_click as click
 

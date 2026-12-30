@@ -9,7 +9,7 @@ from abx_plugins.plugins.base.testing import (
     start_process_and_wait_for_file,
     wait_for_file,
 )
-from abx_plugins.plugins.base.utils import captured_document_path
+from abx_plugins.plugins.responses.documents import captured_document_path
 from abx_plugins.plugins.responses.documents import get_snapshot_canonical_html
 from abx_plugins.plugins.responses.tests.test_responses import (
     CHROME_NAVIGATE_HOOK,
@@ -115,7 +115,7 @@ def test_main_output_is_saved_document_with_larger_child_frame(
 
 
 def test_source_parsers_use_first_main_document_after_reload(tmp_path, httpserver):
-    from abx_plugins.plugins.base.utils import read_snapshot_source_text
+    from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 
     first = "<!doctype html><title>Original article</title>"
     second = "<!doctype html><title>Reloaded article</title>"

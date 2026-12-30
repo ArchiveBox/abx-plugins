@@ -17,10 +17,10 @@ import rich_click as click
 from abx_plugins.plugins.base.utils import (
     load_config,
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     has_failed_source_navigation,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 
 from abx_plugins.plugins.singlefile.helper_process import (

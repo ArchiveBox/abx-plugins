@@ -28,11 +28,11 @@ from abx_plugins.plugins.base.utils import (
     find_article_html_source,
     preserve_article_image_dimensions,
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     write_text_atomic,
     read_article_html,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 
 # Extractor metadata

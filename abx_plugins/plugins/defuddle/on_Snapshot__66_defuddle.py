@@ -18,12 +18,12 @@ from pathlib import Path
 from abx_plugins.plugins.base.utils import (
     load_config,
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     write_text_atomic,
     find_article_html_source,
     preserve_article_image_dimensions,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 # The shebang provisions Defuddle. Parsing saved HTML needs neither the
