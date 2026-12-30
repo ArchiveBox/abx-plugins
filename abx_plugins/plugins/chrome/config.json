@@ -91,13 +91,13 @@
     {
       "name": "{CHROME_BINARY}",
       "binproviders": "env,puppeteer",
-      "min_version": "157.0.8103.38",
+      "min_version": "156.0.0",
       "min_release_age": 0,
       "postinstall_scripts": true,
       "overrides": {
         "puppeteer": {
           "install_args": [
-            "chrome@159.0.8154.112",
+            "chrome@156",
             "--install-deps"
           ]
         },

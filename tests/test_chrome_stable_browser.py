@@ -17,19 +17,18 @@ def test_managed_browser_is_stable_chrome(
     ensure_chrome_test_prereqs,
 ):
     env = get_test_env()
-    # Dependency updates change the committed Chrome pin. Check the real
-    # installed binary and browser session against that same exact version.
+    # A fresh image should download the selected milestone. Isolate both the
+    # cache and shim so a newer compatible installation cannot mask the default.
+    env["ABXPKG_LIB_DIR"] = str(tmp_path / "lib")
+    env["ABXPKG_PUPPETEER_ROOT"] = str(tmp_path / "puppeteer")
     config = json.loads((CHROME_UTILS.parent / "config.json").read_text())
     chrome = next(
         binary
         for binary in config["required_binaries"]
         if binary["name"] == "{CHROME_BINARY}"
     )
-    expected_version = "159.0.8154.112"
-    assert (
-        chrome["overrides"]["puppeteer"]["install_args"][0]
-        == f"chrome@{expected_version}"
-    )
+    milestone = "156"
+    assert chrome["overrides"]["puppeteer"]["install_args"][0] == f"chrome@{milestone}"
     # A system Chromium can satisfy the env provider without exercising
     # the managed Chrome pin. Select the declared provider for both probes.
     assert "puppeteer" in chrome["binproviders"].split(",")
@@ -46,7 +45,9 @@ def test_managed_browser_is_stable_chrome(
         check=True,
         timeout=10,
     )
+    expected_version = version.stdout.strip().split()[-1]
     assert version.stdout.strip() == f"Google Chrome for Testing {expected_version}"
+    assert expected_version.split(".")[0] == milestone
     httpserver.expect_request("/").respond_with_data(
         "<!doctype html><title>Stable Chrome capture</title><h1>ArchiveBox</h1>",
         content_type="text/html",

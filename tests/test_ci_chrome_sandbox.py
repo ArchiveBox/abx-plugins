@@ -48,7 +48,7 @@ def test_sandbox_matches_installed_browser(tmp_path, binary):
     )
     if provider == "puppeteer":
         download = record["overrides"]["puppeteer"]["install_args"][0]
-        assert version.split()[-1] == download.removeprefix("chrome@")
+        assert version.split()[-1].split(".")[0] == download.removeprefix("chrome@")
     result = subprocess.run(
         [str(helper), "--get-api"],
         capture_output=True,

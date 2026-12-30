@@ -741,9 +741,10 @@ def test_chrome_accepts_system_chromium_and_pins_puppeteer_download() -> None:
     binaries = get_hydrated_required_binaries(PLUGINS_ROOT / "chrome", env={})
     chrome = next(item for item in binaries if item["name"] == "chromium")
     assert chrome["binproviders"] == "env,puppeteer"
-    assert chrome["min_version"] and not chrome.get("max_version")
+    # Accept the browser shipped in ArchiveBox 0.9.77 as well as Debian stable.
+    assert chrome["min_version"] == "156.0.0" and not chrome.get("max_version")
     assert chrome["overrides"]["puppeteer"]["install_args"] == [
-        "chrome@159.0.8154.112",
+        "chrome@156",
         "--install-deps",
     ]
 
