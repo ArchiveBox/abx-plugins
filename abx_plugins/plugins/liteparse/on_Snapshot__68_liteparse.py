@@ -331,10 +331,9 @@ def find_document_sources(
                 # hashing, parsing, or embedded-image extraction.
                 # Otherwise an escaping archive can copy private image bytes
                 # into ordinary OCR outputs that no longer look like symlinks.
-                # The walk does not recurse into directory symlinks. Reuse one
-                # lstat for normal files, resolving only actual file links.
-                # Enabling recursive symlink traversal would invalidate this
-                # fast path; full resolution repeats costly ancestor lookups.
+                # A manifest path can cross a directory symlink even when the
+                # file itself is regular. The directory walk skips those links,
+                # so only resolve its file aliases to avoid extra lookups.
                 resolved = resolved_root / match.relative_to(root_dir)
                 if any(
                     part.casefold() == ".persona"
@@ -342,7 +341,7 @@ def find_document_sources(
                 ):
                     continue
                 source_stat = resolved.lstat()
-                if stat.S_ISLNK(source_stat.st_mode):
+                if published is not None or stat.S_ISLNK(source_stat.st_mode):
                     resolved = resolved.resolve()
                     if not resolved.is_relative_to(SNAP_DIR) or any(
                         part.casefold() == ".persona"

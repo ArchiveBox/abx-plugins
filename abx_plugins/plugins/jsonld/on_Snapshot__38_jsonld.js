@@ -11,8 +11,10 @@ async function main() {
   if (!config.JSONLD_ENABLED) return emitArchiveResultRecord("skipped", "JSONLD_ENABLED=False");
   const root = path.resolve(config.SNAP_DIR || ".");
   const file = path.join(root, "jsonld/graph.jsonld");
-  if (hasStaticFileOutput(path.join(root, "staticfile")) || isNonHtmlDocument(path.join(root, "chrome/navigation.json")))
+  if (hasStaticFileOutput(path.join(root, "staticfile")) || isNonHtmlDocument(path.join(root, "chrome/navigation.json"))) {
+    fs.rmSync(file, {force: true});
     return emitArchiveResultRecord("noresults", "Not an HTML page");
+  }
   const { browser, page } = await connectToPage({
     chromeSessionDir: path.join(root, "chrome"),
     networkEnabled: false,

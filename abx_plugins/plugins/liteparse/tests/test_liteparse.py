@@ -838,6 +838,12 @@ def test_document_discovery_reads_siblings_not_parser_output(tmp_path, target_su
     (outside / "secret.pdf").write_bytes(_download_pdf(PDF_URL_A) + b"\n% private\n")
     (source.parent / "escape.pdf").symlink_to(outside / "secret.pdf")
     (tmp_path / "dropbox").symlink_to(outside, target_is_directory=True)
+    export = tmp_path / "box"
+    (export / "files").mkdir(parents=True)
+    (export / "files/shared").symlink_to(outside, target_is_directory=True)
+    (export / "downloads.json").write_text(
+        json.dumps({"files": [{"path": "files/shared/secret.pdf"}]}),
+    )
     private = tmp_path / ".persona"
     private.mkdir()
     (private / "private.pdf").write_bytes(_download_pdf(PDF_URL_A) + b"\n% persona\n")
