@@ -13,8 +13,8 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-from .hash_inventory import read_snapshot_inventory
-from .utils import write_text_atomic
+from .hash_inventory import read_inventory
+from .utils import PLUGINS_DIR, _load_schema, write_text_atomic
 
 
 def cache_filename(persona, identifier, *options) -> str:
@@ -78,6 +78,33 @@ _CACHE_OWNERS = frozenset(
 )
 
 
+@lru_cache(maxsize=1)
+def _inventory_paths():
+    # Hooks run without the host catalog. Read the installed declarations once,
+    # only when a download actually has a previous snapshot to consult.
+    return tuple(
+        Path(config.parent.name) / output["contentUrl"]
+        for config in PLUGINS_DIR.glob("*/config.json")
+        for output in _load_schema(config).get("canonical_outputs", ())
+        if output.get("name") == "file_inventory" and output.get("contentUrl")
+    )
+
+
+def _shared_inventory(root):
+    for relative in _inventory_paths():
+        path = root / relative
+        # Both cache lookups must reject redirected inventories and markers.
+        if any(
+            marker.resolve(strict=True) != marker
+            for marker in (path, path.with_suffix(".sha256"))
+        ):
+            return None
+        inventory = read_inventory(path, verify=True)
+        if inventory is not None:
+            return inventory
+    return None
+
+
 def shared_file_metadata(path: Path, env: Mapping[str, str]):
     """Only a direct reference to the same inventoried plugin file can cross snapshots."""
     try:
@@ -103,11 +130,7 @@ def shared_file_metadata(path: Path, env: Mapping[str, str]):
             or not source.is_file()
         ):
             return None
-        for filename in ("hashes.json", "hashes.sha256"):
-            marker = root / "hashes" / filename
-            if marker.resolve(strict=True) != marker:
-                return None
-        inventory = read_snapshot_inventory(root, verify=True)
+        inventory = _shared_inventory(root)
         entry = (inventory or {}).get(f"{plugin}/{path.name}")
         if (
             entry
@@ -291,13 +314,7 @@ class DownloadCache:
                     or root.resolve(strict=True) != root
                 ):
                     continue
-                if any(
-                    (root / "hashes" / name).resolve(strict=True)
-                    != root / "hashes" / name
-                    for name in ("hashes.json", "hashes.sha256")
-                ):
-                    continue
-                inventory = read_snapshot_inventory(root, verify=True) or {}
+                inventory = _shared_inventory(root) or {}
                 for name, meta in inventory.items():
                     path = root / name
                     if (
