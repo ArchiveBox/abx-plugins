@@ -51,7 +51,12 @@ from urllib.parse import parse_qs, urlsplit
 
 import psutil
 
-from abx_plugins.plugins.ytdlp.download_cache import cache_key
+from abx_plugins.plugins.base.audio import probe
+from abx_plugins.plugins.ytdlp.download_cache import (
+    AUDIO_EXTENSIONS,
+    cache_key,
+    download_args,
+)
 from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     captured_document_path,
@@ -94,13 +99,7 @@ AUDIO_VIDEO_EXTENSIONS = (
     ".wmv",
     ".m4v",
     ".ogv",
-    ".mp3",
-    ".m4a",
-    ".ogg",
-    ".wav",
-    ".flac",
-    ".aac",
-    ".opus",
+    *AUDIO_EXTENSIONS,
 )
 MEDIA_EXTENSIONS = (
     *AUDIO_VIDEO_EXTENSIONS,
@@ -167,6 +166,8 @@ def rel_output(path_str: str | None) -> str | None:
 def save_media_graph():
     """Project public fields only, including when media came from the download cache."""
     records = []
+    ffmpeg = shutil.which(CONFIG.FFMPEG_BINARY)
+    ffprobe = shutil.which("ffprobe", path=str(Path(ffmpeg).parent)) if ffmpeg else None
     for source in sorted(OUTPUT_DIR.glob("*.info.json")):
         try:
             if source.is_symlink() or source.stat().st_size > 8 * 1024 * 1024:
@@ -183,14 +184,7 @@ def save_media_graph():
         kind = "VideoObject"
         if info.get("track") and info.get("artist"):
             kind = "MusicRecording"
-        elif info.get("vcodec") == "none" or info.get("ext") in {
-            "mp3",
-            "m4a",
-            "opus",
-            "flac",
-            "ogg",
-            "wav",
-        }:
+        elif info.get("vcodec") == "none" or f".{info.get('ext')}" in AUDIO_EXTENSIONS:
             kind = "AudioObject"
         node = {
             "@context": "https://schema.org",
@@ -219,19 +213,33 @@ def save_media_graph():
         for file in OUTPUT_DIR.iterdir():
             if file.stem != stem or file.is_symlink() or not file.is_file():
                 continue
-            if file.suffix.lower() in (
-                ".mp4",
-                ".mov",
-                ".webm",
-                ".mkv",
-                ".mp3",
-                ".ogg",
-                ".aac",
-                ".flac",
-                ".opus",
-                ".m4a",
-            ):
+            if file.suffix.lower() in AUDIO_VIDEO_EXTENSIONS:
                 record["contentUrl"] = quote(file.name)
+                # Direct MP3 URLs often yield only a filename in info.json.
+                # The saved file can still identify the song. Never substitute
+                # the uploader for the artist or label a multi-stream recording
+                # with one stream's credits.
+                if kind == "AudioObject" and ffprobe:
+                    try:
+                        streams = probe(file, ffprobe, 0, float("inf"))
+                    except (OSError, ValueError, subprocess.TimeoutExpired):
+                        # Missing optional metadata must not lose the download.
+                        continue
+                    if len(streams) == 1 and not streams[0]["video"]:
+                        tags = streams[0]["tags"]
+                        if tags.get("artist") and tags.get("title"):
+                            record.update(
+                                {
+                                    "@type": "MusicRecording",
+                                    "name": tags["title"],
+                                    "byArtist": tags["artist"],
+                                },
+                            )
+                            if album := tags.get("album"):
+                                record["inAlbum"] = album
+                            if isrc := tags.get("isrc"):
+                                record["isrcCode"] = isrc
+                        record.setdefault("duration", f"PT{streams[0]['duration']}S")
             if file.suffix.lower() in (".webp", ".png", ".jpg", ".jpeg"):
                 record["image"] = {
                     "@type": "ImageObject",
@@ -348,7 +356,7 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
     check_ssl = config.YTDLP_CHECK_SSL_VALIDITY
     cookies_file = config.YTDLP_COOKIES_FILE
     max_size = config.YTDLP_MAX_SIZE
-    ytdlp_args = config.YTDLP_ARGS
+    ytdlp_args = download_args(config.YTDLP_ARGS, url)
     ytdlp_args_extra = config.YTDLP_ARGS_EXTRA
 
     binary = str(config.YTDLP_BINARY)

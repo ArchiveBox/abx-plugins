@@ -197,7 +197,10 @@ async function main() {
       await cleanupPromise;
       return;
     }
-    if (chromeCdpUrl || chromePid) {
+    // onCdpReady publishes the address before setup succeeds. A failed
+    // connection must never send Browser.close to someone else's browser.
+    // A process spawned here still needs cleanup if startup failed.
+    if (chromePid || (chromeCdpUrl && shouldCloseOnCleanup)) {
       try {
         await closeBrowserInChromeSession({
           cdpUrl: chromeCdpUrl,

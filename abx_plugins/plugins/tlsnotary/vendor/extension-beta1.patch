@@ -10,9 +10,17 @@
 -        top,
 --- a/packages/extension/src/entries/Background/index.ts
 +++ b/packages/extension/src/entries/Background/index.ts
-@@ -378,2 +377,0 @@
+@@ -376,4 +376,6 @@
+-          width: popupWidth,
+-          height: popupHeight,
 -          left,
 -          top,
++          // A background proof still needs a registered tab for webRequest.
++          // Minimize at creation so it cannot steal focus before the hook
++          // sees it. Chrome forbids dimensions with an initial window state.
++          ...(request.showOverlay === false
++            ? { state: 'minimized' as const, focused: false }
++            : { width: popupWidth, height: popupHeight }),
 --- a/packages/extension/src/offscreen/ProveManager/worker.ts
 +++ b/packages/extension/src/offscreen/ProveManager/worker.ts
 @@ -106,0 +107 @@

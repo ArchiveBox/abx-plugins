@@ -90,13 +90,17 @@ async function registrations(browser) {
     const browser = await utils.connectToBrowserEndpoint(utils.resolvePuppeteerModule(), launch.cdpUrl, {defaultViewport: null});
     try {
       if (!index) {
+        // A legacy profile can already contain two builds. Install the
+        // managed one first, then use Chrome itself to add the copy we
+        // retire. The loader must never create the duplicate for this test.
+        const retained = [{...extension}];
+        await utils.loadUnpackedExtensionsIntoBrowser(browser, retained, 30000);
+        retainedId = retained[0].id;
+        assert(retainedId);
         const session = await browser.target().createCDPSession();
         orphanId = (await session.send('Extensions.loadUnpacked', {path: retiredPath})).id;
         await session.detach();
         await browser.waitForTarget(target => target.url().startsWith(`chrome-extension://${orphanId}/`) && target.type() === 'service_worker');
-        const retained = [{...extension}];
-        await utils.loadUnpackedExtensionsIntoBrowser(browser, retained, 30000);
-        retainedId = retained[0].id;
         assert.notEqual(orphanId, retainedId);
         const target = await browser.waitForTarget(target => target.url().startsWith(`chrome-extension://${retainedId}/`) && target.type() === 'service_worker');
         await (await target.worker()).evaluate(() => chrome.storage.local.set({retained: 'extension state'}));

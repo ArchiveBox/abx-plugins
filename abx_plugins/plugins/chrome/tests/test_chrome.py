@@ -2085,6 +2085,91 @@ def test_crawl_isolation_external_cdp_keepalive_true_reinvocation_reuses_same_br
                 )
 
 
+def test_external_browser_keeps_extension_with_different_runtime_id(tmp_path):
+    env = _isolated_test_env(tmp_path)
+    cached = _install_test_extension(Path(get_extensions_dir(env=env)), env)
+    _, provider_dir, _, ws, pid = _launch_keepalive_local_provider_browser(
+        tmp_path,
+        crawl_dir_name="provider",
+    )
+    try:
+        [original] = json.loads((provider_dir / "browser.json").read_text())[
+            "extensions"
+        ]
+        assert original["id"] != cached["webstore_id"]
+        # The adopter has neither the provider's profile key nor its cached
+        # package path. Both still refer to the same real Web Store package.
+        other = tmp_path / "adopter"
+        env = _isolated_test_env(other, CHROME_CDP_URL=ws, CHROME_KEEPALIVE="true")
+        _install_test_extension(Path(get_extensions_dir(env=env)), env)
+        directory = Path(env["CRAWL_DIR"]) / "chrome"
+        directory.mkdir()
+        launch = _run_keepalive_launch(
+            [str(CHROME_LAUNCH_HOOK), "--crawl-id=adopter"],
+            cwd=str(directory),
+            capture_output=True,
+            text=True,
+            timeout=60,
+            env=env,
+        )
+        assert launch.returncode == 0, launch.stderr
+        [adopted] = json.loads((directory / "browser.json").read_text())["extensions"]
+        assert adopted["id"] == original["id"]
+        assert adopted["unpacked_path"] == original["unpacked_path"]
+        assert is_pid_alive(pid)
+    finally:
+        if is_pid_alive(pid):
+            assert kill_chrome(pid, str(provider_dir))
+
+
+@pytest.mark.parametrize("endpoint", ["http", "ws"])
+def test_external_keepalive_extensions_survive_crawl_cleanup(tmp_path, endpoint):
+    """The browser outlives each crawl's disposable copy of the persona."""
+    _, provider_dir, _, ws, pid = _launch_keepalive_local_provider_browser(
+        tmp_path,
+        crawl_dir_name="provider",
+    )
+    try:
+        url = ws if endpoint == "ws" else f"http://{urlsplit(ws).netloc}"
+        env = _isolated_test_env(
+            tmp_path,
+            CHROME_CDP_URL=url,
+            CHROME_KEEPALIVE="true",
+            TMP_DIR=str(tmp_path / "tmp"),
+        )
+        _install_test_extension(Path(get_extensions_dir(env=env)), env)
+        installed = []
+        for name in ("first", "second"):
+            crawl = tmp_path / name
+            directory = crawl / "chrome"
+            directory.mkdir(parents=True)
+            with tempfile.TemporaryDirectory(dir=crawl) as personas:
+                launch = _run_keepalive_launch(
+                    [str(CHROME_LAUNCH_HOOK), f"--crawl-id={name}"],
+                    cwd=str(directory),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                    env=env | {"CRAWL_DIR": str(crawl), "PERSONAS_DIR": personas},
+                )
+                assert launch.returncode == 0, launch.stderr
+                metadata = json.loads((directory / "browser.json").read_text())
+                extension = next(
+                    e
+                    for e in metadata["extensions"]
+                    if e["name"] == TEST_EXTENSION_NAME
+                )
+                installed.append((extension["id"], Path(extension["unpacked_path"])))
+            # Chromium reads files lazily, including after worker suspension.
+            # A surviving PID alone doesn't mean extensions can still run.
+            assert is_pid_alive(pid)
+            assert (installed[-1][1] / "manifest.json").is_file()
+        assert installed[0] == installed[1]
+    finally:
+        if is_pid_alive(pid):
+            assert kill_chrome(pid, str(provider_dir))
+
+
 def test_snapshot_isolation_launches_and_cleans_up_local_browser(chrome_test_url):
     """CHROME_ISOLATION=snapshot should launch from the snapshot launch hook and close on teardown."""
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -2779,6 +2864,7 @@ def test_crawl_isolation_external_cdp_keepalive_false_closes_adopted_browser_on_
             CHROME_IS_LOCAL="false",
             CHROME_KEEPALIVE="false",
         )
+        _install_test_extension(Path(get_extensions_dir(env=adopt_env)), adopt_env)
 
         adopt_process = subprocess.Popen(
             [str(CHROME_LAUNCH_HOOK), "--crawl-id=test-external-crawl-close"],
@@ -2827,8 +2913,17 @@ def test_crawl_isolation_external_cdp_keepalive_false_closes_adopted_browser_on_
                 f"crawl wait should succeed for adopted external browser:\nStdout: {crawl_wait.stdout}\nStderr: {crawl_wait.stderr}"
             )
 
+            metadata = json.loads((adopted_chrome_dir / "browser.json").read_text())
+            extension = next(
+                e for e in metadata["extensions"] if e["name"] == TEST_EXTENSION_NAME
+            )
+            runtime = Path(extension["unpacked_path"])
+            assert (runtime / "manifest.json").is_file()
             adopt_process.send_signal(signal.SIGTERM)
             adopt_process.wait(timeout=20)
+            assert adopt_process.returncode == 0
+            assert not runtime.exists()
+            assert Path(extension["source_unpacked_path"]).is_dir()
             assert not is_pid_alive(provider_pid), (
                 "adopted external browser should be closed when crawl keepalive=false hook shuts down"
             )

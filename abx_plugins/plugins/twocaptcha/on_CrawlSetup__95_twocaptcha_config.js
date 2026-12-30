@@ -160,39 +160,23 @@ async function configure2Captcha() {
     return { success: true, skipped: true };
   }
 
-  if (!hasConfiguredApiKey()) {
-    console.error(
-      "[*] TWOCAPTCHA_API_KEY not configured, skipping 2captcha setup"
-    );
-    return { success: true, skipped: true };
-  }
-
   ensureNodeModuleResolution(module);
   const {
     waitForChromeSessionState,
     findExtensionMetadataByName,
+    getTargetIdFromTarget,
     connectToBrowserEndpoint,
     closeExtensionPage,
+    openExtensionPage,
     withTimeout,
     resolvePuppeteerModule,
   } = require("../chrome/chrome_utils.js");
   const puppeteer = resolvePuppeteerModule();
 
-  // Get configuration
-  const config = getTwoCaptchaConfig();
-
-  // Check if API key is set
-  if (!config.apiKey || config.apiKey === "YOUR_API_KEY_HERE") {
-    console.warn(
-      "[!] 2captcha extension loaded but TWOCAPTCHA_API_KEY not configured"
-    );
-    console.warn(
-      "[!] Set TWOCAPTCHA_API_KEY environment variable to enable automatic CAPTCHA solving"
-    );
-    return { success: false, error: "TWOCAPTCHA_API_KEY not configured" };
-  }
-
-  console.error("Configuring 2captcha...");
+  // Capture logs persist across the whole crawl. Record the failing stage
+  // instead of exceptions that can contain a credential or browser URL.
+  let stage = "connecting to Chrome";
+  console.error("[2Captcha] Extension setup started");
 
   try {
     const chromeSession = await waitForChromeSessionState(CHROME_SESSION_DIR, {
@@ -227,60 +211,48 @@ async function configure2Captcha() {
       }
 
       const extensionId = captchaExt.id;
-      console.error(`Extension ID: ${extensionId}`);
+      const optionsUrl = `chrome-extension://${extensionId}/options/options.html`;
+
+      // onInstalled also opens options without a key and when an existing
+      // browser loads the extension. Leave settings opened by the user alone.
+      stage = "closing the first-run options tab";
+      for (const target of browser.targets()) {
+        if (target.type() !== "page" || target.url() !== optionsUrl) continue;
+        if (captchaExt.existingPageIds?.includes(getTargetIdFromTarget(target))) continue;
+        const page = await target.page();
+        if (page) {
+          await closeExtensionPage(page);
+          console.error("[2Captcha] Closed first-run options tab");
+        }
+      }
+      if (!hasConfiguredApiKey()) {
+        console.error("[*] TWOCAPTCHA_API_KEY not configured, skipping 2captcha setup");
+        return { success: true, skipped: true };
+      }
+      const config = getTwoCaptchaConfig();
+      stage = "opening extension options";
 
       // Configure through the extension's real popup login path. That path
       // initializes the service worker's in-memory API client, validates the
       // account with 2Captcha, and persists the key. Writing storage directly
       // leaves the already-running service worker unable to solve anything.
-      const optionsUrl = `chrome-extension://${extensionId}/options/options.html`;
-
-      let configPage = await browser.newPage();
-
+      // Own exactly one helper. Looking up pages by extension ID can
+      // replace our handle with a user's tab and leave the original open.
+      const configPage = await openExtensionPage(browser, optionsUrl);
       try {
-        // Navigate to options page - catch error but continue since page may still load
-        try {
-          await configPage.goto(optionsUrl, {
-            waitUntil: "networkidle0",
-            timeout: 10000,
-          });
-        } catch (navError) {
-          // Navigation may throw ERR_BLOCKED_BY_CLIENT but page still loads
-          console.error(
-            `[*] Navigation threw error (may still work): ${navError.message}`
-          );
-        }
-
-        // Check all pages for the extension page (Chrome may open it in a different tab)
-        const pages = await browser.pages();
-        for (const page of pages) {
-          const url = page.url();
-          if (url.startsWith(`chrome-extension://${extensionId}`)) {
-            configPage = page;
-            break;
-          }
-        }
-
-        const currentUrl = configPage.url();
-
-        if (!currentUrl.startsWith(`chrome-extension://${extensionId}`)) {
-          return {
-            success: false,
-            error: `Failed to navigate to options page, got: ${currentUrl}`,
-          };
-        }
-
         // Wait for the extension's options-page init to finish constructing the
         // ``Config`` global. ``waitForFunction`` polls the page's runtime
         // ~every 100ms, so it resolves as soon as the script is parsed — no
         // explicit sleep needed. The prior 3s ``setTimeout`` was a pessimistic
         // fixed delay; with ``Config`` reachable, we know the page is ready.
         await configPage.waitForFunction(() => typeof Config !== "undefined", {
+          polling: 100,
           timeout: 10000,
         });
 
         // Login contacts 2Captcha. Preserve its own timeout, but guard it
         // from Node too in case the options renderer stops running timers.
+        stage = "configuring the extension";
         const loginMs = twoCaptchaLoginTimeoutMs();
         const result = await withTimeout(() => configPage.evaluate((cfg, loginTimeoutMs) => {
           return new Promise((resolve) => {
@@ -301,7 +273,8 @@ async function configure2Captcha() {
               clearTimeout(timeout);
               if (message.error) {
                 popup.disconnect();
-                resolve({ success: false, error: message.error });
+                const code = String(message.error).match(/\bERROR_(?:ZERO_BALANCE|KEY_DOES_NOT_EXIST|WRONG_USER_KEY)\b/);
+                resolve({ success: false, error: code?.[0] || "2Captcha extension login failed" });
                 return;
               }
               try {
@@ -319,6 +292,7 @@ async function configure2Captcha() {
         }, config, loginMs), loginMs + 1000, "2captcha login timed out");
 
         if (result.success) {
+          stage = "verifying extension configuration";
           console.log(`Configured via ${result.method}`);
 
           // Read settings through the same native options page, before its
@@ -392,24 +366,13 @@ async function configure2Captcha() {
 
         return { success: false, error: result.error || "Config failed" };
       } finally {
-        try {
-          await closeExtensionPage(configPage);
-        } catch (e) {}
-        for (const page of await browser.pages()) {
-          const url = page.url() || "";
-          if (!url.startsWith(`chrome-extension://${extensionId}/options/`)) {
-            continue;
-          }
-          try {
-            await closeExtensionPage(page);
-          } catch (e) {}
-        }
+        await closeExtensionPage(configPage);
       }
     } finally {
       browser.disconnect();
     }
-  } catch (e) {
-    return { success: false, error: `${e.name}: ${e.message}` };
+  } catch {
+    return { success: false, error: `2Captcha setup failed while ${stage}` };
   }
 }
 
@@ -437,8 +400,8 @@ async function main() {
       status = "failed";
       error = result.error || "Configuration failed";
     }
-  } catch (e) {
-    error = `${e.name}: ${e.message}`;
+  } catch {
+    error = "2Captcha configuration failed";
     status = "failed";
   }
 
@@ -455,7 +418,7 @@ async function main() {
   );
 }
 
-main().catch((e) => {
-  console.error(`Fatal error: ${e.message}`);
+main().catch(() => {
+  console.error("Fatal error: 2Captcha setup failed");
   process.exit(1);
 });

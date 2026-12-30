@@ -1,0 +1,25 @@
+{
+  "artist": "John Philip Sousa",
+  "title": "The Washington Post",
+  "isrc": "USJ3V2105912",
+  "apple_id": "1604508178",
+  "apple": {
+    "trackId": 1604508178,
+    "trackViewUrl": "https://music.apple.com/us/album/the-washington-post/1604507879?i=1604508178&uo=4",
+    "artistName": "John Philip Sousa",
+    "trackName": "The Washington Post",
+    "collectionName": "Sousa On Review",
+    "trackTimeMillis": 157888,
+    "cover": "cover-1604508178.jpg"
+  },
+  "musicbrainz": {
+    "error": "HTTP 503"
+  },
+  "whosampled": {
+    "error": "HTTP 403"
+  },
+  "album": "Sousa On Review",
+  "cover": "cover-1604508178.jpg",
+  "apple_url": "https://music.apple.com/us/album/the-washington-post/1604507879?i=1604508178&uo=4",
+  "duration": 157.888
+}

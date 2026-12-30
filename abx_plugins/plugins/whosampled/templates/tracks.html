@@ -1,0 +1,23 @@
+<script>
+window.renderTracks((file, track, {trackRow, link, musicLinks, add}, data) => {
+  // Older captures saved song metadata even when the credit request failed.
+  if (!Array.isArray(track.samples) || !track.samples.length) return;
+  const {card} = trackRow(file, track);
+  add(card, 'h3', 'Samples');
+  for (const sample of track.samples) {
+    const row = add(card, 'section');
+    const info = add(row, 'div');
+    add(info, 'strong', sample.title);
+    add(info, 'p', sample.artist, 'meta');
+    const links = musicLinks(row, sample);
+    link(links, 'WhoSampled', sample.whosampled);
+    link(links, 'MusicBrainz', sample.musicbrainz);
+  }
+  const credits = add(card, 'section');
+  const links = add(credits, 'nav');
+  const query = encodeURIComponent(track.artist + ' ' + track.title);
+  link(links, 'WhoSampled', track.whosampled_url || 'https://www.whosampled.com/search/?q=' + query, null, !track.whosampled_url);
+  links.firstElementChild.prepend(document.querySelector('header img').cloneNode(true));
+  link(links, 'TuneMyMusic', data.tunemymusic);
+});
+</script>

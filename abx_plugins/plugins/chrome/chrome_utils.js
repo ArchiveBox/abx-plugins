@@ -1613,6 +1613,13 @@ async function launchChromium(options = {}) {
         }
       });
       chromiumProcess.stderr.on("data", (data) => {
+        // After startup the launch hook sees only an exit signal. Preserve
+        // the fatal source location before the stack trace rolls it out of
+        // the buffer. The assertion text can include private page data.
+        if (!logSubprocessOutput) {
+          const fatal = String(data).match(/:FATAL:(?:[\w./-]+\/)?([\w.-]+\(\d+\))\]/);
+          if (fatal) console.error(`[chromium] FATAL: ${fatal[1]}`);
+        }
         // Capture Chromium's specific startup failure before its crash dump
         // pushes the first line out of the bounded stderr buffer. A signal
         // alone cannot distinguish sandbox setup from unrelated crashes.
@@ -2223,9 +2230,6 @@ async function openExtensionPage(browser, url, timeoutMs = 10000, extensions) {
 }
 
 async function attachExtensionPage(browser, url, timeoutMs, extensions) {
-  // Create the extension URL directly: newPage() first emits about:blank, which
-  // active recorders can claim and reload after our subsequent goto(). That
-  // destroys in-flight extension calls and can pollute the recorded archive.
   const deadline = Date.now() + timeoutMs;
   const remaining = () => Math.max(1, deadline - Date.now());
   // Direct target creation does not report navigation failures like goto().
@@ -2234,24 +2238,46 @@ async function attachExtensionPage(browser, url, timeoutMs, extensions) {
   const extensionId = getExtensionIdFromUrl(url);
   // Reuse the live inventory when the caller already looked up this extension.
   const installed = extensions ?? await browser.extensions();
+  // Puppeteer's inventory excludes packed Web Store installs. A missing
+  // unpacked target alone doesn't mean the user's extension was removed.
   if (!installed.has(extensionId)) {
-    throw new Error(`Extension ${extensionId} is not installed`);
+    const root = getEnv("CHROME_ISOLATION", "crawl") === "snapshot" ? getSnapDir() : getCrawlDir();
+    const profile = readBrowserMetadata(path.join(root, "chrome"));
+    if (!profile?.extensions.some(ext => ext.reused && ext.id === extensionId &&
+        ext.webstore_id === extensionId)) {
+      throw new Error(`Extension ${extensionId} is not installed`);
+    }
   }
-  const { targetId } = await sendBrowserCommand(browser, "Target.createTarget", {
-    url, background: true,
-  });
-  if (!targetId) throw new Error("Extension helper creation returned no target ID");
+  const page = await openHiddenPage(browser, url, remaining());
   try {
-    const matches = target => getTargetIdFromTarget(target) === targetId && target.type() === "page";
-    const target = browser.targets().find(matches) ||
-      await browser.waitForTarget(matches, { timeout: remaining() });
-    const page = await target.page();
-    if (!page) throw new Error(`Extension helper ${targetId} is not a page`);
     await page.waitForFunction(expected =>
       location.href === expected && document.readyState !== "loading" &&
       Boolean(globalThis.chrome?.runtime?.id),
     { timeout: remaining(), polling: 100 }, url);
     return page;
+  } catch (error) {
+    await closeExtensionPage(page).catch(() => {});
+    throw error;
+  }
+}
+
+async function openHiddenPage(browser, url, timeoutMs) {
+  // Background tabs still appear in the tab strip and fire tabs.onCreated.
+  // A recorder can inherit them from the active snapshot, even during a
+  // newPage()'s brief about:blank navigation. Hidden targets have no tab
+  // and Chrome destroys them when this hook's CDP connection goes away,
+  // including a forced shutdown that skips the caller's finally block.
+  const { targetId } = await sendBrowserCommand(browser, "Target.createTarget", {
+    url, background: true, hidden: true,
+  });
+  if (!targetId) throw new Error("Hidden page creation returned no target ID");
+  try {
+    // Chrome exposes a hidden document as "other". Waiting for a "page"
+    // target or calling target.page() would time out or return null.
+    const matches = target => getTargetIdFromTarget(target) === targetId;
+    const target = browser.targets().find(matches) ||
+      await browser.waitForTarget(matches, { timeout: timeoutMs });
+    return await target.asPage();
   } catch (error) {
     // Creation owns this target even if attachment/readiness fails. Preserve
     // the initiating error while releasing only this failed helper.
@@ -2600,8 +2626,11 @@ async function closeTargetAndWait(
  * calculation is used when confirmed browser shutdown makes removal safe.
  */
 function getBrowserExtensionsDir(cdpUrl) {
+  // An attached browser can serve many crawls. Each crawl may delete its
+  // persona on exit, while Chromium still reads the unpacked directory.
+  // The browser UUID scopes both files and public IDs to that live browser.
   return path.join(
-    resolveChromeLaunchOptions().CHROME_USER_DATA_DIR,
+    getEnv("CHROME_CDP_URL", "") ? chromeRuntimeRoot() : resolveChromeLaunchOptions().CHROME_USER_DATA_DIR,
     "archivebox-extensions",
     crypto.createHash("sha256").update(cdpUrl).digest("hex")
   );
@@ -2610,6 +2639,25 @@ function getBrowserExtensionsDir(cdpUrl) {
 function extensionIdFromKey(key) {
   return crypto.createHash("sha256").update(key).digest("hex").slice(0, 32)
     .replace(/[0-9a-f]/g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
+}
+
+async function profileExtensions(browser, timeout) {
+  // CDP Extensions.getExtensions lists only unpacked builds. Consult the
+  // profile's own Extensions manager before loading anything: installing a
+  // local copy over a store ID can replace its update source and user state.
+  // A failed inventory must never be interpreted as an empty profile.
+  const page = await openHiddenPage(browser, "chrome://extensions/", timeout);
+  try {
+    await page.waitForFunction(() => !!globalThis.chrome?.developerPrivate?.getExtensionsInfo,
+      { timeout, polling: 100 });
+    return await page.evaluate(async () => {
+      const extensions = await chrome.developerPrivate.getExtensionsInfo({ includeDisabled: true });
+      return extensions.map(({ id, name, version, state, path }) =>
+        ({ id, name, version, enabled: state === "ENABLED", path }));
+    });
+  } finally {
+    await closeExtensionPage(page);
+  }
 }
 
 async function loadUnpackedExtensionsIntoBrowser(
@@ -2629,6 +2677,14 @@ async function loadUnpackedExtensionsIntoBrowser(
   // Fork here, rather than only in the launch hook, so on-demand extension
   // loads receive exactly the same isolation as eager browser setup.
   const runtimeExtensionsDir = getBrowserExtensionsDir(browser.wsEndpoint());
+  const profile = await profileExtensions(browser, timeout);
+
+  // An extension can open a first-run page even in an existing browser.
+  // Save only the IDs of its pre-existing pages so its setup hook can
+  // distinguish those from new tabs without exposing any browsing URLs.
+  const existingPages = browser.targets()
+    .filter(target => target.type() === "page" && getExtensionIdFromUrl(target.url()))
+    .map(target => ({ id: getExtensionIdFromUrl(target.url()), targetId: getTargetIdFromTarget(target) }));
 
   async function loadExtension(extension) {
     // Retain the selected source (including crawl-prepared plugin changes).
@@ -2637,15 +2693,18 @@ async function loadUnpackedExtensionsIntoBrowser(
     const sourcePath = fs.realpathSync(
       extension.source_unpacked_path || extension.unpacked_path
     );
-    const runtimePath = path.join(
-      runtimeExtensionsDir,
-      crypto.createHash("sha256").update(sourcePath).digest("hex")
-    );
-    const profileDir = resolveChromeLaunchOptions().CHROME_USER_DATA_DIR;
+    // Local profiles retain their identity across browser restarts. An
+    // external profile belongs to the provider and may not even be local.
+    const profileDir = getEnv("CHROME_CDP_URL", "")
+      ? runtimeExtensionsDir
+      : resolveChromeLaunchOptions().CHROME_USER_DATA_DIR;
     const identity = extension.webstore_id
       ? `webstore:${extension.webstore_id}`
       : extension.name ? `name:${extension.name}` : `path:${sourcePath}`;
     const identityHash = crypto.createHash("sha256").update(identity).digest("hex");
+    // Prepared paths can change with each crawl even when the package and
+    // browser stay the same. Scope the copy to the package in this browser.
+    const runtimePath = path.join(runtimeExtensionsDir, identityHash);
     const keyFile = path.join(profileDir, "archivebox-extension-keys", `${identityHash}.pub`);
     const extensionLockKey = crypto
       .createHash("sha256")
@@ -2664,7 +2723,58 @@ async function loadUnpackedExtensionsIntoBrowser(
         extensionLoadLock,
         timeout
       );
-      if (!fs.existsSync(runtimePath)) {
+      const sourceManifest = loadExtensionManifest(sourcePath);
+      const key = sourceManifest.key || (fs.existsSync(keyFile) && fs.readFileSync(keyFile, "utf8"));
+      const sourceId = key && extensionIdFromKey(Buffer.from(key, "base64"));
+      // Prefer the profile's Web Store ID regardless of version. Our private
+      // copies can have different manifest keys in different profiles, but
+      // their installation directory records the same package identity.
+      const existing = profile.find(item => item.id === extension.webstore_id) ||
+        profile.find(item => item.id === sourceId || item.path === sourcePath ||
+          (item.path && path.basename(item.path) === identityHash &&
+            path.basename(path.dirname(path.dirname(item.path))) === "archivebox-extensions"));
+      if (existing) {
+        if (!existing.enabled) {
+          extension.load_error = "Extension is disabled in the browser profile";
+          delete extension.id;
+          return;
+        }
+        extension.id = existing.id;
+        extension.version = existing.version;
+        extension.existingPageIds = existingPages.filter(page => page.id === existing.id).map(page => page.targetId);
+        extension.source_unpacked_path = sourcePath;
+        extension.unpacked_path = existing.path || null;
+        extension.manifest_path = existing.path ? path.join(existing.path, "manifest.json") : null;
+        extension.manifest_version = sourceManifest.manifest_version;
+        extension.reused = true;
+        return;
+      }
+      // A separately unpacked build can have a different key and path.
+      // An identical name is reason to avoid a duplicate, never authority
+      // to send the profile's configuration to an unverified extension.
+      let displayName = sourceManifest.name;
+      const message = /^__MSG_(.+)__$/.exec(displayName);
+      if (message && sourceManifest.default_locale) {
+        const messages = path.join(sourcePath, "_locales", sourceManifest.default_locale, "messages.json");
+        if (fs.existsSync(messages)) {
+          const names = JSON.parse(fs.readFileSync(messages, "utf8"));
+          displayName = names[message[1]]?.message || displayName;
+        }
+      }
+      if (profile.some(item => item.name === displayName)) {
+        extension.load_error = "Another extension with this name is already installed";
+        delete extension.id;
+        return;
+      }
+      let installed;
+      if (fs.existsSync(runtimePath)) {
+        // Loading an active extension again destroys its tabs and restarts
+        // its worker. Check Chrome under the install lock: the directory
+        // alone may be left over from a failed or interrupted installation.
+        const { extensions } = await sendBrowserCommand(browser, "Extensions.getExtensions");
+        const realPath = fs.realpathSync(runtimePath);
+        installed = extensions.find(ext => ext.enabled && (ext.path === runtimePath || ext.path === realPath));
+      } else {
         await fs.promises.mkdir(runtimeExtensionsDir, { recursive: true });
         const stagingPath = await fs.promises.mkdtemp(
           path.join(runtimeExtensionsDir, ".copy-")
@@ -2735,7 +2845,7 @@ async function loadUnpackedExtensionsIntoBrowser(
       extension.source_unpacked_path = sourcePath;
       extension.unpacked_path = runtimePath;
       extension.manifest_path = path.join(runtimePath, "manifest.json");
-      const { id } = await sendBrowserCommand(
+      const { id } = installed ?? await sendBrowserCommand(
         browser,
         "Extensions.loadUnpacked",
         { path: extension.unpacked_path }
@@ -2748,6 +2858,8 @@ async function loadUnpackedExtensionsIntoBrowser(
       // Consumers use Chrome's ID from the preserved/generated manifest key,
       // never the package cache's historical path-derived ID.
       extension.id = id;
+      extension.reused = Boolean(installed);
+      extension.existingPageIds = existingPages.filter(page => page.id === id).map(page => page.targetId);
       const manifest = loadExtensionManifest(extension.unpacked_path);
       extension.manifest_version = manifest?.manifest_version || null;
       delete extension.load_error;
@@ -2789,6 +2901,8 @@ async function loadUnpackedExtensionsIntoBrowser(
  * @returns {object|null} - Parsed manifest object or null if not found/invalid
  */
 function loadExtensionManifest(unpacked_path) {
+  // Store installations can reside on a remote browser host.
+  if (!unpacked_path) return null;
   const manifest_path = path.join(unpacked_path, "manifest.json");
 
   if (!fs.existsSync(manifest_path)) {
@@ -6093,6 +6207,9 @@ async function ensureChromeSession(options = {}) {
   if (
     !reusingSession &&
     existingSession.hasArtifacts &&
+    // An endpoint alone can belong to the user's browser. A failed
+    // connection leaves a marker for the next attempt, not ownership.
+    existingSession.state?.pid &&
     existingSession.state?.cdpUrl
   ) {
     try {
@@ -6621,6 +6738,7 @@ module.exports = {
   removeOrphanExtensionServiceWorkers,
   waitForExtensionTargetHandle,
   openExtensionPage,
+  openHiddenPage,
   closeExtensionPage,
   // New puppeteer best-practices helpers
   resolvePuppeteerModule,

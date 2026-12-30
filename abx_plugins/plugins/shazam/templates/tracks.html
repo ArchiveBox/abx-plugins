@@ -1,0 +1,14 @@
+<script>
+window.renderTracks((file, track, {trackRow, link, clock, add}) => {
+  // A midpoint fingerprint identifies a single song, not where it starts.
+  // Seek only when choosing among tracks within the same recording.
+  const start = file.tracks.length > 1 ? track.windows?.[0]?.start || 0 : 0;
+  const {card, links} = trackRow(file, track, start);
+  if (file.tracks.length > 1) add(card, 'section', 'First match at ' + clock(start), 'meta');
+  if (file.rate_limited) add(card, 'section', 'Partial scan · Shazam rate limit', 'meta');
+  if (track.url?.startsWith('https://www.shazam.com/')) {
+    link(links, 'Shazam', track.url);
+    links.lastElementChild.prepend(document.querySelector('header svg').cloneNode(true));
+  }
+});
+</script>

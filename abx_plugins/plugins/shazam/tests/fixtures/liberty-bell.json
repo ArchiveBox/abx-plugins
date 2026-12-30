@@ -1,0 +1,27 @@
+{
+  "video": false,
+  "tags": {
+    "artist": "\"The President's Own\" United States Marine Band",
+    "title": "The Liberty Bell",
+    "album": "The Complete Marches of John Philip Sousa: Vol. 3 (1889-1898)"
+  },
+  "path": "gallerydl/upload.wikimedia.org_wikipedia_commons_9_93_Sousa_The_Liberty_Bell_United_States_Marine_Band.ogg",
+  "duration": 212.61,
+  "tracks": [
+    {
+      "title": "Zhivago Shankar",
+      "duration": 507.12,
+      "isrc": "DELV41702348"
+    },
+    {
+      "title": "The Liberty Bell",
+      "duration": 161.639,
+      "isrc": "USJ3V2104850"
+    },
+    {
+      "title": "Forget Me",
+      "duration": 348.358,
+      "isrc": "QZWFG2501782"
+    }
+  ]
+}

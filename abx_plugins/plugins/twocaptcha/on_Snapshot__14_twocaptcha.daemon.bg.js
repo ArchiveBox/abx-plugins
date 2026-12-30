@@ -56,7 +56,6 @@ async function getCaptchaState(page) {
   return page.evaluate(() => {
     const solved = new Set();
     let detected = false;
-    const solverErrors = [];
     const selectors = [
       'textarea[name="g-recaptcha-response"]',
       "textarea#g-recaptcha-response",
@@ -76,35 +75,26 @@ async function getCaptchaState(page) {
       'iframe[src*="turnstile"]',
     ];
 
-    for (const selector of widgetSelectors) {
-      try {
-        if (document.querySelector(selector)) {
-          detected = true;
-          break;
-        }
-      } catch (error) {}
+    detected = Boolean(document.querySelector(widgetSelectors.join(",")));
+    for (const el of document.querySelectorAll(selectors.join(","))) {
+      detected = true;
+      const value = typeof el.value === "string" ? el.value.trim() : "";
+      if (value.length > 20) solved.add(value.slice(0, 128));
     }
 
-    for (const selector of selectors) {
-      try {
-        const elements = document.querySelectorAll(selector);
-        for (const el of elements) {
-          detected = true;
-          const value = typeof el.value === "string" ? el.value.trim() : "";
-          if (value.length > 20) {
-            solved.add(value.slice(0, 128));
-          }
-        }
-      } catch (error) {}
-    }
-
-    for (const solver of document.querySelectorAll(
-      '.captcha-solver[data-state="error"]'
-    )) {
-      const message = solver
-        .querySelector(".captcha-solver-info")
-        ?.textContent?.trim();
-      solverErrors.push(message || "unknown 2Captcha extension error");
+    // The page controls this markup. Never copy free-form messages, URLs,
+    // tokens or arbitrary data-state values into persistent capture logs.
+    const solvers = [...document.querySelectorAll(".captcha-solver[data-state]")];
+    const states = new Set();
+    const errors = new Set();
+    for (const solver of solvers) {
+      const state = solver.dataset.state;
+      states.add(["ready", "solving", "solved", "error"].includes(state) ? state : "other");
+      if (state === "error") {
+        const message = solver.querySelector(".captcha-solver-info")?.textContent || "";
+        const code = message.match(/\b(?:ERROR_(?:ZERO_BALANCE|CAPTCHA_UNSOLVABLE|WRONG_GOOGLEKEY|SITEKEY|NO_SLOT_AVAILABLE|RECAPTCHA_TIMEOUT|TASK_TIMEOUT|CAPTCHA_TIMEOUT|BAD_DUPLICATES|KEY_DOES_NOT_EXIST|WRONG_USER_KEY)|EXPIRED|TIMEOUT|TIMED_OUT|[Ss]olv(?:e|ing) timed out|[Tt]imed out)\b/);
+        errors.add(code?.[0] || "unknown error");
+      }
     }
 
     try {
@@ -123,7 +113,8 @@ async function getCaptchaState(page) {
     return {
       detected,
       solved: solved.size,
-      error: solverErrors.length ? solverErrors.join("; ") : null,
+      extension: [...states].sort().join(",") || "unobserved",
+      error: [...errors].join("; "),
     };
   });
 }
@@ -155,28 +146,59 @@ async function main() {
 
   let browser = null;
   let running = true;
-  let exiting = false;
+  const started = Date.now();
+  let reads = 0;
+  let readErrors = 0;
+  let interrupted = false;
+  let detected = false;
+  let extension = "unobserved";
   let solvedCaptchas = 0;
 
-  const emitAndExit = () => {
-    if (exiting) {
-      return;
+  const log = (event) => console.error(
+    `[2Captcha] ${event} elapsed_ms=${Date.now() - started} detected=${detected} solved=${solvedCaptchas} extension=${extension} reads=${reads} read_errors=${readErrors}`
+  );
+
+  // Shutdown is the normal end of a background hook. The challenge may
+  // already have disappeared with the previous document. Use the whole
+  // observation history, and emit one result even on concurrent shutdown.
+  const finish = async (reason, failure = "") => {
+    if (!running) return;
+    running = false;
+    // The tab can show a verification page without exposing a widget in
+    // its document. Read Chrome's snapshot-local verdict at shutdown, when
+    // it is final. Don't wait for a missing marker or infer a challenge
+    // from an HTTP error alone. A token cannot overrule a blocked page.
+    if (browser) {
+      const { waitForNavigationComplete } = require("../chrome/chrome_utils.js");
+      const nav = await waitForNavigationComplete(CHROME_SESSION_DIR, 0).catch(() => null);
+      const http = Number.isInteger(nav?.status) ? nav.status : null;
+      const challenge = ["unsolved", "cleared"].includes(nav?.challenge)
+        ? nav.challenge : nav ? "none" : "unavailable";
+      log(`navigation http=${http ?? "unknown"} challenge=${challenge}`);
+      if (!failure && challenge === "unsolved") {
+        failure = "Chrome reported an unsolved challenge" + (http ? ` (HTTP ${http})` : "");
+      }
     }
-    exiting = true;
-    const status = solvedCaptchas > 0 ? "succeeded" : "noresults";
-    emitArchiveResultRecord(status, formatCaptchaCount(solvedCaptchas));
+    if (!failure && detected && !solvedCaptchas) {
+      failure = "1 captcha detected, 0 captchas solved";
+    } else if (!failure && (!reads || interrupted)) {
+      failure = "2Captcha observer could not read the page";
+    }
+    const status = failure ? "failed" : solvedCaptchas ? "succeeded" : "noresults";
+    const summary = failure || formatCaptchaCount(solvedCaptchas);
+    log(`stop=${reason} status=${status}`);
+    if (failure) console.error(failure);
+    emitArchiveResultRecord(status, summary);
     if (browser) {
       try {
         browser.disconnect();
       } catch (error) {}
     }
-    setImmediate(() => process.exit(0));
+    setImmediate(() => process.exit(failure ? 1 : 0));
   };
 
-  installShutdownHandler(() => {
-    running = false;
-    emitAndExit();
-  });
+  installShutdownHandler((signal) => void finish(signal));
+  if (!running) return;
 
   try {
     ensureNodeModuleResolution(module);
@@ -190,6 +212,7 @@ async function main() {
     });
     browser = connection.browser;
     const page = connection.page;
+    log("attached");
     emitProcessReady("twocaptcha observer attached");
     lastProgressLine = "0 captchas detected";
 
@@ -201,12 +224,32 @@ async function main() {
         state = await getCaptchaState(page);
       } catch (error) {
         if (!running) break;
+        // Chrome can replace the execution context during navigation.
+        // Record the interruption once, then report recovery or shutdown.
+        readErrors++;
+        if (page.isClosed() || !browser.connected) {
+          await finish("disconnected", "2Captcha observer lost the page");
+          return;
+        }
+        if (!interrupted) log("page read interrupted");
+        interrupted = true;
       }
-      if (state?.error) {
-        throw new Error(`2Captcha extension failed: ${state.error}`);
-      }
-      if (state) {
+      if (state && running) {
+        reads++;
+        if (interrupted) log("page read resumed");
+        interrupted = false;
+        const changed = (!detected && state.detected) ||
+          state.solved > solvedCaptchas || state.extension !== extension;
+        detected ||= state.detected;
         solvedCaptchas = Math.max(solvedCaptchas, state.solved);
+        extension = state.extension;
+        if (changed) log("observation");
+        if (state.error) {
+          // Keep the marker consumed by the plugin's CAPTURE_COMPLETED
+          // rules exclusive to errors actually reported by the extension.
+          await finish("extension", `2Captcha extension failed: ${state.error}`);
+          return;
+        }
         if (solvedCaptchas > 0) {
           emitProgress(formatCaptchaCount(solvedCaptchas));
         } else if (state.detected) {
@@ -215,18 +258,12 @@ async function main() {
       }
       await sleep(pollIntervalMs);
     }
-  } catch (error) {
-    if (browser) {
-      try {
-        browser.disconnect();
-      } catch (disconnectError) {}
-    }
-    console.error(`ERROR: ${error.name}: ${error.message}`);
-    process.exit(1);
+  } catch {
+    await finish("observer", browser ? "2Captcha observer failed" : "2Captcha observer could not attach");
   }
 }
 
-main().catch((error) => {
-  console.error(`Fatal error: ${error.message}`);
+main().catch(() => {
+  console.error("Fatal error: 2Captcha observer startup failed");
   process.exit(1);
 });

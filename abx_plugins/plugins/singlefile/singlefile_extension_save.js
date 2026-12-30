@@ -328,8 +328,6 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
     // bypasses its bundled entrypoint and breaks bare imports in current releases.
     // Register download listeners first; a small page can finish immediately.
     console.error(`[singlefile] phase=helper-bindings started elapsed_ms=${Date.now() - saveStartedAt}`);
-    const installed = (await page.browser().extensions()).get(extension.id);
-    if (!installed) throw new Error("SingleFile is no longer installed in this browser");
     await helperPage.exposeFunction("archiveboxReleaseProfile", releaseProfile);
     // Once Chrome owns the download a source tab can close normally.
     await helperPage.exposeFunction("archiveboxContentReady", stopWatching);
@@ -349,7 +347,12 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       }
       console.error(`[singlefile] phase=capture started elapsed_ms=${Date.now() - saveStartedAt}`);
       captureStarted = true;
-      await page.triggerExtensionAction(installed);
+      // Puppeteer's extension objects cover unpacked builds only. Chrome's
+      // toolbar command also accepts the profile's original Web Store ID.
+      // It requires the enclosing tab target, not its page or chrome.tabs ID.
+      await chromeUtils.sendBrowserCommand(page.browser(), "Extensions.triggerAction", {
+        id: extension.id, targetId: page._tabId,
+      });
     });
     sourceSession = await page.createCDPSession();
     await sourceSession.send("Page.enable");
