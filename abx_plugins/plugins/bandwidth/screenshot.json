@@ -3,6 +3,13 @@
   "app_page": {
     "path": "/admin/bandwidth/",
     "source": "templates/index.html",
-    "wait_for_selector": "#sites"
+    "wait_for_selector": "#sites",
+    "outputs": [
+      {
+        "name": "Domain Rate Limits",
+        "path": "/admin/bandwidth/?tab=limits",
+        "wait_for_selector": "#domain-limits button[type=submit]"
+      }
+    ]
   }
 }
