@@ -79,7 +79,8 @@ def test_hook_indexes_sibling_outputs_and_symlinks_sources(
     result = run_hook(snapshot_dir)
 
     assert result.returncode == 0, result.stderr
-    assert '"status": "succeeded"' in result.stdout
+    assert json.loads(result.stdout)["status"] == "succeeded"
+    assert "SQLite indexing started" in result.stderr
 
     output_dir = snapshot_dir / "search_backend_sqlite"
     body_link = output_dir / "htmltotext__htmltotext.txt"
@@ -225,6 +226,62 @@ def test_hook_upgrades_existing_index_and_replaces_exact_snapshot(
         ).fetchall() == [
             ("SNAP 001",),
             ("snap-001",),
+        ]
+
+
+def test_reindex_and_flush_use_both_uuid_spellings(tmp_path: Path) -> None:
+    from uuid import uuid4
+
+    pk = uuid4()
+    title = tmp_path / "title/title.txt"
+    title.parent.mkdir()
+    title.write_text("ArchiveBox")
+    for value in (str(pk), pk.hex):
+        result = run_hook(tmp_path, snapshot_id=value)
+        assert result.returncode == 0, result.stderr
+    with sqlite3.connect(tmp_path / "search.sqlite3") as conn:
+        assert conn.execute("SELECT snapshot_id FROM search_index").fetchall() == [
+            (pk.hex,)
+        ]
+        flush([str(pk)], environ={"DATA_DIR": str(tmp_path)})
+        assert not conn.execute("SELECT 1 FROM search_index").fetchall()
+        assert not conn.execute("SELECT 1 FROM search_index_lookup").fetchall()
+
+
+def test_reused_rowid_does_not_match_or_flush_another_snapshot(tmp_path: Path) -> None:
+    from uuid import uuid4
+
+    old, new = uuid4().hex, uuid4().hex
+    title = tmp_path / "title/title.txt"
+    title.parent.mkdir()
+    title.write_text("ArchiveBox")
+    result = run_hook(tmp_path, snapshot_id=old)
+    assert result.returncode == 0, result.stderr
+    # The FTS row can be replaced independently of its identity lookup.
+    with sqlite3.connect(tmp_path / "search.sqlite3") as conn:
+        conn.execute("UPDATE search_index SET snapshot_id=?", (new,))
+    result = subprocess.run(
+        [str(HOOK.with_name("search.py")), "search_candidates"],
+        env={**os.environ, "DATA_DIR": str(tmp_path)},
+        input=json.dumps(
+            {
+                "candidates": [{"id": old}],
+                "terms": [
+                    {"key": "hit", "value": "archivebox", "mode": "word"},
+                    {"key": "miss", "value": "sqlite", "mode": "word"},
+                ],
+            }
+        ),
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["matches"] == {}
+    flush([old], environ={"DATA_DIR": str(tmp_path)})
+    with sqlite3.connect(tmp_path / "search.sqlite3") as conn:
+        assert conn.execute("SELECT snapshot_id FROM search_index").fetchall() == [
+            (new,)
         ]
 
 

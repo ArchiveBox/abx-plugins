@@ -3,29 +3,16 @@
 import sqlite3
 from contextlib import closing
 
-
-# File inventories can outlive Chrome's temporary session markers.
-# Exclude runtime files and search outputs before requesting remote bytes.
-SKIP_DIRS = {
-    "chrome",
-    "search_backend_sqlite",
-    "search_backend_sonic",
-    "search_backend_ripgrep",
-}
+from .search_text import should_skip_plugin_dir
 
 
-def index_job(hook, run=None, **options):
-    # Plugins opting into continuous scans use the same membership check
-    # for explicit and scheduled updates, including user-selected subsets.
-    if run is None:
-        scan = options["scan"]
-
-        def index_missing(env, batches, execute):
-            for ids in batches:
-                for pk in scan(env, ids):
-                    execute(pk)
-
-        run = index_missing
+def index_job(hook, *, scan, **options):
+    # Use the same membership check for explicit and scheduled updates,
+    # including user-selected subsets.
+    def index_missing(env, batches, execute):
+        for ids in batches:
+            for pk in scan(env, ids):
+                execute(pk)
 
     return {
         "flag": "--index-only",
@@ -33,7 +20,7 @@ def index_job(hook, run=None, **options):
         "scheduled": True,
         "hook": hook,
         "inputs": lambda name: (
-            name.partition("/")[0] not in SKIP_DIRS
+            not should_skip_plugin_dir(name.partition("/")[0])
             and (
                 name == "index.jsonl"
                 or name.lower().endswith(
@@ -41,7 +28,8 @@ def index_job(hook, run=None, **options):
                 )
             )
         ),
-        "run": run,
+        "run": index_missing,
+        "scan": scan,
         **options,
     }
 

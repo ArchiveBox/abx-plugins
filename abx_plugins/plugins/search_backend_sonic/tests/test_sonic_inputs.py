@@ -27,6 +27,20 @@ from abx_plugins.plugins.search_backend_sonic.daemon import (
 from abx_plugins.plugins.search_backend_sonic.search import flush, search
 
 
+def test_disabled_search_flush_and_scan_do_not_connect():
+    from abx_plugins.plugins.search_backend_sonic.update import scan
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        env = {
+            "SEARCH_BACKEND_SONIC_ENABLED": "false",
+            "SEARCH_BACKEND_SONIC_PORT": str(sock.getsockname()[1]),
+        }
+        assert search("archivebox", environ=env) == []
+        flush(["snap-001"], environ=env)
+        assert scan(env, ["snap-001"]) == []
+
+
 def write_discovery_files(
     snapshot: Path,
     *,
@@ -190,7 +204,7 @@ def profile(frame, event, arg):
         if event == 'c_call' and (arg is os.lstat or (arg is os.stat and not frame.f_locals.get('follow_symlinks', True))):
             file_stats.append(str(path))
 sys.setprofile(profile)
-contents = hook['find_indexable_content']()
+contents = hook['find_indexable_content'](hook['SNAP_DIR'])
 sys.setprofile(None)
 print(json.dumps({'contents': contents, 'scans': scans, 'opened': opened, 'resolutions': resolutions, 'file_stats': file_stats}, default=str))
 """
@@ -329,7 +343,8 @@ def test_real_sonic_indexes_files_and_cli_id_not_reflection_context(tmp_path: Pa
                 timeout=30,
             )
             assert result.returncode == 0, result.stderr
-            record = json.loads(result.stdout.splitlines()[-1])
+            record = json.loads(result.stdout)
+            assert "Sonic indexing started" in result.stderr
             assert record["status"] == "succeeded"
             assert record["snapshot_id"] == "reflection-only"
             assert record["trace_id"] == ["keep", 3]
@@ -733,7 +748,7 @@ def test_embedded_media_is_removed_with_bounded_memory(
     probe = """
 import json, resource, runpy, sys
 hook = runpy.run_path(sys.argv[1])
-contents = hook['find_indexable_content']()
+contents = hook['find_indexable_content'](hook['SNAP_DIR'])
 rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 if sys.platform == 'linux':
     # ru_maxrss can inherit the launching pytest process's RSS before exec.
