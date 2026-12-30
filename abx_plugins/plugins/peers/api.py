@@ -26,19 +26,19 @@ def context(request):
     config = settings.ARCHIVEBOX_HOST.request_config(request)
     if not config.get("PEERS_ENABLED", True):
         raise HttpError(404, "Not found")
-    with state(config["DATA_DIR"]) as data:
-        if request.method != "GET" and not (
-            request.is_secure()
-            or data.get("local")
-            or request.META["REMOTE_ADDR"] in data.get("members", ())
-        ):
-            raise HttpError(403, "HTTPS or Tailscale required")
-        return data
+    data = state()
+    trusted = (
+        request.is_secure()
+        or data.get("local")
+        or request.META["REMOTE_ADDR"] in data.get("members", ())
+    )
+    if request.method != "GET" and not trusted:
+        raise HttpError(403, "HTTPS or Tailscale required")
+    return data
 
 
 def authenticate(request):
-    host = settings.ARCHIVEBOX_HOST
-    user = host.authenticate(request, api=True, restricted=True)
+    user = settings.ARCHIVEBOX_HOST.authenticate(request, api=True, restricted=True)
     if (
         user
         and not user.is_staff
@@ -77,7 +77,9 @@ def invite(request, body: Body[dict]):
 def update_connection(request, key: UUID, body: Body[dict]):
     data = context(request)
     peer = Peer.objects.filter(
-        pk=key, user=request.auth, status__in=("sent", "connected")
+        pk=key,
+        user=request.auth,
+        status__in=("sent", "connected"),
     ).first()
     if not peer:
         raise HttpError(404, "Unknown connection")

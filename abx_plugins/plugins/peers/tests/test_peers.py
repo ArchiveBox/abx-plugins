@@ -10,7 +10,9 @@ from abx_plugins.plugins.peers.app.dnssd import registration, SERVICE, ZONE
 
 def test_wide_area_bonjour():
     details = dict(
-        id="misty-river", key="01a2c066008171a5be5c64b3ee927cc5", version="v1.0.0rc12"
+        id="misty-river",
+        key="01a2c066008171a5be5c64b3ee927cc5",
+        version="v1.0.0rc12",
     )
 
     def packet(url, remove=False):

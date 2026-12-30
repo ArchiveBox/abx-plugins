@@ -33,9 +33,14 @@
 <g stroke="#a84469" stroke-linejoin="round" stroke-width="1.3"><g id="rack"><path fill="#fff6f8" d="m46 56 28-15 28 15-28 15z"/><path fill="#ecc0d0" d="M46 56v10l28 15V71Z"/><path fill="#d78ca7" d="M74 71v10l28-15V56Z"/><path d="m51 63 10 5m5 2 1 .6m19-.6 10-5" stroke="#862447" stroke-width="2"/></g><use href="#rack" y="-13"/><use href="#rack" y="-26"/></g>
 </svg>
 <p>Your server</p>
-<strong id="myId"></strong>
-<div class="sub flex" id="serverId" hidden><span></span><button data-action="copy" class="plain" aria-label="Copy server ID" title="Copy server ID"><i data-i="copy"></i></button></div>
-<span class="sub" id="myVersion"></span></div>
+<div class="localName">
+  <strong id="myId">{{ initial.id }}</strong>
+  <button data-action="rename" class="plain" title="Edit server name" aria-label="Edit server name"><i data-i="pencil"></i></button>
+  <input hidden id="hostname" aria-label="Server hostname" value="{{ initial.id }}" maxlength="253" placeholder="{{ initial.id }}"
+    pattern="[a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?(?:[.][a-zA-Z0-9](?:[a-zA-Z0-9\-]{0,61}[a-zA-Z0-9])?)*" spellcheck="false" autocomplete="off" autocapitalize="none">
+  <button data-action="done" class="plain confirmName" title="Done" aria-label="Done"><i data-i="check"></i></button>
+  <button data-action="copy" class="plain" aria-label="Copy server ID" title="Copy server ID"><i data-i="copy"></i></button>
+</div><span class="sub">ArchiveBox {{ initial.version }}</span></div>
 <div class="section"><h2>Advertising</h2><p class="lead">Choose where other servers can find you.</p>
 <div class="block"><i data-i="wifi"></i><div class="grow"><h3>On the local network</h3></div><button aria-label="Advertise on the local network" class="toggle" role="switch" aria-checked="true" data-action="advertise" data-index="0"></button></div>
 <div class="block" id="tailnet">
@@ -46,13 +51,18 @@
   </a>
 </div>
 <div class="block"><i data-i="globe"></i><div class="grow"><h3>Across the internet</h3></div><button aria-label="Advertise across the internet" class="toggle" role="switch" aria-checked="false" data-action="advertise" data-index="1"></button></div>
-</div>
+<p id="notice" role="alert"></p></div>
 <p class="section" id="peerIdentity">Servers use anonymous IDs and no data is shared by default. Choose specific peers to share content with on the left.</p>
 </aside></div>
 </main>
 <div hidden class="addresses" id="peerAddressTip" role="tooltip"></div>
 <template id="shareField">{% with search_field_assets_in_head=True %}{% search_field name="folder_query" field_id="share-query" plugin_search=True %}{% endwith %}</template>
-<dialog id="modal" aria-labelledby="modal-title"></dialog><div hidden role="status" id="toast"></div>
+<template id="urlForm">
+  <p>Enter the address of the ArchiveBox server you want to connect to.</p>
+  <label class="field">Server URL<input type="url" id="serverUrl" placeholder="https://demo.archivebox.io" required>
+    <small>Use the full URL, including the port if needed.</small></label>
+</template>
+<dialog closedby="any" id="modal" aria-labelledby="modal-title"></dialog><div role="status" id="toast"></div>
 {{ initial|json_script:"peer-data" }}
 <script>{{ script|safe }}</script>
 </div>

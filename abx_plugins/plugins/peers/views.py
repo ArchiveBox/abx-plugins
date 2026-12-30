@@ -1,85 +1,74 @@
 """Django admin UI for managing peer connections."""
 
 import secrets
-from django.db import transaction
-from .app.models import Peer, Folder
-from copy import copy
 from pathlib import Path
-from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
-from django.http import (
-    Http404,
-    HttpResponse,
-    HttpResponseForbidden,
-    HttpResponseNotAllowed,
-    JsonResponse,
-)
+from django.db import transaction
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.template import engines
-from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
+from django.views.decorators.http import require_http_methods
 
-from .app.protocol import ERRORS, notify, lookup
-from .app.protocol import credential_url, connect, fetch, PATH, QUERIES
-from .app.state import hostname, listing, offer, profile, state, METHODS
+from .app.models import Folder, Peer, Snapshot
+from .app.protocol import (
+    ERRORS,
+    PATH,
+    QUERIES,
+    connect,
+    credential_url,
+    fetch,
+    lookup,
+    notify,
+)
+from .app.state import METHODS, hostname, listing, offer, profile, state
 
 ROOT = Path(__file__).parent
 
 
-def directory_for(host, request):
-    config = host.request_config(request)
-    if not config.get("PEERS_ENABLED", True):
-        raise Http404
-    return config["DATA_DIR"]
-
-
-def count(host, request, scope, query):
-    if scope not in ("public", "all", "specific") or (
+def count(scope, query):
+    if scope not in ("all", "public", "specific") or (
         scope == "specific" and not query
     ):
         return 0
-    # The host applies its own authorized list filters and operators. Sum
-    # the grouped counts without fetching any snapshots or following edges.
-    selection = copy(request)
-    selection.GET = {}
-    if scope != "all":
-        params = (
-            {"q": query} if scope == "specific" else {"permissions__exact": "public"}
-        )
-        selection.GET["search_url"] = (
-            reverse("admin:core_snapshot_changelist") + "?" + urlencode(params)
-        )
-    counts, _ = host.domain_records(selection)
-    return sum(n for _, _, n in counts)
+    # Compile the same smart-folder predicate used by the grant, without
+    # saving a preview folder or materializing snapshots or domain groups.
+    folder = Folder(name="Shares", rules={"query": QUERIES.get(scope, query)})
+    return Snapshot.objects.in_folder(
+        folder.pk,
+        folders=[folder, *Folder.objects.all()],
+    ).count()
 
 
-def change(directory, request, host):
+def change(request, host, data):
     args = request.POST
-    action = args["action"]
-    key = args.get("key")
-    with state(directory) as data:
-        peer = Peer.objects.filter(pk=key).first() if key else None
-        if action == "rename":
-            name = hostname(args["name"])
-            host.save_plugin_config(request, "peers", {"PEERS_NAME": name})
-            return
-        if action == "advertise":
-            index = int(args["index"])
-            enabled = args["enabled"] == "true"
-            if index == 1 and enabled and not data.get("public"):
-                raise ValueError("Set BASE_URL to your public HTTPS server URL first.")
-            if index == 2 and not data.get("tailnetUrl"):
-                raise ValueError("No tailnet detected.")
-            if index not in (0, 1, 2):
-                raise ValueError
-            setting = METHODS[index]
-            host.save_plugin_config(request, "peers", {setting: enabled})
-            return
+    action, key = args["action"], args.get("key")
+    if action == "rename":
+        host.save_plugin_config(
+            request,
+            "peers",
+            {"PEERS_NAME": hostname(args["name"])},
+        )
+        return
+    if action == "advertise":
+        index, enabled = int(args["index"]), args["enabled"] == "true"
+        if index == 1 and enabled and not data.get("public"):
+            raise ValueError("Set BASE_URL to your public HTTPS server URL first.")
+        if index == 2 and not data.get("tailnetUrl"):
+            raise ValueError("No tailnet detected.")
+        if index not in range(len(METHODS)):
+            raise ValueError
+        host.save_plugin_config(request, "peers", {METHODS[index]: enabled})
+        return
     if action == "lookup":
         remote = lookup(args["url"], local=data.get("local", False))
         key = remote["key"]
         if key == data["key"] or Peer.objects.filter(pk=key).exists():
             raise ValueError("This server is already listed.")
         return remote
+    peer = Peer.objects.filter(pk=key).first() if key else None
     expected = {
         "send": None,
         "accept": "incoming",
@@ -88,134 +77,110 @@ def change(directory, request, host):
         "cancel": "sent",
         "decline": "incoming",
     }
-    if action not in expected or (peer and peer.status) != expected[action]:
+    if expected[action] != (peer and peer.status):
         raise ValueError("This connection has changed. Refresh the page.")
-    if action in ("remove", "cancel", "decline"):
-        if peer is None:
-            raise ValueError("Unknown peer.")
+    if peer and action in ("remove", "cancel", "decline"):
         notify(peer, data, "remove")
         peer.revoke()
         return
     choice = offer(args["share"], args.get("query", ""), "", 0)
     query = QUERIES.get(choice["share"], choice["query"])
-    if action == "send":
-        target = data["discovered"].get(key, {})
-        remote = lookup(
-            args.get("url") or target["url"],
-            target.get("source", 2),
-            local=data.get("local", False),
-        )
-        if remote["key"] != key or key == data["key"]:
-            raise ValueError("Server identity changed.")
-        url = credential_url(remote["url"], data)
-        # Reject invalid smart-folder predicates before sending an invitation.
-        if query:
-            Folder(rules={"query": query}, name="Shares").clean()
-        token = secrets.token_hex(16)
-        choice["count"] = count(host, request, choice["share"], choice["query"])
-        # Provide one return address so approval can be delivered immediately.
-        # Only connected peers exchange the full address list.
-        reply_url = (
-            data.get("public")
-            if url.startswith("https:")
-            else data.get("tailnetUrl") or data.get("lanUrl")
-        )
-        if data.get("local"):
-            reply_url = data.get("lanUrl")
-        if not reply_url:
-            raise ValueError("Set a reachable server URL before connecting.")
-        body = dict(
-            **profile(data),
-            token=token,
-            offer=choice,
-            reply=reply_url,
-        )
-        reply = fetch(url + PATH, body, loopback=data.get("local", False))
-        if reply["state"] != "incoming" or reply["key"] != key:
-            raise ValueError("Request was not accepted.")
-        with transaction.atomic():
-            connect(reply, "sent", token, [url]).grant(query, request.user)
-    elif peer:
+    if peer:
         with transaction.atomic():
             peer.status = "connected"
             peer.grant(query, request.user)
-        # The remote side calls back with its share, so never hold a database
-        # transaction open across the network request.
+        # The other server calls back with its offer. Commit before calling it.
         notify(peer, data, "update")
+        return
+
+    target = data["discovered"].get(key, {})
+    local = data.get("local", False)
+    remote = lookup(
+        args.get("url") or target["url"],
+        target.get("source", 2),
+        local=local,
+    )
+    if remote["key"] != key or key == data["key"]:
+        raise ValueError("Server identity changed.")
+    url = credential_url(remote["url"], data)
+    if query:
+        Folder(rules={"query": query}, name="Shares").clean()
+    # Send only one callback address until both admins have approved.
+    reply_url = data.get("lanUrl")
+    if not local:
+        reply_url = (
+            data.get("public")
+            if url.startswith("https:")
+            else data.get("tailnetUrl") or reply_url
+        )
+    if not reply_url:
+        raise ValueError("Set a reachable server URL before connecting.")
+    token = secrets.token_hex(16)
+    choice["count"] = count(choice["share"], choice["query"])
+    body = dict(**profile(data), token=token, offer=choice, reply=reply_url)
+    reply = fetch(url + PATH, body, loopback=local)
+    if reply["state"] != "incoming" or reply["key"] != key:
+        raise ValueError("Request was not accepted.")
+    with transaction.atomic():
+        connect(reply, "sent", token, [url]).grant(query, request.user)
 
 
-def admin(request, *, host):
+@never_cache
+@csrf_protect
+@require_http_methods(["GET", "POST"])
+def admin(request):
+    from .app.discovery import browse, measure
+    from .app.state import HEX
+
+    host = settings.ARCHIVEBOX_HOST
     user = host.authenticate(request)
     if not user or not user.is_authenticated:
         return redirect_to_login(request.get_full_path())
+    args = request.GET
+    write = request.method == "POST"
     if not user.is_active or not user.is_staff:
         return HttpResponseForbidden()
-    directory = directory_for(host, request)
-    if request.method == "POST":
-        if not user.is_superuser:
-            return HttpResponseForbidden()
-        try:
-            remote = change(directory, request, host)
-            if remote:
+    if (write or "count" in args) and not user.is_superuser:
+        return HttpResponseForbidden()
+    if not host.request_config(request).get("PEERS_ENABLED", True):
+        raise Http404
+    data = state()
+    try:
+        if write:
+            if remote := change(request, host, data):
                 return JsonResponse({"remote": remote})
-        except ERRORS as exc:
+            data = state()
+        elif "count" in args:
             return JsonResponse(
-                {
-                    "error": str(exc)
-                    if type(exc) is ValueError and str(exc)
-                    else "Could not update this connection.",
-                },
-                status=400,
+                {"count": count(args["count"], args.get("q", "")[:4096])},
             )
-    elif request.method != "GET":
-        return HttpResponseNotAllowed(["GET", "POST"])
-    elif "count" in request.GET:
-        if not user.is_superuser:
-            return HttpResponseForbidden()
-        return JsonResponse(
-            {
-                "count": count(
-                    host,
-                    request,
-                    request.GET["count"],
-                    request.GET.get("q", "")[:4096],
-                ),
-            },
-        )
-    if request.method == "GET" and "measure" in request.GET:
-        from .app.discovery import measure
-        from .app.state import HEX
-
-        if not HEX.fullmatch(request.GET["measure"]):
-            raise Http404
-        entry = Peer.objects.filter(
-            pk=request.GET["measure"],
-            status="connected",
-        ).first()
-        if entry:
-            with state(directory) as data:
-                measure(data, entry)
-    with state(directory) as data:
-        if (
-            request.method == "GET"
-            and "data" in request.GET
-            and "measure" not in request.GET
-        ):
-            from .app.discovery import browse
-
+        elif "measure" in args:
+            if not HEX.fullmatch(args["measure"]):
+                raise Http404
+            if peer := Peer.objects.filter(
+                pk=args["measure"],
+                status="connected",
+            ).first():
+                measure(data, peer)
+        elif "data" in args:
             browse(data)
-        result = listing(data)
-    if "data" in request.GET or request.method == "POST":
+    except ERRORS as exc:
+        reason = str(exc) if type(exc) is ValueError else ""
+        return JsonResponse(
+            {"error": reason or "Could not update this connection."},
+            status=400,
+        )
+    result = listing(data)
+    if write or "data" in args:
         return JsonResponse(result)
-    context = {
-        **host.admin_context(request),
-        "admin_url": host.route_urls(request)["admin"],
-        "initial": result,
-        "stylesheet": (ROOT / "peers.css").read_text(),
-        "script": (ROOT / "peers.js").read_text(),
-    }
-    return HttpResponse(
-        engines["django"]
-        .from_string((ROOT / "templates/index.html").read_text())
-        .render(context, request),
+    template = engines["django"].from_string(
+        (ROOT / "templates/index.html").read_text(),
     )
+    context = dict(
+        host.admin_context(request),
+        admin_url=host.route_urls(request)["admin"],
+        initial=result,
+        stylesheet=(ROOT / "peers.css").read_text(),
+        script=(ROOT / "peers.js").read_text(),
+    )
+    return HttpResponse(template.render(context, request))

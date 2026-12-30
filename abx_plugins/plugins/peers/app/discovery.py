@@ -6,6 +6,7 @@ import socket
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from ipaddress import ip_address
 from threading import Event
 from urllib.parse import urlsplit
@@ -15,12 +16,11 @@ import dns.exception
 import psutil
 from django.conf import settings
 from django.core.cache import caches
-from zeroconf import ServiceBrowser, ServiceInfo, ServiceListener, Zeroconf
+from zeroconf import ServiceBrowser, ServiceInfo, ServiceStateChange, Zeroconf
 
 from . import dnssd, tailnet
-from .protocol import ERRORS, fetch, identify, origin, credential_url, PATH
-from .state import profile, identity
-from .tailnet import tailscale_ip
+from .protocol import ERRORS, PATH, credential_url, fetch, identify, origin
+from .state import identity, profile
 
 SERVICE = "_archivebox._tcp.local."
 stop = Event()
@@ -31,14 +31,11 @@ def interfaces(bind, base):
     host = host.strip("[]")
     # The first origin is canonical. Extra origins are useful for an approved
     # peer reconnecting on a different network, never for public registration.
-    items = []
-    for entry in base.split(","):
-        url = entry.strip()
-        if url:
-            items.append(
-                ["Server URL", origin(url if "://" in url else "http://" + url)],
-            )
-    canonical = items[0][1] if items else ""
+    configured = [item.strip() for item in base.split(",") if item.strip()]
+    origins = [origin(u if "://" in u else "http://" + u) for u in configured]
+    canonical = origins[0] if origins else ""
+    # A configured URL may also be a local interface. Keep its order and network name.
+    seen = dict.fromkeys(origins, "Server URL")
     for name, entries in psutil.net_if_addrs().items():
         for entry in entries:
             if entry.family not in (socket.AF_INET, socket.AF_INET6):
@@ -52,18 +49,14 @@ def interfaces(bind, base):
             elif str(ip) != host and not (host == "localhost" and ip.is_loopback):
                 continue
             url = origin(f"http://{f'[{ip}]' if ip.version == 6 else ip}:{port}")
-            items.append([name, url])
-    # A configured BASE_URL often points directly at a listening interface.
-    seen = {}
-    for name, url in items:
-        seen[url] = name
+            seen[url] = name
     addresses = [[name, url] for url, name in seen.items()][:16]
     # Keep Tailscale addresses out of multicast records even when the client
     # is restarting. The copy button must use the same URL as the LAN record.
     lan = [
         url
         for name, url in addresses
-        if name != "Server URL" and not tailscale_ip(urlsplit(url).hostname)
+        if name != "Server URL" and not tailnet.tailscale_ip(urlsplit(url).hostname)
     ]
     return addresses, lan, canonical if canonical.startswith("https://") else ""
 
@@ -88,24 +81,29 @@ def measure(data, peer):
     caches["progress"].set("latency:" + peer.pk.hex, times, 300)
 
 
-class Listener(ServiceListener):
-    def __init__(self, data):
-        self.data = data
+def multicast(data):
+    return Zeroconf(interfaces=["127.0.0.1"]) if data.get("local") else Zeroconf()
 
-    def add_service(self, zc, type_, name):
-        info = zc.get_service_info(type_, name, timeout=1000)
+
+def browse(data):
+    # LAN replies arrive asynchronously. Give the initial multicast query
+    # time to finish even when the WAN resolver answers immediately.
+    data["discovered"] = {}
+
+    def found(zeroconf, service_type, name, state_change):
+        if state_change == ServiceStateChange.Removed:
+            return
+        info = zeroconf.get_service_info(service_type, name, timeout=1000)
         if not info:
             return
         try:
             remote = identify(info.decoded_properties)
             url = origin(info.decoded_properties["url"])
             ip = urlsplit(url).hostname
-            if ip not in info.parsed_addresses():
-                return
-            source = 3 if ip in self.data.get("members", ()) else 0
-            if remote["key"] != self.data["key"]:
-                self.data["discovered"][remote["key"]] = dict(
-                    **remote,
+            if ip in info.parsed_addresses() and remote["key"] != data["key"]:
+                source = 3 if ip in data.get("members", ()) else 0
+                data["discovered"][remote["key"]] = dict(
+                    remote,
                     url=url,
                     source=source,
                     state="available",
@@ -113,19 +111,8 @@ class Listener(ServiceListener):
         except ERRORS:
             return
 
-    update_service = add_service
-
-    def remove_service(self, zc, type_, name):
-        pass
-
-
-def browse(data):
-    # LAN replies arrive asynchronously. Give the initial multicast query
-    # time to finish even when the WAN resolver answers immediately.
-    data["discovered"] = {}
-    local = data.get("local", False)
-    with Zeroconf(interfaces=["127.0.0.1"]) if local else Zeroconf() as zc:
-        browser = ServiceBrowser(zc, SERVICE, Listener(data))
+    with multicast(data) as zc:
+        browser = ServiceBrowser(zc, SERVICE, handlers=[found])
         started = time.monotonic()
         try:
             for item in dnssd.browse():
@@ -138,7 +125,9 @@ def browse(data):
             stop.wait(max(0, 1 - (time.monotonic() - started)))
             browser.cancel()
     caches["progress"].set(
-        "peers:browse", (data["discovered"], data["directoryAvailable"]), 60
+        "peers:browse",
+        (data["discovered"], data["directoryAvailable"]),
+        60,
     )
 
 
@@ -152,16 +141,15 @@ def resolve(data, peer):
     if hosts:
         try:
             for url in dnssd.resolve(
-                name + "." + dnssd.SERVICE.to_text(), dnssd.authority()
+                name + "." + dnssd.SERVICE.to_text(),
+                dnssd.authority(),
             ):
                 if urlsplit(url).hostname in hosts:
                     yield url
         except (OSError, dns.exception.DNSException):
             pass
     if data.get("local") or data.get("members"):
-        with (
-            Zeroconf(interfaces=["127.0.0.1"]) if data.get("local") else Zeroconf()
-        ) as zc:
+        with multicast(data) as zc:
             info = zc.get_service_info(SERVICE, name + "." + SERVICE, timeout=1500)
             if info and info.decoded_properties.get("key") == peer.pk.hex:
                 for ip in info.parsed_addresses():
@@ -171,49 +159,49 @@ def resolve(data, peer):
                         yield f"http://{'[' + ip + ']' if ':' in ip else ip}:{info.port}"
 
 
-def main(directory, bind, base):
+def main(bind, base):
     django.setup()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
-    local = bind.rsplit(":", 1)[0].strip("[]") in ("127.0.0.1", "localhost", "::1")
-    announced = []
+    address, port = bind.rsplit(":", 1)
+    local = address.strip("[]") in ("127.0.0.1", "localhost", "::1")
+    cache = caches["progress"]
     published = previous = None
-    try:
-        while not stop.is_set():
-            enabled = settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]
-            addresses, lan, public = interfaces(bind, base)
-            data = identity()
-            # This compares only local settings and interfaces. An unchanged
-            # server never sends an UPDATE or queries other ArchiveBox hosts.
-            current = enabled, data, addresses
-            if current != previous:
+    with ExitStack() as announced:
+        try:
+            while not stop.is_set():
+                enabled = settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]
+                addresses, lan, public = interfaces(bind, base)
+                data = identity()
+                # Compare only local settings and interfaces. An unchanged
+                # server never sends UPDATE or queries other ArchiveBox hosts.
+                current = enabled, data, addresses
+                if current == previous:
+                    stop.wait(4)
+                    continue
                 previous = current
-                for zc in announced:
-                    zc.close()
-                announced.clear()
+                announced.close()
                 tail, members = tailnet.status(addresses) if enabled else ("", set())
                 advertise_lan, internet, advertise_tail = data["advertise"]
                 details = profile(data)
                 name = dnssd.service_name(data["id"], data["key"])
-                if enabled:
-                    for urls in (
-                        lan if advertise_lan else [],
-                        [tail] if tail and advertise_tail else [],
-                    ):
-                        if not urls:
-                            continue
-                        ips = [str(urlsplit(u).hostname) for u in urls]
-                        zc = Zeroconf(interfaces=ips)
-                        announced.append(zc)
-                        zc.register_service(
-                            ServiceInfo(
-                                SERVICE,
-                                name + "." + SERVICE,
-                                server=name + ".local.",
-                                port=int(bind.rsplit(":", 1)[1]),
-                                parsed_addresses=ips,
-                                properties=dict(details, url=urls[0]),
-                            )
-                        )
+                # Separate records keep tailnet addresses off the LAN.
+                for urls in (
+                    lan if advertise_lan else [],
+                    [tail] if tail and advertise_tail else [],
+                ):
+                    if not enabled or not urls:
+                        continue
+                    ips = [str(urlsplit(u).hostname) for u in urls]
+                    zc = announced.enter_context(Zeroconf(interfaces=ips))
+                    info = ServiceInfo(
+                        SERVICE,
+                        name + "." + SERVICE,
+                        server=name + ".local.",
+                        port=int(port),
+                        parsed_addresses=ips,
+                        properties=dict(details, url=urls[0]),
+                    )
+                    zc.register_service(info)
                 wanted = (details, public) if enabled and internet and public else None
                 error = ""
                 try:
@@ -227,28 +215,23 @@ def main(directory, bind, base):
                     logging.exception("DNS UPDATE failed")
                     error = "Could not update internet advertising."
                 if enabled:
-                    caches["progress"].set(
-                        "peers:discovery",
-                        dict(
-                            addresses=addresses,
-                            members=list(members),
-                            local=local,
-                            public=public,
-                            lanUrl=lan[0] if lan else "",
-                            tailnetUrl=tail,
-                            error=error,
-                        ),
-                        None,
+                    status = dict(
+                        addresses=addresses,
+                        members=list(members),
+                        local=local,
+                        public=public,
+                        lanUrl=lan[0] if lan else "",
+                        tailnetUrl=tail,
+                        error=error,
                     )
+                    cache.set("peers:discovery", status, None)
                 else:
-                    caches["progress"].delete_many(["peers:discovery", "peers:browse"])
-            stop.wait(4)
-    finally:
-        for zc in announced:
-            zc.close()
-        caches["progress"].delete_many(["peers:discovery", "peers:browse"])
-        if published:
-            dnssd.publish(*published, remove=True)
+                    cache.delete_many(["peers:discovery", "peers:browse"])
+                stop.wait(4)
+        finally:
+            cache.delete_many(["peers:discovery", "peers:browse"])
+            if published:
+                dnssd.publish(*published, remove=True)
 
 
 if __name__ == "__main__":

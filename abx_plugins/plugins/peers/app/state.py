@@ -3,12 +3,11 @@
 import random
 import re
 import time
-from contextlib import contextmanager
-from typing import Any
 from importlib.metadata import PackageNotFoundError, version
-from django.core.cache import caches
+from typing import Any
 
 from django.apps import apps
+from django.core.cache import caches
 
 try:
     VERSION = "v" + version("archivebox")
@@ -19,12 +18,11 @@ HEX = re.compile("[0-9a-f]{32}")
 
 
 def hostname(name):
-    if not isinstance(name, str) or len(name) > 253:
-        raise ValueError("Enter a valid hostname.")
-    name = name.lower()
-    if name and not all(LABEL.fullmatch(label) for label in name.split(".")):
-        raise ValueError("Enter a valid hostname.")
-    return name
+    if isinstance(name, str) and len(name) <= 253:
+        name = name.lower()
+        if not name or all(LABEL.fullmatch(part) for part in name.split(".")):
+            return name
+    raise ValueError("Enter a valid hostname.")
 
 
 def identity() -> dict[str, Any]:
@@ -32,9 +30,8 @@ def identity() -> dict[str, Any]:
     machine = apps.get_model("machine.Machine").current_readonly(
         fields=["id", "config"],
     )
-    key = machine.pk.hex
+    key, config = machine.pk.hex, machine.config or {}
     rng = random.Random(key)
-    config = machine.config or {}
     adjective = rng.choice(
         "quiet bright silver amber soft blue coral snowy small calm green sunny swift misty rosy hazel".split(),
     )
@@ -51,15 +48,11 @@ def identity() -> dict[str, Any]:
 METHODS = ("PEERS_LAN", "PEERS_INTERNET", "PEERS_TAILNET")
 
 
-@contextmanager
-def state(directory):
-    data = caches["progress"].get("peers:discovery", {})
-    peers, available = caches["progress"].get("peers:browse", ({}, None))
-    yield dict(
-        {"addresses": []} | data | identity(),
-        discovered=peers,
-        directoryAvailable=available,
-    )
+def state():
+    cache = caches["progress"]
+    peers, available = cache.get("peers:browse", ({}, None))
+    data = cache.get("peers:discovery", {"addresses": []})
+    return dict(data, **identity(), discovered=peers, directoryAvailable=available)
 
 
 def profile(data):
@@ -87,47 +80,41 @@ def listing(data):
     from .models import Peer
     from .protocol import message
 
-    saved = {}
-    for entry in Peer.objects.select_related("folder"):
-        key = entry.pk.hex
-        row: dict[str, Any] = dict(key=key, id=entry.name, state=entry.status)
-        row["version"] = entry.version
-        row["source"] = data["discovered"].get(key, {}).get("source", 2)
-        row["remote"] = caches["progress"].get("offer:" + key)
-        if entry.status != "incoming":
-            row.update(message(data, entry)["offer"])
-        if entry.status == "connected":
-            row["urls"] = entry.addresses
-            row["timings"] = caches["progress"].get("latency:" + key)
-            if entry.last_seen:
-                row["lastSeen"] = entry.last_seen.timestamp()
-        saved[key] = row
-    peers = []
-    for key, peer in (data["discovered"] | saved).items():
-        row = {k: v for k, v in peer.items() if k not in ("session", "seen", "expires")}
-        row["color"] = ("teal", "violet", "ochre", "sky", "rose")[int(key[-2:], 16) % 5]
-        if peer["state"] == "connected":
-            # Silence between user actions is not evidence of an outage.
-            # Only show Offline after an explicit check failed on every route.
-            timings = peer.get("timings")
-            if timings is not None:
-                row["online"] = bool(timings)
-            elif (
-                key in data["discovered"] or time.time() - peer.get("lastSeen", 0) < 35
+    cache = caches["progress"]
+    rows = data["discovered"].copy()
+    for peer in Peer.objects.select_related("folder"):
+        key = peer.pk.hex
+        source = rows.get(key, {}).get("source", 2)
+        row = dict(
+            key=key,
+            id=peer.name,
+            state=peer.status,
+            source=source,
+            version=peer.version,
+            remote=cache.get("offer:" + key),
+        )
+        if peer.status != "incoming":
+            row.update(message(data, peer)["offer"])
+        if peer.status == "connected":
+            # Only an explicit measurement can establish that every route failed.
+            times = cache.get("latency:" + key)
+            row.update(urls=peer.addresses, timings=times)
+            if times is not None:
+                row["online"] = bool(times)
+            elif key in rows or (
+                peer.last_seen and time.time() - peer.last_seen.timestamp() < 35
             ):
                 row["online"] = True
-        peers.append(row)
-    return {
+        rows[key] = row
+    colors = ("teal", "violet", "ochre", "sky", "rose")
+    for key, row in rows.items():
+        row["color"] = colors[int(key[-2:], 16) % len(colors)]
+    return dict(
         **profile(data),
-        "peers": peers,
-        "name": data["id"],
-        "advertise": data["advertise"],
-        "advertiseUrls": [
-            data.get("lanUrl", ""),
-            data.get("public", ""),
-            data.get("tailnetUrl", ""),
-        ],
-        "addresses": data["addresses"],
-        "error": data.get("error", ""),
-        "directoryAvailable": data.get("directoryAvailable"),
-    }
+        peers=list(rows.values()),
+        advertise=data["advertise"],
+        advertiseUrls=[data.get(k, "") for k in ("lanUrl", "public", "tailnetUrl")],
+        addresses=data["addresses"],
+        error=data.get("error", ""),
+        directoryAvailable=data["directoryAvailable"],
+    )

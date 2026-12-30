@@ -2,18 +2,17 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
-from django.conf import settings
 from django.utils import timezone
 
 
 def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
+    from .models import Peer
     from .protocol import ERRORS, credential_url, routes
     from .state import state
-    from .models import Peer
     from .transport import fetch
 
-    with state(settings.ARCHIVEBOX_HOST.request_config()["DATA_DIR"]) as data:
-        connections = list(Peer.objects.filter(status="connected"))
+    data = state()
+    connections = list(Peer.objects.filter(status="connected"))
     if not connections:
         return
 
@@ -50,7 +49,9 @@ def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
             if url != peer.addresses[0]:
                 # A concurrent edit or disconnect wins over this search.
                 Peer.objects.filter(
-                    pk=peer.pk, status="connected", addresses=peer.addresses
+                    pk=peer.pk,
+                    status="connected",
+                    addresses=peer.addresses,
                 ).update(
                     addresses=[url, *(u for u in peer.addresses if u != url)],
                     last_seen=timezone.now(),

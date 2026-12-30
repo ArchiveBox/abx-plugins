@@ -1,106 +1,25 @@
 ;(() => {
-  const root = document.getElementById('peers')
-  const initial = JSON.parse(document.getElementById('peer-data').textContent)
-  const isSuperuser = root.dataset.edit === 'true'
-  const mine = initial.id,
-    localVersion = initial.version
-  let directoryAvailable,
-    peers = [],
-    localAddresses = [],
+  const $ = (id) => document.getElementById(id)
+  const root = $('peers'),
+    modal = $('modal'),
+    editable = root.dataset.edit === 'true'
+  const initial = JSON.parse($('peer-data').textContent)
+  const mine = initial.id
+  let peers,
     selected,
-    revision = 0
-  const switches = Array.from(root.querySelectorAll('[data-action=advertise]'))
-  const notice = document.createElement('p')
-  notice.id = 'notice'
-  notice.setAttribute('role', 'alert')
-  root.querySelector('aside .section').append(notice)
-  function render(data) {
-    directoryAvailable = data.directoryAvailable
-    peers = data.peers
-    for (const p of peers) {
-      p.received = p.remote?.count
-      p.offered = p.remote?.share
-      p.offeredQuery = p.remote?.query
-      p.addresses = (p.urls || []).map(url => ['', url, p.timings?.[url]])
-      p.lastAddress = p.addresses[0] || ['', '', null]
-    }
-    localAddresses = data.addresses
-    // The guide covers the whole row so disabled controls work with touch
-    // and keyboard navigation, including when the tailnet disappears mid-session.
-    root.querySelector('#tailnet a').hidden = Boolean(data.advertiseUrls[2])
-    for (const el of switches) {
-      const index = Number(el.dataset.index)
-      const url = data.advertiseUrls[index]
-      const unavailable = index === 2 && !url
-      el.disabled = unavailable || !isSuperuser
-      el.setAttribute('aria-checked', !unavailable && data.advertise[index])
-      const copy = el.closest('.block').querySelector('.advertiseUrl')
-      copy.hidden = !data.advertise[index] || !url
-      copy.title = copy.hidden ? '' : url
-      copy.firstElementChild.textContent = copy.title
-      if (el.parentElement.classList.contains('restricted')) el.parentElement.tabIndex = unavailable ? -1 : 0
-    }
-    notice.textContent = data.error
-    notice.hidden = !data.error
-    refreshAvailable()
-    peers
-      .filter((p) => p.state === 'connected')
-      .forEach((p) => {
-        updatePeerAddress(p)
-        if (selected?.key === p.key && modal.open) showAddresses(p)
-      })
-  }
-  async function api(params, measure) {
-    const generation = ++revision
-    const response = await fetch(
-      params ? './' : measure ? '?data=1&measure=' + encodeURIComponent(measure) : '?data=1',
-      params
-        ? {
-            method: 'POST',
-            body: new URLSearchParams(params),
-            headers: { 'X-CSRFToken': root.querySelector('[name=csrfmiddlewaretoken]').value },
-          }
-        : {}
-    )
-    if (!response.headers.get('Content-Type')?.includes('application/json'))
-      throw Error('Refresh the page and try again.')
-    const data = await response.json()
-    if (!response.ok) throw Error(data.error)
-    if (data.remote) return data.remote
-    if (generation === revision) render(data)
-  }
-  function showError(error) {
-    if (!modal.open) {
-      notify(error.message)
-      return
-    }
-    let warning = modal.querySelector('.requestError')
-    if (!warning) {
-      warning = document.createElement('p')
-      warning.className = 'error requestError'
-      warning.setAttribute('role', 'alert')
-      modal.querySelector('.modalBody').prepend(warning)
-    }
-    warning.textContent = error.message
-  }
-  const paths = {
-    tailscale:
-      '<g fill="currentColor" stroke="none">' +
-      [4, 12, 20]
-        .flatMap((y) =>
-          [4, 12, 20].map(
-            (x) =>
-              '<circle cx="' +
-              x +
-              '" cy="' +
-              y +
-              '" r="3" opacity="' +
-              (y === 12 || (x === 12 && y === 20) ? 1 : 0.32) +
-              '"/>'
-          )
+    revision = 0,
+    lastRows,
+    toastTimer,
+    tipTimer,
+    tipTarget
+  const icons = {
+    tailscale: `<g fill="currentColor" stroke="none">${[4, 12, 20]
+      .flatMap((y) =>
+        [4, 12, 20].map(
+          (x) => `<circle cx="${x}" cy="${y}" r="3" opacity="${y === 12 || (x === 12 && y === 20) ? 1 : 0.32}"/>`
         )
-        .join('') +
-      '</g>',
+      )
+      .join('')}</g>`,
     inbox: '<path d="M4 5h16l2 9v5H2v-5zM2 14h6l2 2h4l2-2h6M12 2v9m-3-3 3 3 3-3"/>',
     unlink: '<path d="m9.5 14.5 5-5M7 10l-3 3a5 5 0 0 0 7 7l3-3M10 7l3-3a5 5 0 0 1 7 7l-3 3M3 3l18 18"/>',
     shareArrow: '<path d="M3 12h18m-7-7 7 7-7 7"/>',
@@ -121,782 +40,448 @@
       '<path d="M21.5 12a9.5 9.5 0 1 1-9.5-9.5M17.5 12A5.5 5.5 0 1 1 12 6.5M12 12l8-8"/><circle cx="12" cy="12" r="1"/>',
     send: '<path d="M21 3 3 10l7 3 3 8ZM10 13 21 3"/>',
   }
-  const icon = (name, cls = '') =>
-    '<svg aria-hidden="true" class="' + cls + '" viewBox="0 0 24 24">' + paths[name] + '</svg>'
-  const $ = (id) => document.getElementById(id),
-    modal = $('modal')
-  root.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.dataset.i, el.dataset.i)))
-  const esc = (s) =>
-    String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-  const viewActions = new Set(['edit', 'review', 'copy', 'close'])
-  const permissionTip = document.createElement('div')
-  permissionTip.id = 'permissionTip'
-  permissionTip.setAttribute('role', 'tooltip')
-  permissionTip.innerHTML = icon('lock') + '<span>Ask a superuser to make changes.</span>'
-  permissionTip.hidden = true
-  root.append(permissionTip)
-
-  function hidePermissionTip() {
-    permissionTip.hidden = true
+  const icon = (name) => `<svg aria-hidden="true" viewBox="0 0 24 24">${icons[name]}</svg>`
+  const esc = (value) =>
+    String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
+  const count = (n) => n.toLocaleString() + (n === 1 ? ' snapshot' : ' snapshots')
+  const source = ['On the local network', 'Across the internet', 'Server URL', 'On your tailnet']
+  const labels = { incoming: 'Wants to connect', sent: 'Request sent', connected: 'Connected', available: 'Available' }
+  const button = (action, text, style = '') => `<button data-action="${action}" class="${style}">${text}</button>`
+  const identity = (p, description) => `<div class="identity">
+    <div class="avatar ${p.color}">${icon('server')}</div><div><div class="name">${esc(p.id)}</div>
+    <div class="sub"><span class="version">${esc(p.version)}</span><span>${description}</span></div></div></div>`
+  function total(n, outgoing) {
+    if (n == null) return '—'
+    const label = (outgoing ? 'You share ' : 'They share ') + count(n)
+    return `<span class="peerTotal" title="${label}" aria-label="${label}">${icon('shareArrow')}
+      <b>${n.toLocaleString()}</b><span>${outgoing ? 'shared' : 'received'}</span></span>`
   }
-  function showPermissionTip(target) {
-    hideAddressTip()
-    // Native dialogs occupy their own top layer. Keep the hint inside that layer.
-    const container = target.closest('dialog') || root
-    if (permissionTip.parentElement !== container) container.append(permissionTip)
-    permissionTip.hidden = false
-    const box = target.getBoundingClientRect()
-    const bounds = container === modal ? modal.getBoundingClientRect() : { left: 0, right: innerWidth, top: 0 }
-    permissionTip.style.maxWidth = bounds.right - bounds.left - 20 + 'px'
-    const center = box.left + box.width / 2
-    const width = permissionTip.offsetWidth
-    const left = Math.max(bounds.left + 10, Math.min(bounds.right - width - 10, center - width / 2))
-    const above = box.top - permissionTip.offsetHeight - 9
-    const below = above < bounds.top + 8
-    permissionTip.classList.toggle('below', below)
-    permissionTip.style.left = left + 'px'
-    permissionTip.style.top = (below ? box.bottom + 9 : above) + 'px'
-    permissionTip.style.setProperty('--pointer', Math.max(13, Math.min(width - 13, center - left)) + 'px')
+  function row(p) {
+    const [symbol, controls] = {
+      incoming: ['inbox', button('decline', 'Decline') + button('review', 'Review', 'primary')],
+      sent: ['send', button('cancel', 'Cancel')],
+      connected: [
+        '',
+        button('edit', editable ? 'Manage' : 'View') +
+          `<button data-action="disconnect" aria-label="Disconnect ${esc(p.id)}" title="Disconnect">${icon('unlink')}</button>`,
+      ],
+      available: ['radar', button('ask', 'Connect')],
+    }[p.state]
+    const status = p.online == null ? '' : `<i class="dot" title="${p.online ? 'Online' : 'Offline'}"></i>`
+    const offline = p.online === false
+    return `<tr class="peer ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}">
+      <td>${identity(p, symbol ? source[p.source] : '<button class="peerAddress"></button>')}</td>
+      <td class="status"><span class="flex">${symbol ? icon(symbol) : status}${labels[p.state]}</span>${offline ? '<small>Offline</small>' : ''}</td>
+      <td class="shared">${total(p.count, true)}</td><td class="received">${total(p.remote?.count, false)}</td>
+      <td class="as">${p.count == null ? '—' : `<span>${esc(mine)}</span>`}</td><td class="controls"><div>${controls}</div></td></tr>`
+  }
+  const latency = (ms) => (ms == null ? '' : `<span class="latency">${ms} ms</span>`)
+  function addresses(p, hint = '') {
+    const items = p.urls ? p.urls.map((url) => ['', url]) : peers.addresses
+    return (
+      `<h3>Addresses<span>${hint || (p.online === false ? 'Offline' : '')}</span></h3><ul>` +
+      items
+        .map(([name, url], i) => {
+          const active = !i && p.online
+          return `<li class="${active ? 'current' : ''}">${active ? '<i class="dot" title="In use" role="img" aria-label="In use"></i>' : ''}
+        <span class="addressURL">${esc(url)}</span><span class="interface">${esc(name)}</span>${latency(p.timings?.[url])}</li>`
+        })
+        .join('') +
+      '</ul>'
+    )
   }
 
-  // Disabled controls don't consistently receive pointer or focus events. Put the
-  // explanation on their surrounding element so keyboard and touch users get it too.
-  function restrictChanges(root) {
-    if (isSuperuser) return
-    for (const control of root.querySelectorAll(
-      'button[data-action],.localName button,.localName input,#sharing input'
-    )) {
-      if (viewActions.has(control.dataset.action) || control.disabled) continue
-      control.disabled = true
-      if (control.hidden) continue
-      control.removeAttribute('title')
-      const target = control.closest('.shareChoice') || document.createElement('span')
-      if (!target.parentNode) {
-        control.replaceWith(target)
-        target.append(control)
+  // One tooltip follows the active control, including inside a native dialog's top layer.
+  const tip = $('peerAddressTip')
+  function hideTip() {
+    tipTarget?.removeAttribute('aria-describedby')
+    tipTarget = null
+    tip.hidden = true
+    root.append(tip)
+  }
+  const forRow = (el) => peers.peers.find((p) => p.key === el.closest('tr')?.dataset.id)
+  function showTip(el) {
+    clearTimeout(tipTimer)
+    hideTip()
+    tipTarget = el
+    const permission = el.classList.contains('restricted'),
+      p = forRow(el)
+    tip.className = permission ? 'permission' : 'addresses'
+    tip.innerHTML = permission
+      ? icon('lock') + 'Ask a superuser to make changes.'
+      : addresses(p, 'Discovered ' + (p.source === 2 ? 'via server URL' : source[p.source].toLowerCase()))
+    el.setAttribute('aria-describedby', tip.id)
+    if (modal.contains(el)) modal.append(tip)
+    tip.hidden = false
+    const box = el.getBoundingClientRect(),
+      center = box.left + box.width / 2
+    const x = Math.max(
+      12,
+      Math.min(innerWidth - tip.offsetWidth - 12, permission ? center - tip.offsetWidth / 2 : box.left - 18)
+    )
+    const y = (el.closest('.identity') || el).getBoundingClientRect().top - tip.offsetHeight - 11
+    tip.classList.toggle('below', y < 10)
+    tip.style.left = x + 'px'
+    tip.style.top = (y < 10 ? box.bottom + 10 : y) + 'px'
+    tip.style.setProperty('--pointer', center - x + 'px')
+  }
+  // Disabled inputs cannot receive focus, so use the enclosing label or wrapper.
+  function bind(container) {
+    if (!editable)
+      for (const control of container.querySelectorAll('button[data-action], .localName input, #sharing input')) {
+        if (['edit', 'review', 'copy', 'close'].includes(control.dataset.action) || control.hidden || control.disabled)
+          continue
+        control.disabled = true
+        const target = control.closest('.shareChoice') || document.createElement('span')
+        if (!target.parentNode) {
+          control.replaceWith(target)
+          target.append(control)
+        }
+        target.classList.add('restricted')
+        target.tabIndex = 0
+        target.setAttribute('aria-disabled', 'true')
+        target.setAttribute('aria-label', control.ariaLabel || target.innerText.trim())
       }
-      control.setAttribute('aria-describedby', permissionTip.id)
-      if (target.classList.contains('restricted')) continue
-      target.classList.add('restricted')
-      target.tabIndex = 0
-      target.setAttribute('aria-disabled', 'true')
-      target.setAttribute('aria-describedby', permissionTip.id)
-      target.setAttribute('aria-label', control.getAttribute('aria-label') || target.innerText.trim())
-      target.onpointerenter = target.onfocus = () => showPermissionTip(target)
-      target.onpointerleave = target.onblur = hidePermissionTip
-      target.onclick = (e) => {
+    for (const el of container.querySelectorAll('.restricted,.peerAddress')) {
+      el.onpointerenter = (e) => e.pointerType !== 'touch' && showTip(el)
+      el.onpointerleave = () => {
+        if (!el.matches(':focus-visible')) tipTimer = setTimeout(hideTip, 220)
+      }
+      el.onfocus = () => el.matches(':focus-visible') && showTip(el)
+      el.onblur = hideTip
+      el.onclick = (e) => {
         e.preventDefault()
-        e.stopPropagation()
-        showPermissionTip(target)
+        tipTarget === el ? hideTip() : showTip(el)
       }
     }
   }
-  if (!isSuperuser) {
-    document.addEventListener('pointerdown', (e) => {
-      if (!e.target.closest('.restricted')) hidePermissionTip()
-    })
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !permissionTip.hidden) {
-        e.preventDefault()
-        hidePermissionTip()
-      }
-    })
-    document.addEventListener('scroll', hidePermissionTip, true)
-    window.addEventListener('resize', hidePermissionTip)
-    modal.addEventListener('close', () => {
-      hidePermissionTip()
-      root.append(permissionTip)
-    })
-  }
-
-  $('myVersion').textContent = 'ArchiveBox ' + localVersion
-  for (const el of switches) {
-    const label = el.closest('.block').querySelector('.grow')
-    const copy = document.createElement('button')
-    copy.className = 'plain advertiseUrl'
-    copy.dataset.action = 'copy'
-    copy.setAttribute('aria-label', 'Copy server URL ' + label.textContent.trim().toLowerCase())
-    copy.innerHTML = '<span></span>' + icon('copy')
-    label.append(copy)
-  }
-  const copyId = $('serverId').querySelector('button')
-  nameEditor($('myId'), 'Edit server name', mine, (value) => {
-    if (value !== mine) api({ action: 'rename', name: value })
-      .then(() => location.reload())
-      .catch((error) => {
-        $('myId').textContent = mine
-        showError(error)
-      })
+  tip.onpointerenter = () => clearTimeout(tipTimer)
+  tip.onpointerleave = hideTip
+  document.addEventListener('pointerdown', (e) => {
+    if (!tipTarget?.contains(e.target) && !tip.contains(e.target)) hideTip()
   })
-  $('myId').parentNode.append(copyId)
-  restrictChanges($('overview'))
-  let timer
-  const label = (p) => esc(p.id)
-  const source = (p) => ['On the local network', 'Across the internet', 'Server URL', 'On your tailnet'][p.source]
-  const action = (key, title, style = '', p) =>
-    '<button class="' + style + '" data-action="' + key + '" data-id="' + (p?.key || '') + '">' + title + '</button>'
-  const identity = (p, info = source(p)) =>
-    '<div class="identity"><div class="avatar ' +
-    p.color +
-    '">' +
-    icon('server') +
-    '</div><div><div class="name">' +
-    label(p) +
-    '</div><div class="sub">' +
-    (p.version ? '<span class="version">' + esc(p.version) + '</span>' : '') +
-    '<span>' +
-    info +
-    '</span></div></div></div>'
-  const statusOrder = ['incoming', 'sent', 'connected', 'available']
-  const statusLabels = {
-    incoming: 'Wants to connect',
-    sent: 'Request sent',
-    connected: 'Connected',
-    available: 'Available',
-  }
-  function peerTotal(n, outgoing) {
-    // An unanswered request is different from an explicit choice to share zero snapshots.
-    if (n == null) return '<span class="unknown">—</span>'
-    const direction = outgoing ? 'You share' : 'They share'
-    const description = direction + ' ' + snapshotCount(n)
-    return (
-      '<span class="peerTotal ' +
-      (outgoing ? 'out' : 'in') +
-      '" title="' +
-      description +
-      '" aria-label="' +
-      description +
-      '">' +
-      icon('shareArrow') +
-      '<b>' +
-      n.toLocaleString() +
-      '</b><span class="shortLabel">' +
-      (outgoing ? 'shared' : 'received') +
-      '</span></span>'
-    )
-  }
-  function peerRow(p) {
-    const connected = p.state === 'connected',
-      outgoing = connected || p.state === 'sent',
-      incoming = connected || p.state === 'incoming'
-    const status = statusLabels[p.state]
-    const info = connected ? '<button class="peerAddress" type="button"></button>' : source(p)
-    let controls, indicator
-    switch (p.state) {
-      case 'incoming':
-        indicator = icon('inbox')
-        controls = action('decline', 'Decline', '', p) + action('review', 'Review', 'primary', p)
-        break
-      case 'sent':
-        indicator = icon('send')
-        controls = action('cancel', 'Cancel', '', p)
-        break
-      case 'connected':
-        indicator = p.online == null ? '' : '<i class="dot" title="' + (p.online ? 'Online' : 'Offline') + '"></i>'
-        controls =
-          action('edit', isSuperuser ? 'Manage' : 'View', '', p) +
-          '<button data-action="disconnect" data-id="' +
-          p.key +
-          '" aria-label="Disconnect ' +
-          label(p) +
-          '" title="Disconnect">' +
-          icon('unlink') +
-          '</button>'
-        break
-      case 'available':
-        indicator = icon('radar')
-        controls = action('ask', 'Connect', '', p)
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && tipTarget) {
+      e.preventDefault()
+      hideTip()
     }
-    return (
-      '<tr class="peer ' +
-      p.state +
-      (connected && p.online === false ? ' offline' : '') +
-      '" data-id="' +
-      p.key +
-      '">' +
-      '<td>' +
-      identity(p, info) +
-      '</td>' +
-      '<td class="status"><span class="flex">' +
-      indicator +
-      status +
-      '</span>' +
-      (connected && p.online === false ? '<small>Offline</small>' : '') +
-      '</td>' +
-      '<td class="shared">' +
-      peerTotal(outgoing ? p.count || 0 : null, true) +
-      '</td>' +
-      '<td class="received">' +
-      peerTotal(incoming ? p.received : null, false) +
-      '</td>' +
-      '<td class="as">' +
-      (outgoing ? '<span class="shownAs">' + esc(mine) + '</span>' : '<span class="unknown">—</span>') +
-      '</td>' +
-      '<td class="controls"><div>' +
-      controls +
-      '</div></td></tr>'
-    )
-  }
-  function refreshAvailable() {
-    const visible = peers.slice()
+  })
+  window.addEventListener('resize', hideTip)
+  window.addEventListener('scroll', hideTip, true)
 
-    const direction = $('statusHeading').getAttribute('aria-sort') === 'ascending' ? 1 : -1
-    visible.sort((a, b) => direction * (statusOrder.indexOf(a.state) - statusOrder.indexOf(b.state)))
-    const list = $('peerRows')
+  function render(data) {
+    peers = data
+    $('notice').textContent = data.error
+    $('tailnet').querySelector('a').hidden = !!data.advertiseUrls[2]
+    for (const toggle of root.querySelectorAll('.toggle')) {
+      const i = +toggle.dataset.index,
+        url = data.advertiseUrls[i],
+        unavailable = i === 2 && !url
+      toggle.disabled = !editable || unavailable
+      toggle.ariaChecked = String(!unavailable && data.advertise[i])
+      if (toggle.parentElement.classList.contains('restricted')) toggle.parentElement.tabIndex = unavailable ? -1 : 0
+      const copy = toggle.closest('.block').querySelector('.advertiseUrl')
+      copy.hidden = !url || !data.advertise[i]
+      copy.firstElementChild.textContent = copy.title = url || ''
+    }
+    const order = (p) => Object.keys(labels).indexOf(p.state)
+    const direction = $('statusHeading').ariaSort === 'descending' ? -1 : 1
     const empty =
-      directoryAvailable == null
+      data.directoryAvailable == null
         ? 'Discovering peers…'
-        : directoryAvailable
-        ? 'No peers found.'
-        : 'Unable to fetch peer server list via mDNS, is the internet disconnected?'
-    const rows = visible.map(peerRow).join('') || '<tr><td colspan="6" class="empty">' + empty + '</td></tr>'
-    // Leave focus and in-progress button clicks intact when discovery finishes.
+        : data.directoryAvailable
+          ? 'No peers found.'
+          : 'Unable to fetch peer server list via mDNS, is the internet disconnected?'
+    const rows =
+      data.peers
+        .sort((a, b) => direction * (order(a) - order(b)))
+        .map(row)
+        .join('') || `<tr><td colspan="6" class="empty">${empty}</td></tr>`
+    // Updating latency should not destroy keyboard focus or close the open tooltip.
     if (rows !== lastRows) {
-      hideAddressTip()
-      list.innerHTML = rows
-      restrictChanges(list)
-      list.querySelectorAll('.peerAddress').forEach(bindAddressTip)
-      visible.filter((p) => p.state === 'connected').forEach(updatePeerAddress)
-      lastRows = rows
+      hideTip()
+      $('peerRows').innerHTML = lastRows = rows
+      bind($('peerRows'))
+    }
+    for (const el of root.querySelectorAll('.peerAddress')) {
+      const p = forRow(el),
+        url = p.urls[0]
+      el.hidden = !url
+      el.innerHTML = `<span class="addressText">${esc(url)}</span>${latency(p.timings?.[url])}`
+      if (el === tipTarget) showTip(el)
+      if (selected?.key === p.key && modal.querySelector('.remote .addresses'))
+        modal.querySelector('.remote .addresses').innerHTML = addresses(p)
     }
   }
-  let lastRows = ''
   $('sortStatus').onclick = () => {
     const column = $('statusHeading')
-    column.setAttribute('aria-sort', column.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending')
-    refreshAvailable()
+    column.ariaSort = column.ariaSort === 'ascending' ? 'descending' : 'ascending'
+    render(peers)
   }
 
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) api().catch(showError)
-  })
-  function openPanel(title, body, buttons = '') {
-    hidePermissionTip()
-    hideAddressTip()
-    $('toast').hidden = true
-    modal.innerHTML =
-      '<div class="modalHead"><h2 id="modal-title">' +
-      title +
-      '</h2><button class="plain" data-action="close" aria-label="Close">' +
-      icon('close') +
-      '</button></div><div class="modalBody">' +
-      body +
-      '</div>' +
-      (buttons ? '<footer>' + buttons + '</footer>' : '')
+  function notify(message) {
+    clearTimeout(toastTimer)
+    $('toast').textContent = message
+    toastTimer = setTimeout(() => ($('toast').textContent = ''), 2400)
+  }
+  async function api(params, measure) {
+    const id = ++revision
+    const post = {
+      method: 'POST',
+      body: new URLSearchParams(params),
+      headers: { 'X-CSRFToken': root.querySelector('[name=csrfmiddlewaretoken]').value },
+    }
+    const url = params ? './' : '?data=1' + (measure ? '&measure=' + measure : '')
+    const response = await fetch(url, params ? post : {})
+    if (!response.headers.get('Content-Type')?.includes('application/json'))
+      throw Error('Refresh the page and try again.')
+    const result = await response.json()
+    if (!response.ok) throw Error(result.error)
+    if (result.remote) return result.remote
+    if (id === revision) render(result)
+  }
+  function error(e) {
+    if (modal.open) $('requestError').textContent = e.message
+    else notify(e.message)
+  }
+  function panel(title, body, action, label, extra = '') {
+    hideTip()
+    $('toast').textContent = ''
+    modal.innerHTML = `<div class="modalHead"><h2 id="modal-title">${title}</h2>
+      <button class="plain" data-action="close" aria-label="Close">${icon('close')}</button></div>
+      <div class="modalBody"><p class="error" role="alert" id="requestError"></p>${body}</div>
+      <footer>${extra}<span class="grow"></span>${button('close', editable ? 'Cancel' : 'Close')}${button(action, label, 'primary')}</footer>`
     if (!modal.open) modal.showModal()
     modal.scrollTop = 0
   }
-  function notify(msg) {
-    clearTimeout(timer)
-    $('toast').textContent = msg
-    $('toast').hidden = false
-    timer = setTimeout(() => ($('toast').hidden = true), 2400)
+  const options = {
+    none: 'No data',
+    public: 'All Public snapshots',
+    specific: 'Specific snapshots',
+    all: 'All Public, Unlisted, and Private snapshots',
   }
-  function finish(msg) {
-    modal.close()
-    refreshAvailable()
-    notify(msg)
-  }
-  // The peer's choice is read-only. Neither approval nor editing our choice changes their offer.
-  const shareOptions = [
-    ['none', 'No data'],
-    ['public', 'All Public snapshots'],
-    ['specific', 'Specific snapshots'],
-    ['all', 'All Public, Unlisted, and Private snapshots'],
-  ]
-  const snapshotCount = (n) => n.toLocaleString() + (n === 1 ? ' snapshot' : ' snapshots')
-  function latency(ms) {
-    return ms == null ? '' : '<span class="latency">' + ms + ' ms</span>'
-  }
-  function addressList(items, active, offline) {
-    const rows = items.map(([network, url, ms]) => {
-      const current = url === active
-      const marker = current ? '<i class="activeAddress" title="In use" role="img" aria-label="In use"></i>' : ''
-      return (
-        '<li' +
-        (current ? ' class="current"' : '') +
-        '>' +
-        marker +
-        '<span class="addressURL">' +
-        esc(url) +
-        '</span><span class="interface">' +
-        esc(network) +
-        '</span>' +
-        latency(ms) +
-        '</li>'
-      )
-    })
-    return '<h3>Addresses' + (offline ? '<span>Offline</span>' : '') + '</h3><ul>' + rows.join('') + '</ul>'
-  }
-
-  // Keep the trigger in place while the mobile peer roams. Replacing the table
-  // would lose keyboard focus and close a tooltip that is still being read.
-  const addressTip = $('peerAddressTip')
-  let addressTrigger, tipTimer
-  function updatePeerAddress(p) {
-    const button = $('peerRows').querySelector('tr[data-id="' + p.key + '"] .peerAddress')
-    if (!button) return
-    const [, url, ms] = p.lastAddress
-    button.hidden = !url
-    button.innerHTML = '<span class="addressText">' + esc(url) + '</span>' + latency(ms)
-    if (button === addressTrigger) showAddressTip(button)
-  }
-  function showAddressTip(button) {
-    hidePermissionTip()
-    clearTimeout(tipTimer)
-    addressTrigger?.removeAttribute('aria-describedby')
-    addressTrigger = button
-    const p = peers.find((p) => p.key === button.closest('tr').dataset.id)
-    addressTip.innerHTML = addressList(p.addresses, p.online ? p.lastAddress[1] : null, p.online === false)
-    addressTip.querySelector('h3').innerHTML =
-      'Addresses<span>Discovered ' +
-      ['on the local network', 'across the internet', 'via server URL', 'on your tailnet'][p.source] +
-      '</span>'
-    addressTip.hidden = false
-    button.setAttribute('aria-describedby', addressTip.id)
-    // The table clips its rounded corners, so anchor outside it and flip near the top.
-    const rect = button.getBoundingClientRect()
-    const center = rect.left + rect.width / 2
-    const left = Math.max(12, Math.min(innerWidth - addressTip.offsetWidth - 12, rect.left - 18))
-    const above = button.closest('.identity').getBoundingClientRect().top - addressTip.offsetHeight - 11
-    addressTip.classList.toggle('below', above < 10)
-    addressTip.style.left = left + 'px'
-    addressTip.style.top = (above < 10 ? rect.bottom + 10 : above) + 'px'
-    addressTip.style.setProperty('--tip-x', center - left - 5 + 'px')
-  }
-  function hideAddressTip() {
-    clearTimeout(tipTimer)
-    addressTrigger?.removeAttribute('aria-describedby')
-    addressTrigger = null
-    addressTip.hidden = true
-    addressTip.replaceChildren()
-  }
-  function bindAddressTip(button) {
-    const hover = () => showAddressTip(button)
-    button.onpointerenter = (e) => {
-      if (e.pointerType !== 'touch') hover()
-    }
-    button.onpointerleave = () => {
-      if (button === addressTrigger && !button.matches(':focus-visible')) tipTimer = setTimeout(hideAddressTip, 220)
-    }
-    button.onfocus = () => {
-      if (button.matches(':focus-visible')) hover()
-    }
-    button.onblur = () => {
-      if (button === addressTrigger) hideAddressTip()
-    }
-    button.onclick = () => (button === addressTrigger ? hideAddressTip() : hover())
-  }
-  addressTip.onpointerenter = () => clearTimeout(tipTimer)
-  addressTip.onpointerleave = hideAddressTip
-  document.addEventListener('pointerdown', (e) => {
-    if (addressTrigger && !addressTip.contains(e.target) && !addressTrigger.contains(e.target)) hideAddressTip()
-  })
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && addressTrigger) hideAddressTip()
-  })
-  window.addEventListener('scroll', hideAddressTip, { passive: true })
-  window.addEventListener('resize', hideAddressTip)
-
-  function showAddresses(p) {
-    const exchange = modal.querySelector('.exchange')
-    if (!exchange || p.state !== 'connected') return
-    exchange.dataset.peer = p.id
-
-    const local = localAddresses.map(([name, url]) => [name, url, p.latencies?.[url]])
-    for (const side of ['local', 'remote']) {
-      const card = exchange.querySelector('.' + side)
-      let block = card.querySelector('.addresses')
-      if (!block) {
-        block = document.createElement('section')
-        block.className = 'addresses'
-        block.setAttribute('aria-live', 'polite')
-        block.setAttribute('aria-label', side === 'local' ? 'Your server' : p.id)
-        card.append(block)
-      }
-      block.innerHTML =
-        side === 'local'
-          ? addressList(local, p.online ? p.active : null, false)
-          : addressList(p.addresses, p.online ? p.lastAddress[1] : null, p.online === false)
-    }
-  }
-  function sharing(p, hasOffer) {
-    const warning =
-      '<span class="shareWarning">' +
-      icon('warning') +
-      '<span><strong>Warning: Includes private snapshots.</strong> Only use this option if you personally own both servers!</span></span>'
-    const choices = shareOptions
-      .map(
-        ([value, title]) =>
-          '<div class="shareChoice"><label><input type="radio" name="share" id="' +
-          value +
-          '" value="' +
-          value +
-          '" ' +
-          ((p.share || 'none') === value ? 'checked' : '') +
-          '><span>' +
-          title +
-          (value === 'all' ? warning : '') +
-          '</span></label>' +
-          (value === 'specific'
-            ? '<div id="scopeQuery" ' +
-              (p.share === 'specific' ? '' : 'hidden') +
-              '><p id="queryError" class="error" hidden>Enter a search to choose which snapshots to share.</p></div>'
-            : '') +
-          '</div>'
-      )
-      .join('')
-    const ours =
-      '<section class="serverCard local"><div class="cardHead">' +
-      identity({ id: mine, color: 'rose', version: localVersion }, 'Your server') +
-      '<output id="shareCount" class="shareCount" aria-live="polite" aria-atomic="true"></output></div><fieldset class="pick" id="sharing" aria-label="What you share with ' +
-      label(p) +
-      '">' +
-      choices +
-      '</fieldset></section>'
-    const count = hasOffer && p.received != null
-      ? '<span class="shareCount received">' + snapshotCount(p.received) + '</span>'
-      : '<span class="pending">' + icon('clock') + '</span>'
-    // Until the peer replies, every option is unchecked, including “No data”.
-    const offer = shareOptions
+  function card(p, local) {
+    const offer = local ? { share: p.share || 'none', count: p.count || 0 } : p.remote
+    const info = local ? 'Your server' : p.state === 'available' ? 'Will see what you share.' : 'Shared with you'
+    const server = local ? { ...initial, color: 'rose' } : p
+    const choices = Object.entries(options)
       .map(([value, title]) => {
-        const chosen = hasOffer && p.offered === value
-        const filter =
-          chosen && value === 'specific' && p.offeredQuery
-            ? '<span class="filter">' + icon('globe') + esc(p.offeredQuery) + '</span>'
+        const checked = offer?.share === value
+        const warning =
+          value === 'all' && local
+            ? `<span class="shareWarning">${icon('warning')}
+        <span><strong>Warning: Includes private snapshots.</strong> Only use this option if you personally own both servers!</span></span>`
             : ''
-        return (
-          '<label class="theirChoice' +
-          (chosen ? ' chosen' : '') +
-          '"><input type="radio" name="remoteShare" value="' +
-          value +
-          '" disabled ' +
-          (chosen ? 'checked' : '') +
-          '><span>' +
-          title +
-          filter +
-          '</span></label>'
-        )
+        const filter =
+          !local && checked && offer.query ? `<span class="filter">${icon('globe')}${esc(offer.query)}</span>` : ''
+        const field =
+          local && value === 'specific'
+            ? `<div id="scopeQuery" ${checked ? '' : 'hidden'}>
+        <p id="queryError" class="error" hidden>Enter a search to choose which snapshots to share.</p></div>`
+            : ''
+        return `<div class="shareChoice"><label><input type="radio" name="${local ? 'share' : 'remoteShare'}"
+        value="${value}" ${checked ? 'checked' : ''}><span>${title}${warning}${filter}</span></label>${field}</div>`
       })
       .join('')
-    const theirs =
-      '<section class="serverCard remote"><div class="cardHead">' +
-      identity(p, hasOffer ? 'Shared with you' : 'Will see what you share.') +
-      count +
-      '</div><fieldset class="pick" disabled aria-label="What ' +
-      label(p) +
-      ' shares with you">' +
-      offer +
-      '</fieldset></section>'
-    // Keep the requester first in both visual and reading order, including after approval.
-    const right = p.state === 'incoming'
-    const arrow = (cls) =>
-      '<svg class="' +
-      cls +
-      '" aria-hidden="true" viewBox="0 0 86 22" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M2 11H83M74 3l9 8-9 8"/></svg>'
-    const oursArrow = arrow('fromUs' + (right ? ' back' : ''))
-    const theirsArrow = hasOffer && p.offered && p.offered !== 'none' ? arrow('fromPeer' + (right ? '' : ' back')) : ''
-    const bridge =
-      '<div id="arrows" aria-hidden="true">' + (right ? theirsArrow + oursArrow : oursArrow + theirsArrow) + '</div>'
-    return '<div class="exchange">' + (right ? theirs + bridge + ours : ours + bridge + theirs) + '</div>'
+    const address =
+      p.state === 'connected'
+        ? `<section class="addresses" aria-label="${esc(local ? info : p.id)}" aria-live="polite">${addresses(local ? initial : p)}</section>`
+        : ''
+    const total = offer ? `<output class="shareCount" aria-live="polite">${count(offer.count)}</output>` : icon('clock')
+    return `<section class="serverCard ${local ? 'local' : 'remote'}"><div class="cardHead">${identity(server, info)}${total}</div>
+      <fieldset ${local ? 'id="sharing"' : 'disabled'} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}</fieldset>${address}</section>`
   }
-  function mountSearch(p) {
-    const panel = $('scopeQuery')
-    // Use the same editor that ArchiveBox mounts in the Smart Folder dialog.
-    panel.prepend($('shareField').content.cloneNode(true))
-    const input = $('share-query')
-    input.value = p.query || ''
-    window.djangoSearchQueryInput(panel)
-    input.dispatchEvent(new Event('search:load'))
-    const count = $('shareCount')
-
-    let generation = 0,
-      timeout
-    function updateCount() {
-      const scope = modal.querySelector('[name=share]:checked').value
-      const query = scope === 'specific' ? input.value.trim() : ''
-      const id = ++generation
-      clearTimeout(timeout)
-      if (scope === 'none' || (scope === 'specific' && !query)) {
-        count.textContent = snapshotCount(0)
-        return
-      }
-      timeout = setTimeout(
-        async () => {
-          try {
-            const r = await fetch('?' + new URLSearchParams({ count: scope, q: query }))
-            if (!r.ok) throw Error('Check your snapshot search.')
-            const data = await r.json()
-            if (id === generation) count.textContent = snapshotCount(data.count)
-          } catch (error) {
-            if (id === generation) count.textContent = '—'
-          }
-        },
-        query ? 200 : 0
-      )
-    }
-    // Typing, pasting, clearing and suggestion selection all update the editor's input.
-    input.oninput = () => {
-      $('queryError').hidden = true
-      updateCount()
-    }
-    updateCount()
-    $('sharing').onchange = (e) => {
-      if (e.target.name !== 'share') return
-      panel.hidden = !$('specific').checked
-      updateCount()
-      if (!panel.hidden) panel.scrollIntoView({ block: 'nearest' })
-    }
-  }
-
-  function request(p, mode) {
+  function request(p) {
     selected = p
-    const edit = mode === 'edit',
-      review = mode === 'review'
-    const title = edit
-      ? isSuperuser
-        ? 'Manage connection'
-        : 'Connection details'
-      : review
-      ? 'Review connection request'
-      : 'Request connection'
-    const scope = sharing(p, review || edit)
-    const alt = edit
-      ? action('disconnect', 'Disconnect', 'link', p)
-      : review
-      ? action('decline', 'Decline', 'link', p)
-      : ''
-    openPanel(
+    const incoming = p.state === 'incoming',
+      edit = p.state === 'connected'
+    const [title, action, label, extra] = incoming
+      ? ['Review connection request', 'accept', 'Approve', button('decline', 'Decline', 'link')]
+      : edit
+        ? [
+            editable ? 'Manage connection' : 'Connection details',
+            'save',
+            'Save changes',
+            button('disconnect', 'Disconnect', 'link'),
+          ]
+        : ['Request connection', 'send', 'Send request', '']
+    const arrow = (cls) =>
+      `<svg class="${cls}" viewBox="0 0 86 22" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M2 11H83M74 3l9 8-9 8"/></svg>`
+    const remote = p.remote && p.remote.share !== 'none' ? arrow(incoming ? 'fromPeer' : 'fromPeer back') : ''
+    const arrows = incoming ? remote + arrow('fromUs back') : arrow('fromUs') + remote
+    panel(
       title,
-      scope,
-      alt +
-        '<span class="grow"></span>' +
-        action('close', isSuperuser ? 'Cancel' : 'Close') +
-        action(
-          edit ? 'save' : review ? 'accept' : 'send',
-          edit ? 'Save changes' : review ? 'Approve' : 'Send request',
-          'primary',
-          p
-        )
+      `<div class="exchange">${card(p, !incoming)}<div id="arrows" aria-hidden="true">${arrows}</div>${card(p, incoming)}</div>`,
+      action,
+      label,
+      extra
     )
-    // Never mount the editable search widget in a read-only dialog.
-    if (isSuperuser) mountSearch(p)
-    else {
-      $('shareCount').textContent = snapshotCount(p.count || 0)
-      if (p.share === 'specific')
-        $('scopeQuery').innerHTML = '<input type="search" aria-label="Search snapshots" value="' + esc(p.query) + '">'
-    }
-    if (edit) {
-      showAddresses(p)
-    }
-    restrictChanges(modal)
+    const field = $('scopeQuery')
+    if (editable) {
+      field.prepend($('shareField').content.cloneNode(true))
+      const input = $('share-query')
+      input.value = p.query || ''
+      window.djangoSearchQueryInput(field)
+      input.dispatchEvent(new Event('search:load'))
+      let timer,
+        generation = 0
+      function update() {
+        const scope = $('sharing').querySelector(':checked').value
+        const q = scope === 'specific' ? input.value.trim() : ''
+        const id = ++generation,
+          output = modal.querySelector('.local output')
+        const reveal = field.hidden && scope === 'specific'
+        field.hidden = scope !== 'specific'
+        if (reveal) field.scrollIntoView({ block: 'nearest' })
+        $('queryError').hidden = true
+        clearTimeout(timer)
+        if (scope === 'none' || (!field.hidden && !q)) return (output.textContent = count(0))
+        // Only the latest input can replace the live count.
+        timer = setTimeout(
+          async () => {
+            const response = await fetch('?' + new URLSearchParams({ count: scope, q }))
+              .then((r) => r.json())
+              .catch(() => null)
+            if (id === generation) output.textContent = response?.count == null ? '—' : count(response.count)
+          },
+          q ? 200 : 0
+        )
+      }
+      input.oninput = $('sharing').onchange = update
+      update()
+    } else if (p.share === 'specific')
+      field.innerHTML = `<input type="search" aria-label="Search snapshots" value="${esc(p.query)}">`
+    bind(modal)
+    if (edit) api(null, p.key).catch(error)
   }
 
-  // Check each DNS label separately so a dotted hostname can exceed 63 characters.
-  function checkHostname(input) {
-    const value = input.value
-    const valid =
-      !value ||
-      (value.length <= 253 && value.split('.').every((part) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part)))
-    input.setCustomValidity(valid ? '' : 'Enter a valid hostname, such as ' + mine + '.')
-    return input.checkValidity()
+  const name = $('hostname')
+  function rename(cancel) {
+    if (name.hidden) return
+    if (cancel) name.value = mine
+    if (!name.reportValidity()) return name.focus()
+    name.hidden = true
+    root.querySelector('[data-action=rename]').focus()
+    if (name.value.toLowerCase() !== mine)
+      api({ action: 'rename', name: name.value })
+        .then(() => location.reload())
+        .catch(error)
   }
-  function nameEditor(name, prompt, initial, onChange) {
-    const row = document.createElement('div')
-    row.className = 'localName'
-    name.replaceWith(row)
-    name.textContent = initial || mine
-    row.append(name)
-    row.insertAdjacentHTML(
-      'beforeend',
-      '<button type="button" class="plain" aria-label="' +
-        prompt +
-        '" title="' +
-        prompt +
-        '">' +
-        icon('pencil') +
-        '</button>' +
-        '<input hidden aria-label="Server hostname" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="253" placeholder="' +
-        mine +
-        '">' +
-        '<button type="button" hidden class="plain confirmName" aria-label="Done" title="Done">' +
-        icon('check') +
-        '</button>'
-    )
-    const input = row.querySelector('input'),
-      [editName, confirm] = row.querySelectorAll('button')
-    input.oninput = () => checkHostname(input)
-    input.value = initial || ''
-    onChange?.(input.value)
-    if (!isSuperuser) return
-    function editing(active) {
-      name.hidden = editName.hidden = active
-      input.hidden = confirm.hidden = !active
-    }
-    function finishName(cancel = false) {
-      if (cancel) input.value = name.textContent
-      if (!checkHostname(input)) return false
-      const value = input.value.toLowerCase()
-      input.value = value
-      name.textContent = input.value || mine
-      editing(false)
-      onChange?.(input.value)
-      return true
-    }
-    editName.onclick = () => {
-      input.value = name.textContent
-      editing(true)
-      input.select()
-    }
-    confirm.onclick = () => {
-      if (finishName()) editName.focus()
-      else input.focus()
-    }
-    row.onfocusout = (e) => {
-      if (!input.hidden && !row.contains(e.relatedTarget)) finishName()
-    }
-    row.onkeydown = (e) => {
-      if (input.hidden || e.isComposing || !['Enter', 'Escape'].includes(e.key)) return
+  name.onkeydown = (e) => {
+    if (!e.isComposing && ['Enter', 'Escape'].includes(e.key)) {
       e.preventDefault()
-      if (finishName(e.key === 'Escape')) editName.focus()
-      else input.focus()
+      rename(e.key === 'Escape')
     }
   }
-  const field = (label, id, v, help = '', type = 'text') =>
-    '<label class="field">' +
-    label +
-    '<input type="' +
-    type +
-    '" id="' +
-    id +
-    '" value="' +
-    esc(v) +
-    '" required><small>' +
-    help +
-    '</small></label>'
-  $('peerRows').onclick = (e) => {
-    const row = e.target.closest('.connected')
-    if (row && !e.target.closest('button,.restricted'))
-      request(
-        peers.find((p) => p.key === row.dataset.id),
-        'edit'
-      )
+  name.onblur = (e) => {
+    if (!e.relatedTarget?.matches('.confirmName')) rename(false)
   }
-  root.addEventListener('click', async (e) => {
+  async function copy(btn) {
+    const text = btn.classList.contains('advertiseUrl') ? btn.title : mine
+    if (navigator.clipboard) await navigator.clipboard.writeText(text)
+    else {
+      // The Clipboard API is unavailable on plain HTTP LAN origins.
+      const input = document.createElement('textarea')
+      input.value = text
+      root.append(input)
+      input.select()
+      const copied = document.execCommand('copy')
+      input.remove()
+      if (!copied) throw Error('Could not copy to clipboard.')
+    }
+    btn.querySelector('svg').outerHTML = icon('check')
+    setTimeout(() => (btn.querySelector('svg').outerHTML = icon('copy')), 1400)
+  }
+  root.onclick = async (e) => {
+    if (e.target.closest('.restricted')) return
     const btn = e.target.closest('[data-action]')
-    if (!btn) return
-    const a = btn.dataset.action,
-      p = modal.contains(btn) ? selected : peers.find((p) => p.key === btn.dataset.id)
-    if (!isSuperuser && !viewActions.has(a)) return
+    if (!btn) {
+      if (e.target.closest('tr.connected') && !e.target.closest('button')) request(forRow(e.target))
+      return
+    }
+    const action = btn.dataset.action,
+      p = modal.contains(btn) ? selected : forRow(btn)
+    if (['ask', 'edit', 'review'].includes(action)) return request(p)
+    if (action === 'close') return modal.close()
+    if (action === 'copy') return copy(btn).catch(error)
+    if (!editable) return
+    if (action === 'rename') {
+      name.hidden = false
+      name.value = mine
+      return name.select()
+    }
+    if (action === 'done') return rename(false)
+    if (action === 'connect') {
+      panel('Connect by URL', $('urlForm').innerHTML, 'next', 'Continue')
+      $('serverUrl').oninput = () => $('serverUrl').setCustomValidity('')
+      return $('serverUrl').focus()
+    }
+    if (action === 'disconnect') {
+      selected = p
+      return panel(
+        'Disconnect ' + esc(p.id) + '?',
+        '<p>This ends snapshot sharing in both directions.</p>',
+        'remove',
+        'Disconnect'
+      )
+    }
     btn.disabled = true
     try {
-      switch (a) {
-        case 'close':
-          modal.close()
-          break
-        case 'edit':
-        case 'review':
-        case 'ask':
-          request(p, a)
-          if (a === 'edit') api(null, p.key).catch(showError)
-          break
-        case 'send':
-        case 'accept':
-        case 'save': {
-          const share = modal.querySelector('[name=share]:checked').value
-          const query = share === 'specific' ? $('share-query').value.trim() : ''
-          if (share === 'specific' && !query) {
-            $('queryError').hidden = false
-            modal.querySelector('.query').focus()
-            $('queryError').scrollIntoView({ block: 'nearest' })
-            return
-          }
-
-          await api({ action: a, key: p.key, share, query, url: p.url || '' })
-          finish({ accept: 'Connected to ' + p.id, send: 'Request sent to ' + p.id, save: 'Connection updated' }[a])
-          break
+      if (action === 'advertise')
+        return await api({ action, index: btn.dataset.index, enabled: btn.ariaChecked === 'false' })
+      if (action === 'next') {
+        const input = $('serverUrl')
+        if (!input.reportValidity()) return
+        const url = new URL(input.value)
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+          input.setCustomValidity('Enter another server’s HTTP or HTTPS address.')
+          return input.reportValidity()
         }
-        case 'disconnect':
-          selected = p
-          openPanel(
-            'Disconnect ' + label(p) + '?',
-            '<p>This ends snapshot sharing in both directions.</p>',
-            action('close', 'Cancel') + action('remove', 'Disconnect', 'primary', p)
-          )
-          break
-        case 'remove':
-        case 'cancel':
-        case 'decline':
-          await api({ action: a, key: p.key })
-          finish({ remove: 'Peer disconnected', cancel: 'Request canceled', decline: 'Request declined' }[a])
-          break
-        case 'connect':
-          openPanel(
-            'Connect by URL',
-            '<p>Enter the address of the ArchiveBox server you want to connect to.</p>' +
-              field('Server URL', 'serverUrl', '', 'Use the full URL, including the port if needed.', 'url'),
-            action('close', 'Cancel') + action('next', 'Continue', 'primary')
-          )
-          $('serverUrl').placeholder = 'https://demo.archivebox.io'
-          $('serverUrl').focus()
-          $('serverUrl').oninput = () => $('serverUrl').setCustomValidity('')
-          break
-        case 'next': {
-          const input = $('serverUrl')
-          if (!input.reportValidity()) return
-          const url = new URL(input.value)
-          if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-            input.setCustomValidity('Enter another server’s HTTP or HTTPS address.')
-            input.reportValidity()
-            return
-          }
-
-          const remote = await api({ action: 'lookup', url: url.href })
-          remote.color = 'sky'
-          request(remote, 'ask')
-          break
-        }
-        case 'advertise':
-          await api({ action: a, index: btn.dataset.index, enabled: btn.getAttribute('aria-checked') === 'false' })
-          break
-        case 'copy': {
-          const text = btn === copyId ? mine : btn.title
-          if (navigator.clipboard) await navigator.clipboard.writeText(text)
-          else {
-            // Browsers omit the Clipboard API on plain HTTP LAN and tailnet origins.
-            const input = document.createElement('textarea')
-            input.value = text
-            input.style.position = 'fixed'
-            root.append(input)
-            input.select()
-            const copied = document.execCommand('copy')
-            input.remove()
-            if (!copied) throw new Error('Could not copy to clipboard.')
-          }
-          btn.querySelector('svg').outerHTML = icon('check')
-          setTimeout(() => (btn.querySelector('svg').outerHTML = icon('copy')), 1400)
-          break
-        }
+        return request({ ...(await api({ action: 'lookup', url: url.href })), color: 'sky' })
       }
-    } catch (error) {
-      showError(error)
+      const share = modal.querySelector('[name=share]:checked')?.value
+      const query = share === 'specific' ? $('share-query').value.trim() : ''
+      if (share === 'specific' && !query && ['send', 'accept', 'save'].includes(action)) {
+        $('queryError').hidden = false
+        modal.querySelector('.query').focus()
+        return $('queryError').scrollIntoView({ block: 'nearest' })
+      }
+      await api({ action, key: p.key, share, query, url: p.url || '' })
+      modal.close()
+      notify(
+        {
+          save: 'Connection updated',
+          send: 'Request sent to ' + p.id,
+          accept: 'Connected to ' + p.id,
+          cancel: 'Request canceled',
+          remove: 'Peer disconnected',
+          decline: 'Request declined',
+        }[action]
+      )
+    } catch (e) {
+      error(e)
     } finally {
       btn.disabled = false
     }
-  })
-  // Drop unsent names and addresses as soon as their dialog is dismissed.
-  modal.addEventListener('close', () => {
-    if (!modal.open) {
-      modal.replaceChildren()
-      selected = null
-    }
-  })
-  modal.addEventListener('click', (e) => {
-    if (e.target !== modal) return
-    const r = modal.getBoundingClientRect()
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) modal.close()
-  })
-
+  }
+  root.querySelectorAll('[data-i]').forEach((el) => (el.outerHTML = icon(el.dataset.i)))
+  for (const block of root.querySelectorAll('.block .grow')) {
+    block.insertAdjacentHTML(
+      'beforeend',
+      `<button class="plain advertiseUrl" data-action="copy"
+      aria-label="Copy server URL ${block.textContent.trim().toLowerCase()}"><span></span>${icon('copy')}</button>`
+    )
+  }
+  modal.onclose = () => {
+    if (modal.open) return
+    hideTip()
+    modal.replaceChildren()
+    selected = null
+  }
+  bind($('overview'))
   render(initial)
-  api().catch(showError)
+  document.onvisibilitychange = () => {
+    if (!document.hidden) api().catch(error)
+  }
+  api().catch(error)
 })()

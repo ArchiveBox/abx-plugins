@@ -26,7 +26,8 @@ def registration(details, url, *, remove=False):
     if target.scheme != "https" or not target.hostname:
         raise ValueError("Use an HTTPS server URL for internet advertising.")
     instance = dns.name.from_text(
-        service_name(details["id"], details["key"]), origin=SERVICE
+        service_name(details["id"], details["key"]),
+        origin=SERVICE,
     )
     update = dns.update.Update(ZONE)
     if remove:
@@ -37,10 +38,16 @@ def registration(details, url, *, remove=False):
     else:
         update.add(SERVICE, 60, "PTR", instance.to_text())
         update.replace(
-            instance, 60, "SRV", f"0 0 {target.port or 443} {target.hostname}."
+            instance,
+            60,
+            "SRV",
+            f"0 0 {target.port or 443} {target.hostname}.",
         )
         update.replace(
-            instance, 60, "TXT", " ".join(f'"{k}={v}"' for k, v in details.items())
+            instance,
+            60,
+            "TXT",
+            " ".join(f'"{k}={v}"' for k, v in details.items()),
         )
     return update
 
@@ -53,7 +60,9 @@ def primary_address():
 
 def publish(details, url, *, remove=False):
     reply = dns.query.tcp(
-        registration(details, url, remove=remove), primary_address(), timeout=5
+        registration(details, url, remove=remove),
+        primary_address(),
+        timeout=5,
     )
     if reply.rcode() != dns.rcode.NOERROR:
         raise ValueError(dns.rcode.to_text(reply.rcode()))
@@ -63,7 +72,7 @@ def resolve(name, resolver):
     for srv in resolver.resolve(name, "SRV", lifetime=4):
         if srv.port and srv.target != dns.name.root:
             yield origin(
-                f"https://{srv.target.to_text(omit_final_dot=True)}:{srv.port}"
+                f"https://{srv.target.to_text(omit_final_dot=True)}:{srv.port}",
             )
 
 
