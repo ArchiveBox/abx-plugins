@@ -164,9 +164,28 @@ def create_media_folder(apps, schema_editor, fields):
         break
 
 
+def migrate_rule(apps, schema_editor, *, pk, name, defaults, reverse=False):
+    """Install an editable rule once, preserving local names and stable IDs."""
+    rules = apps.get_model("api", "Rule").objects.using(schema_editor.connection.alias)
+    if reverse:
+        # A rollback must preserve operator edits and delivery history.
+        rules.filter(
+            pk=pk,
+            name=name,
+            num_uses_succeeded=0,
+            num_uses_failed=0,
+            last_response="",
+            last_success=None,
+            last_failure=None,
+            **rule_fields(defaults),
+        ).delete()
+    elif not rules.filter(pk=pk).exists() and not rules.filter(name=name).exists():
+        # Several local rules can share a name, so get_or_create can raise.
+        rules.create(pk=pk, name=name, **defaults)
+
+
 def migrate_exclusions(apps, schema_editor, exclusions, *, reverse=False):
     """Use stable rule IDs to preserve renamed defaults and local edits."""
-    rules = apps.get_model("api", "Rule").objects.using(schema_editor.connection.alias)
     for label, pattern in exclusions.items():
         name = f"🚫 Exclude-{label}"
         pk = rule_id(name)
@@ -184,16 +203,11 @@ def migrate_exclusions(apps, schema_editor, exclusions, *, reverse=False):
                 ],
             ),
         )
-        if reverse:
-            rules.filter(
-                pk=pk,
-                name=name,
-                num_uses_succeeded=0,
-                num_uses_failed=0,
-                last_response="",
-                last_success=None,
-                last_failure=None,
-                **fields,
-            ).delete()
-        elif not rules.filter(pk=pk).exists():
-            rules.get_or_create(name=name, defaults={"pk": pk, **fields})
+        migrate_rule(
+            apps,
+            schema_editor,
+            pk=pk,
+            name=name,
+            defaults=fields,
+            reverse=reverse,
+        )

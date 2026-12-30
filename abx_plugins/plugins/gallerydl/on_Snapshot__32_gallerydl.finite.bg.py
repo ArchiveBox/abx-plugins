@@ -31,9 +31,8 @@ from mimetypes import guess_type
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from abx_plugins.plugins.gallerydl.download_cache import cache_key
-from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
+    detach_shared_files,
     write_text_atomic,
     emit_process_ready,
     emit_archive_result_record,
@@ -140,7 +139,6 @@ def save_media_graph(url):
 def save_gallery(
     url: str,
     binary: str,
-    cache: DownloadCache,
 ) -> tuple[bool, str | None, str]:
     """
     Download gallery using gallery-dl.
@@ -284,7 +282,6 @@ def save_gallery(
                 or file.suffix.lower() == ".zip"
             ):
                 media.append(file)
-                downloaded_files.append(file)
             elif file.suffix.lower() in {".json", ".txt"}:
                 downloaded_files.append(file)
 
@@ -292,15 +289,7 @@ def save_gallery(
         # on reruns. Neither may hide a gallery-dl failure.
         if process.returncode == 0:
             if media:
-                primary = (images or media)[0]
-                files = [primary, *(f for f in downloaded_files if f != primary)]
-                if cache.feed:
-                    cache.restore(files)
-                else:
-                    cache.remember(files)
-                return True, str(primary), ""
-            if cache.feed and (previous := cache.restore([])):
-                return True, str(previous[0]), ""
+                return True, str((images or media)[0]), ""
             if downloaded_files:
                 return True, str(downloaded_files[0]), ""
             return True, "No gallery found", ""
@@ -362,19 +351,6 @@ def main(url: str):
             emit_archive_result_record("noresults", "staticfile already handled")
             sys.exit(0)
 
-        cache = DownloadCache.for_media(
-            OUTPUT_DIR,
-            CONFIG,
-            cache_key(CONFIG.model_dump(), url),
-        )
-        if reused := cache.restore():
-            save_media_graph(url)
-            emit_archive_result_record(
-                "succeeded",
-                str(reused[0].relative_to(SNAP_DIR)),
-            )
-            sys.exit(0)
-
         detach_shared_files(OUTPUT_DIR)
         binary = load_required_binary_from_config(
             CONFIG.GALLERYDL_BINARY,
@@ -385,7 +361,7 @@ def main(url: str):
             raise RuntimeError("gallery-dl binary could not be resolved")
 
         emit_process_ready("gallery-dl download started")
-        success, output, error = save_gallery(url, str(binary.loaded_abspath), cache)
+        success, output, error = save_gallery(url, str(binary.loaded_abspath))
 
         if success:
             status = "noresults" if output == "No gallery found" else "succeeded"

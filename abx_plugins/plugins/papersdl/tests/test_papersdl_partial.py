@@ -54,7 +54,7 @@ def test_partial_pdf_write_is_failed_and_preserved(tmp_path):
     assert hashlib.sha256(previous.read_bytes()).hexdigest() == before
 
     # An earlier partial write with the same title forces the collision path.
-    # Neither failed attempt should be exposed to PDF readers or the cache.
+    # Neither failed attempt should be exposed to PDF readers.
     partial[0].write_bytes(data[:32768])
     retry = capture()
     assert retry.returncode == 1, (retry.stdout, retry.stderr)

@@ -4,44 +4,6 @@ import json
 from abx_plugins.plugins.citationgraph.tests.test_citationgraph import NIST, capture
 
 
-def test_cache_uses_discovered_papers_only_for_article_keys(tmp_path):
-    from abx_plugins.plugins.base.download_cache import cached_snapshot_dirs
-    from abx_plugins.plugins.citationgraph import download_cache
-
-    doi = "https://doi.org/10.1109/focs.2017.78"
-    config = {
-        "PLUGIN_CACHE_DIR": str(tmp_path / "cache"),
-        "CITATIONGRAPH_ENABLED": True,
-        "CITATIONGRAPH_CACHE_TTL": -1,
-        "CITATIONGRAPH_INCLUDE_REFERENCES": False,
-    }
-    first = tmp_path / "first"
-    second = tmp_path / "second"
-    first.mkdir()
-    second.mkdir()
-    env = {
-        name: json.dumps(value) if not isinstance(value, str) else value
-        for name, value in config.items()
-    }
-    env["DATA_DIR"] = str(tmp_path)
-    assert capture(first, doi, **env)[-1]["status"] == "succeeded"
-    providers = {"citationgraph": download_cache}
-    assert list(cached_snapshot_dirs(config, doi, providers)) == ["first"]
-    env["CACHE_CANDIDATES"] = json.dumps([{"snapdir": "first", "url": doi}])
-    assert capture(second, doi, **env)[-1]["status"] == "succeeded"
-    result = "citationgraph/ScholarlyArticle.jsonld"
-    assert (second / result).read_bytes() == (first / result).read_bytes()
-    # Reuse must not move the cache timestamp or chain to another copy.
-    assert list(cached_snapshot_dirs(config, doi, providers)) == ["first"]
-    for change in (
-        {"CITATIONGRAPH_ENABLED": False},
-        {"CITATIONGRAPH_CACHE_TTL": 0},
-        {"CITATIONGRAPH_INCLUDE_REFERENCES": True},
-    ):
-        assert not list(cached_snapshot_dirs(config | change, doi, providers))
-    assert not download_cache.cache_key(config, "https://www.nist.gov/jres")[0]
-
-
 def test_crossref_references_and_opencitations_citing_papers(tmp_path):
     doi = "https://doi.org/10.1109/focs.2017.78"
     records = capture(tmp_path, doi)

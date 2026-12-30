@@ -60,8 +60,6 @@ from abx_plugins.plugins.papersdl import (
 )
 from urllib.request import urlopen
 
-from abx_plugins.plugins.papersdl.download_cache import cache_key
-from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     find_article_html_source,
@@ -248,7 +246,7 @@ publish_lock = threading.Lock()
 
 def publish_papers(directory: Path, *, verified: bool) -> list[Path]:
     # Each fetch writes and renames files independently. A before/after scan
-    # of the shared output would mix up cache entries for overlapping papers
+    # of the shared output could attribute one paper to several citations
     # and rescan an entire bibliography for every citation.
     files = []
     for path in directory.iterdir():
@@ -279,7 +277,6 @@ def save_paper(
     identifier: str,
     binary: str,
     deadline: float,
-    cache: DownloadCache,
 ) -> tuple[bool, list[Path], str]:
     """
     Download paper using papers-dl.
@@ -352,8 +349,6 @@ def save_paper(
                 [],
                 f"papers-dl exited with code {process.returncode}: {output_tail}",
             )
-        if downloaded_files:
-            cache.remember(downloaded_files)
         return True, downloaded_files, ""
 
     except subprocess.TimeoutExpired:
@@ -388,29 +383,13 @@ def main(url: str):
         deadline = time.monotonic() + CONFIG.PAPERSDL_TIMEOUT
         identifiers = find_paper_identifiers(url, binary, deadline)
         errors = []
-        detach_shared_files(OUTPUT_DIR)
-        pending = {}
-        for identifier in identifiers:
-            if time.monotonic() >= deadline:
-                errors.append(f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
-                break
-            # Re-scan citations on every visit. Only the individual paper is reusable.
-            key, options = cache_key(CONFIG.model_dump(), url, identifier=identifier)
-            if not key:
-                raise ValueError("Missing paper cache identifier")
-            cache = DownloadCache(OUTPUT_DIR, CONFIG.PAPERSDL_CACHE_TTL, key, *options)
-            if reused := cache.restore():
-                downloaded.update(reused)
-                continue
-            pending[identifier] = cache
-
         # Large articles can cite dozens of papers. Overlap network waits,
         # but avoid launching one full papers-dl interpreter per citation at
-        # once alongside Chrome. Restore cache hits before publishing files.
+        # once alongside Chrome.
         with ThreadPoolExecutor(max_workers=4) as pool:
             jobs = {
-                identifier: pool.submit(save_paper, identifier, binary, deadline, cache)
-                for identifier, cache in pending.items()
+                identifier: pool.submit(save_paper, identifier, binary, deadline)
+                for identifier in identifiers
             }
             for identifier, job in jobs.items():
                 success, files, error = job.result()

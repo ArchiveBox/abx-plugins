@@ -28,7 +28,6 @@ if any(arg == "--url" or arg.startswith("--url=") for arg in sys.argv[1:]):
 import os
 import fcntl
 import hashlib
-import json
 import shutil
 import tempfile
 import subprocess
@@ -39,8 +38,6 @@ from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from abx_plugins.plugins.git import normalize_git_url
 
-from abx_plugins.plugins.git.download_cache import cache_key
-from abx_plugins.plugins.base.download_cache import DownloadCache, share_file
 from abx_plugins.plugins.base.utils import emit_archive_result_record, load_config
 
 import rich_click as click
@@ -154,7 +151,7 @@ def measure_git_phase(phase: str):
         )
 
 
-def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
+def publish_archive(source: Path) -> None:
     # Readers and uploaders must never see a half-written archive at the saved path.
     # Leave the current output intact until the new bytes are all on its filesystem.
     with (
@@ -188,13 +185,8 @@ def publish_archive(source: Path, *, preserve_mtime: bool = False) -> None:
                         )
                         shutil.copyfileobj(contents, projected)
                         projected.flush()
-        # Reuse only the ZIP from a retained checkout. A new checkout's
-        # temporary source disappears when the hook exits.
         with measure_git_phase("stage ZIP"):
-            if preserve_mtime:
-                share_file(source, staged, OUTPUT_DIR / REPOSITORY_ZIP)
-            else:
-                shutil.copyfile(source, staged)
+            shutil.copyfile(source, staged)
         # Avoid uploading the temporary README while the ZIP is still copying.
         staged_writers.close()
         with measure_git_phase("publish ZIP and README"):
@@ -235,90 +227,6 @@ def write_repository_zip(repo: Path, output: Path) -> None:
                     raise ValueError(f"Unexpected type in Git checkout: {relative}")
 
 
-def cached_repository_zip(
-    url: str,
-    ttl: int,
-    binary: str,
-    cache: DownloadCache,
-) -> Path | None:
-    """Reuse the original repository archive, not another capture's sidecars."""
-    try:
-        if not ttl or os.environ.get("CACHE_CANDIDATES", "[]") == "[]":
-            return None
-        root = Path(os.environ["DATA_DIR"]).resolve()
-        hints = json.loads(os.environ["CACHE_CANDIDATES"])
-        matches = sorted(
-            (
-                hint
-                for hint in hints
-                if isinstance(hint, dict)
-                and isinstance(hint.get("url"), str)
-                and normalize_git_url(hint["url"], CONFIG.GIT_DOMAINS) == url
-            ),
-            key=lambda hint: hint.get("created_at", ""),
-            reverse=True,
-        )
-        # Prefer the original acquisition when many sibling pages point at
-        # one repository. Keep verifying the embedded origin and fetch time.
-        if files := cache.lookup():
-            matches.sort(
-                key=lambda hint: (
-                    root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP != files[0]
-                ),
-            )
-        checked = 0
-        for hint in matches:
-            try:
-                source = root / hint["snapdir"] / PLUGIN_DIR / REPOSITORY_ZIP
-                # On remote storage the latest captures may all be links.
-                # Only count actual ZIPs against the origin verification budget.
-                if source.is_symlink() or not source.is_file():
-                    continue
-                if checked >= 3:
-                    break
-                checked += 1
-                if (
-                    source.resolve(strict=True) != source
-                    or source.name != REPOSITORY_ZIP
-                    or source.parent.name != PLUGIN_DIR
-                    or source == OUTPUT_DIR / REPOSITORY_ZIP
-                    or not source.is_relative_to(root)
-                ):
-                    continue
-                age = time.time() - source.stat().st_mtime
-                if age < 0 or (ttl != -1 and age > ttl):
-                    continue
-                with zipfile.ZipFile(source) as archive:
-                    git_config = archive.read(".git/config")
-                origin = subprocess.check_output(
-                    [
-                        binary,
-                        "config",
-                        "--no-includes",
-                        "--file",
-                        "-",
-                        "--get",
-                        "remote.origin.url",
-                    ],
-                    input=git_config,
-                    timeout=1,
-                )
-                if os.fsdecode(origin).rstrip("\n") != url:
-                    continue
-                return source
-            except (
-                KeyError,
-                OSError,
-                RuntimeError,
-                subprocess.SubprocessError,
-                zipfile.BadZipFile,
-            ):
-                continue
-    except (KeyError, TypeError, ValueError, OSError, RuntimeError):
-        pass
-    return None
-
-
 def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
     """
     Clone git repository.
@@ -356,18 +264,6 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
             # Never clear another live attempt; after all owners exit, startup
             # discards only this snapshot's scratch instead of accumulating GBs.
             fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            cache = DownloadCache(OUTPUT_DIR, CONFIG.GIT_CACHE_TTL, url)
-            if cached := cached_repository_zip(
-                url,
-                CONFIG.GIT_CACHE_TTL,
-                binary,
-                cache,
-            ):
-                error_prefix = "git publication failed"
-                publish_archive(cached, preserve_mtime=True)
-                if cache.entry and not cache.entry.exists():
-                    cache.remember([], [cached])
-                return True, REPOSITORY_OUTPUT, ""
             acquisition_succeeded = False
             try:
                 if repo_dir.exists():
@@ -449,8 +345,6 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                     with measure_git_phase("write ZIP"):
                         write_repository_zip(repo_dir, local_archive)
                     publish_archive(local_archive)
-                    with measure_git_phase("record download cache"):
-                        cache.remember([OUTPUT_DIR / REPOSITORY_ZIP])
                 finally:
                     elapsed = time.monotonic() - publication_started
                     print(
@@ -501,7 +395,7 @@ def main(url: str):
         if not CONFIG.GIT_ENABLED:
             emit_archive_result_record("skipped", "GIT_ENABLED=False")
             return
-        git_url, _ = cache_key(CONFIG.model_dump(), url)
+        git_url = normalize_git_url(url, CONFIG.GIT_DOMAINS)
         if git_url is None:
             print(f"Skipping git clone for non-git URL: {url}", file=sys.stderr)
             emit_archive_result_record("noresults", "Not a git URL")

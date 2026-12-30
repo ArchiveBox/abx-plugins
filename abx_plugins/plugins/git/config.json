@@ -37,12 +37,6 @@
       "default": "git",
       "description": "Path to git binary"
     },
-    "GIT_CACHE_TTL": {
-      "type": "integer",
-      "minimum": -1,
-      "default": 7776000,
-      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
-    },
     "GIT_TIMEOUT": {
       "type": "integer",
       "default": 120,

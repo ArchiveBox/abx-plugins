@@ -153,8 +153,6 @@ def test_acl_anthology_downloads_official_paper_without_doi(tmp_path):
         env={
             **os.environ,
             "SNAP_DIR": str(tmp_path),
-            "DATA_DIR": str(tmp_path),
-            "PLUGIN_CACHE_DIR": str(tmp_path / "cache/users/reader/plugins"),
             "PAPERSDL_BINARY": binary,
             "PAPERSDL_ARGS": '["--verbose", "fetch"]',
             "PAPERSDL_ARGS_EXTRA": "[]",
@@ -201,8 +199,6 @@ def test_real_public_paper_download(paper_id, title):
         env["PAPERSDL_ARGS_EXTRA"] = '["--providers", "arxiv"]'
         env["SNAP_DIR"] = str(tmpdir)
 
-        env["DATA_DIR"] = str(tmpdir.parent)
-        env["PLUGIN_CACHE_DIR"] = str(tmpdir / "cache/users/reader/plugins")
         result = subprocess.run(
             [
                 str(PAPERSDL_HOOK),
@@ -249,31 +245,6 @@ def test_real_public_paper_download(paper_id, title):
         assert output_path.stat().st_size > 0, (
             f"Downloaded paper file is empty: {output_path}"
         )
-
-        # A scheduled revisit still discovers references and replays the unchanged PDF.
-        following = tmpdir / "following"
-        following.mkdir()
-        hit = subprocess.run(
-            [str(PAPERSDL_HOOK), "--url", paper_url],
-            cwd=following,
-            capture_output=True,
-            text=True,
-            env={
-                **env,
-                "SNAP_DIR": str(following),
-                "CACHE_CANDIDATES": json.dumps(
-                    [{"snapdir": tmpdir.name, "url": paper_url, "same_schedule": True}],
-                ),
-            },
-            timeout=180,
-        )
-        assert hit.returncode == 0, hit.stderr
-        saved = parse_jsonl_output(hit.stdout)
-        assert saved and saved["status"] == "succeeded", hit.stdout
-        assert "Downloading paper:" not in hit.stderr
-        assert (
-            following / saved["output_str"]
-        ).read_bytes() == output_path.read_bytes()
 
         # A restarted capture overwrites its own files. The second successful
         # download must remain visible instead of being reported as noresults.
@@ -484,50 +455,41 @@ def test_provider_connection_failure_is_not_an_empty_search(tmp_path, providers)
     check_provider_connection_failure(tmp_path, providers)
 
 
-def test_cited_papers_have_independent_downloads_and_cache_entries(tmp_path):
+def test_cited_papers_have_independent_downloads(tmp_path):
     binary = require_papersdl_binary()
     ids = ["1706.03762", "2001.08361"]
     url = "https://en.wikipedia.org/wiki/Large_language_model"
     env = {
         **os.environ,
-        "DATA_DIR": str(tmp_path),
-        "PLUGIN_CACHE_DIR": str(tmp_path / "cache/users/reader/plugins"),
-        "CACHE_CANDIDATES": json.dumps(
-            [{"snapdir": "article", "url": url, "same_schedule": True}],
-        ),
         "PAPERSDL_BINARY": binary,
         "PAPERSDL_ARGS": json.dumps(["--verbose", "fetch"]),
         "PAPERSDL_ARGS_EXTRA": json.dumps(["--providers", "arxiv"]),
     }
 
-    def capture(name, citations):
-        snapshot = tmp_path / name
-        dom = snapshot / "dom"
-        dom.mkdir(parents=True)
-        (dom / "output.html").write_text(
-            "".join(
-                f'<p><a href="https://arxiv.org/abs/{paper}">arXiv:{paper}</a></p>'
-                for paper in citations
-            ),
-        )
-        result = subprocess.run(
-            [str(PAPERSDL_HOOK), "--url", url],
-            cwd=snapshot,
-            env={**env, "SNAP_DIR": str(snapshot)},
-            capture_output=True,
-            text=True,
-            timeout=180,
-        )
-        assert result.returncode == 0, result.stderr
-        record = parse_jsonl_output(result.stdout)
-        assert record and record["status"] == "succeeded", result.stdout
-        files = list((snapshot / "papersdl").glob("*.pdf"))
-        assert len(files) == len(citations), result.stderr
-        for path in files:
-            assert path.name == f"{hashlib.md5(path.read_bytes()).hexdigest()}.pdf"
-        return files, result.stderr
-
-    files, log = capture("article", ids)
+    dom = tmp_path / "dom"
+    dom.mkdir(parents=True)
+    (dom / "output.html").write_text(
+        "".join(
+            f'<p><a href="https://arxiv.org/abs/{paper}">arXiv:{paper}</a></p>'
+            for paper in ids
+        ),
+    )
+    result = subprocess.run(
+        [str(PAPERSDL_HOOK), "--url", url],
+        cwd=tmp_path,
+        env={**env, "SNAP_DIR": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record and record["status"] == "succeeded", result.stdout
+    files = list((tmp_path / "papersdl").glob("*.pdf"))
+    assert len(files) == len(ids), result.stderr
+    for path in files:
+        assert path.name == f"{hashlib.md5(path.read_bytes()).hexdigest()}.pdf"
+    log = result.stderr
     # Each papers-dl process must see only its own writes. Concurrent scans of a
     # shared directory could attribute both papers to the same citation.
     destinations = [
@@ -536,8 +498,6 @@ def test_cited_papers_have_independent_downloads_and_cache_entries(tmp_path):
         if "Saving file to " in line
     ]
     assert len(set(destinations)) == len(ids), log
+    first_pages = [_read_pdf_first_page(binary, path)[1] for path in files]
     for paper in ids:
-        reused, log = capture(paper, [paper])
-        assert "Downloading paper:" not in log, log
-        assert reused[0].name in {path.name for path in files}
-        assert paper in _read_pdf_first_page(binary, reused[0])[1]
+        assert any(paper in page for page in first_pages)

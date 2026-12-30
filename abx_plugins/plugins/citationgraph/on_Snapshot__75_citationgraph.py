@@ -522,13 +522,7 @@ def paper_graph(works, url, primary):
         return document
     post = document["@graph"][0]
     post["mainEntityOfPage"] = {"@id": url}
-    set_cover(post)
-    return document
-
-
-def set_cover(post):
-    # A cache hit reuses only metadata. Attach this snapshot's exact PDF preview.
-    post.pop("image", None)
+    # Attach a cover only if the PDF preview is unambiguous.
     previews = SNAP_DIR / "pdftoppm" / "papersdl"
     if not previews.parent.is_symlink() and not previews.is_symlink():
         images = [
@@ -536,6 +530,7 @@ def set_cover(post):
         ]
         if len(images) == 1:
             post["image"] = "../" + quote(images[0].relative_to(SNAP_DIR).as_posix())
+    return document
 
 
 @click.command(
@@ -552,62 +547,21 @@ def main(url: str, depth: int):
         dois, primary = discover(url)
         works = []
         document = {}
-        cache = None
-        cached = False
         if dois:
-            from abx_plugins.plugins.citationgraph.download_cache import cache_key
-            from abx_plugins.plugins.base.download_cache import DownloadCache
-
             OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-            # The host supplies owner/persona/visibility-checked candidates.
-            # A moving page can point at a different DOI on its next capture.
-            key, options = cache_key(
-                CONFIG.model_dump(),
-                url,
-                dois=dois,
-                primary=primary,
+            raw = (
+                paper_works(dois[0], deadline)
+                if primary
+                else lookup("doi", dois, deadline, config=CONFIG.model_dump())
             )
-            if not key:
-                raise ValueError("Missing paper cache identifier")
-            cache = DownloadCache(
-                OUTPUT_DIR,
-                CONFIG.CITATIONGRAPH_CACHE_TTL,
-                key,
-                *options,
-            )
-            if PAPERS_FILE in cache.restore():
-                try:
-                    document = json.loads(PAPERS_FILE.read_bytes())
-                    works = [work for work in document["@graph"] if work.get("url")]
-                    cached = bool(works) and all(
-                        work.get("@type") == "ScholarlyArticle" and work.get("@id")
-                        for work in works
-                    )
-                except (
-                    OSError,
-                    ValueError,
-                    KeyError,
-                    TypeError,
-                    AttributeError,
-                    RecursionError,
-                ):
-                    cached = False
-            if not cached:
-                raw = (
-                    paper_works(dois[0], deadline)
-                    if primary
-                    else lookup("doi", dois, deadline, config=CONFIG.model_dump())
+            if primary and raw:
+                resolve_references(
+                    raw,
+                    deadline,
+                    CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES,
                 )
-                if primary and raw:
-                    resolve_references(
-                        raw,
-                        deadline,
-                        CONFIG.CITATIONGRAPH_INCLUDE_REFERENCES,
-                    )
-                document = paper_graph(raw, url, primary) if raw else {}
-                works = [item for item in document.get("@graph", []) if item.get("url")]
-            elif primary:
-                set_cover(works[0])
+            document = paper_graph(raw, url, primary) if raw else {}
+            works = [item for item in document.get("@graph", []) if item.get("url")]
         if not works:
             if OUTPUT_DIR.is_dir():
                 PAPERS_FILE.unlink(missing_ok=True)
@@ -616,9 +570,6 @@ def main(url: str, depth: int):
             return
         records = profiles(works, depth)
         write_text_atomic(PAPERS_FILE, json.dumps(document, ensure_ascii=False) + "\n")
-        if cache and not cached:
-            cache.remember([PAPERS_FILE])
-        # Discovery depth belongs to this crawl, even on a cache hit.
         write_text_atomic(URLS_FILE, "".join(json.dumps(row) + "\n" for row in records))
         for record in records:
             emit_snapshot_record(record)

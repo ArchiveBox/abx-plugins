@@ -3,7 +3,6 @@
 import json
 import re
 import time
-from hashlib import sha256
 from http.client import HTTPException
 from pathlib import Path
 from uuid import UUID
@@ -265,8 +264,6 @@ def neighbors(host, request, paper, pk):
 
 
 def paper_titles(request, paper, config):
-    from django.core.cache import cache
-
     # Accept positions in the authorized bibliography, never a client-supplied
     # list of identifiers or a provider URL. One click is at most one batch.
     field = request.GET["titles"]
@@ -297,38 +294,23 @@ def paper_titles(request, paper, config):
         if next(iter(keys)).startswith("https://doi.org/")
         else "https://openalex.org/"
     )
-    ttl = config.get("CITATIONGRAPH_CACHE_TTL", 7776000)
-    cache_keys = {
-        key: f"citationgraph:{request.user.pk}:" + sha256(key.encode()).hexdigest()
-        for key in keys
-    }
-    found = cache.get_many(cache_keys.values()) if ttl else {}
-    missing = [
-        key.removeprefix(prefix)
-        for key in keys
-        if key.startswith(prefix) and cache_keys[key] not in found
-    ]
-    if missing:
-        try:
-            results = lookup(
-                "doi" if prefix == "https://doi.org/" else "openalex",
-                missing,
-                time.monotonic() + config.get("CITATIONGRAPH_TIMEOUT", 8),
-                config=config,
-                compact=True,
-            )
-        except (OSError, HTTPException, ValueError, KeyError):
-            return JsonResponse({}, status=502)
-        for work in results:
-            for raw in (work.get("doi"), work.get("id")):
-                key = identifier(raw or "")
-                if key in keys and work.get("title"):
-                    found[cache_keys[key]] = [work["title"], byline_for(work)]
-        if ttl:
-            cache.set_many(found, timeout=None if ttl < 0 else ttl)
-    return JsonResponse(
-        {keys[k]: found[v] for k, v in cache_keys.items() if v in found},
-    )
+    try:
+        results = lookup(
+            "doi" if prefix == "https://doi.org/" else "openalex",
+            [key.removeprefix(prefix) for key in keys if key.startswith(prefix)],
+            time.monotonic() + config.get("CITATIONGRAPH_TIMEOUT", 8),
+            config=config,
+            compact=True,
+        )
+    except (OSError, HTTPException, ValueError, KeyError):
+        return JsonResponse({}, status=502)
+    found = {}
+    for work in results:
+        for raw in (work.get("doi"), work.get("id")):
+            key = identifier(raw or "")
+            if key in keys and work.get("title"):
+                found[keys[key]] = [work["title"], byline_for(work)]
+    return JsonResponse(found)
 
 
 @never_cache

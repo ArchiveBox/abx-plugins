@@ -27,12 +27,6 @@
       "default": false,
       "description": "Include authors of cited papers"
     },
-    "CITATIONGRAPH_CACHE_TTL": {
-      "type": "integer",
-      "minimum": -1,
-      "default": 7776000,
-      "description": "Per-user cache lifetime in seconds for paper metadata and citations. Set 0 to disable reuse or -1 to keep indefinitely."
-    },
     "CITATIONGRAPH_TIMEOUT": {
       "type": "integer",
       "minimum": 1,
