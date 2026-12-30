@@ -372,20 +372,16 @@ def test_hook_receives_cli_args(tmp_path):
     hashes = json.loads((output_dir / "hashes.json").read_text())
     assert hashes["files"][0]["hash"] == source_hash
 
-    from abx_plugins.plugins.base.download_cache import _shared_inventory
     from abx_plugins.plugins.hashes.app import read_snapshot_inventory
 
     inventory = read_snapshot_inventory(snap_dir, verify=True)
     assert inventory is not None
     assert inventory["source.txt"]["hash"] == source_hash
-    assert _shared_inventory(snap_dir.resolve()) == inventory
-    # A linked completion marker remains readable by the owner, but it
-    # must not let a cache candidate borrow another snapshot's file list.
+    # A linked completion marker remains readable by the owner.
     marker = output_dir / "hashes.sha256"
     target = marker.rename(tmp_path / marker.name)
     marker.symlink_to(target)
     assert read_snapshot_inventory(snap_dir, verify=True) == inventory
-    assert not _shared_inventory(snap_dir.resolve())
 
 
 if __name__ == "__main__":

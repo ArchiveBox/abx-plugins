@@ -26,7 +26,6 @@ import click
 
 from abx_plugins.plugins.hashes.files import sha256_file, deduplicate_files
 
-from abx_plugins.plugins.base.download_cache import shared_file_metadata
 from abx_plugins.plugins.base.utils import (
     walk_output_dir,
     emit_archive_result_record,
@@ -108,12 +107,6 @@ def collect_files(
         # Each metadata request crosses the VM boundary on Windows. One
         # lstat supplies both the link check and the size of a settled file.
         info = filepath.lstat()
-        if stat.S_ISLNK(info.st_mode):
-            if len(rel_path.parts) == 2 and (
-                entry := shared_file_metadata(filepath, os.environ)
-            ):
-                return rel_path, entry["hash"], entry["size"]
-            return None
         if not stat.S_ISREG(info.st_mode):
             return None
         return rel_path, sha256_file(filepath), info.st_size

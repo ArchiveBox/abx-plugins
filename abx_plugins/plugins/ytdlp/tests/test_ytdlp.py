@@ -1276,7 +1276,6 @@ def test_direct_audio_rerun_keeps_completed_download(
         **os.environ,
         **ytdlp_runtime_env,
         "SNAP_DIR": str(tmp_path),
-        "YTDLP_CACHE_TTL": "0",
         "YTDLP_ARGS_EXTRA": '["--mtime", "--no-overwrites"]',
     }
     saved = tmp_path / "ytdlp" / "sample.wav"
@@ -1633,8 +1632,6 @@ def test_extracts_local_media_url(media_test_url, ytdlp_runtime_env, httpserver)
         env["YTDLP_TIMEOUT"] = "60"
         env["SNAP_DIR"] = str(tmpdir)
 
-        env["DATA_DIR"] = str(tmpdir.parent)
-        env["PLUGIN_CACHE_DIR"] = str(tmpdir / "cache/users/reader/plugins")
         start_time = time.time()
         result = subprocess.run(
             [
@@ -1695,34 +1692,7 @@ def test_extracts_local_media_url(media_test_url, ytdlp_runtime_env, httpserver)
             f"Downloaded media is empty: {output_path}"
         )
 
-        requests = len(httpserver.log)
-        assert requests > 0
-        env["CACHE_CANDIDATES"] = json.dumps(
-            [{"snapdir": tmpdir.name, "url": media_test_url}],
-        )
-        for ttl in (7776000, -1, 0):
-            snap = tmpdir / str(ttl)
-            snap.mkdir()
-            repeat = subprocess.run(
-                [str(YTDLP_HOOK), "--url", media_test_url],
-                cwd=snap,
-                capture_output=True,
-                text=True,
-                env={**env, "SNAP_DIR": str(snap), "YTDLP_CACHE_TTL": str(ttl)},
-                timeout=90,
-            )
-            assert repeat.returncode == 0, repeat.stderr
-            record = parse_jsonl_output(repeat.stdout)
-            assert record is not None, repeat.stdout
-            assert record["status"] == "succeeded"
-            assert (
-                snap / record["output_str"]
-            ).read_bytes() == output_path.read_bytes()
-            if ttl:
-                assert len(httpserver.log) == requests
-            else:
-                assert len(httpserver.log) > requests
-
+        assert httpserver.log
         print(
             f"Successfully extracted {len(media_files)} file(s) in {elapsed_time:.2f}s",
         )

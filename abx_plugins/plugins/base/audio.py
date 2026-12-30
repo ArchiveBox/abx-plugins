@@ -7,11 +7,9 @@ another plugin's SDK, network requests, output format or recognition policy.
 import hashlib
 import json
 import mimetypes
-import os
 import subprocess
 from urllib.parse import unquote, urlsplit
 
-from abx_plugins.plugins.base.download_cache import shared_file_metadata
 
 # Captured playlists can name other files or remote streams. Only decode
 # self-contained media, even when a server gave a playlist an audio suffix.
@@ -118,12 +116,8 @@ def media_files(root, preferred=()):
                 continue
             if not path.is_file():
                 continue
-            # Follow only local response aliases or validated download cache references.
-            if (
-                path.is_symlink()
-                and not path.resolve().is_relative_to(root)
-                and not shared_file_metadata(path, os.environ)
-            ):
+            # Follow response aliases only inside this snapshot.
+            if path.is_symlink() and not path.resolve().is_relative_to(root):
                 continue
             info = path.stat()
             identity = (info.st_dev, info.st_ino)

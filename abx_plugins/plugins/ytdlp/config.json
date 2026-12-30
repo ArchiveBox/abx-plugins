@@ -84,12 +84,6 @@
       "default": "ffmpeg",
       "description": "Path to ffmpeg binary for yt-dlp media remuxing and downloads"
     },
-    "YTDLP_CACHE_TTL": {
-      "type": "integer",
-      "minimum": -1,
-      "default": 7776000,
-      "description": "Per-user download cache lifetime in seconds (90 days by default). Set 0 to disable reuse or -1 to keep downloads indefinitely."
-    },
     "YTDLP_TIMEOUT": {
       "type": "integer",
       "default": 120,

@@ -53,13 +53,8 @@ from urllib.parse import parse_qs, urlsplit
 import psutil
 
 from abx_plugins.plugins.base.audio import probe
-from abx_plugins.plugins.ytdlp.download_cache import (
-    AUDIO_EXTENSIONS,
-    cache_key,
-    download_args,
-)
-from abx_plugins.plugins.base.download_cache import DownloadCache, detach_shared_files
 from abx_plugins.plugins.base.utils import (
+    detach_shared_files,
     emit_archive_result_record,
     has_netscape_cookie_entries,
     load_config,
@@ -90,6 +85,7 @@ EXECUTOR_ARTIFACT_SUFFIXES = (
     ".sh",
     ".meta.json",
 )
+AUDIO_EXTENSIONS = (".mp3", ".m4a", ".ogg", ".wav", ".flac", ".aac", ".opus")
 AUDIO_VIDEO_EXTENSIONS = (
     ".mp4",
     ".webm",
@@ -165,7 +161,7 @@ def rel_output(path_str: str | None) -> str | None:
 
 
 def save_media_graph():
-    """Project public fields only, including when media came from the download cache."""
+    """Project public fields only."""
     records = []
     ffmpeg = shutil.which(CONFIG.FFMPEG_BINARY)
     ffprobe = shutil.which("ffprobe", path=str(Path(ffmpeg).parent)) if ffmpeg else None
@@ -359,7 +355,11 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
     check_ssl = CONFIG.YTDLP_CHECK_SSL_VALIDITY
     cookies_file = CONFIG.YTDLP_COOKIES_FILE
     max_size = CONFIG.YTDLP_MAX_SIZE
-    ytdlp_args = download_args(CONFIG.YTDLP_ARGS, url)
+    ytdlp_args = CONFIG.YTDLP_ARGS
+    # The generic extractor takes the filename as a direct audio URL's title.
+    # Writing that back destroys the artist's original ID3 title.
+    if urlsplit(url).path.lower().endswith(AUDIO_EXTENSIONS):
+        ytdlp_args = [arg for arg in ytdlp_args if arg != "--add-metadata"]
     ytdlp_args_extra = CONFIG.YTDLP_ARGS_EXTRA
 
     binary = str(CONFIG.YTDLP_BINARY)
@@ -661,36 +661,11 @@ def main(url: str):
             emit_archive_result_record("succeeded", "staticfile already handled")
             sys.exit(0)
 
-        cache = DownloadCache.for_media(
-            OUTPUT_DIR,
-            CONFIG,
-            cache_key(CONFIG.model_dump(), url),
-        )
-        if reused := cache.restore():
-            save_media_graph()
-            emit_archive_result_record(
-                "succeeded",
-                str(reused[0].relative_to(SNAP_DIR)),
-            )
-            sys.exit(0)
-
         detach_shared_files(OUTPUT_DIR)
         success, output, error = save_ytdlp(url)
 
         if success:
             status = "noresults" if output == "No media found" else "succeeded"
-            downloads = []
-            if cache.entry and status == "succeeded" and output:
-                primary = Path(output).absolute()
-                if primary.suffix.lower() in AUDIO_VIDEO_EXTENSIONS:
-                    files = downloaded_files(OUTPUT_DIR)
-                    downloads = [primary, *(f for f in files if f != primary)]
-            if cache.feed:
-                previous = cache.restore(downloads)
-                if previous and not downloads:
-                    status, output = "succeeded", str(previous[0])
-            else:
-                cache.remember(downloads)
             save_media_graph()
             emit_archive_result_record(status, rel_output(output) or "")
             sys.exit(0)

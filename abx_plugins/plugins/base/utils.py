@@ -22,6 +22,7 @@ import mmap
 import re
 from html.parser import HTMLParser
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -1933,6 +1934,19 @@ def emit_snapshot_record(record: dict[str, Any]) -> None:
 # ---------------------------------------------------------------------------
 # Atomic file writing
 # ---------------------------------------------------------------------------
+
+
+def detach_shared_files(output: Path) -> None:
+    # A retry may rewrite an existing media file or sidecar in place. Give
+    # the downloader its own inode before it can change a previous capture.
+    for path in output.iterdir():
+        if path.is_symlink():
+            path.unlink()
+        elif path.is_file() and path.stat().st_nlink > 1:
+            with tempfile.TemporaryDirectory(dir=output) as temp:
+                private = Path(temp) / path.name
+                shutil.copy2(path, private)
+                private.replace(path)
 
 
 def write_text_atomic(path: Path, text: str) -> None:

@@ -8,8 +8,8 @@ ArchiveBox-compatible plugin suite (hooks and config schemas).
 
 This package contains standalone plugin hook scripts and config schemas. A hook
 can be run directly as a CLI; runners such as [`abx-dl`](https://github.com/archiveBox/abx-dl)
-and [`archivebox`](https://github.com/archiveBox/ArchiveBox) add orchestration,
-environment setup, and cache projection around the same scripts.
+and [`archivebox`](https://github.com/archiveBox/ArchiveBox) add orchestration
+and environment setup around the same scripts.
 
 <img width="1000" height="1082" alt="Screenshot 2026-03-11 at 6 53 03 AM" src="https://github.com/user-attachments/assets/08c5f63b-05e2-4947-adca-f64e8c5ad8b3" />
 
@@ -55,18 +55,6 @@ Hooks run with:
 - **Snapshot hook output** = `SNAP_DIR/<plugin>/...`
 - **Crawl hook output** = `CRAWL_DIR/<plugin>/...`
 - **Other plugin outputs** can be read via `../<other-plugin>/...` from your own output dir
-
-Snapshot hooks may receive `CACHE_CANDIDATES`, a JSON list of records with
-`url`, `snapdir` (relative to `DATA_DIR`), and `created_at`. ArchiveBox provides
-sealed captures from the same owner, persona and visibility, preferring exact
-URLs and including nearby paths. Hints may be absent, stale or incomplete.
-When the host supplies `PLUGIN_CACHE_DIR`, `base.download_cache.DownloadCache`
-keeps references under `<PLUGIN_CACHE_DIR>/<plugin>/` and checks candidates
-before reusing files. Git, papers-dl, gallery-dl and yt-dlp use
-`<PLUGIN>_CACHE_TTL` in seconds (default 86400, zero disables recent reuse).
-A `same_schedule` hint lets Git and papers-dl omit a duplicate on a retained
-recurring root. Scheduled media feeds use native download history so each
-run still checks for new items.
 
 Git saves `git/repository.zip`, with the checkout, `.git`, shallow branch tips,
 and recursive submodules. ArchiveBox can browse the ZIP without extracting it.
