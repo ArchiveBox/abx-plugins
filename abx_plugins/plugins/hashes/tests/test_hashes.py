@@ -389,7 +389,7 @@ def test_hashes_include_chrome_evidence_but_not_profiles_or_session_markers(tmp_
         {
             "wget/hashes/index.html": "hashes",
             "wget/opentimestamps/index.html": "timestamps",
-        }
+        },
     )
     if hasattr(os, "mkfifo"):
         os.mkfifo(tmp_path / "pipe")

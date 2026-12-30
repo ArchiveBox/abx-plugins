@@ -1542,7 +1542,10 @@ def captured_document_path(base: Path, url: str | None = None) -> Path | None:
     return None
 
 
-def iter_staticfile_text_inputs(snap_dir: Path | str | None = None, url: str | None = None) -> tuple[Path, ...]:
+def iter_staticfile_text_inputs(
+    snap_dir: Path | str | None = None,
+    url: str | None = None,
+) -> tuple[Path, ...]:
     """Return imported text and the captured main document's raw text body."""
     base = Path(snap_dir or os.environ.get("SNAP_DIR") or ".").expanduser().resolve()
     staticfile_dir = base / "staticfile"

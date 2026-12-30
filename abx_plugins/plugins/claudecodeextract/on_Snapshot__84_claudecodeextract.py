@@ -158,7 +158,8 @@ def main(url: str, snapshot_id: str):
                     stderr.strip().split("\n")[-1] if stderr else f"exit={returncode}"
                 )
                 emit_archive_result_record(
-                    "failed", f"Claude Code failed: {error_detail}"
+                    "failed",
+                    f"Claude Code failed: {error_detail}",
                 )
                 sys.exit(1)
 

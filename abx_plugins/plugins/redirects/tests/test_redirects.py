@@ -208,26 +208,37 @@ class TestRedirectsWithChrome:
         ],
     )
     def test_client_redirect_followed_by_http_redirect(
-        self, httpserver, directive, kind
+        self,
+        httpserver,
+        directive,
+        kind,
     ):
         httpserver.expect_request("/start").respond_with_data(
             f"<html><head>{directive}</head><body>Redirecting</body></html>",
             content_type="text/html",
         )
         httpserver.expect_request("/jump").respond_with_data(
-            "", status=302, headers={"Location": "/destination"}
+            "",
+            status=302,
+            headers={"Location": "/destination"},
         )
         httpserver.expect_request("/destination").respond_with_data(
-            "<html><title>Destination</title></html>", content_type="text/html"
+            "<html><title>Destination</title></html>",
+            content_type="text/html",
         )
         start, jump, destination = (
             httpserver.url_for(path) for path in ("/start", "/jump", "/destination")
         )
         with chrome_session(
-            self.temp_dir, test_url=start, navigate=False, timeout=30
+            self.temp_dir,
+            test_url=start,
+            navigate=False,
+            timeout=30,
         ) as (_, _, chrome, env):
             recorder = start_process_and_wait_for_ready(
-                [str(REDIRECTS_HOOK), f"--url={start}"], cwd=chrome, env=env
+                [str(REDIRECTS_HOOK), f"--url={start}"],
+                cwd=chrome,
+                env=env,
             )
             navigation = subprocess.run(
                 [str(CHROME_NAVIGATE_HOOK), f"--url={start}"],

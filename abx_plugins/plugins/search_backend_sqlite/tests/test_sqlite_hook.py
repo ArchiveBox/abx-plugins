@@ -241,7 +241,7 @@ def test_reindex_and_flush_use_both_uuid_spellings(tmp_path: Path) -> None:
         assert result.returncode == 0, result.stderr
     with sqlite3.connect(tmp_path / "search.sqlite3") as conn:
         assert conn.execute("SELECT snapshot_id FROM search_index").fetchall() == [
-            (pk.hex,)
+            (pk.hex,),
         ]
         flush([str(pk)], environ={"DATA_DIR": str(tmp_path)})
         assert not conn.execute("SELECT 1 FROM search_index").fetchall()
@@ -270,7 +270,7 @@ def test_reused_rowid_does_not_match_or_flush_another_snapshot(tmp_path: Path) -
                     {"key": "hit", "value": "archivebox", "mode": "word"},
                     {"key": "miss", "value": "sqlite", "mode": "word"},
                 ],
-            }
+            },
         ),
         text=True,
         capture_output=True,
@@ -281,7 +281,7 @@ def test_reused_rowid_does_not_match_or_flush_another_snapshot(tmp_path: Path) -
     flush([old], environ={"DATA_DIR": str(tmp_path)})
     with sqlite3.connect(tmp_path / "search.sqlite3") as conn:
         assert conn.execute("SELECT snapshot_id FROM search_index").fetchall() == [
-            (new,)
+            (new,),
         ]
 
 

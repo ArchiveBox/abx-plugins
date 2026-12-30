@@ -364,7 +364,8 @@ def start(config, *, refresh=False):
         # the running scan. An explicit rescan waits for cancellation.
         try:
             fcntl.flock(
-                lock, fcntl.LOCK_EX if refresh else fcntl.LOCK_EX | fcntl.LOCK_NB
+                lock,
+                fcntl.LOCK_EX if refresh else fcntl.LOCK_EX | fcntl.LOCK_NB,
             )
         except BlockingIOError:
             return None
