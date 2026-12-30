@@ -79,6 +79,8 @@ class TestClaudeChromeIntegration:
                 assert returncode == 0, f"Hook failed (rc={returncode}): {stderr}"
 
                 # Verify output files were created
+                assert result["output_str"] == "claudechrome/conversation.json"
+                assert "conversation.json" in result["output_files"]
                 assert (output_dir / "conversation.json").exists(), (
                     f"conversation.json should exist. Files: {list(output_dir.iterdir())}"
                 )

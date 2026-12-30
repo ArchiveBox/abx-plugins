@@ -5,7 +5,7 @@
 Tests for the claudechrome plugin.
 
 Tests verify:
-1. Hook scripts exist (install, config, snapshot)
+1. Hook scripts exist (prepare, snapshot)
 2. Config schema is valid and declares chrome dependency
 3. Snapshot hook skips when disabled
 4. Snapshot hook skips when credentials or instructions are missing
@@ -39,7 +39,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
 
 PLUGIN_DIR = get_plugin_dir(__file__)
 
-_CONFIG_HOOK = get_hook_script(PLUGIN_DIR, "on_CrawlSetup__*_claudechrome_config*")
+_PREPARE_HOOK = get_hook_script(PLUGIN_DIR, "on_CrawlSetup__*_claudechrome_prepare*")
 _SNAPSHOT_HOOK = get_hook_script(PLUGIN_DIR, "on_Snapshot__*_claudechrome*")
 
 if _SNAPSHOT_HOOK is None:
@@ -60,16 +60,16 @@ class TestClaudeChromePlugin:
 
     def test_hook_exists(self):
         """All hook scripts should exist."""
-        assert _CONFIG_HOOK is not None and _CONFIG_HOOK.exists(), (
-            "Config hook not found"
+        assert _PREPARE_HOOK is not None and _PREPARE_HOOK.exists(), (
+            "Preparation hook not found"
         )
         assert SNAPSHOT_HOOK.exists(), "Snapshot hook not found"
 
     def test_hook_runs_at_correct_priorities(self):
         """Hooks should run at the expected priorities."""
-        assert _CONFIG_HOOK is not None
-        assert "__96_" in _CONFIG_HOOK.name, (
-            f"Config hook should be priority 96: {_CONFIG_HOOK.name}"
+        assert _PREPARE_HOOK is not None
+        assert "__80_" in _PREPARE_HOOK.name, (
+            f"Preparation hook should be priority 80: {_PREPARE_HOOK.name}"
         )
         assert "__47_" in SNAPSHOT_HOOK.name, (
             f"Snapshot hook should be priority 47: {SNAPSHOT_HOOK.name}"
@@ -231,6 +231,7 @@ assert.equal(wire.screenshotOptions(viewport, 2).clip.scale, 1568 / 2560);
         """required_binaries should declare the claudechrome extension asset."""
         env = get_test_env()
         required_binaries = get_hydrated_required_binaries(PLUGIN_DIR, env=env)
+        assert any(binary["name"] == "curl" for binary in required_binaries)
         claudechrome_binary = next(
             binary
             for binary in required_binaries
@@ -238,16 +239,16 @@ assert.equal(wire.screenshotOptions(viewport, 2).clip.scale, 1568 / 2560);
         )
         assert claudechrome_binary["binproviders"] == "env,chromewebstore"
 
-    def test_config_hook_reports_skipped_when_disabled(self):
-        """Config hook should report skipped when CLAUDECHROME_ENABLED=false."""
-        assert _CONFIG_HOOK is not None
+    def test_prepare_hook_reports_skipped_when_disabled(self):
+        """Preparation hook should report skipped when CLAUDECHROME_ENABLED=false."""
+        assert _PREPARE_HOOK is not None
         env = get_test_env()
         env["CLAUDECHROME_ENABLED"] = "false"
 
         with tempfile.TemporaryDirectory() as tmpdir:
             env["CRAWL_DIR"] = tmpdir
             returncode, stdout, stderr = run_hook(
-                _CONFIG_HOOK,
+                _PREPARE_HOOK,
                 TEST_URL,
                 "test-config-disabled",
                 cwd=tmpdir,
@@ -400,6 +401,12 @@ def test_api_rejection_fails_and_preserves_capture(tmp_path, claudechrome_test_u
         assert result is not None
         assert result["status"] == "failed"
         assert "authentication_error" in result["output_str"]
+        assert set(result["output_files"]) == {
+            "conversation.json",
+            "conversation.txt",
+            "screenshot_initial.png",
+            "screenshot_final.png",
+        }
         conversation = json.loads((output / "conversation.json").read_text())
         assert conversation["success"] is False
         assert any(

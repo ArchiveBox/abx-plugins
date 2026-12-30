@@ -36,7 +36,7 @@ def saved_text(snapshot_dir: Path, inputs: list[str]) -> tuple[str, str]:
     for pattern in inputs:
         if Path(pattern).is_absolute() or ".." in Path(pattern).parts:
             raise ValueError("Analysis inputs must be relative snapshot paths.")
-        for path in root.glob(pattern):
+        for path in sorted(root.glob(pattern)):
             if (
                 not path.resolve().is_relative_to(root)
                 or not path.is_file()
@@ -44,7 +44,11 @@ def saved_text(snapshot_dir: Path, inputs: list[str]) -> tuple[str, str]:
                 or path.name.endswith((".stdout.txt", ".stderr.txt"))
             ):
                 continue
-            text = read_indexable_text(path, 256_000)
+            # Optional inputs can disappear or become unreadable between discovery and open.
+            try:
+                text = read_indexable_text(path, 256_000)
+            except OSError:
+                continue
             if path.suffix.lower() in {".html", ".htm"}:
                 parser = _PageText()
                 parser.feed(text)

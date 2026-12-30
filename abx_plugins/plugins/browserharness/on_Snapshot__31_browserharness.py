@@ -1,4 +1,4 @@
-#!/usr/bin/env -S abxpkg run --script --deps-from=./config.json:required_binaries python3
+#!/usr/bin/env -S abxpkg run --script --deps-from=../chrome/config.json:required_binaries,config.json:required_binaries python3
 # /// script
 # requires-python = ">=3.12"
 # ///
@@ -29,7 +29,13 @@ config = load_config(
 script = config.BROWSERHARNESS_SCRIPT.strip()
 prompt = config.BROWSERHARNESS_PROMPT.strip()
 if not config.BROWSERHARNESS_ENABLED or (not script and not prompt):
-    sys.exit(PROCESS_EXIT_SKIPPED)
+    emit_archive_result_record(
+        "skipped",
+        "No script or prompt configured"
+        if config.BROWSERHARNESS_ENABLED
+        else "BROWSERHARNESS_ENABLED=False",
+    )
+    sys.exit(0)
 
 
 SUMMARY = "({title:document.title,url:location.href,dom:(document.body?.innerText||document.documentElement.outerHTML).slice(0,16000)})"
@@ -178,8 +184,6 @@ def main():
                 source=select + f"import json\nprint(json.dumps(js({SUMMARY!r})))\n",
             ),
         )
-        output = snapshot / "browserharness"
-        output.mkdir(parents=True, exist_ok=True)
         (output / "result.log").write_text(
             json.dumps(
                 {
@@ -217,7 +221,7 @@ if __name__ == "__main__":
         main()
     except ScriptSkipped as error:
         emit_archive_result_record("skipped", str(error))
-        sys.exit(PROCESS_EXIT_SKIPPED)
+        sys.exit(0)
     except Exception as error:
         emit_archive_result_record("failed", str(error))
         sys.exit(1)

@@ -7,6 +7,11 @@
   ],
   "required_binaries": [
     {
+      "name": "curl",
+      "binproviders": "env,apt,brew",
+      "min_version": null
+    },
+    {
       "name": "claudechrome",
       "binproviders": "env,chromewebstore",
       "min_version": null,
@@ -32,7 +37,7 @@
       "x-aliases": [
         "USE_CLAUDECHROME"
       ],
-      "description": "Enable Claude for Chrome browser extension for AI-driven page interaction"
+      "description": "Enable Claude computer use on the capture tab"
     },
     "CLAUDECHROME_PROMPT": {
       "type": "string",

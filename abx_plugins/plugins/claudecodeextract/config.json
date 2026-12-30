@@ -5,6 +5,7 @@
   "required_plugins": [
     "claudecode"
   ],
+  "hooks": {"claudecodeextract": {"run": "all"}},
   "snapshot_output_group": "article_text",
   "output_mimetypes": [
     "text/markdown"

@@ -474,22 +474,25 @@ def test_concurrent_opencode_startup_waits_until_server_is_ready(
     assert runtime._health(live_opencode), first_probes + list(last_probes)
 
 
-def test_opencode_does_not_probe_or_replace_a_ready_owned_process(live_opencode):
+def test_opencode_reuses_a_ready_owned_process_until_port_changes(live_opencode):
     from abx_plugins.plugins.opencode import runtime
 
     process = runtime._PROCESS
+    assert process is not None
+    ok, error = runtime._ensure_opencode(live_opencode)
+    assert ok, error
+    assert runtime._PROCESS is process
+    assert process.poll() is None
+
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
-    settings = {**live_opencode, "port": port}
-    settings["origin"] = f"http://{settings['host']}:{settings['port']}"
-
+    settings = runtime._settings({**live_opencode["config"], "OPENCODE_PORT": port})
     ok, error = runtime._ensure_opencode(settings)
-
     assert ok, error
-    assert process is not None
-    assert runtime._PROCESS is process
-    assert process.poll() is None
+    assert runtime._PROCESS is not process
+    assert process.poll() is not None
+    assert runtime._health(settings)
 
 
 def test_opencode_server_rejects_unauthenticated_local_pages(live_opencode):

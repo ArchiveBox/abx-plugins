@@ -49,7 +49,6 @@ from abx_plugins.plugins.claudecodecleanup.cleanup_utils import (
 
 
 # Extractor metadata
-PLUGIN_NAME = "claudecodecleanup"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 SNAP_DIR = Path(CONFIG.SNAP_DIR or ".").resolve()
@@ -89,7 +88,6 @@ def main(url: str, snapshot_id: str):
     """Clean up redundant snapshot outputs using Claude Code AI agent."""
 
     try:
-        # Check if enabled
         if not CONFIG.CLAUDECODECLEANUP_ENABLED:
             print(
                 "Skipping Claude Code cleanup (CLAUDECODECLEANUP_ENABLED=False)",
@@ -97,6 +95,10 @@ def main(url: str, snapshot_id: str):
             )
             emit_archive_result_record("skipped", "CLAUDECODECLEANUP_ENABLED=False")
             sys.exit(0)
+
+        if not CONFIG.CLAUDECODE_ENABLED:
+            emit_archive_result_record("skipped", "CLAUDECODE_ENABLED=False")
+            return
 
         # Enabling a plugin alone must never authorize an agent task.
         user_prompt = (CONFIG.CLAUDECODECLEANUP_PROMPT or "").strip()
@@ -107,7 +109,7 @@ def main(url: str, snapshot_id: str):
             emit_archive_result_record("skipped", "Claude Code auth not set")
             return
 
-        print("Claude Code cleanup started", flush=True)
+        print("Claude Code cleanup started", file=sys.stderr, flush=True)
         _snap_dir, allowed_directories = validate_snapshot_ledger(
             SNAP_DIR,
             snapshot_id,
