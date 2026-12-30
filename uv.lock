@@ -13,7 +13,7 @@ abxpkg = "2100-01-01T00:00:00Z"
 
 [[package]]
 name = "abx-plugins"
-version = "1.14.511"
+version = "1.14.512"
 source = { editable = "." }
 dependencies = [
     { name = "abxbus" },
