@@ -1,4 +1,9 @@
 {
-  "view": "Base configuration",
+  "view": "Base",
+  "app_page": {
+    "path": "/archive/https://news.ycombinator.com/#?files=1&browse_mode=grid",
+    "source": "templates/directory.html",
+    "wait_for_selector": "#main-frame[src*='files=1']"
+  },
   "config": true
 }
