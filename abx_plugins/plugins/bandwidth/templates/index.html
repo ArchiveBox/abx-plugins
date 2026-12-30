@@ -18,7 +18,7 @@
 <div class="limit-rule">
 {% if domain == "*" %}<strong>Default (*)</strong><input type="hidden" name="domain" value="*">{% else %}<input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">{% endif %}
 {% for scope, label, value in values %}
-<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}" placeholder="{% if domain == '*' %}Unlimited{% else %}Default{% endif %}"{% if forloop.first %}{% if domain == "*" %} required{% endif %}{% if domain == selected_domain %} autofocus{% endif %}{% endif %}></label>
+<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}" placeholder="{% if domain == '*' %}Unlimited{% else %}Default{% endif %}"{% if forloop.first %}{% if domain == selected_domain %} autofocus{% endif %}{% endif %}></label>
 {% endfor %}
 {% if domain != "*" %}<button type="button" aria-label="Remove {{ domain }}" class="remove-rule">×</button>{% endif %}
 </div>
