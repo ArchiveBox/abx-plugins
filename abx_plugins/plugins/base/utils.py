@@ -2074,32 +2074,30 @@ def write_text_atomic(path: Path, text: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+def html_output_dirs(base: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Resolve existing HTML captures from their producer manifests."""
+    # Only inspect producers present in this snapshot. Reading the whole
+    # catalog in every text hook adds many redundant filesystem operations.
+    roots = [
+        Path(value).expanduser()
+        for value in os.environ.get("ABX_PLUGINS_DIR", "").split(os.pathsep)
+        if value
+    ]
+    for directory in sorted(base.glob("*/")):
+        # Older output directories can include a numeric hook-order prefix.
+        name = re.sub(r"^[0-9]+_", "", directory.name)
+        for root in [*reversed(roots), PLUGINS_DIR]:
+            config = root / name / "config.json"
+            if not config.is_file():
+                continue
+            schema = _load_schema(config)
+            if schema.get("snapshot_output_group") == "html":
+                yield directory, schema
+            break
+
+
 def find_html_source(*, prefer_dom: bool = False) -> str | None:
     """Find HTML content from other extractors in the snapshot directory."""
-    dom_patterns = [
-        "dom/output.html",
-        "*_dom/output.html",
-        "dom/*.html",
-        "*_dom/*.html",
-    ]
-    singlefile_patterns = [
-        "singlefile/singlefile.html",
-        "*_singlefile/singlefile.html",
-        "singlefile/*.html",
-        "*_singlefile/*.html",
-    ]
-    wget_patterns = [
-        "wget/**/*.html",
-        "*_wget/**/*.html",
-        "wget/**/*.htm",
-        "*_wget/**/*.htm",
-    ]
-    search_patterns = [
-        *(dom_patterns if prefer_dom else singlefile_patterns),
-        *(singlefile_patterns if prefer_dom else dom_patterns),
-        *wget_patterns,
-    ]
-
     from concurrent.futures import ThreadPoolExecutor
 
     def provider_export(directory: Path) -> Path | None:
@@ -2117,8 +2115,8 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
         return directory if next(directory.glob("downloads.json"), None) else None
 
     for base in (Path.cwd(), Path.cwd().parent):
-        # Provider exports include virtualized content that the current DOM may
-        # omit (for example Notion tables), so prefer their published HTML.
+        # Provider exports include virtualized content that the current
+        # document may omit, so prefer their published HTML.
         with ThreadPoolExecutor(max_workers=8) as pool:
             exports = pool.map(provider_export, base.glob("*/"))
             providers = sorted(path for path in exports if path is not None)
@@ -2130,10 +2128,30 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
                     and match.stat().st_size
                 ):
                     return str(match)
-        for pattern in search_patterns:
-            for match in base.glob(pattern):
+        sources = []
+        for directory, schema in html_output_dirs(base):
+            default = schema.get("default_output_path")
+            for output in schema.get("canonical_outputs", ()):
+                if output.get("name") != "html":
+                    continue
+                # Crawler inputs are rendered documents without inlined
+                # assets. Prefer them for article extraction, preserving
+                # canonical ordering among other representations.
+                rendered = default and default in schema.get("crawler_output_paths", ())
+                priority = -1 if prefer_dom and rendered else output["position"]
+                sources.append((priority, directory, default))
+        for _, directory, default in sorted(sources):
+            if default:
+                match = directory / default
                 if match.is_file() and match.stat().st_size > 0:
                     return str(match)
+                patterns = ("*.html",)
+            else:
+                patterns = ("**/*.html", "**/*.htm")
+            for pattern in patterns:
+                for match in directory.glob(pattern):
+                    if match.is_file() and match.stat().st_size > 0:
+                        return str(match)
 
     return None
 

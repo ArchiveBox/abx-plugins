@@ -79,6 +79,7 @@
   "display_order": 80,
   "snapshot_output_group": "html",
   "snapshot_output_order": 0,
+  "default_output_path": "archivewebpage.wacz",
   "static_assets": {
     "wacz": ["_static/ui.js", "_static/sw.js", "_static/sw-index.js", "_static/replay.html"]
   }
