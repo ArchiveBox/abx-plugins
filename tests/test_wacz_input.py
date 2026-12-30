@@ -302,7 +302,6 @@ def node_runtime_env():
     node = install_required_binary_from_config(chrome, "node")
     assert node and node.loaded_abspath
     env = os.environ.copy()
-    # Direct hook subprocesses bypass the launcher that projects binary paths.
     env["NODE_BINARY"] = str(node.loaded_abspath)
     env["PATH"] = os.pathsep.join(
         (str(node.loaded_abspath.parent), env.get("PATH", "")),
@@ -345,9 +344,11 @@ def test_real_browser_consumers_use_saved_wacz(
         snapshot / "archivewebpage/archivewebpage.wacz",
         [("https://example.test/article", 200, "text/html", body, [], "response")],
     )
+    # Use the hook launcher so separately declared Node libraries are on
+    # NODE_PATH even when the CLI has no copy in its own node_modules.
     hook = next(plugin_dir.glob("on_Snapshot__66_*.py"))
     result = subprocess.run(
-        [sys.executable, str(hook), "--url=https://example.test/article"],
+        [str(hook), "--url=https://example.test/article"],
         cwd=snapshot,
         env={
             **node_runtime_env,
@@ -394,7 +395,7 @@ def test_real_browser_consumers_use_saved_wacz(
                 ],
             )
             unavailable = subprocess.run(
-                [sys.executable, str(hook), f"--url={original}"],
+                [str(hook), f"--url={original}"],
                 cwd=snapshot,
                 env={
                     **node_runtime_env,
