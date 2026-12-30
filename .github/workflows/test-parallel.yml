@@ -19,12 +19,15 @@ on:
         type: string
         default: ''
   pull_request:
+    # A merge starts a separate full run on main. Send the close event into
+    # this PR's existing concurrency group to retire its outstanding jobs.
+    types: [opened, synchronize, reopened, closed]
     branches: [main, 'codex/feature-*']
   push:
     branches: [main]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.event.number || github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
@@ -38,6 +41,9 @@ env:
 
 jobs:
   prepare:
+    # Closing the PR only cancels its previous run. All matrix jobs depend
+    # on this one, so no runner needs to check out the closed branch.
+    if: github.event.action != 'closed'
     name: Prepare the version before starting expensive jobs
     permissions:
       contents: write
@@ -49,7 +55,9 @@ jobs:
       scheduled_key: ${{ steps.changes.outputs.key }}
       test-matrix: ${{ steps.set-matrix.outputs.test-matrix }}
       runner: ${{ steps.runner.outputs.use-runner || '["ubuntu-26.04"]' }}
-    runs-on: ubuntu-26.04
+    # Discovery only runs Git, uv and Python. Keep it off the queue used
+    # by the browser tests so a busy x86 pool cannot stall the NAS workers.
+    runs-on: ubuntu-26.04-arm
     steps:
       # Checkout and release preparation fetch Git data and uv before matrix
       # discovery. Each hosted job needs its own trusted proxy session.

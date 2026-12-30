@@ -36,5 +36,6 @@
   "snapshot_files": true,
   "default_output_path": "sslcerts.jsonl",
   "output_str_type": "text",
-  "snapshot_output_group": "metadata"
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 3
 }

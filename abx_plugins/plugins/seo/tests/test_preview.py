@@ -33,10 +33,9 @@ def test_article_preview_only_uses_saved_seo_fields(tmp_path):
             "seo/seo.json": {},
             "wget/archivebox.io/assets/social-card.png": {},
         },
-        "archiveresults": [
-            {"path": "defuddle/content.html"},
-            {"path": "readability/content.html"},
-        ],
+        "article_outputs": ["content.html"],
+        "output_path_raw": "content.html",
+        "STATIC_EXPORT": True,
     }
 
     def preview():
@@ -47,17 +46,23 @@ def test_article_preview_only_uses_saved_seo_fields(tmp_path):
     assert not preview()
     metadata.write_text('{"description":"No article fields"}')
     assert not preview()
-    metadata.write_text('{"og:title":"ArchiveBox"}')
+    metadata.write_text('{"title":"5.4M Solar Panels"}')
+    assert preview() == {"title": "5.4M Solar Panels"}
+    metadata.write_text('{"title":"ArchiveBox.io","og:title":"ArchiveBox"}')
     assert preview() == {"title": "ArchiveBox"}
+    metadata.write_text('{"@graph":[{"@type":"Article","datePublished":"2021/12/01"}]}')
+    assert preview() == {"published": "2021-12-01"}
     metadata.write_text('{"citation_publication_date":"2021/12/01"}')
     assert preview() == {"published": "2021-12-01"}
     metadata.write_text('{"citation_publication_date":"2021/02/29"}')
+    assert not preview()
+    metadata.write_text('{"article:published_time":"2021/02/29"}')
     assert not preview()
     metadata.write_text(
         json.dumps(
             {
                 "og:title": ["ArchiveBox", "Other"],
-                "author": "Nick Sweeting",
+                "article:author": "Nick Sweeting",
                 "article:published_time": "2024-02-26T23:00:00-08:00",
                 "og:image": "/assets/social-card.png",
             },
@@ -72,11 +77,11 @@ def test_article_preview_only_uses_saved_seo_fields(tmp_path):
     context["output_files"]["seo/featured-image.webp"] = {}
     featured = preview()
     assert featured and featured["image"] == "seo/featured-image.webp"
-    context["archiveresults"] = [{"path": "screenshot/screenshot.png"}]
+    context["article_outputs"] = []
     assert not preview()
     # A metadata sidecar can be the only surviving reader output. It has
     # no article to display above the JSON viewer.
-    context["archiveresults"] = [{"path": "readability/article.json"}]
+    context["output_files"]["article.json"] = {}
     assert not preview()
 
 
@@ -87,22 +92,33 @@ def test_live_reader_requests_seo_only_after_selection(tmp_path):
         "url": "https://dotat.at/@/2026-12-02-approx-count.html",
         "output_dir": tmp_path,
         "output_files": {"seo/seo.json": {}, "readability/content.html": {}},
-        "archiveresults": [{"path": "readability/content.html"}],
+        "article_outputs": ["readability/content.html"],
         "STATIC_EXPORT": False,
+        "output_path_raw": "readability/article.json",
     }
-    # No local copy on a web node. The manifest alone must enable the
-    # selected article to request its own fields via the preview endpoint.
-    header = template_context("snapshot_header", context)
-    assert header["article_outputs"] == '["readability/content.html"]'
+    # Metadata and source files must never request the header.
+    assert template_context("snapshot_header", context) == {}
     read = snapshot_preview_metadata["seo/seo.json"]
     assert read(
-        b'{"title":"<em>Counting</em>","author":"Tony Finch","pubdate":"2026/12/02","unused":42}',
+        b'{"title":"dotat.at","@graph":[{"@type":"Article","headline":"<em>Counting</em>","author":{"name":"Tony Finch"},"datePublished":"2026/12/02"}],"unused":42}',
         context["url"],
     ) == {
         "title": "Counting",
         "author": "Tony Finch",
         "published": "2026-12-02",
     }
+    assert read(
+        b'{"title":"Counting","description":"text","author":"Tony Finch","pubdate":"2026/12/02"}',
+        context["url"],
+    ) == {"title": "Counting", "author": "Tony Finch", "published": "2026-12-02"}
+    assert read(
+        b'{"article:author":"https://mossyskull.com/author/mjd/","author":"Michael J. DeLuca"}',
+        context["url"],
+    ) == {"author": "Michael J. DeLuca"}
+    assert not read(b'{"author":"https://mossyskull.com/author/mjd/"}', context["url"])
+    assert not read(
+        b'{"@graph":[{"@type":"Organization","name":"ArchiveBox"}]}', context["url"]
+    )
     assert not read(b"[]", context["url"])
     context["output_files"].pop("seo/seo.json")
     assert template_context("snapshot_header", context) == {}

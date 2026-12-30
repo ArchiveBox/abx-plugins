@@ -168,7 +168,12 @@ def http_get(
                 try:
                     with open_request(request, deadline - time.monotonic()) as response:
                         status = int(response.getcode() or 0)
-                        body = response.read()
+                        # Origins sometimes return their HTML landing page for a missing icon.
+                        if not icon or response.headers.get_content_type() not in (
+                            "text/html",
+                            "application/xhtml+xml",
+                        ):
+                            body = response.read()
                 except HTTPError as err:
                     status = int(err.code)
                     body = err.read()
@@ -327,6 +332,7 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
         try:
             status_code, body = http_get(
                 provider_url,
+                icon=True,
                 headers=headers,
                 deadline=hook_deadline,
             )
@@ -344,6 +350,10 @@ def get_favicon(url: str) -> tuple[bool, str | None, str]:
 @click.option("--url", required=True, help="URL to extract favicon from")
 def main(url: str):
     """Extract favicon from a URL."""
+    if not CONFIG.FAVICON_ENABLED:
+        emit_archive_result_record("skipped", "FAVICON_ENABLED=False")
+        return
+
     output = None
     status = "failed"
     error = ""
@@ -355,10 +365,6 @@ def main(url: str):
         if success and output_path.exists() and output_path.stat().st_size > 0:
             status = "succeeded"
             output = OUTPUT_FILE
-        elif output_path.exists() and output_path.stat().st_size > 0:
-            status = "succeeded"
-            output = OUTPUT_FILE
-            error = ""
         else:
             status = "noresults"
             output = None

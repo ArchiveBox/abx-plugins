@@ -53,7 +53,8 @@ def view(request, *, host, data=False, asset=None):
                 )
 
             async def watch():
-                scan.cancel(config)
+                if action == "rescan":
+                    scan.cancel(config)
                 starting = asyncio.create_task(
                     asyncio.to_thread(scan.start, config, refresh=action == "rescan"),
                 )

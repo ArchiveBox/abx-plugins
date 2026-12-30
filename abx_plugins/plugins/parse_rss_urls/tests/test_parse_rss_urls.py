@@ -202,7 +202,7 @@ class TestParseRssUrls:
         assert "https://atom.example.com/entry/1" in urls
         assert "https://atom.example.com/entry/2" in urls
 
-    def test_skips_when_no_entries(self, tmp_path):
+    def test_noresults_when_no_entries(self, tmp_path):
         """Test that script succeeds without output when feed has no entries."""
         input_file = tmp_path / "empty.rss"
         input_file.write_text("""<?xml version="1.0"?>

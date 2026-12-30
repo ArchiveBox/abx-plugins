@@ -288,7 +288,7 @@ class TestParseNetscapeUrls:
         assert file_entries[0]["url"] == expected_root_relative
         assert file_entries[1]["url"] == expected_path_relative
 
-    def test_skips_when_no_bookmarks_found(self, tmp_path):
+    def test_noresults_when_no_bookmarks_found(self, tmp_path):
         """Test that script succeeds without output when no bookmarks are found."""
         input_file = tmp_path / "empty.html"
         input_file.write_text("""<!DOCTYPE NETSCAPE-Bookmark-file-1>

@@ -75,8 +75,6 @@ import rich_click as click
 
 
 # Extractor metadata
-PLUGIN_NAME = "papersdl"
-BIN_NAME = "papers-dl"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 PATCHES_DIR = Path(__file__).resolve().with_name("papers-dl-patches")
 PAPERSDL_ENV = {
@@ -233,7 +231,6 @@ def find_paper_identifiers(url: str, binary: str, deadline: float) -> list[str]:
     )
     identifiers = {}
     for line in parsed.stdout.splitlines():
-        # Dependency warnings and the CLI's "No papers found" are not identifiers.
         try:
             record = json.loads(line)
         except json.JSONDecodeError:
@@ -249,7 +246,7 @@ def find_paper_identifiers(url: str, binary: str, deadline: float) -> list[str]:
 publish_lock = threading.Lock()
 
 
-def publish_papers(directory: Path) -> list[Path]:
+def publish_papers(directory: Path, *, verified: bool) -> list[Path]:
     # Each fetch writes and renames files independently. A before/after scan
     # of the shared output would mix up cache entries for overlapping papers
     # and rescan an entire bibliography for every citation.
@@ -258,6 +255,10 @@ def publish_papers(directory: Path) -> list[Path]:
         # Publisher titles can wrap across lines. Common ZIP tools drop
         # newlines on extraction, leaving the saved preview pointing nowhere.
         target = OUTPUT_DIR / re.sub(r"\s*[\r\n\t]\s*", " ", path.name)
+        if not verified:
+            # A failed process may have saved a partial or mismatched paper.
+            # Keep it for inspection without advertising it as a PDF.
+            target = target.with_name(target.name + ".part")
         # Different DOIs can have the same title. Keep both, using the
         # PDF's MD5 digest as the filename when the title is taken.
         # Serialize only publication, never provider requests or PDF parsing.
@@ -265,7 +266,8 @@ def publish_papers(directory: Path) -> list[Path]:
             if target.exists() and not filecmp.cmp(path, target, shallow=False):
                 with path.open("rb") as stream:
                     digest = hashlib.file_digest(stream, "md5").hexdigest()
-                target = OUTPUT_DIR / f"{digest}{path.suffix}"
+                suffix = path.suffix if verified else path.suffix + ".part"
+                target = OUTPUT_DIR / f"{digest}{suffix}"
             path.replace(target)
         if target.suffix.lower() == ".pdf" and target.stat().st_size:
             files.append(target)
@@ -278,15 +280,15 @@ def save_paper(
     binary: str,
     deadline: float,
     cache: DownloadCache,
-) -> tuple[bool, int, str]:
+) -> tuple[bool, list[Path], str]:
     """
     Download paper using papers-dl.
 
-    Returns: (success, downloaded_file_count, error_message)
+    Returns: (success, downloaded_files, error_message)
     """
     papersdl_args = CONFIG.PAPERSDL_ARGS
     papersdl_args_extra = CONFIG.PAPERSDL_ARGS_EXTRA
-    timed_out = (False, 0, f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
+    timed_out = (False, [], f"Timed out after {CONFIG.PAPERSDL_TIMEOUT} seconds")
 
     if time.monotonic() >= deadline:
         return timed_out
@@ -337,30 +339,22 @@ def save_paper(
             process.kill()
             process.wait()
             reader.join(timeout=1)
-            publish_papers(output_dir)
+            publish_papers(output_dir, verified=False)
             # Keep any bytes for inspection, but a killed writer may have left
             # only the beginning of a PDF. Never promote that to success.
             return timed_out
 
         reader.join(timeout=1)
-        downloaded_files = publish_papers(output_dir)
-
-        if downloaded_files:
-            if process.returncode:
-                return (
-                    False,
-                    0,
-                    f"papers-dl exited with code {process.returncode}; "
-                    f"retained {len(downloaded_files)} incomplete or unverified PDF file(s): "
-                    f"{output_tail}",
-                )
-            cache.remember(downloaded_files)
-            return True, len(downloaded_files), ""
-
-        # A provider's "not found" error must not hide its nonzero exit.
+        downloaded_files = publish_papers(output_dir, verified=process.returncode == 0)
         if process.returncode:
-            return False, 0, f"papers-dl error: {output_tail}"
-        return True, 0, ""
+            return (
+                False,
+                [],
+                f"papers-dl exited with code {process.returncode}: {output_tail}",
+            )
+        if downloaded_files:
+            cache.remember(downloaded_files)
+        return True, downloaded_files, ""
 
     except subprocess.TimeoutExpired:
         return timed_out
@@ -369,7 +363,7 @@ def save_paper(
         # unpublished files if the underlying failure was a filesystem error.
         if output_dir.exists() and not any(output_dir.iterdir()):
             output_dir.rmdir()
-        return False, 0, f"{type(e).__name__}: {e}"
+        return False, [], f"{type(e).__name__}: {e}"
 
 
 @click.command(
@@ -378,7 +372,7 @@ def save_paper(
 @click.option("--url", required=True, help="URL to download paper from")
 def main(url: str):
     """Download scientific paper from a URL using papers-dl."""
-    downloaded_count = 0
+    downloaded = set()
     error = ""
 
     try:
@@ -406,7 +400,7 @@ def main(url: str):
                 raise ValueError("Missing paper cache identifier")
             cache = DownloadCache(OUTPUT_DIR, CONFIG.PAPERSDL_CACHE_TTL, key, *options)
             if reused := cache.restore():
-                downloaded_count += len(reused)
+                downloaded.update(reused)
                 continue
             pending[identifier] = cache
 
@@ -419,14 +413,15 @@ def main(url: str):
                 for identifier, cache in pending.items()
             }
             for identifier, job in jobs.items():
-                success, count, error = job.result()
-                downloaded_count += count
+                success, files, error = job.result()
+                downloaded.update(files)
                 if not success:
                     errors.append(f"{identifier}: {error}")
 
         if not errors:
             # Success - emit ArchiveResult
-            pdfs = sorted(path.name for path in OUTPUT_DIR.glob("*.pdf"))
+            pdfs = sorted(path.name for path in downloaded)
+            downloaded_count = len(pdfs)
             status = "noresults" if downloaded_count == 0 else "succeeded"
             # Cited papers whose PDF no provider could supply are not absent.
             cited = ", ".join(identifiers[:3]) + (

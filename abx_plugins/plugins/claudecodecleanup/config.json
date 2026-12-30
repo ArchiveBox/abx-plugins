@@ -5,6 +5,7 @@
   "required_plugins": [
     "claudecode"
   ],
+  "hooks": {"claudecodecleanup": {"run": "all"}},
   "snapshot_output_group": "metadata",
   "output_mimetypes": [
     "text/plain"

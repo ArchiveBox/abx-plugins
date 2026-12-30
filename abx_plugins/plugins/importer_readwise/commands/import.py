@@ -132,6 +132,7 @@ def main(request):
         if (
             not isinstance(page, dict)
             or not isinstance(page.get("results"), list)
+            or not all(isinstance(document, dict) for document in page["results"])
             or "nextPageCursor" not in page
         ):
             raise ValueError("Readwise returned an invalid document list.")

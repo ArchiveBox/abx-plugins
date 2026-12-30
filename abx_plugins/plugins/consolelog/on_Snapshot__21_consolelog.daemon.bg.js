@@ -27,6 +27,7 @@ const {
   parseArgs,
   emitArchiveResultRecord,
   emitProcessReady,
+  writeFileAtomic,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -53,6 +54,8 @@ let browser = null;
 let page = null;
 let errorCount = 0;
 let warningCount = 0;
+let outputStarted = false;
+let writeFailure = null;
 let shuttingDown = false;
 const pendingConsoleWrites = new Set();
 let lastProgressLine = "";
@@ -115,9 +118,13 @@ async function setupListeners() {
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const timeout = getEnvInt("CONSOLELOG_TIMEOUT", 30) * 1000;
 
-  try {
-    fs.unlinkSync(outputPath);
-  } catch (error) {}
+  function saveEntry(entry) {
+    // Preserve the previous capture until this session produces a record.
+    const line = JSON.stringify(entry) + "\n";
+    if (outputStarted) fs.appendFileSync(outputPath, line);
+    else writeFileAtomic(outputPath, line);
+    outputStarted = true;
+  }
 
   // Connect to Chrome page using shared utility
   const { browser, page } = await connectToPage({
@@ -139,7 +146,7 @@ async function setupListeners() {
           args: await serializeArgs(msg.args()),
           location: msg.location(),
         };
-        fs.appendFileSync(outputPath, JSON.stringify(logEntry) + "\n");
+        saveEntry(logEntry);
         if (msgType === "warning" || msgType === "warn") {
           warningCount += 1;
           emitProgress();
@@ -148,7 +155,7 @@ async function setupListeners() {
           emitProgress();
         }
       } catch (e) {
-        // Ignore errors
+        writeFailure ||= e;
       }
     })();
     pendingConsoleWrites.add(write);
@@ -163,11 +170,11 @@ async function setupListeners() {
         text: error.message,
         stack: error.stack || "",
       };
-      fs.appendFileSync(outputPath, JSON.stringify(logEntry) + "\n");
+      saveEntry(logEntry);
       errorCount += 1;
       emitProgress();
     } catch (e) {
-      // Ignore
+      writeFailure ||= e;
     }
   });
 
@@ -181,11 +188,11 @@ async function setupListeners() {
         error: failure ? failure.errorText : "Unknown error",
         url: request.url(),
       };
-      fs.appendFileSync(outputPath, JSON.stringify(logEntry) + "\n");
+      saveEntry(logEntry);
       errorCount += 1;
       emitProgress();
     } catch (e) {
-      // Ignore
+      writeFailure ||= e;
     }
   });
 
@@ -225,8 +232,12 @@ async function handleShutdown(signal) {
       browser.disconnect();
     } catch (e) {}
   }
-  await emitResult("succeeded");
-  process.exit(0);
+  if (writeFailure) await emitResult("failed", writeFailure.message);
+  else {
+    if (!outputStarted) writeFileAtomic(path.join(OUTPUT_DIR, OUTPUT_FILE), "");
+    await emitResult("succeeded");
+  }
+  process.exit(writeFailure ? 1 : 0);
 }
 
 async function main() {

@@ -15,7 +15,7 @@ from abx_plugins.plugins.shazam.recognition import (
     MAX_REQUESTS,
     recognition_windows,
     single_song,
-    windows,
+    window,
 )
 
 
@@ -62,11 +62,10 @@ def test_saved_audio_duration_and_coverage(tmp_path, seconds, ffmpeg_tools):
         if streams:
             assert streams[0]["video"] is False
     if 5 < seconds < 1800:
-        spans = [(start, end) for start, end, _ in windows(path, ffmpeg, 0)]
-        assert spans[0][0] == 0
-        assert spans[-1][1] == pytest.approx(seconds)
-        assert all(5 < end - start <= 12 for start, end in spans)
-        assert all(first[1] > second[0] for first, second in zip(spans, spans[1:]))
+        start, end, wav = window(path, ffmpeg, 0)
+        assert start == 0
+        assert end == pytest.approx(min(12, seconds))
+        assert wav.startswith(b"RIFF")
     requests = deque(range(1, MAX_REQUESTS + 1))
     if 5 < seconds <= 600:
         # Consume every probe to exercise the worst case of no recognition.

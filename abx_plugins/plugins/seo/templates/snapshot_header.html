@@ -1,78 +1,64 @@
 {% load core_tags %}
-{% if article %}
+{% if article.title or article.author or article.published or article.image %}
 <style>
-    #snapshot-article { max-height: 30dvh; overflow: hidden; }
+    #snapshot-article {
+        box-sizing: border-box;
+        max-width: 76ch;
+        margin: 0 auto;
+        padding: 20px 0 0;
+        color: inherit;
+        background: transparent;
+        font: 18px/1.4 Georgia, 'Times New Roman', serif;
+        overflow-wrap: anywhere;
+    }
     #snapshot-article .link-preview {
-        display: flex; align-items: center; justify-content: center;
-        gap: clamp(10px, 2vw, 16px);
+        display: flex;
+        align-items: center;
+        gap: clamp(12px, 2vw, 18px);
     }
-    #snapshot-article img {
-        width: clamp(60px, 18vw, 120px); max-height: min(20dvh, 72px); flex: none;
-        aspect-ratio: 5 / 3; object-fit: cover; border-radius: 6px;
-    }
-    #snapshot-article .link-copy {
-        min-width: 0; color: var(--muted, #596a80);
-        font: 13px/1.4 var(--font-family-primary, system-ui, sans-serif);
-        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
+    #snapshot-article .link-copy { min-width: 0; }
     #snapshot-article h2 {
-        margin: 0; color: var(--ink, #192539);
-        font: bold clamp(16px, 2.4vw, 21px)/1.18 Georgia, 'Times New Roman', serif;
-        letter-spacing: -.015em; white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
-        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
+        margin: 0;
+        font: bold clamp(20px, 3vw, 28px)/1.2 Georgia, 'Times New Roman', serif;
+        letter-spacing: -.015em;
+        text-wrap: balance;
+        color: inherit;
     }
-    #snapshot-article h2:not(:last-child) { margin-bottom: 4px; }
+    #snapshot-article h2:not(:last-child) { margin-bottom: 6px; }
+    #snapshot-article :is(span, time) {
+        font: 14px/1.4 var(--font-family-primary, system-ui, sans-serif);
+        opacity: .78;
+    }
+    #snapshot-article time { white-space: nowrap; }
     #snapshot-article span + time::before { content: " · "; }
-    @media (max-width: 500px) {
-        #snapshot-article .link-copy { font-size: 12px; }
-        #snapshot-article h2 { font-size: 15px; -webkit-line-clamp: 4; }
-        #snapshot-article img { aspect-ratio: 1; }
+    #snapshot-article img {
+        flex: none;
+        width: clamp(64px, 18vw, 120px);
+        height: auto;
+        aspect-ratio: 5 / 3;
+        object-fit: cover;
+        border-radius: 6px;
     }
-    @media (max-height: 380px) {
-        #snapshot-article h2 { font-size: 14px; -webkit-line-clamp: 2; }
-        #snapshot-article .link-copy { font-size: 12px; }
+    #snapshot-article::after {
+        content: "";
+        display: block;
+        width: min(48%, 15rem);
+        margin: 20px auto;
+        border-bottom: 1px solid currentColor;
+        opacity: .22;
+    }
+    @media (max-width: 500px) {
+        #snapshot-article img { aspect-ratio: 1; }
+        #snapshot-article :is(span, time) { font-size: 13px; }
     }
 </style>
-<div id="snapshot-article" class="snapshot-card" data-outputs="{{ article_outputs }}" hidden></div>
-<script>
-(() => {
-    {% plugin_ui "seo" "link_preview" %}
-    const header = document.getElementById('snapshot-article');
-    const outputs = new Set(JSON.parse(header.dataset.outputs));
-    let article;
-    async function select(card) {
-        // The file browser can switch documents without changing its parent card.
-        const [folder, query] = location.hash.slice(1).split('?');
-        const params = new URLSearchParams(query);
-        const path = params.has('browse_focus') ? folder + params.get('browse_focus') : card?.dataset.outputPath;
-        const selected = params.get('previewer') !== 'source' && !['list', 'grid'].includes(params.get('browse_mode')) && outputs.has(path);
-        header.hidden = !selected || !header.childElementCount;
-        if (!selected || article) return;
-        {% if STATIC_EXPORT %}
-        article = {title: '{{ article.title|escapejs }}', author: '{{ article.author|escapejs }}',
-            published: '{{ article.published|escapejs }}', alt: '{{ article.alt|escapejs }}'};
-        {% else %}
-        // Fetch on selection, including old deep links. A user can change
-        // cards while this request runs. Only the current card can reveal it.
-        const url = new URL(location.href);
-        url.searchParams.set('preview_metadata', 'seo/seo.json');
-        article = fetch(url).then(response => response.ok ? response.json() : null);
-        const fields = await article.catch(() => null);
-        if (!fields) { article = null; return; }
-        article = fields;
-        {% endif %}
-        let image;
-        {% if article.image %}
-        image = document.createElement('img');
-        image.alt = article.alt || '';
-        image.src = '{% snapshot_url snapshot article.image as cover %}{{ cover|escapejs }}';
-        {% endif %}
-        if (!article.title && !article.author && !article.published && !image) return;
-        header.append(linkPreview(document.createElement('div'), article.title, image, '', article.author, article.published));
-        select(document.querySelector('.thumb-card.selected-card'));
-    }
-    document.addEventListener('snapshot-preview-selected', event => select(event.detail.card));
-    select(document.querySelector('.thumb-card.selected-card'));
-})();
-</script>
+<div id="snapshot-article">
+    <div class="link-preview">
+        {% if article.image %}<img src="{% snapshot_url snapshot article.image %}" alt="{{ article.alt|default:'' }}">{% endif %}
+        <div class="link-copy">
+            {% if article.title %}<h2>{{ article.title }}</h2>{% endif %}
+            {% if article.author %}<span>{{ article.author }}</span>{% endif %}{% if article.published %}<time datetime="{{ article.published }}">{{ article.published }}</time>{% endif %}
+        </div>
+    </div>
+</div>
 {% endif %}

@@ -360,15 +360,21 @@ def start(config, *, refresh=False):
     """Start a supervisor whose lifetime is bounded by the caller's open pipe."""
     directory = cache_dir(config)
     with (directory / "scan.lock").open("a") as lock:
-        # The caller cancels an earlier page's scan before opening a new one.
-        # Wait for that process to release its lock; never run two inventories.
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        # Ordinary tabs can read the current inventory without taking over
+        # the running scan. An explicit rescan waits for cancellation.
+        try:
+            fcntl.flock(
+                lock,
+                fcntl.LOCK_EX if refresh else fcntl.LOCK_EX | fcntl.LOCK_NB,
+            )
+        except BlockingIOError:
+            return None
         lifetime = config.get("STORAGE_CACHE_TTL", 43200)
         # Keep one gradually updated inventory. Reopening resumes its queue;
         # finishing only marks it complete, without copying or swapping files.
         progress = directory / "progress.json"
         saved = json.loads(progress.read_text()) if progress.exists() else {}
-        fresh = bool(saved) and time.time() - saved["started_at"] < lifetime
+        fresh = bool(saved) and time.time() - progress.stat().st_mtime < lifetime
         if not refresh and fresh and saved.get("complete"):
             return None
         if refresh or not fresh:

@@ -58,6 +58,7 @@
       "description": "Path to Git binary used by OpenCode to inspect existing projects; ArchiveBox never initializes a repository"
     },
     "OPENCODE_ENABLED": {
+      "x-scope": "server",
       "type": "boolean",
       "default": false,
       "description": "Enable the admin-only /admin/agent OpenCode web UI route"

@@ -1267,6 +1267,39 @@ def test_extra_args_aliases_reach_real_download(
         )
 
 
+def test_direct_audio_rerun_keeps_completed_download(
+    tmp_path, media_test_url, ytdlp_runtime_env
+):
+    env = {
+        **os.environ,
+        **ytdlp_runtime_env,
+        "SNAP_DIR": str(tmp_path),
+        "YTDLP_CACHE_TTL": "0",
+        "YTDLP_ARGS_EXTRA": '["--mtime", "--no-overwrites"]',
+    }
+    saved = tmp_path / "ytdlp" / "sample.wav"
+    timestamps = []
+    for _ in range(2):
+        result = subprocess.run(
+            [str(YTDLP_HOOK), "--url", media_test_url],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=90,
+        )
+        assert result.returncode == 0, result.stderr
+        record = parse_jsonl_output(result.stdout)
+        assert record and record["status"] == "succeeded", (
+            result.stdout,
+            result.stderr,
+        )
+        assert record["output_str"] == "ytdlp/sample.wav"
+        assert saved.read_bytes() == _build_test_wav_bytes()
+        timestamps.append(saved.stat().st_mtime_ns)
+    assert timestamps[0] == timestamps[1]
+
+
 def test_generic_rotating_gi_keeps_the_completed_html_response(
     tmp_path,
     httpserver,

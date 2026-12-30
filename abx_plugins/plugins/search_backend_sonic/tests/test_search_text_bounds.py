@@ -38,7 +38,7 @@ def discover(snapshot: Path, backend: str, order: str) -> dict[str, str]:
             sys.executable,
             "-c",
             "import json,runpy,sys; h=runpy.run_path(sys.argv[1]); "
-            "print(json.dumps({x[0]:x[1] for x in h['find_indexable_content']()}))",
+            "print(json.dumps({x[0]:x[1] for x in h['find_indexable_content'](h['SNAP_DIR'])}))",
             str(hook),
         ],
         cwd=snapshot,

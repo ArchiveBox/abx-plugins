@@ -371,7 +371,10 @@ def test_handles_404_gracefully(title_test_urls):
                 "type": "ArchiveResult",
                 "status": "failed",
                 "output_str": "HTTP 404: document request failed",
-                "output_json": {"status": 404, "final_url": title_test_urls["not_found"]},
+                "output_json": {
+                    "status": 404,
+                    "final_url": title_test_urls["not_found"],
+                },
             }
 
         assert_title_succeeded(result, title_dir, "Not Found Fixture")

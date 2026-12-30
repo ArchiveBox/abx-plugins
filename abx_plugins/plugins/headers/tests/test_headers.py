@@ -516,6 +516,7 @@ def test_handles_404_gracefully(require_chrome_runtime, headers_test_urls):
             "type": "ArchiveResult",
             "status": "failed",
             "output_str": "HTTP 404: document request failed",
+            "output_json": {"status": 404, "final_url": not_found_url},
         }
         assert hook_code == 0, "Headers hook should succeed for HTTP 404 responses"
         assert headers_file.exists(), "headers.json not created"

@@ -30,7 +30,7 @@ from abx_plugins.plugins.base.agents import agent_skills
 
 _PROCESS: subprocess.Popen | None = None
 _PROCESS_READY: subprocess.Popen | None = None
-_PROCESS_PROVIDERS: bytes | None = None
+_PROCESS_SETTINGS: bytes | None = None
 _PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_COMPATIBLE_API_KEY")
 _PROCESS_LOCK = threading.Lock()
 _SESSION_LOCK = threading.Lock()
@@ -557,19 +557,22 @@ def _owned_process_running() -> bool:
     return process is not None and process.poll() is None
 
 
-def _provider_digest(settings: dict) -> bytes:
-    # OpenCode reads these at startup. Compare only provider inputs so unrelated
-    # Machine edits leave the Agent and its terminals running.
+def _process_digest(settings: dict) -> bytes:
+    # A healthy process only serves its original listener and collection.
+    # Compare startup settings so unrelated edits leave Agent terminals running.
     config = settings["config"]
     keys = (*_PROVIDER_KEYS, "OPENCODE_MODEL", "OPENAI_COMPATIBLE_BASE_URL")
-    return hashlib.sha256(
-        json.dumps([config.get(key) or "" for key in keys]).encode(),
-    ).digest()
+    startup = [
+        str(settings[key])
+        for key in ("host", "port", "binary", "workdir", "opencode_dir")
+    ]
+    startup.extend(config.get(key) or "" for key in keys)
+    return hashlib.sha256(json.dumps(startup).encode()).digest()
 
 
 def _owned_process_ready(settings: dict | None = None) -> bool:
     process = _PROCESS_READY
-    if settings and _PROCESS_PROVIDERS != _provider_digest(settings):
+    if settings and _PROCESS_SETTINGS != _process_digest(settings):
         return False
     return process is not None and process is _PROCESS and process.poll() is None
 
@@ -835,7 +838,7 @@ def _finish_opencode_check(
     process: subprocess.Popen | None,
     state: _ServerState,
 ) -> tuple[bool, str]:
-    global _PROCESS, _PROCESS_READY, _PROCESS_PROVIDERS
+    global _PROCESS, _PROCESS_READY, _PROCESS_SETTINGS
     if state == "ready":
         if process is not None and process is _PROCESS and process.poll() is None:
             _PROCESS_READY = process
@@ -925,7 +928,7 @@ def _finish_opencode_check(
                 stdout=subprocess.DEVNULL,
                 start_new_session=True,
             )
-            _PROCESS_PROVIDERS = _provider_digest(settings)
+            _PROCESS_SETTINGS = _process_digest(settings)
             _PROCESS_READY = None
             started_process = _PROCESS
         except FileNotFoundError:

@@ -143,7 +143,7 @@ def get_snapshot_metadata(snap_dir: Path) -> SnapshotMetadata:
             if item.is_dir() and not item.name.startswith("."):
                 files: list[str] = []
                 try:
-                    files = [f.name for f in item.iterdir() if f.is_file()]
+                    files = sorted(f.name for f in item.iterdir() if f.is_file())
                 except OSError:
                     pass
                 extractor_dirs.append(
@@ -166,12 +166,11 @@ def build_system_prompt(
     parts = []
 
     parts.append(
-        "You are an AI agent running inside ArchiveBox, a self-hosted web archiving tool. "
-        "You have access to the filesystem and can read/write files.",
+        "You are an AI agent running inside ArchiveBox, a self-hosted web archiving tool.",
     )
 
     parts.append(
-        "\n## Directory Layout\n"
+        "\n## Snapshot Directory Layout\n"
         "ArchiveBox organizes archives in a two-level hierarchy:\n"
         "- **Crawl directory** (`CRAWL_DIR`): The top-level directory for a crawl job. "
         "Contains crawl-wide config, logs, and plugin outputs.\n"
@@ -202,28 +201,6 @@ def build_system_prompt(
                     file_list += f", ... (+{len(ext['files']) - 10} more)"
                 parts.append(f"- **{ext['name']}/**: {file_list}")
             parts.append("")
-
-    parts.append(
-        "\n## Snapshot Directory Layout\n"
-        "Each snapshot directory contains subdirectories for each extractor plugin:\n"
-        "```\n"
-        "<snap_dir>/\n"
-        "  favicon/           # Favicon files\n"
-        "  screenshot/        # Full-page screenshot PNG\n"
-        "  dom/               # Raw DOM HTML dump\n"
-        "  singlefile/        # SingleFile self-contained HTML\n"
-        "  readability/       # Readability article extraction (content.html, content.txt, article.json)\n"
-        "  mercury/           # Mercury parser extraction\n"
-        "  defuddle/          # Defuddle extraction\n"
-        "  htmltotext/        # HTML-to-text conversion\n"
-        "  wget/              # wget mirror of the page\n"
-        "  media/             # Media files (youtube-dl)\n"
-        "  pdf/               # PDF rendering of the page\n"
-        "  headers/           # HTTP headers\n"
-        "  hashes/            # File hashes (Merkle tree)\n"
-        "  ...\n"
-        "```\n",
-    )
 
     if extra_context:
         parts.append(f"\n## Additional Instructions\n{extra_context}\n")

@@ -12,6 +12,10 @@ from abx_plugins.plugins.base.utils import load_config, write_text_atomic
 
 EXTENSION_NAME = "twocaptcha"
 
+config = load_config(hydrate_binaries=False, hydrate_user_agent=False)
+if not config.TWOCAPTCHA_ENABLED:
+    raise SystemExit(0)
+
 extensions_dir = Path(os.environ["CHROMEWEBSTORE_EXTENSIONS_DIR"])
 metadata_path = extensions_dir / f"{EXTENSION_NAME}.extension.json"
 if not metadata_path.is_file():
@@ -25,7 +29,6 @@ if not manifest_path.is_file():
 # snapshot hooks skip. A keyless install can replace an embedded widget
 # with an empty container. Opt out before launch, leaving the shared cache
 # and extensions installed by the browser owner alone.
-config = load_config(hydrate_binaries=False, hydrate_user_agent=False)
 prepared = Path(os.environ["CRAWL_DIR"]) / "chrome" / "extensions" / metadata_path.name
 if config.TWOCAPTCHA_API_KEY.strip() in ("", "YOUR_API_KEY_HERE"):
     prepared.parent.mkdir(parents=True, exist_ok=True)

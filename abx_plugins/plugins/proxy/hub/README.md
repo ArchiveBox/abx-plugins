@@ -1,8 +1,8 @@
 # ArchiveBox Proxy
 
 This plugin runs ArchiveBox Proxy's HTTP listener on loopback port 5785 and its
-authenticated WireGuard listener on UDP port 5787. Both use the shared cache:
-recording and archive replay are disabled, request cookies and authorization
+authenticated WireGuard listener on UDP port 5787. Each listener has its own cache.
+Recording and archive replay are disabled, request cookies and authorization
 headers separate cache entries, and responses with `Set-Cookie`, `private`, or
 `no-store` are excluded. The configured 24-hour lifetime applies when the origin
 does not specify a stricter cache policy.

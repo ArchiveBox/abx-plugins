@@ -1,6 +1,6 @@
 # SEO
 
-The capture hook saves page metadata in `seo.json`, advertised embeds in `embeds.json` and a WebPage in `WebPage.jsonld` or an Article in `Article.jsonld`. The independent JSON-LD hook captures embedded scripts.
+The capture hook saves page metadata in `seo.json`, advertised embeds in `embeds.json` and a WebPage in `WebPage.jsonld` or an Article in `Article.jsonld`. Article previews read saved Open Graph, page JSON-LD and HTML author metadata from `seo.json`. The page title is the final fallback. The independent JSON-LD hook captures embedded scripts.
 
 ## Snapshot sharing previews
 

@@ -13,7 +13,10 @@ from abxpkg.binary_service import BinaryEvent, BinaryRequestEvent, BinaryService
 
 from abx_plugins.plugins.base.testing import get_hydrated_required_binary
 from abx_plugins.plugins.search_backend_word2vec import search
-from abx_plugins.plugins.search_backend_word2vec.app import search_scope_sqlite
+from abx_plugins.plugins.search_backend_word2vec.app import (
+    get_update_jobs,
+    search_scope_sqlite,
+)
 
 
 def test_sqlite_scope_ranks_only_matching_embeddings(tmp_path):
@@ -73,6 +76,9 @@ def test_sqlite_scope_ranks_only_matching_embeddings(tmp_path):
         check=True,
         stdout=subprocess.PIPE,
     )
+    (job,) = get_update_jobs(None)
+    missing = uuid4().hex
+    assert job["scan"](env, [good, other, missing, outside]) == [missing]
     with closing(sqlite3.connect(":memory:", uri=True)) as db:
         db.execute("CREATE TABLE articles (id TEXT PRIMARY KEY, folder TEXT)")
         db.executemany(

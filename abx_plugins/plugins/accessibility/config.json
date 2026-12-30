@@ -34,5 +34,6 @@
   "category": "metadata",
   "display_order": 50,
   "snapshot_files": true,
-  "snapshot_output_group": "metadata"
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": 8
 }

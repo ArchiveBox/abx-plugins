@@ -120,13 +120,14 @@ def test_no_unrelated_or_unsuccessful_html(tmp_path, status, mime, kind):
         extract(path, "https://example.test/")
 
 
-def test_canonical_fixture_and_real_htmltotext(tmp_path):
+@pytest.mark.parametrize("producer", ["archivewebpage", "65_archivewebpage"])
+def test_canonical_fixture_and_real_htmltotext(tmp_path, producer):
     import shutil
 
     root = Path(__file__).resolve().parents[1]
     snapshot = tmp_path / "snapshot"
-    (snapshot / "archivewebpage").mkdir(parents=True)
-    archive = snapshot / "archivewebpage/archivewebpage.wacz"
+    (snapshot / producer).mkdir(parents=True)
+    archive = snapshot / producer / "archivewebpage.wacz"
     shutil.copyfile(root / "tests/fixtures/replay/iframetest.wacz", archive)
     body = extract(archive, "http://localhost:20000/")
     assert b"Outside iframe" in body

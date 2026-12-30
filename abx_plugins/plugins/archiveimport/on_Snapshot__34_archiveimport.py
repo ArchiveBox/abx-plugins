@@ -301,7 +301,7 @@ def save_perma(guid):
                 "archiveimport": {
                     "source": "Perma.cc",
                     "files": [
-                        {"name": f"{guid}.wacz", "path": f"{guid}.wacz", "size": size}
+                        {"name": f"{guid}.wacz", "path": f"{guid}.wacz", "size": size},
                     ],
                 },
             },

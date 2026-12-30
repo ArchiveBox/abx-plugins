@@ -64,7 +64,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
     const rawURL = data['og:url'] || data.canonical || data.url;
     let url = '';
     try { url = new URL(rawURL, data.url).href; } catch {}
-    const title = data['og:title'] || data.title;
+    const title = data['og:title'] || data['@graph']?.headline || data['@graph']?.name || data.title;
     const description = data['og:description'] || data.description;
     const site = data['og:site_name'] || hostname(url);
     const card = el('article', null, 'social');
@@ -131,7 +131,7 @@ main{max-width:1080px;margin:auto;padding:clamp(10px,3vw,30px)}
       const fields = el("dl");
       for (const [key, value] of Object.entries(metadata)) {
         if (openGraph.test(key) !== (label === "Open Graph")) continue;
-        for (const item of Array.isArray(value) ? value : [value]) fields.append(el("dt",key), el("dd",item));
+        for (const item of Array.isArray(value) ? value : [value]) fields.append(el("dt",key), el("dd",typeof item === "object" ? JSON.stringify(item) : item));
       }
       if (!fields.childElementCount) continue;
       const section = panel(label + " · " + fields.childElementCount / 2, label === "Open Graph");

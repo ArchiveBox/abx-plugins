@@ -391,8 +391,8 @@ async function loadIncoming(d) {
     indexCatalog();
     scope = scopeOf();
     const batch = page.records.map((r) => byID.get(r.id)).filter((i) => !scanned.has(i) && !requests.has(i));
-    for (let n = 0; n < batch.length; n += 8) {
-      await readSources(batch.slice(n, n + 8));
+    for (let n = 0; n < batch.length; n += summaryData.batch) {
+      await readSources(batch.slice(n, n + summaryData.batch));
       if (paused || (domainView?.d !== d && (!inDetail() || focusDomain() !== d))) {
         incomingSearches.delete(d);
         return;

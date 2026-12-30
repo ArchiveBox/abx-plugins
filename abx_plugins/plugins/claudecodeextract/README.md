@@ -30,7 +30,7 @@ The hook skips snapshots without a prompt or Claude Code credentials. Model, tim
 
 | Hook | Event | Priority | Description |
 |---|---|---|---|
-| `on_Snapshot__58_claudecodeextract.py` | `Snapshot` | 58 | Runs after most extractors (singlefile, readability, etc.) so their outputs are available as input. |
+| `on_Snapshot__84_claudecodeextract.py` | `Snapshot` | 84 | Reads completed extractor outputs, including Readability, before AutoTag and AutoSummary. |
 
 ## Permissions / Scope
 

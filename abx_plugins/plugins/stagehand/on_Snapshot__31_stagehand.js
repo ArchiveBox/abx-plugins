@@ -7,7 +7,6 @@ const {
   loadConfig,
   emitArchiveResultRecord,
   ensureNodeModuleResolution,
-  PROCESS_EXIT_SKIPPED,
 } = require("../base/utils.js");
 const config = loadConfig(path.join(__dirname, "config.json"), {
   hydrateUserAgent: false,
@@ -15,7 +14,8 @@ const config = loadConfig(path.join(__dirname, "config.json"), {
 const script = config.STAGEHAND_SCRIPT.trim();
 const prompt = (config.STAGEHAND_PROMPT || "").trim();
 if (!config.STAGEHAND_ENABLED || (!script && !prompt)) {
-  process.exit(PROCESS_EXIT_SKIPPED);
+  emitArchiveResultRecord("skipped", config.STAGEHAND_ENABLED ? "No script or prompt configured" : "STAGEHAND_ENABLED=False");
+  process.exit(0);
 }
 ensureNodeModuleResolution(module);
 const {
@@ -24,7 +24,7 @@ const {
   summaryExpression,
   taskPrompt,
 } = require("../chrome/snapshot.js");
-const { acquireSessionLock } = require("../chrome/chrome_utils.js");
+const { acquireSessionLock, connectToSnapshotDriver } = require("../chrome/chrome_utils.js");
 const { writeDownloadsIndex } = require("../base/downloads.js");
 const { pathToFileURL } = require("node:url");
 // The official package exposes an import-only entry; resolve it in the runner's
@@ -45,7 +45,10 @@ const started = Date.now();
 
 async function connectStagehand() {
   const { Stagehand, localBrowser } = await import(pathToFileURL(stagehandModule).href);
-  browser = await localBrowser.connect({cdpUrl: connection.browser.wsEndpoint()});
+  browser = await connectToSnapshotDriver({
+    connection,
+    connect: cdpUrl => localBrowser.connect({ cdpUrl }),
+  });
   disconnect = () => browser.disconnect();
   client = await Stagehand.create({browser});
   const pages = (await browser.context.pages()).filter(candidate => candidate.pageId === connection.targetId);
@@ -114,6 +117,7 @@ async function run() {
     // One native Stagehand instance owns the extension at a time. Release it
     // before the agent connects, preserving Chrome and the exact capture tab.
     await disconnect();
+    disconnect = null;
     // Native close logs are emitted before disconnect completes. Record the
     // handoff separately so a model/tool stall is not mistaken for CDP cleanup.
     console.error("Stagehand disconnected; starting OpenCode task");
@@ -126,7 +130,7 @@ async function run() {
       env: {
         ...process.env,
         ARCHIVEBOX_STAGEHAND_MODULE: stagehandModule,
-        ARCHIVEBOX_BROWSER_CDP_URL: connection.browser.wsEndpoint(),
+        SNAP_DIR: path.dirname(outputDir),
         ARCHIVEBOX_BROWSER_TARGET_ID: connection.targetId,
         STAGEHAND_VARIABLES: JSON.stringify(config.STAGEHAND_VARIABLES),
         STAGEHAND_API_KEY: config.STAGEHAND_API_KEY,
@@ -139,10 +143,8 @@ async function run() {
     await connectStagehand();
   }
   const result = await evaluate(summaryExpression);
-  const output = outputDir;
-  fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(
-    path.join(output, "result.log"),
+    path.join(outputDir, "result.log"),
     JSON.stringify(
       {
         target_id: connection.targetId,
@@ -199,7 +201,6 @@ Promise.race([
       if (shuttingDown) return;
       if (output?.status === "skipped") {
         emitArchiveResultRecord("skipped", output.reason);
-        process.exitCode = PROCESS_EXIT_SKIPPED;
       } else {
         emitArchiveResultRecord("succeeded", output);
       }

@@ -1,7 +1,7 @@
 {
   "name": "vidgrid",
   "title": "Video Grid",
-  "description": "Trying to find a specific video and can't remember the name? Quickly scan through dozens of videos at at time with synced playback and speed controls.",
+  "description": "Trying to find a specific video and can't remember the name? Quickly scan through dozens of videos at a time with synced playback and speed controls.",
   "category": "utilities",
   "display_order": 1030,
   "x-auto-run": false

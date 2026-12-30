@@ -28,6 +28,11 @@
       ],
       "description": "Enable HTTP response capture"
     },
+    "RESPONSES_TYPES": {
+      "type": "string",
+      "default": "document,script,stylesheet,font,image,media,xhr,fetch,websocket",
+      "description": "Comma-separated browser resource types to save"
+    },
     "RESPONSES_TIMEOUT": {
       "type": "integer",
       "default": 30,
@@ -39,6 +44,7 @@
   "category": "media",
   "display_order": 20,
   "snapshot_output_group": "embedded_media",
+  "snapshot_output_order": 1000,
   "document_patterns": {
     "text/html": ["*"],
     "text/css": ["responses/*"]

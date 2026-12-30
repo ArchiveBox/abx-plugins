@@ -35,8 +35,8 @@ CHROME_STARTUP_TIMEOUT_SECONDS = 120
 
 def read_captcha_progress(process: subprocess.Popen[str]) -> str:
     """Read one production progress event from the 2Captcha snapshot hook."""
-    assert process.stdout is not None
-    line = process.stdout.readline()
+    assert process.stderr is not None
+    line = next((line for line in process.stderr if line[:1].isdigit()), "")
     if not line:
         returncode = process.wait(timeout=5)
         assert process.stderr is not None

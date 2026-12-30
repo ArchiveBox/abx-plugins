@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 
 
 PROCESS_CONTROL_SUFFIXES = (".stdout.log", ".stderr.log", ".pid", ".sh")
-PROTECTED_METADATA_SUFFIXES = (".json", ".jsonl")
+PROTECTED_METADATA_SUFFIXES = (".json", ".jsonl", ".jsonld")
 PROTECTED_DIRECTORIES = frozenset({"hashes", "claudecodecleanup"})
 TEXT_SUFFIXES = {
     ".css",
@@ -22,8 +22,7 @@ TEXT_SUFFIXES = {
     ".htm",
     ".html",
     ".js",
-    ".json",
-    ".jsonl",
+    *PROTECTED_METADATA_SUFFIXES,
     ".md",
     ".mhtml",
     ".rss",

@@ -2,8 +2,6 @@
   "name": "shazam",
   "title": "Shazam",
   "description": "Identify tracks throughout saved audio and video between 5 seconds and 3 hours using Shazam fingerprints.",
-  "type": "object",
-  "additionalProperties": false,
   "category": "metadata",
   "display_order": 91,
   "required_binaries": [

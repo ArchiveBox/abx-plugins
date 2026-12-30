@@ -3,11 +3,13 @@
 import socket
 import time
 
-from .daemon import load_sonic_config
+from .daemon import is_sonic_backend_enabled, load_sonic_config
 
 
 def scan(env, ids):
     config = load_sonic_config(env)
+    if not is_sonic_backend_enabled(config):
+        return []
     address = (config.SEARCH_BACKEND_SONIC_HOST_NAME, config.SEARCH_BACKEND_SONIC_PORT)
     bucket = (
         f"{config.SEARCH_BACKEND_SONIC_COLLECTION} {config.SEARCH_BACKEND_SONIC_BUCKET}"

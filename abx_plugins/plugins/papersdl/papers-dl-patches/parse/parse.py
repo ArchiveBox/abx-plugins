@@ -149,15 +149,8 @@ def parse_file(path, id_types: list[str] | None = None):
     defaults to the types in id_patterns.
     """
 
-    matches = []
-    try:
-        with open(path) as f:
-            content = f.read()
-        matches = parse_ids_from_text(content, id_types)
-    except Exception as e:
-        print(f"Error: {e}")
-
-    return matches
+    with open(path) as f:
+        return parse_ids_from_text(f.read(), id_types)
 
 
 def format_output(output: list[dict[str, str]], format: str = "raw") -> str:

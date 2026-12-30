@@ -64,10 +64,14 @@ def search_scope_sqlite(query, *, connection, sql, params, environ, timeout, lim
 def get_update_jobs(host):
     from abx_plugins.plugins.base.search_index import index_job, missing_sqlite
 
-    def run(env, batches, execute):
+    def scan(env, ids):
         path = index_dir(env) / "index.sqlite3"
-        for ids in batches:
-            for pk in missing_sqlite(path, "embeddings", "id", ids):
-                execute(pk)
+        return missing_sqlite(path, "embeddings", "id", ids)
 
-    return (index_job("on_Snapshot__99_index_word2vec.py", run),)
+    return (
+        index_job(
+            "on_Snapshot__99_index_word2vec.py",
+            label="Updating Word2Vec index",
+            scan=scan,
+        ),
+    )

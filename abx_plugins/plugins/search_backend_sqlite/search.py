@@ -102,14 +102,17 @@ def ensure_snapshot_lookup(conn: sqlite3.Connection) -> None:
 
 
 def delete_snapshot(conn: sqlite3.Connection, snapshot_id: str) -> None:
+    identities = id_spellings(snapshot_id)
+    slots = ",".join("?" for _ in identities)
     conn.execute(
         "DELETE FROM search_index WHERE rowid IN "
-        "(SELECT document_rowid FROM search_index_lookup WHERE snapshot_id=?)",
-        (snapshot_id,),
+        "(SELECT c.id FROM search_index_lookup l JOIN search_index_content c "
+        f"ON c.id=l.document_rowid AND c.c0=l.snapshot_id WHERE l.snapshot_id IN ({slots}))",
+        identities,
     )
     conn.execute(
-        "DELETE FROM search_index_lookup WHERE snapshot_id=?",
-        (snapshot_id,),
+        f"DELETE FROM search_index_lookup WHERE snapshot_id IN ({slots})",
+        identities,
     )
 
 
@@ -180,8 +183,11 @@ def _document_ids(conn, snapshot_id, has_lookup):
     identities = id_spellings(snapshot_id)
     slots = ",".join("?" for _ in identities)
     if has_lookup:
+        # A stale lookup can refer to a deleted or reused FTS row. Keep
+        # NULLs so partial coverage cannot establish a negative match.
         return conn.execute(
-            f"SELECT document_rowid FROM search_index_lookup WHERE snapshot_id IN ({slots}) LIMIT 65",
+            "SELECT c.id FROM search_index_lookup l LEFT JOIN search_index_content c "
+            f"ON c.id=l.document_rowid AND c.c0=l.snapshot_id WHERE l.snapshot_id IN ({slots}) LIMIT 65",
             identities,
         )
     # Older indexes lack the identity B-tree. Restrict the search to the
@@ -294,9 +300,11 @@ def search_candidates(
             evidence = Evidence(candidate.id)
             try:
                 docs = [row[0] for row in _document_ids(conn, candidate.id, has_lookup)]
-                covered = bool(docs) and len(docs) <= 64
+                covered = bool(docs) and len(docs) <= 64 and None not in docs
                 complete_text = covered
                 for doc in docs[:64]:
+                    if doc is None:
+                        continue
                     if not budget.remaining():
                         raise TimeoutError
                     for term in indexed:
@@ -351,8 +359,6 @@ def flush(
         for snapshot_id in snapshot_ids:
             delete_snapshot(conn, snapshot_id)
         conn.commit()
-    except sqlite3.OperationalError:
-        pass
     finally:
         conn.close()
 

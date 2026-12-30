@@ -12,11 +12,13 @@ from __future__ import annotations
 import socket
 from collections.abc import Callable, Iterable, Mapping
 from importlib import import_module
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from abx_plugins.plugins.base.search_command import run_search_command
-from abx_plugins.plugins.base.utils import load_config
+from abx_plugins.plugins.search_backend_sonic.daemon import (
+    is_sonic_backend_enabled,
+    load_sonic_config,
+)
 
 if TYPE_CHECKING:
     from abx_plugins.plugins.base.search_candidates import (
@@ -26,7 +28,6 @@ if TYPE_CHECKING:
     )
 
 
-CONFIG_PATH = Path(__file__).with_name("config.json")
 PAGE_SIZE = 100
 
 
@@ -41,11 +42,11 @@ def search(
 ) -> list[str]:
     """Search for snapshots in Sonic."""
     del search_mode
+    config = load_sonic_config(environ)
+    if not is_sonic_backend_enabled(config):
+        return []
     sonic = import_module("sonic")
     search_client_cls: Any = sonic.SearchClient
-
-    # Network clients need connection settings, not local Sonic server discovery.
-    config = load_config(CONFIG_PATH, environ=environ, hydrate_binaries=False)
 
     client = search_client_cls(
         config.SEARCH_BACKEND_SONIC_HOST_NAME,
@@ -146,11 +147,11 @@ def flush(
     environ: Mapping[str, str] | None = None,
 ) -> None:
     """Remove snapshots from Sonic index."""
+    config = load_sonic_config(environ)
+    if not is_sonic_backend_enabled(config):
+        return
     sonic = import_module("sonic")
     ingest_client_cls: Any = sonic.IngestClient
-
-    # The server may be remote; resolving its local executable adds work per call.
-    config = load_config(CONFIG_PATH, environ=environ, hydrate_binaries=False)
 
     with ingest_client_cls(
         config.SEARCH_BACKEND_SONIC_HOST_NAME,
@@ -158,14 +159,11 @@ def flush(
         config.SEARCH_BACKEND_SONIC_PASSWORD,
     ) as ingest:
         for snapshot_id in snapshot_ids:
-            try:
-                ingest.flush_object(
-                    config.SEARCH_BACKEND_SONIC_COLLECTION,
-                    config.SEARCH_BACKEND_SONIC_BUCKET,
-                    snapshot_id,
-                )
-            except Exception:
-                pass
+            ingest.flush_object(
+                config.SEARCH_BACKEND_SONIC_COLLECTION,
+                config.SEARCH_BACKEND_SONIC_BUCKET,
+                snapshot_id,
+            )
 
 
 if __name__ == "__main__":

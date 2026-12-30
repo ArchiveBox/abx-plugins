@@ -119,7 +119,22 @@ function trackRow(file, track, start) {
     const player = add(add(card, 'div', '', 'player'), 'audio');
     player.controls = true;
     player.preload = results.childElementCount === 1 ? 'metadata' : 'none';
-    player.src = new URL('../' + parts.map(encodeURIComponent).join('/') + '?raw=1#t=' + (Number(start) || 0), output);
+    // Use the same stream identity as the MusicRecording contentUrl.
+    const media = new URL('../' + parts.map(encodeURIComponent).join('/') + '?raw=1', output);
+    const fragment = new URLSearchParams({t: Number(start) || 0});
+    if (Number.isInteger(file.stream)) fragment.set('track', file.stream);
+    media.hash = fragment;
+    player.src = media;
+    player.addEventListener('loadedmetadata', () => {
+      const audio = player.audioTracks;
+      if (!audio || audio.length < 2) return;
+      // ffprobe numbers all streams, including video. Resolve by track ID
+      // first and use the ordinal only for audio-only recordings.
+      const selected = audio.getTrackById(String(file.stream)) || (!file.video && audio[file.stream]);
+      if (selected) {
+        for (let index = 0; index < audio.length; index++) audio[index].enabled = audio[index] === selected;
+      }
+    }, {once: true});
     player.setAttribute('aria-label', 'Play ' + track.title);
   }
   return {card, links};

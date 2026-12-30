@@ -106,36 +106,20 @@ function emitProgress(blockedRequests, hiddenElements) {
   const line = formatProgress(blockedRequests, hiddenElements);
   if (line !== lastProgressLine) {
     lastProgressLine = line;
-    console.log(line);
+    console.error(line);
   }
 }
 
 async function countHiddenAdElements(page) {
   return page.evaluate((selectors) => {
-    let found = 0;
-    let visible = 0;
-
-    for (const selector of selectors) {
-      try {
-        const elements = document.querySelectorAll(selector);
-        for (const el of elements) {
-          found += 1;
-          const style = window.getComputedStyle(el);
-          const rect = el.getBoundingClientRect();
-          const isVisible =
-            style.display !== "none" &&
-            style.visibility !== "hidden" &&
-            style.opacity !== "0" &&
-            rect.width > 0 &&
-            rect.height > 0;
-          if (isVisible) {
-            visible += 1;
-          }
-        }
-      } catch (error) {}
+    // A selector list deduplicates elements matching several rules.
+    let hidden = 0;
+    for (const el of document.querySelectorAll(selectors.join(","))) {
+      const rect = el.getBoundingClientRect();
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ||
+          !rect.width || !rect.height) hidden++;
     }
-
-    return Math.max(found - visible, 0);
+    return hidden;
   }, AD_SELECTORS);
 }
 
