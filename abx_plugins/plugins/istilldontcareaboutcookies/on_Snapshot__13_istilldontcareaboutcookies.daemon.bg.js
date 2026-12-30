@@ -82,27 +82,13 @@ function formatPopupCount(count) {
 
 async function countHiddenCookiePopups(page) {
   return page.evaluate((selectors) => {
+    // A selector list deduplicates elements matching several rules.
     let hidden = 0;
-
-    for (const selector of selectors) {
-      try {
-        const elements = document.querySelectorAll(selector);
-        for (const el of elements) {
-          const style = window.getComputedStyle(el);
-          const rect = el.getBoundingClientRect();
-          const isHidden =
-            style.display === "none" ||
-            style.visibility === "hidden" ||
-            style.opacity === "0" ||
-            rect.width === 0 ||
-            rect.height === 0;
-          if (isHidden) {
-            hidden += 1;
-          }
-        }
-      } catch (error) {}
+    for (const el of document.querySelectorAll(selectors.join(","))) {
+      const rect = el.getBoundingClientRect();
+      if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ||
+          !rect.width || !rect.height) hidden++;
     }
-
     return hidden;
   }, COOKIE_SELECTORS);
 }
@@ -138,7 +124,7 @@ async function main() {
   function emitProgress(line) {
     if (line && line !== lastProgressLine) {
       lastProgressLine = line;
-      console.log(line);
+      console.error(line);
     }
   }
 

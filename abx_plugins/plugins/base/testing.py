@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import subprocess
 import time
 from collections.abc import Callable, Mapping
@@ -26,6 +27,43 @@ from pathlib import Path
 from typing import Any, TextIO
 
 SNAPSHOT_ISOLATION_ENV_KEYS = ("HOME", "SNAP_DIR", "ABXPKG_LIB_DIR", "PERSONAS_DIR")
+
+
+def start_process_and_wait_for_ready(
+    command: list[str],
+    *,
+    cwd: Path | str,
+    env: Mapping[str, str],
+    stderr: TextIO | int = subprocess.PIPE,
+    timeout: float = 30.0,
+) -> subprocess.Popen[str]:
+    """Wait for the current hook's Process record before starting navigation."""
+    process = subprocess.Popen(
+        command,
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=stderr,
+        text=True,
+        env=dict(env),
+    )
+    # A previous capture can leave a complete output file behind. Only the
+    # readiness signal from this process establishes that listeners are live.
+    assert process.stdout is not None
+    line = ""
+    try:
+        if select.select([process.stdout], [], [], timeout)[0]:
+            line = process.stdout.readline()
+            record = json.loads(line) if line else {}
+            if record.get("type") == "Process" and record.get("status") == "ready":
+                return process
+    except (ValueError, AttributeError):
+        pass
+    if process.poll() is None:
+        process.kill()
+    output, errors = process.communicate(timeout=5)
+    raise AssertionError(
+        f"Hook did not signal readiness within {timeout}s, rc={process.returncode}\n{line}{output}\n{errors}",
+    )
 
 
 def start_process_and_wait_for_file(

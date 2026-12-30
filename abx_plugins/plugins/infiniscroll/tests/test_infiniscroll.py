@@ -1058,6 +1058,7 @@ def test_scrolls_html_without_body(httpserver, tmp_path, empty_document, scroll_
             env={
                 **env,
                 "INFINISCROLL_SCROLL_LIMIT": str(scroll_limit),
+                "INFINISCROLL_SCROLL_DISTANCE": "200",
                 "INFINISCROLL_SCROLL_DELAY": "100",
             },
             capture_output=True,
@@ -1072,8 +1073,8 @@ def test_scrolls_html_without_body(httpserver, tmp_path, empty_document, scroll_
         ]
         assert len(records) == 1, result.stdout
         assert records[0]["status"] == "succeeded", records
-        expected_height = "0" if empty_document else "3,600"
-        assert records[0]["output_str"] == f"scrolled {expected_height}px"
+        expected_distance = "0" if empty_document else "400"
+        assert records[0]["output_str"] == f"scrolled {expected_distance}px"
         assert "Finished 2 scrolls" in result.stderr, result.stderr
         if empty_document:
             assert "already at top" in result.stderr

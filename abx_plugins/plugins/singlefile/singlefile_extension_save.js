@@ -49,7 +49,11 @@ function getSinglefileDownloadWaitTimeoutMs(
     Number.isFinite(configuredTimeoutSeconds) && configuredTimeoutSeconds > 0
       ? configuredTimeoutSeconds * 1000
       : 60000;
-  return Math.max(3000, totalTimeoutMs - DOWNLOAD_WAIT_RESERVE_MS - elapsedMs);
+  // Zero is an unbounded Puppeteer timeout. Reject exhausted budgets
+  // and never grant a minimum wait past the remaining hook deadline.
+  const remaining = totalTimeoutMs - elapsedMs;
+  if (remaining <= 0) throw new Error("SingleFile capture timed out");
+  return Math.min(remaining, Math.max(3000, remaining - DOWNLOAD_WAIT_RESERVE_MS));
 }
 
 async function getExactChromeTab(extension, page) {
@@ -611,14 +615,14 @@ async function main() {
     );
     if (!savedPath) {
       console.error(`[singlefile] unsupported URL scheme: ${url}`);
-      process.exit(3);
+      process.exitCode = 3;
+      return;
     }
     console.log(savedPath);
-    process.exit(0);
   } catch (error) {
     // Context-loss messages alone cannot distinguish helper setup from capture.
     console.error(`[❌] ${error.stack || error.message || error}`);
-    process.exit(4);
+    process.exitCode = 4;
   } finally {
     if (browser) await browser.disconnect().catch(() => {});
   }

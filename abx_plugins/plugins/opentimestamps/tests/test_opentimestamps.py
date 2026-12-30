@@ -88,9 +88,22 @@ def test_proof_cards_keep_full_viewers_separate():
 
 
 def test_tlsnotary_card_keeps_complete_receipt_verification():
+    from jinja2 import Environment, FileSystemLoader
+
+    from abx_plugins.plugins.tlsnotary.cards import template_context
+
     verifier = (PLUGINS / "tlsnotary/hub/web/verify.mjs").read_text().strip()
     card = (PLUGINS / "tlsnotary/templates/card.html").read_text()
-    assert verifier in card
+    assert '{% plugin_ui "tlsnotary" "verify" %}' in card
+    # The card now embeds the shared verifier through its plugin template slot.
+    templates = Environment(
+        loader=FileSystemLoader(PLUGINS / "tlsnotary/templates"),
+        autoescape=True,
+    )
+    rendered = templates.get_template("verify.html").render(
+        template_context("verify", {})
+    )
+    assert verifier in rendered
 
 
 def test_hashes_publishes_completion_and_covers_tlsnotary(tmp_path):

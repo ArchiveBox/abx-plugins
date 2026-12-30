@@ -42,8 +42,8 @@ EXTENSION_WEBSTORE_ID = "edibdbjcniadpccecjdfdjjppcpchdlm"
 
 def read_hidden_count(process: subprocess.Popen[str]) -> int:
     """Read one production progress event from the snapshot hook."""
-    assert process.stdout is not None
-    line = process.stdout.readline()
+    assert process.stderr is not None
+    line = next((line for line in process.stderr if line[:1].isdigit()), "")
     assert line, "Cookie hook exited without publishing a progress event"
     token = line.partition(" ")[0]
     assert token.isdigit(), f"Invalid cookie-hook progress event: {line!r}"

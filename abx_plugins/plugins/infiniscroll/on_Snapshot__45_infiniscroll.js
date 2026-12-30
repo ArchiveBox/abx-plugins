@@ -397,6 +397,7 @@ async function scrollDown(page, options = {}) {
       const bottom = scrollY + innerHeight;
       return {
         height,
+        scrollY,
         atBottom: bottom >= height && document.readyState === "complete",
         canAdvance: bottom + step < height && document.readyState === "complete",
       };
@@ -406,10 +407,13 @@ async function scrollDown(page, options = {}) {
   let lastHeight = startingHeight;
   let scrollCount = 0;
   let scrollPosition = 0;
+  // Chrome clamps offsets to the scrollable area. Page height includes
+  // the viewport and may change even when the page never scrolls.
+  let scrolled = 0;
 
   console.error(`Initial page height: ${startingHeight}px`);
-  console.log(
-    `Scrolled ${startingHeight.toLocaleString()}px | expanded ${expandedTotal.toLocaleString()} sections`,
+  console.error(
+    `Scrolled 0px | expanded ${expandedTotal.toLocaleString()} sections`,
   );
 
   // Instant scrolling also works in background tabs where animation frames pause.
@@ -514,6 +518,7 @@ async function scrollDown(page, options = {}) {
         }
       }
       const { height: newHeight, atBottom } = measured;
+      scrolled = Math.max(scrolled, Math.round(measured.scrollY));
       const addedPx = newHeight - lastHeight;
 
       const settledBottom = atBottom && addedPx === 0 && !pending.size && !initialArticle;
@@ -537,8 +542,8 @@ async function scrollDown(page, options = {}) {
 
       previousBottom = settledBottom;
       lastHeight = newHeight;
-      console.log(
-        `Scrolled ${lastHeight.toLocaleString()}px | expanded ${expandedTotal.toLocaleString()} sections`,
+      console.error(
+        `Scrolled ${scrolled.toLocaleString()}px | expanded ${expandedTotal.toLocaleString()} sections`,
       );
 
       if (
@@ -589,8 +594,7 @@ async function scrollDown(page, options = {}) {
 
   return {
     scrollCount,
-    finalHeight: lastHeight,
-    startingHeight,
+    scrolled,
     elapsedMs: totalElapsed,
   };
 }
@@ -665,7 +669,7 @@ async function main() {
     }
 
     console.error(`Starting infinite scroll on ${url}`);
-    console.log("Scrolled 0px | expanded 0 sections | scrolling...");
+    console.error("Scrolled 0px | expanded 0 sections | scrolling...");
 
     const initialArticle = await getArticle(page);
     let article = initialArticle;
@@ -713,8 +717,7 @@ async function main() {
     if (initialArticle) await initialArticle.dispose();
     browser.disconnect();
 
-    const finalHeightStr = result.finalHeight.toLocaleString();
-    const outputStr = `scrolled ${finalHeightStr}px`;
+    const outputStr = `scrolled ${result.scrolled.toLocaleString()}px`;
 
     console.error(`Success: ${outputStr}`);
     emitArchiveResultRecord("succeeded", outputStr);

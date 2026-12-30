@@ -4,6 +4,7 @@ const { randomUUID } = require("node:crypto");
 function getExtensionFromMimeType(mimeType) {
   const mimeMap = {
     "text/html": "html",
+    "application/xhtml+xml": "xhtml",
     "text/css": "css",
     "text/javascript": "js",
     "application/javascript": "js",

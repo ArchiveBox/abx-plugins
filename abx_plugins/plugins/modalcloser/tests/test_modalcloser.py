@@ -45,9 +45,9 @@ def terminate_hook_process(process: subprocess.Popen, timeout: int = 5):
 
 
 def read_closed_count(process: subprocess.Popen[str]) -> int:
-    """Read one production progress event from the hook's stdout stream."""
-    assert process.stdout is not None
-    line = process.stdout.readline()
+    """Read one production progress event from the hook's stderr stream."""
+    assert process.stderr is not None
+    line = next((line for line in process.stderr if line[:1].isdigit()), "")
     assert line, "Modalcloser exited without publishing a progress event"
     token = line.strip().split(maxsplit=1)[0]
     assert token.isdigit(), f"Invalid modalcloser progress event: {line!r}"

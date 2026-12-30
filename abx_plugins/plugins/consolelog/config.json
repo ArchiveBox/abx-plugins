@@ -9,6 +9,8 @@
   "required_plugins": [
     "chrome"
   ],
+  "default_output_path": "console.jsonl",
+  "output_str_type": "text",
   "output_mimetypes": [
     "application/x-ndjson"
   ],
