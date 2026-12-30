@@ -7,7 +7,7 @@ from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path
 from stat import S_ISREG
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import unquote, urldefrag, urljoin, urlsplit
 
 from abx_plugins.plugins.base.filesystem import resolve_contained_file
 from abx_plugins.plugins.jsonld.metadata import Page as StructuredPage
@@ -55,24 +55,70 @@ def first_plain(*values):
     return next((text for value in values if (text := plain(value, 300))), "")
 
 
-def article_fields(seo):
+def page_metadata(nodes, url=""):
+    unkeyed = {}
+    # A page can embed structured data for many unrelated things. An
+    # organization logo or a recommended product is not the article cover.
+    for item in nodes if isinstance(nodes, list) else [nodes]:
+        if not isinstance(item, dict):
+            continue
+        if "@graph" in item:
+            if page := page_metadata(item["@graph"], url):
+                return page
+        types = item.get("@type")
+        if any(
+            isinstance(kind, str)
+            and kind.rsplit("/", 1)[-1]
+            in {"Article", "NewsArticle", "BlogPosting", "TechArticle", "WebPage"}
+            for kind in (types if isinstance(types, list) else [types])
+        ):
+            main = item.get("mainEntityOfPage")
+            target = (
+                item.get("url")
+                or (main.get("@id") if isinstance(main, dict) else main)
+                or item.get("@id")
+            )
+            if not url:
+                return item
+            if not target:
+                unkeyed = unkeyed or item
+                continue
+            if isinstance(target, str):
+                try:
+                    if urldefrag(urljoin(url, target)).url == urldefrag(url).url:
+                        return item
+                except ValueError:
+                    continue
+    return unkeyed
+
+
+def article_fields(seo, url=""):
     # The reader should never present a capture timestamp, snapshot title,
     # or screenshot as the publisher's own article metadata.
-    author = first_plain(
-        seo.get("author"),
+    page = page_metadata(seo.get("@graph"), seo.get("url") or url)
+    byline = page.get("author")
+    # Open Graph can point to a profile. Prefer a name from the page
+    # graph or HTML author tag to displaying that URL as a byline.
+    author = ""
+    for raw in (
         seo.get("article:author"),
+        byline.get("name") if isinstance(byline, dict) else byline,
+        seo.get("author"),
         seo.get("citation_author"),
-    )
-    if author.startswith(("http://", "https://")):
-        author = ""
-    published = ""
-    for key in (
-        "article:published_time",
-        "datePublished",
-        "pubdate",
-        "citation_publication_date",
     ):
-        if not (value := first_plain(seo.get(key))):
+        name = first_plain(raw)
+        if name and not name.lower().startswith(("http:", "https:", "//")):
+            author = name
+            break
+    published = ""
+    for raw in (
+        seo.get("article:published_time"),
+        page.get("datePublished"),
+        seo.get("datePublished"),
+        seo.get("pubdate"),
+        seo.get("citation_publication_date"),
+    ):
+        if not (value := first_plain(raw)):
             continue
         try:
             # Citation metadata also uses YYYY/MM/DD. Keep the publisher's
@@ -82,7 +128,12 @@ def article_fields(seo):
         except ValueError:
             continue
     fields = {
-        "title": first_plain(seo.get("og:title"), seo.get("title")),
+        "title": first_plain(
+            seo.get("og:title"),
+            page.get("headline"),
+            page.get("name"),
+            seo.get("title"),
+        ),
         "author": author,
         "published": published,
         "alt": first_plain(seo.get("og:image:alt")),
@@ -94,45 +145,31 @@ def read_article(data, url):
     if len(data) > 262144:
         return {}
     value = json.loads(data)
-    return article_fields(value) if isinstance(value, dict) else {}
+    return article_fields(value, url) if isinstance(value, dict) else {}
 
 
 snapshot_preview_metadata = {"seo/seo.json": read_article}
 
 
 def template_context(slot, context):
-    outputs = []
     if slot == "snapshot_header":
-        # Only the two article readers need this fragment. Most snapshots
-        # have no SEO capture or no reader, so skip even the metadata read.
-        outputs = [
-            item["path"]
-            for item in context["archiveresults"]
-            if (item.get("path") or "").startswith(("readability/", "defuddle/"))
-            and item["path"].endswith((".html", ".md", ".txt"))
-        ]
-        if not outputs or "seo/seo.json" not in context["output_files"]:
+        if context.get("output_path_raw") not in context.get("article_outputs", ()):
             return {}
-        # The same article may also be opened in its saved Markdown or text format.
-        for output in outputs.copy():
-            stem = output.rsplit(".", 1)[0]
-            for suffix in (".html", ".md", ".txt"):
-                if stem + suffix in context["output_files"] and stem + suffix != output:
-                    outputs.append(stem + suffix)
-        if context.get("STATIC_EXPORT") is False:
-            # The outer page must not open any article files. A cold host
-            # knows the same output names as the capturing host. Only the
-            # selected reader may ask for the saved metadata through the
-            # authorized preview endpoint. Exports have no such endpoint.
+        # Only the selected reader requests saved fields. A web node may
+        # have no local copy, so use the library's bounded metadata reader.
+        if not context.get("STATIC_EXPORT"):
+            fields, files = context["snapshot_preview_metadata"]("seo/seo.json")
             image = next(
                 (
-                    name
-                    for name in context["output_files"]
-                    if name.startswith("seo/featured-image.")
+                    path
+                    for path in files
+                    if path and path.startswith("seo/featured-image.")
                 ),
                 "",
             )
-            return {"article_outputs": json.dumps(outputs), "article": {"image": image}}
+            if image:
+                fields["image"] = image
+            return {"article": fields}
     elif (
         slot == "snapshot_head"
         and context.get("archive_remote")
@@ -199,11 +236,9 @@ def template_context(slot, context):
         return metadata("readability/Article.jsonld")
 
     seo = metadata("seo/seo.json")
-    title = first_plain(
-        seo.get("og:title"),
-        seo.get("title"),
-    )
-    if outputs:
+    fields = article_fields(seo, context.get("url", ""))
+    title = fields.get("title")
+    if slot == "snapshot_header":
         if not seo:
             return {}
         image = next(
@@ -229,10 +264,9 @@ def template_context(slot, context):
                 if path in files:
                     image = path
                     break
-        fields = article_fields(seo)
         if image:
             fields["image"] = image
-        return {"article": fields, "article_outputs": json.dumps(outputs)}
+        return {"article": fields} if fields else {}
     title = title or first_plain(
         article().get("headline"),
         context["title"],
