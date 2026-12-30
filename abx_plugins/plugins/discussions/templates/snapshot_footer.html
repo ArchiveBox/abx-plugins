@@ -25,11 +25,11 @@ const observer = new IntersectionObserver(async entries => {
     }
     {% elif not STATIC_EXPORT %}
     {% plugin_ui "jsonld" "sources" as sources_list %}
-    {% snapshot_results snapshot sources_list as captures %}
+    {% if discussion_captures is None %}{% snapshot_results snapshot sources_list as discussion_captures %}{% endif %}
     // The preview can be on a different origin from the collection. Read only
     // saved JSON-LD from this snapshot's manifest, never URLs from the page.
     const base = new URL('{% snapshot_url snapshot "index.html" %}', location.href);
-    for (const file of [{% manifest_sources captures sources_list False %}]) {
+    for (const file of [{% manifest_sources discussion_captures sources_list False %}]) {
         if (!file.path.endsWith('.jsonld') || file.size > 8 * 1024 * 1024) continue;
         const path = file.root ? file.path : file.plugin + '/' + file.path;
         const parts = path.split('/');

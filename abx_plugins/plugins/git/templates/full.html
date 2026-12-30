@@ -1,5 +1,7 @@
 {% load core_tags %}
-{% snapshot_results snapshot 'git,dom,wget,singlefile' as captures %}
+{# The discussion and repository use the same snapshot. Fetch their manifests together. #}
+{% plugin_ui "jsonld" "sources" as producers %}
+{% snapshot_results snapshot producers|add:",git,dom,wget,singlefile" as captures %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Archived repository</title>
 <style>
@@ -8,7 +10,7 @@
 </style></head><body>
 <header><div class="heading"><h1 id="name">Git repository</h1><span class="badge">Archived</span><div class="actions"><a id="source" class="button" target="_blank" rel="noopener noreferrer" hidden>Original ↗</a><a id="files" class="button">Browse files</a></div></div></header>
 <main><section>
-{% plugin_ui "discussions" "snapshot_footer" %}
+{% with discussion_captures=captures %}{% plugin_ui "discussions" "snapshot_footer" %}{% endwith %}
 <div id="repository-archive" class="tree" hidden></div><section class="readme" id="readme" hidden><div class="readme-head"><a id="readme-link">README</a></div></section></section><aside><h2>About</h2><p id="description">Archived Git repository</p><div id="topics"></div><div id="stars" hidden></div><p class="note">Files and metadata from this snapshot. Counts reflect the captured page.</p></aside></main>
 <script>
 (()=>{
