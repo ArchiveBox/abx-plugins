@@ -138,18 +138,17 @@ async function stopExactRecording(helperPage, state, timeoutMs) {
           !message.collId &&
           typeof message.failureMsg === "string";
         port.postMessage({ type: "startUpdates", tabId, requireRecorder: true });
-        const initialUpdate = await waitFor(
-          (message) => message?.type === "collections" || recorderMissing(message),
-          "collections"
-        );
-        if (recorderMissing(initialUpdate)) {
-          port.disconnect();
-          throw new Error(initialUpdate.failureMsg);
-        }
+        // We already have the collection ID from start. The popup's list
+        // walks unrelated collections in IndexedDB and can stall behind
+        // concurrent writes even after this recorder has reported its state.
         const initialStatus = await waitFor(
-          (message) => message?.type === "status" && Boolean(message.collId),
+          (message) => message?.type === "status" && (message.collId || recorderMissing(message)),
           "active recorder status"
         );
+        if (recorderMissing(initialStatus)) {
+          port.disconnect();
+          throw new Error(initialStatus.failureMsg);
+        }
         if (initialStatus.collId !== expectedCollId) {
           throw new Error(
             `recording collection changed: expected ${expectedCollId}, got ${initialStatus.collId}`

@@ -447,14 +447,14 @@ const cu=require({json.dumps(str(CHROME_UTILS))});
  const mode=process.argv[1];
  const pausedClock={json.dumps(failure == "paused-clock")};
  if(pausedClock&&mode==='observe'){{
-  for(const observer of (await browser.pages()).filter(candidate=>candidate.url()===`chrome-extension://${{extension.id}}/src/ui/pages/options.html`)){{
+  for(const observer of (await browser.pages()).filter(candidate=>candidate.url()===`chrome-extension://${{extension.id}}/manifest.json`)){{
    const session=await observer.createCDPSession();
    await session.send('Emulation.setVirtualTimePolicy',{{policy:'advance'}});
    await observer.close();
   }}
  }}
  const helper=await cu.openExtensionPage(
-  browser, `chrome-extension://${{extension.id}}/src/ui/pages/options.html`,
+  browser, `chrome-extension://${{extension.id}}/manifest.json`,
  );
  const url=await page.url();
  const info=()=>helper.evaluate(async()=>{{

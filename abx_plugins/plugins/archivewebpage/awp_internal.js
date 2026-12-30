@@ -58,7 +58,7 @@ async function getChromeTabIdForPage(helperPage, page) {
 }
 
 /**
- * Open a hidden extension page. We use Target.createTarget at the
+ * Open a background extension tab. We use Target.createTarget at the
  * extension URL directly (rather than browser.newPage() which starts at
  * about:blank) because AWP's tabs.onCreated handler treats new about:blank
  * tabs opened while a recording is running as candidates for auto-recording,
@@ -103,7 +103,7 @@ async function openAwpHelperTab(
         Boolean(chrome.runtime?.connect) &&
         Boolean(chrome.debugger?.getTargets) &&
         (!needsPopupPort || Boolean(document.querySelector("wr-popup-viewer")?.port)),
-      // The popup port is JS state, not a rendered element. Hidden helpers
+      // The popup port is JS state, not a rendered element. Background tabs
       // can stop receiving animation frames even after the port is ready.
       { timeout: Math.max(250, timeoutMs), polling: 100 },
       helperUrl,

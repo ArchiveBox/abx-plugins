@@ -1045,6 +1045,109 @@ def _publish_child_snapshot_session(
     )
 
 
+@pytest.mark.parametrize("inherited", [False, True])
+def test_start_preserves_blank_document_and_other_tab_cache(
+    archivewebpage_crawl,
+    httpserver_ipv4,
+    tmp_path,
+    inherited,
+):
+    """Starting the recorder must leave navigation to Chrome and other tabs alone."""
+    env, crawl_chrome_dir, tab_processes = archivewebpage_crawl
+    httpserver_ipv4.expect_request("/").respond_with_data(
+        "<title>ArchiveWeb.page</title>",
+        content_type="text/html",
+    )
+    httpserver_ipv4.expect_request("/cached").respond_with_data(
+        b"cached",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+    httpserver_ipv4.expect_request("/favicon.ico").respond_with_data("", status=204)
+    url = httpserver_ipv4.url_for("/")
+    snapshot = tmp_path / "before-navigation"
+    chrome = snapshot / "chrome"
+    output = snapshot / "archivewebpage"
+    output.mkdir(parents=True)
+    snapshot_env = env | {"SNAP_DIR": str(snapshot)}
+    if inherited:
+        opener, opener_env = _start_snapshot_recording(
+            tmp_path,
+            env,
+            tab_processes,
+            snapshot_id="opener",
+            url=url,
+        )
+        child_id = _open_child_target(opener / "chrome", opener_env)
+        _publish_child_snapshot_session(
+            crawl_chrome_dir,
+            chrome,
+            child_id,
+            snapshot_env,
+        )
+        assert _read_awp_status(chrome, snapshot_env)["recording"] is True
+    else:
+        chrome.mkdir()
+        tab_processes.append(
+            launch_snapshot_tab(
+                snapshot_chrome_dir=chrome,
+                tab_env=snapshot_env,
+                test_url=url,
+                snapshot_id=snapshot.name,
+                crawl_id="test-archivewebpage-lifecycle",
+            ),
+        )
+    script = r"""
+const utils = require(process.argv[1]);
+const {execFile} = require('node:child_process');
+(async () => {
+  const {browser, page} = await utils.connectToPage({
+    chromeSessionDir:process.argv[2], requireTargetId:true,
+  });
+  try {
+    // A new visible tab would itself inherit the opener's recorder and disable caching.
+    const other = await utils.openHiddenPage(browser, 'about:blank', 10000);
+    await other.goto(process.argv[4]);
+    // only-if-cached rejects on a missing entry instead of fetching it again.
+    const cached = cache => other.evaluate(cache =>
+      fetch('/cached', {cache, mode:'same-origin'}).then(
+        async response => response.ok && (await response.text()) === 'cached',
+        () => false
+      ), cache);
+    if (!await cached('default') || !await cached('only-if-cached')) throw new Error('Cold cache');
+    const session = await page.createCDPSession();
+    const loader = async () => (await session.send('Page.getFrameTree')).frameTree.frame.loaderId;
+    const before = await loader();
+    await require('node:util').promisify(execFile)(process.argv[3], ['--url='+process.argv[4]]);
+    console.log(JSON.stringify({sameDocument:before === await loader(), cached:await cached('only-if-cached')}));
+  } finally { await browser.disconnect(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            script,
+            str(CHROME_UTILS),
+            str(chrome),
+            str(ARCHIVEWEBPAGE_START_HOOK),
+            url,
+        ],
+        cwd=output,
+        env=snapshot_env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"sameDocument": True, "cached": True}
+    status = _read_awp_status(chrome, snapshot_env)
+    assert status["recording"] is True
+    assert (
+        status["collId"]
+        == json.loads((output / "recording.json").read_text())["collId"]
+    )
+
+
 def test_helper_popup_is_ready_without_taking_recorded_tab_focus(
     archivewebpage_crawl,
     chrome_test_url,

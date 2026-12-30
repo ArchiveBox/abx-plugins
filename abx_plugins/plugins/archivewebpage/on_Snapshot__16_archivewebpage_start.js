@@ -9,7 +9,7 @@
  * (30). The page is still on about:blank, so the recorder gets every request
  * including the very first navigation.
  *
- * The hook drives AWP's popup-port message API from a single hidden extension
+ * The hook drives AWP's popup-port message API from a single background extension
  * tab (Target.createTarget at chrome-extension://${AWP_ID}/helper.html, not
  * browser.newPage()) so AWP does not auto-attach a child recorder to it. It
  * then asks AWP to create a fresh collection and start recording against the

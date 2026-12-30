@@ -2248,20 +2248,35 @@ async function attachExtensionPage(browser, url, timeoutMs, extensions) {
       throw new Error(`Extension ${extensionId} is not installed`);
     }
   }
-  const page = await openHiddenPage(browser, url, remaining());
+  // A hidden CDP target has no extension view type. Chromium 156 hits
+  // NOTREACHED in runtime.getContexts() while enumerating it, which can
+  // abort the whole browser. Create a background tab directly at the
+  // extension URL so a recorder never inherits a transient about:blank.
+  const { targetId } = await sendBrowserCommand(browser, "Target.createTarget", {
+    url, background: true,
+  });
+  if (!targetId) throw new Error("Extension helper creation returned no target ID");
   try {
+    const matches = target => getTargetIdFromTarget(target) === targetId && target.type() === "page";
+    const target = browser.targets().find(matches) ||
+      await browser.waitForTarget(matches, { timeout: remaining() });
+    const page = await target.page();
+    if (!page) throw new Error(`Extension helper ${targetId} is not a page`);
     await page.waitForFunction(expected =>
       location.href === expected && document.readyState !== "loading" &&
       Boolean(globalThis.chrome?.runtime?.id),
     { timeout: remaining(), polling: 100 }, url);
     return page;
   } catch (error) {
-    await closeExtensionPage(page).catch(() => {});
+    // Attachment can fail before we have a page handle. Close only the
+    // target we created, even if the user has the same URL open.
+    await sendBrowserCommand(browser, "Target.closeTarget", { targetId }).catch(() => {});
     throw error;
   }
 }
 
 async function openHiddenPage(browser, url, timeoutMs) {
+  // Extension documents need a registered view. Use openExtensionPage for them.
   // Background tabs still appear in the tab strip and fire tabs.onCreated.
   // A recorder can inherit them from the active snapshot, even during a
   // newPage()'s brief about:blank navigation. Hidden targets have no tab

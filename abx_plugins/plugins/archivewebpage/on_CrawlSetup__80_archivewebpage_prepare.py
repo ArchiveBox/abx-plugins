@@ -35,7 +35,7 @@ source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
 if version != "0.17.5":
     raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.5")
-destination = personas / ".archivewebpage" / f"{version}-service-workers12"
+destination = personas / ".archivewebpage" / f"{version}-service-workers15"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
 # rebuilding the multi-megabyte script. Keep the full patch checks for
@@ -150,6 +150,35 @@ def prepare_extension() -> str:
             't.sender.url!==chrome.runtime.getURL("popup.html")',
             't.sender.url!==chrome.runtime.getURL("popup.html")&&t.sender.url!==chrome.runtime.getURL("helper.html")',
         ),
+        # The packaged helper arms a blank tab before the navigation hook.
+        # An inherited recorder can retain "about:blank" as its openUrl on
+        # reassignment. Replaying that navigation races the navigation hook.
+        # Keep real child navigations and interactive popup reloads intact.
+        (
+            "yield this.start(),this.failureMsg=null,this.openUrl?",
+            """this.abxBeforeNavigation = (!this.openUrl || this.openUrl === "about:blank") &&
+                this.port?.sender?.url === chrome.runtime.getURL("helper.html") &&
+                (yield chrome.tabs.get(this.tabId)).url === "about:blank";
+            yield this.start();
+            this.failureMsg = null;
+            if (this.abxBeforeNavigation) return;
+            this.openUrl?""",
+        ),
+        # sessionInit already disables the cache for the recorded target.
+        # Clearing the entire profile on each attach also evicts sibling
+        # tabs' cached responses and contends with their outstanding I/O.
+        (
+            'yield this.send("Network.clearBrowserCache",null,t)',
+            'this.abxBeforeNavigation||(yield this.send("Network.clearBrowserCache",null,t))',
+        ),
+        # _doAttach reports status while running is still false. Confirm
+        # readiness at the state transition instead of waiting for a later
+        # page event or periodic UI update in a busy extension renderer.
+        (
+            "yield this._doAttach(),this.running=!0,this.stopping=!1,",
+            "yield this._doAttach(),this.running=!0,this.stopping=!1,"
+            "this.abxBeforeNavigation&&this.doUpdateStatus(),",
+        ),
         # startUpdates can precede recorder creation. Another popup or an inherited
         # tab recorder can appear before startRecording, whose existing-recorder
         # branch otherwise ignores the requesting port and never acknowledges it.
@@ -187,7 +216,7 @@ def prepare_extension() -> str:
                 });
                 break;
             }
-            t.postMessage(yield lg(gg));
+            if (!n.requireRecorder) t.postMessage(yield lg(gg));
             break;
         }""",
         ),
@@ -280,7 +309,7 @@ if pinned:
         prepare_extension()
     with (destination / "bg.js").open("rb") as worker:
         matches = hashlib.file_digest(worker, "sha256").hexdigest() == (
-            "d68e7cd4ba1aae64c94bb9d281e9afc5636749fafbb740ab5e8719e100647e17"
+            "dba6f3667eec62846c0fd2970e51cf0cfe70a61bc1bb6ee5908e97339bd41da6"
         )
 else:
     expected = prepare_extension()

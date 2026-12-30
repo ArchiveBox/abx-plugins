@@ -195,8 +195,9 @@ def test_real_hook_reports_expected_verifier_absence(
         state = _inspect_browser(
             env,
             (snapshot_chrome_dir / "cdp_url.txt").read_text().strip(),
-            "",
         )
+        assert state["extensionIds"] == [], state
+        assert state["extensionTargets"] == [], state
         assert state["pageUrls"].count(url) == 1, state
         assert all(
             not page.startswith("chrome-extension://") for page in state["pageUrls"]
@@ -300,8 +301,9 @@ def test_real_hook_reports_explicit_transcript_size_limit(
         state = _inspect_browser(
             env,
             (snapshot_chrome_dir / "cdp_url.txt").read_text().strip(),
-            "",
         )
+        assert state["extensionIds"] == [], state
+        assert state["extensionTargets"] == [], state
         assert state["pageUrls"].count(url) == 1, state
         assert all(
             not page.startswith("chrome-extension://") for page in state["pageUrls"]

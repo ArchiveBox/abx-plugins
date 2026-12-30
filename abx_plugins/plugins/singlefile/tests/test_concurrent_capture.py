@@ -86,6 +86,11 @@ const {{spawn}} = require("node:child_process");
   await cu.loadExtensionFromTarget([extension],target);
   const observer = await browser.newPage();
   await observer.goto(`chrome-extension://${{extension.id}}/${{extension.manifest.options_ui.page}}`);
+  const settingsUrl = observer.url();
+  const extraSettings = [];
+  browser.on('targetcreated', target => {{
+   if(target.url()===settingsUrl) extraSettings.push(cu.getTargetIdFromTarget(target));
+  }});
   const original = await observer.evaluate(async url => {{
    const tab = (await chrome.tabs.query({{}})).find(tab=>tab.url===url);
    const [init] = await chrome.scripting.executeScript({{target:{{tabId:tab.id}},func:()=>chrome.runtime.sendMessage({{method:'bootstrap.init'}})}});
@@ -98,6 +103,7 @@ const {{spawn}} = require("node:child_process");
   }},await page.url());
   let maxTasks = 0;
   let processingTabs = 0;
+  let observerTabs = 0;
   let overlappingProfile = null;
   let finished = false;
   const observations = (async () => {{
@@ -105,17 +111,22 @@ const {{spawn}} = require("node:child_process");
     const state = await observer.evaluate(async url => {{
      const response = await chrome.runtime.sendMessage({{method:'downloads.getInfo'}});
      const tasks = Array.isArray(response) ? response : response.tasks;
-     const processingTabs = await chrome.runtime.getContexts({{
-      contextTypes:['TAB'],
-      documentUrls:[chrome.runtime.getURL('/src/ui/pages/offscreen-document.html')],
-     }});
+     // The extension itself enumerates contexts when opening its offscreen
+     // processor. A CDP-only hidden target has no extension view type and
+     // can abort Chrome here even though Puppeteer can evaluate in it.
+     const contexts = await chrome.runtime.getContexts({{contextTypes:['TAB']}});
+     const processingTabs = contexts.filter(context=>context.documentUrl===chrome.runtime.getURL('/src/ui/pages/offscreen-document.html'));
+     const observerTabs = contexts.filter(context=>context.documentUrl===chrome.runtime.getURL('/manifest.json'));
      const tab = (await chrome.tabs.query({{}})).find(tab=>tab.url===url);
      const [init] = await chrome.scripting.executeScript({{target:{{tabId:tab.id}},func:()=>chrome.runtime.sendMessage({{method:'bootstrap.init'}})}});
-     return {{tasks,options:init.result.options,processingTabs:processingTabs.length}};
+     return {{tasks,options:init.result.options,processingTabs:processingTabs.length,observerTabs:observerTabs.length}};
     }},await page.url());
     maxTasks = Math.max(maxTasks,state.tasks.length);
     processingTabs = Math.max(processingTabs,state.processingTabs);
-    if(state.tasks.length===2) overlappingProfile=state.options;
+    if(state.tasks.length===2) {{
+     overlappingProfile=state.options;
+     observerTabs=Math.max(observerTabs,state.observerTabs);
+    }}
     await new Promise(resolve=>setTimeout(resolve,50));
    }}
   }})();
@@ -142,6 +153,11 @@ const {{spawn}} = require("node:child_process");
    for(const result of results) assert.equal(result.status,'fulfilled',String(result.reason));
   }} finally {{ finished=true; await observations; }}
   assert.equal(maxTasks,2,'Both real native captures must overlap');
+  assert.equal(observerTabs,2,'Each concurrent download needs its own extension tab');
+  assert.deepEqual(extraSettings,[],'Neither wake nor download should open settings');
+  const remaining = (await browser.pages()).filter(p=>p.url().startsWith(`chrome-extension://${{extension.id}}/`));
+  assert.deepEqual(remaining.map(p=>p.url()),[settingsUrl],'Only the original options tab should remain');
+  assert.equal(remaining[0],observer,'The existing options tab must stay open');
   assert.equal(processingTabs,0,'Control tabs must not register duplicate native offscreen processors');
   for(const [key,value] of Object.entries(original.profile))
    assert.equal(overlappingProfile[key],value,`Persona preference ${{key}} must already be restored while captures run`);

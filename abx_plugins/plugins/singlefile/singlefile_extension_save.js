@@ -33,9 +33,10 @@ const hookConfig = loadConfig();
 const CHROME_DOWNLOADS_DIR =
   chromeUtils.resolveChromeLaunchOptions(hookConfig).CHROME_DOWNLOADS_DIR;
 const DOWNLOAD_WAIT_RESERVE_MS = 10000;
-// The native offscreen document registers capture processors. Opening it as a
-// tab duplicates those listeners and races the extension's own offscreen worker.
-const SERVICE_WORKER_WAKE_PATH = "/src/ui/pages/options.html";
+// A passive document on the extension origin can observe messages and
+// downloads without opening settings or registering a duplicate offscreen
+// processor. Every installed extension supplies its own manifest.
+const SERVICE_WORKER_WAKE_PATH = "/manifest.json";
 
 function getSinglefileDownloadWaitTimeoutMs(
   config = hookConfig,
@@ -339,8 +340,8 @@ async function saveSinglefileWithExtension(page, extension, options = {}) {
       return matches;
     });
     await helperPage.exposeFunction("archiveboxStartCapture", async () => {
-      // Chrome actions target the selected tab. Select the exact saved CDP page;
-      // opening the observer page above otherwise leaves that helper selected.
+      // Another snapshot can have focus in this shared browser. Chrome
+      // actions must be dispatched on the exact saved tab.
       await page.bringToFront();
       if (TIMELINE_ENABLED) {
         console.error(`[timeline] event=singlefile_capture_begin monotonic_ns=${process.hrtime.bigint()}`);
