@@ -7,6 +7,13 @@ def test_thumbnail_uses_saved_metadata(tmp_path):
         '<meta property="og:image" content="/cover.png">',
         '<meta name="twitter:image" content="/cover.png">',
         '<script type="application/ld+json">{"image":{"url":"/cover.png"}}</script>',
+        '<script type="application/ld+json">{"@type":"Article","image":"/other.png"}</script>'
+        '<script type="application/ld+json">{"@graph":[{"@type":"Article","mainEntityOfPage":{"url":"/?page=2"},"image":"/other.png"},'
+        '{"@type":"WebPage","mainEntityOfPage":{"url":"/#page"},"image":"/cover.png"}]}</script>',
+        '<script type="application/ld+json">{"@type":"Article","@id":"#article","thumbnailUrl":"/cover.png"}</script>',
+        '<script type="application/ld+json">[{"@type":"Article","mainEntityOfPage":"/?page=2","image":"/other.png"},{"@type":"WebPage","url":"/#page","image":"/cover.png"}]</script>',
+        '<meta property="og:image:secure_url" content="/cover.png">',
+        '<script type="application/ld+json">{"@type":"WebPage","image":{"url":"/cover.png"}}</script>',
     ):
         page.write_text("<title>ArchiveBox</title>" + metadata)
         context = {

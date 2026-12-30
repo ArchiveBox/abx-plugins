@@ -114,7 +114,7 @@ async function extractSeo() {
 
       // Only the publisher's page or article describes this URL. Ignore
       // unrelated products, organizations, breadcrumbs and linked articles.
-      const pages = [];
+      let page, unkeyed;
       for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
         if (script.textContent.length > 262144) continue;
         let value;
@@ -122,17 +122,19 @@ async function extractSeo() {
         for (const node of [value].flat().flatMap(item => item?.["@graph"] || item)) {
           if (!node || ![node["@type"]].flat().some(type => /^(?:https?:\/\/schema.org\/)?(?:WebPage|Article|NewsArticle|TechArticle|BlogPosting)$/.test(type))) continue;
           const main = node.mainEntityOfPage;
-          const target = node.url || (typeof main === "string" ? main : main?.["@id"]) || node["@id"];
+          const target = node.url || (typeof main === "string" ? main : main?.["@id"] || main?.url) || node["@id"];
           if (target) {
             try {
               const url = new URL(target, location.href);
               if (url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search) continue;
             } catch { continue; }
+            page ||= node;
+          } else {
+            unkeyed ||= node;
           }
-          pages.push(node);
         }
       }
-      const page = pages.find(node => node.url || node.mainEntityOfPage || node["@id"]) || pages[0];
+      page ||= unkeyed;
       if (page) {
         const author = [page.author].flat()[0];
         const image = [page.image || page.primaryImageOfPage].flat()[0];

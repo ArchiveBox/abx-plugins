@@ -63,6 +63,7 @@ def seo_test_url(httpserver):
             <meta property="og:image" content="/featured.png" />
             <meta property="og:image" content="/second.png" />
             <script type="application/ld+json">{</script>
+            <script type="application/ld+json">{"@type":"Article","mainEntityOfPage":{"url":"/canonical-target"},"headline":"Testing"}</script>
             <script type="application/ld+json">[{"@type":"WebPage","author":{"name":"Nick Sweeting"},"datePublished":"2021-12-01"}]</script>
             <script type="application/ld+json">{"@type":"Article","headline":"Testing"}</script>
             <link rel="alternate" type="application/json+oembed" href="/embed.json">
@@ -205,6 +206,11 @@ class TestSEOWithChrome:
             assert graph_result["output_str"] == "jsonld/graph.jsonld"
             graphs = json.loads((directory / "graph.jsonld").read_text())
             assert graphs == [
+                {
+                    "@type": "Article",
+                    "mainEntityOfPage": {"url": "/canonical-target"},
+                    "headline": "Testing",
+                },
                 {
                     "@type": "WebPage",
                     "author": {"name": "Nick Sweeting"},
