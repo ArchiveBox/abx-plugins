@@ -105,8 +105,8 @@ node -c abx_plugins/plugins/title/hooks/on_Snapshot__54_title.js
 
 ## Hook Rules
 
-- Each plugin owns its dependencies, SDK imports, requests, decisions, rules, output parsing and presentation. Hooks must run independently of ArchiveBox and `abx-dl`. Never mention or special-case individual plugins in ArchiveBox, `abx-dl`, `abxpkg` or `base`. Never import a plugin or its SDK there, even lazily, or branch on its name, settings, service, filenames or output paths. Use existing discovery, hook and presentation contracts.
-- Share code in `base` only if multiple plugins use it and it works independently of any plugin or service. Document optional use of another plugin’s saved output. Validate it locally and handle missing or malformed data without running that plugin. Disabled plugins must make no external requests.
+- Each plugin owns its dependencies, SDK imports, requests, decisions, rules, output parsing and presentation. Hooks must run independently of ArchiveBox and `abx-dl`. Never special-case individual plugins in ArchiveBox, `abx-dl`, `abxpkg` or `base`. Never import a plugin or its SDK there, even lazily, or branch on its name, settings, service, filenames or output paths. Use existing discovery, hook and presentation contracts.
+- Never mention a specific plugin by name in `base`. The same rule applies to ArchiveBox, `abx-dl` and `abxpkg`. Document optional use of another plugin’s saved output. Validate it locally and handle missing or malformed data without running that plugin. Disabled plugins must make no external requests.
 - For every plugin change, inspect ArchiveBox, `abx-dl`, `abxpkg` and `base` for violations. Verify independent and disabled operation. Update the gallery scenario and inspect desktop, tablet and mobile screenshots of the saved result in action. Never substitute settings screens or failed captures.
 - Every plugin must have `config.json` declaring user-facing settings and `binaries`, `conftest.py`-based pytest tests under `tests/test_*.py` and a `screenshot.json` gallery scenario.
 - Plugins inherit config from `required_plugins`; do not duplicate config already provided by dependencies.
