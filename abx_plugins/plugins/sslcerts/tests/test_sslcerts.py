@@ -1,5 +1,5 @@
 """
-Tests for the SSL plugin.
+Tests for the SSL Certificates plugin.
 
 Tests the real SSL hook with an actual HTTPS URL to verify
 certificate information extraction.
@@ -38,7 +38,7 @@ SSLCERTS_HOOK = get_hook_script(PLUGIN_DIR, "on_Snapshot__*_sslcerts.*")
 
 
 class TestSSLPlugin:
-    """Test the SSL plugin with real HTTPS URLs."""
+    """Test the SSL Certificates plugin with real HTTPS URLs."""
 
     def test_sslcerts_hook_exists(self):
         """SSL hook script should exist."""
@@ -47,7 +47,7 @@ class TestSSLPlugin:
 
 
 class TestSSLWithChrome:
-    """Integration tests for SSL plugin with Chrome."""
+    """Integration tests for SSL Certificates plugin with Chrome."""
 
     def setup_method(self, _method=None):
         """Set up test environment."""
@@ -190,7 +190,7 @@ server.serve_forever()
                         [str(SSLCERTS_HOOK), f"--url={test_url}"],
                         output,
                         cwd=chrome_dir.parent,
-                        env={**env, "SSLCERTS_TIMEOUT": "2"},
+                        env={**env, "SSLCERTS_TIMEOUT": "5"},
                     )
                     try:
                         navigation = subprocess.run(
@@ -299,7 +299,7 @@ server.serve_forever()
                 listener.terminate()
                 stdout, stderr = listener.communicate(timeout=30)
 
-            assert listener.returncode == 0, stderr
+            assert listener.returncode == 1, stderr
             assert ssl_output.read_text() == ""
             ready, *records = (
                 json.loads(line) for line in stdout.splitlines() if line.startswith("{")

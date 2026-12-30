@@ -17,6 +17,10 @@ from abx_plugins.plugins.base.testing import get_hook_script, parse_jsonl_output
 def test_no_email_output(tmp_path, enabled, status):
     hook = get_hook_script(Path(__file__).parents[1], "on_Snapshot__66_email.js")
     assert hook is not None
+    # The only local mail file is from an earlier input, unrelated to this URL.
+    source = tmp_path / "staticfile/simple.eml"
+    source.parent.mkdir()
+    source.write_bytes(Path(__file__).with_name("simple.eml").read_bytes())
     result = subprocess.run(
         [str(hook), "--url=https://news.ycombinator.com/"],
         cwd=tmp_path,

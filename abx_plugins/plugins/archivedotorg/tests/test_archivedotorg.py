@@ -242,7 +242,7 @@ def test_local_write_failure_is_failed(tmp_path, httpserver):
     preserved.write_text("Existing local data")
     httpserver.expect_request(re.compile(r"^/save/")).respond_with_data(
         "",
-        headers={"Content-Location": "/web/20261012000000/https://example.com/"},
+        headers={"Content-Location": f"/web/20261012000000/{TEST_URL}"},
     )
     result = subprocess.run(
         [str(ARCHIVEDOTORG_HOOK), "--url", TEST_URL],
@@ -387,6 +387,7 @@ def test_confirmed_replay_does_not_wait_for_unneeded_body(tmp_path, httpserver):
 @pytest.mark.parametrize(
     "proof",
     [
+        "wrong-target",
         "empty-replay",
         "wildcard",
         "foreign-host",
@@ -397,6 +398,7 @@ def test_confirmed_replay_does_not_wait_for_unneeded_body(tmp_path, httpserver):
 )
 def test_unconfirmed_locations_fail_without_overwriting(tmp_path, httpserver, proof):
     locations = {
+        "wrong-target": "/web/20261012000000/https://news.ycombinator.com/newest",
         "empty-replay": "/web/",
         "wildcard": f"/web/*/{TEST_URL}",
         "foreign-host": httpserver.url_for(f"/web/20261012000000/{TEST_URL}").replace(

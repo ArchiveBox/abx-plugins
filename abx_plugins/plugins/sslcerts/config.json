@@ -10,7 +10,8 @@
     "chrome"
   ],
   "output_mimetypes": [
-    "application/x-ndjson"
+    "application/x-ndjson",
+    "application/x-pem-file"
   ],
   "properties": {
     "SSLCERTS_ENABLED": {
@@ -33,5 +34,7 @@
   "category": "metadata",
   "display_order": 70,
   "snapshot_files": true,
+  "default_output_path": "sslcerts.jsonl",
+  "output_str_type": "text",
   "snapshot_output_group": "metadata"
 }

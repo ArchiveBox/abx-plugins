@@ -7,7 +7,6 @@
 import base64
 import hashlib
 import json
-import os
 import re
 import sys
 import tempfile
@@ -600,8 +599,31 @@ def main(url):
             (stage / "metadata.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             )
+            # Retire only files listed by the old release. Other outputs and
+            # logs in the plugin directory belong to the runner.
+            previous = set()
+            manifest_path = output / "metadata.json"
+            if manifest_path.is_file():
+                try:
+                    old = json.loads(manifest_path.read_bytes())
+                    previous = {
+                        item["filename"]
+                        for item in old["files"]
+                        if isinstance(item["filename"], str)
+                        and Path(item["filename"]).name == item["filename"]
+                    }
+                except (ValueError, TypeError, KeyError):
+                    pass
             for path in stage.iterdir():
-                os.replace(path, output / path.name)
+                if path.name != manifest_path.name:
+                    path.replace(output / path.name)
+            (stage / manifest_path.name).replace(manifest_path)
+            for obsolete in (
+                previous
+                - {item["filename"] for item in captured}
+                - {"metadata.json", "registry.json"}
+            ):
+                (output / obsolete).unlink(missing_ok=True)
         emit_archive_result_record("succeeded", "packageregistry/metadata.json")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
