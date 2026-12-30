@@ -46,6 +46,7 @@ def add(args, data):
         raise ValueError("Enter a Linkwarden access token or a public collection URL.")
     url = base
     name = urlsplit(base).hostname
+    assert name  # collection() validates the origin before returning it.
     if number:
         path = ("public/" if public else "") + f"collections/{number}"
         info = request(base, path, token, data).get("response")
@@ -60,7 +61,8 @@ def add(args, data):
     else:
         page = request(base, "search", token, data)
         if not isinstance(page.get("data"), dict) or not isinstance(
-            page["data"].get("links"), list
+            page["data"].get("links"),
+            list,
         ):
             raise ValueError("Enter a Linkwarden server URL.")
     _, created = Peer.objects.get_or_create(
@@ -89,7 +91,10 @@ def search(peer, query, *, data, user, stop_event, **options):
         params["collectionId"] = str(number)
     path = "public/collections/links" if public else "search"
     page = request(
-        base, path + "?" + urlencode(params), "" if public else peer.api_key, data
+        base,
+        path + "?" + urlencode(params),
+        "" if public else peer.api_key,
+        data,
     )
     if not page.get("data"):
         return
@@ -113,7 +118,11 @@ def search(peer, query, *, data, user, stop_event, **options):
         if public and str(item.get("preview")).startswith("archives/preview/"):
             preview = f"{base}/api/v1/archives/{link}?format=1&preview=true"
         result = public_result(
-            url, item.get("name"), snapshot, preview, item.get("createdAt", "")
+            url,
+            item.get("name"),
+            snapshot,
+            preview,
+            item.get("createdAt", ""),
         )
         if not public:
             result["permissions"] = "private"

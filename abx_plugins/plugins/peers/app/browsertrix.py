@@ -48,7 +48,7 @@ def gallery(url, *, authenticated):
         pattern = r"/explore/([\w-]+)(?:/collections/([\w-]+)(?:/replay|/about)?)?"
     if not (match := re.fullmatch(pattern, path, re.ASCII)):
         raise ValueError(
-            "Enter a public Browsertrix gallery URL or use an organization URL with an access token."
+            "Enter a public Browsertrix gallery URL or use an organization URL with an access token.",
         )
     return base, *match.groups("")
 

@@ -24,7 +24,8 @@ def template_context(slot, context):
             request._peer_adapters = [
                 (name, logos[adapter])
                 for name, adapter in peers.exclude(adapter="archivebox").values_list(
-                    "name", "adapter"
+                    "name",
+                    "adapter",
                 )
             ]
         return {

@@ -171,7 +171,7 @@ def template_context(slot, context):
             "social": {
                 "title": (page.title or page.document_title)[:140],
                 "image": image,
-            }
+            },
         }
 
     def metadata(path):

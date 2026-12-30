@@ -100,7 +100,7 @@ def listing(data, trackers, defaults):
     cache = caches["progress"]
     rows = data["discovered"].copy()
     saved = Peer.objects.filter(adapter__in=[*adapters(), *trackers]).select_related(
-        "folder"
+        "folder",
     )
     # Saved decisions override the available entries with the same ID.
     for peer in chain(defaults.values(), saved):

@@ -34,7 +34,7 @@ def test_thumbnail_uses_saved_metadata(tmp_path):
     page.write_text(
         '<script type="application/ld+json">{"@graph":['
         '{"@type":"Article","image":{"@id":"#primaryimage"}},'
-        '{"@type":"ImageObject","@id":"#logo","url":"/other.png"}]}</script>'
+        '{"@type":"ImageObject","@id":"#logo","url":"/other.png"}]}</script>',
     )
     assert not template_context("snapshot_thumbnail", context)["social"]["image"]
 

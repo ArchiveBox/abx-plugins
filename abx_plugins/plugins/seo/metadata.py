@@ -41,7 +41,7 @@ def page_metadata(nodes, url=""):
             image = image or node
             continue
         if types.isdisjoint(
-            {"Article", "NewsArticle", "BlogPosting", "TechArticle", "WebPage"}
+            {"Article", "NewsArticle", "BlogPosting", "TechArticle", "WebPage"},
         ):
             continue
         main = node.get("mainEntityOfPage")

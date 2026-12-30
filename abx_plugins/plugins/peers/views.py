@@ -74,7 +74,7 @@ def change(request, host, data, defaults):
                 and len(field.get_prep_value(token)) > field.max_length
             ):
                 raise ValueError(
-                    "This token is too long to store. Choose a public collection or use a shorter token."
+                    "This token is too long to store. Choose a public collection or use a shorter token.",
                 )
         return adapter.add(args, data)
     if action == "tracker":
@@ -185,7 +185,10 @@ def torrent(request, key, digest):
         raise Http404
     trackers = bittorrent.tracker_plugins(config)
     peer = get_object_or_404(
-        Peer, pk=key, adapter__in=["bittorrent", *trackers], status="connected"
+        Peer,
+        pk=key,
+        adapter__in=["bittorrent", *trackers],
+        status="connected",
     )
     tracker = trackers.get(peer.adapter)
     if tracker and (not peer.addresses or peer.addresses[0] not in tracker.urls):
