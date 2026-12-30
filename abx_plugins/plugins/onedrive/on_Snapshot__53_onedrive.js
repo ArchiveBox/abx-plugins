@@ -70,7 +70,7 @@ async function main() {
     ) {
       console.error("Persona must be logged in to onedrive.live.com");
       return emitArchiveResultRecord(
-        "skipped",
+        "noresults",
         "Persona must be logged in to onedrive.live.com",
       );
     }

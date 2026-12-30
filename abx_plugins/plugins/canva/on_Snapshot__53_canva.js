@@ -517,13 +517,16 @@ async function main() {
       )
         throw new Error("Canva returned an invalid document export");
     }
+    for (const format of formats) {
+      if (!downloads.some(item => path.extname(item.suggestedFilename).toLowerCase() === "." + format.toLowerCase()))
+        throw new Error(`Missing ${format} export`);
+    }
     await saveDownloads(
       path.join(snapshotDir, "canva"),
       await page.title(),
       downloads,
       { timeoutMs: remaining() },
     );
-    emitArchiveResultRecord("succeeded", "canva/downloads.json");
   } finally {
     if (page !== sourcePage)
       await closeExportPage({
@@ -536,6 +539,7 @@ async function main() {
       });
     await browser.disconnect();
   }
+  emitArchiveResultRecord("succeeded", "canva/downloads.json");
 }
 main().catch((error) => {
   if (error instanceof ExportPrerequisiteError) {
