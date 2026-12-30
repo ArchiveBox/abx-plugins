@@ -115,11 +115,10 @@ def test_expected_repository_absence_exits_cleanly(tmp_path, url, message):
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert parse_jsonl_output(result.stdout) == {
-        "type": "ArchiveResult",
-        "status": "noresults",
-        "output_str": message,
-    }
+    expected = {"type": "ArchiveResult", "status": "noresults", "output_str": message}
+    if message == "Is git URL but is not homepage":
+        expected["output_json"] = {"repo_url": "/".join(url.split("/")[:5])}
+    assert parse_jsonl_output(result.stdout) == expected
     assert previous.read_text() == "Preserve the previous capture until replacement.\n"
     if message == "Not a git URL":
         assert not (output / ".git").exists()
