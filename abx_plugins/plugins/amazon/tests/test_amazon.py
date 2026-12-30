@@ -25,8 +25,7 @@ def test_storefront_rules():
             assert not any(re.search(pattern, path) for pattern in EXCLUSIONS.values())
 
 
-# The shebang resolves Chrome dependencies even for a disabled hook.
-def test_amazon_disabled(tmp_path, ensure_chrome_test_prereqs):
+def test_amazon_disabled(tmp_path):
     import os
     import subprocess
 
@@ -36,9 +35,15 @@ def test_amazon_disabled(tmp_path, ensure_chrome_test_prereqs):
     url = json.loads((plugin / "screenshot.json").read_bytes())["url"]
     hook = get_hook_script(plugin, "on_Snapshot__*_amazon.js")
     assert hook
+    lib_dir = tmp_path / "lib"
     result = subprocess.run(
         [str(hook), "--url=" + url],
-        env={**os.environ, "SNAP_DIR": str(tmp_path), "AMAZON_ENABLED": "false"},
+        env={
+            **os.environ,
+            "ABXPKG_LIB_DIR": str(lib_dir),
+            "SNAP_DIR": str(tmp_path),
+            "AMAZON_ENABLED": "false",
+        },
         cwd=tmp_path,
         text=True,
         capture_output=True,
@@ -49,3 +54,5 @@ def test_amazon_disabled(tmp_path, ensure_chrome_test_prereqs):
     assert record and record["status"] == "skipped"
     assert record["output_str"] == "AMAZON_ENABLED=False"
     assert not (tmp_path / "amazon").exists()
+    assert not (lib_dir / "puppeteer").exists()
+    assert not (lib_dir / "pnpm").exists()

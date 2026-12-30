@@ -53,9 +53,7 @@ def test_independent_capture():
     )
 
 
-# The shebang resolves Chrome dependencies before JS can read JSONLD_ENABLED.
-# Keep package installation outside the hook timeout.
-def test_jsonld_disabled(tmp_path, ensure_chrome_test_prereqs):
+def test_jsonld_disabled(tmp_path):
     import os
     import subprocess
 
@@ -65,9 +63,15 @@ def test_jsonld_disabled(tmp_path, ensure_chrome_test_prereqs):
     url = json.loads((plugin / "screenshot.json").read_bytes())["url"]
     hook = get_hook_script(plugin, "on_Snapshot__*_jsonld.js")
     assert hook
+    lib_dir = tmp_path / "lib"
     result = subprocess.run(
         [str(hook), "--url=" + url],
-        env={**os.environ, "SNAP_DIR": str(tmp_path), "JSONLD_ENABLED": "false"},
+        env={
+            **os.environ,
+            "ABXPKG_LIB_DIR": str(lib_dir),
+            "SNAP_DIR": str(tmp_path),
+            "JSONLD_ENABLED": "false",
+        },
         cwd=tmp_path,
         text=True,
         capture_output=True,
@@ -78,3 +82,5 @@ def test_jsonld_disabled(tmp_path, ensure_chrome_test_prereqs):
     assert record and record["status"] == "skipped"
     assert record["output_str"] == "JSONLD_ENABLED=False"
     assert not (tmp_path / "jsonld").exists()
+    assert not (lib_dir / "puppeteer").exists()
+    assert not (lib_dir / "pnpm").exists()
