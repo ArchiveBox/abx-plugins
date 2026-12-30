@@ -114,8 +114,9 @@ def admin(request):
     if not config.get("PEERS_ENABLED", True):
         raise Http404
     trackers = bittorrent.tracker_plugins(config)
-    cloud = browsertrix.default_peer()
-    defaults = {cloud.pk.hex: cloud, **bittorrent.tracker_peers(trackers)}
+    defaults = bittorrent.tracker_peers(trackers)
+    for peer in (browsertrix.default_peer(), kiwix.default_peer()):
+        defaults[peer.pk.hex] = peer
     data = state()
     try:
         if write:

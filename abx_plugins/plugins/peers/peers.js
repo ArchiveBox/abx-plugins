@@ -54,34 +54,39 @@
     <div class="avatar ${p.color}">${logo(p.adapter || 'archivebox')}</div><div><div class="name">${esc(p.id).replaceAll('.', '.<wbr>')}</div>
     <div class="sub"><span class="version">${esc(p.version || '')}</span><span>${description}</span></div></div></div>`
   function total(n, outgoing) {
-    if (n == null) return '—'
+    if (n == null) return ''
     const label = (outgoing ? 'You share ' : 'They share ') + count(n)
-    return `<span class="peerTotal" title="${label}" aria-label="${label}">${icon('shareArrow')}
+    return `<span class="peerTotal ${outgoing ? 'shared' : 'received'}" title="${label}" aria-label="${label}">${icon('shareArrow')}
       <b>${n.toLocaleString()}</b><span>${outgoing ? 'shared' : 'received'}</span></span>`
+  }
+  function access(p) {
+    if (p.adapter) return esc(p.access)
+    if (p.state === 'available') return 'No snapshots shared'
+    const name = p.count == null ? '' : `<div>They see you as <b>${esc(mine)}</b></div>`
+    return total(p.count, true) + total(p.remote?.count, false) + name
   }
   function row(p) {
     let [symbol, controls] = {
       incoming: ['inbox', button('decline', 'Decline') + button('review', 'Review', 'primary')],
       sent: ['send', button('cancel', 'Cancel')],
       connected: [
-        '',
+        'check',
         button('edit', editable ? 'Manage' : 'View') +
           `<button data-action="disconnect" aria-label="Disconnect ${esc(p.id)}" title="Disconnect">${icon('unlink')}</button>`,
       ],
       available: ['radar', button('ask', 'Connect')],
     }[p.state]
     if (p.adapter) {
-      symbol = p.state === 'available' ? 'globe' : 'check'
+      if (p.state === 'available') symbol = 'globe'
       controls = p.state === 'available' ? button('enable', 'Enable') : button('disable', 'Disable')
       if (p.removable) controls += button('delete', 'Remove')
     }
-    const status = p.online == null ? '' : `<i class="dot" title="${p.online ? 'Online' : 'Offline'}"></i>`
     const offline = p.online === false
     return `<tr class="peer ${p.adapter ? 'catalog' : ''} ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}" data-adapter="${esc(p.adapter || 'archivebox')}">
-      <td>${identity(p, p.adapter ? esc(p.title) : symbol ? source[p.source] : '<button class="peerAddress"></button>')}</td>
-      <td class="status"><span class="flex">${symbol ? icon(symbol) : status}${labels[p.state]}</span>${offline ? '<small>Offline</small>' : ''}</td>
-      <td class="shared">${total(p.count, true)}</td><td class="received">${total(p.remote?.count, false)}</td>
-      <td class="as">${p.count == null ? '—' : `<span>${esc(mine)}</span>`}</td><td class="controls"><div>${controls}</div></td></tr>`
+      <td>${identity(p, p.adapter ? esc(p.title) : p.state === 'connected' ? '<button class="peerAddress"></button>' : source[p.source])}</td>
+      <td class="status"><span class="flex">${icon(symbol)}${labels[p.state]}</span>${offline ? '<small>Offline</small>' : ''}</td>
+      <td class="access">${access(p)}</td>
+      <td class="controls"><div>${controls}</div></td></tr>`
   }
   const latency = (ms) => (ms == null ? '' : `<span class="latency">${ms} ms</span>`)
   function addresses(p, hint = '') {
@@ -207,7 +212,7 @@
       data.peers
         .sort((a, b) => direction * (order(a) - order(b)))
         .map(row)
-        .join('') || `<tr><td colspan="6" class="empty">${empty}</td></tr>`
+        .join('') || `<tr><td colspan="4" class="empty">${empty}</td></tr>`
     // Updating latency should not destroy keyboard focus or close the open tooltip.
     if (rows !== lastRows) {
       hideTip()
@@ -218,7 +223,8 @@
       const p = forRow(el),
         url = p.urls[0]
       el.hidden = !url
-      el.innerHTML = `<span class="addressText">${esc(url)}</span>${latency(p.timings?.[url])}`
+      const dot = p.online == null ? '' : `<i class="dot" title="${p.online ? 'Online' : 'Offline'}"></i>`
+      el.innerHTML = `${dot}<span class="addressText">${esc(url)}</span>${latency(p.timings?.[url])}`
       if (el === tipTarget) showTip(el)
       if (selected?.key === p.key && modal.querySelector('.remote .addresses'))
         modal.querySelector('.remote .addresses').innerHTML = addresses(p)

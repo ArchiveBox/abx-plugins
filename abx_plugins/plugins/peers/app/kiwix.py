@@ -8,6 +8,22 @@ from .archives import public_result
 from .transport import private_host, read
 
 
+def default_peer():
+    from .models import Peer
+
+    # Use the same ID as adding all collections by URL. Listing the preset
+    # must neither contact the server nor create a connection.
+    url = "https://kiwix.archivebox.io"
+    return Peer(
+        pk=uuid5(NAMESPACE_URL, url),
+        adapter="kiwix",
+        name=urlsplit(url).hostname,
+        addresses=[url],
+        status="available",
+        version="",
+    )
+
+
 def server(url):
     base = url.strip().rstrip("/")
     parts = urlsplit(base)

@@ -115,6 +115,18 @@ def listing(data, trackers, defaults):
                 title = "Browsertrix · " + urlsplit(peer.addresses[0]).netloc
             elif peer.adapter == "linkwarden":
                 title = "Linkwarden"
+            # Describe what can be queried without exposing catalog URLs or keys.
+            access = {
+                "archiveorg": "Catalog search",
+                "arquivo": "Full-text and URL search",
+                "archivetoday": "URL lookup",
+                "ghostarchive": "Archive search",
+                "kiwix": "Full-text search",
+                "browsertrix": "Page and URL search",
+                "linkwarden": "Bookmark search",
+            }.get(peer.adapter, "Info hash lookup")
+            if peer.adapter == "bittorrent" and peer.catalog_url:
+                access = "Catalog search and info hash lookup"
             if tracker := trackers.get(peer.adapter):
                 title = tracker.title
             rows[key] = dict(
@@ -124,6 +136,7 @@ def listing(data, trackers, defaults):
                 adapter=peer.adapter,
                 removable=removable(peer, defaults),
                 title=title,
+                access=access,
             )
             continue
         source = rows.get(key, {}).get("source", 2)
