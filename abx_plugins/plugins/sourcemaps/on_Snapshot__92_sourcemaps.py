@@ -246,7 +246,8 @@ def main(url):
             if records:
                 ordered = [records[key] for key in sorted(records)]
                 write_text_atomic(
-                    OUTPUT / "index.json", json.dumps(ordered, indent=2) + "\n"
+                    OUTPUT / "index.json",
+                    json.dumps(ordered, indent=2) + "\n",
                 )
             else:
                 (OUTPUT / "index.json").unlink(missing_ok=True)
