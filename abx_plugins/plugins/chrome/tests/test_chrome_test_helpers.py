@@ -471,17 +471,13 @@ def test_parse_jsonl_output_valid():
 
 
 def test_parse_jsonl_output_with_non_json_lines():
-    """Test parse_jsonl_output() skips non-JSON lines."""
-    mixed_output = """Some non-JSON output
-{"type": "ArchiveResult", "status": "succeeded"}
-More non-JSON
-{"type": "ArchiveResult", "status": "failed"}
-"""
-
-    result = parse_jsonl_output(mixed_output)
-    assert result is not None
-    assert result["type"] == "ArchiveResult"
-    assert result["status"] == "succeeded"
+    """Diagnostics on stdout invalidate the stream even after the first match."""
+    record = {"type": "ArchiveResult", "status": "succeeded"}
+    output = json.dumps(record)
+    assert parse_jsonl_output(output) == record
+    for mixed_output in (f"Some non-JSON output\n{output}", f"{output}\nMore non-JSON"):
+        with pytest.raises(json.JSONDecodeError):
+            parse_jsonl_output(mixed_output)
 
 
 def test_parse_jsonl_output_empty():

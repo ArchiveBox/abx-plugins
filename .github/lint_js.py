@@ -84,7 +84,12 @@ with TemporaryDirectory(dir=".") as tmp:
             source += Path(
                 "abx_plugins/plugins/seo/templates/link_preview.html",
             ).read_text()
-        if '{% include "hub/web/verify.mjs" %}' in source:
+        # The offline card gets the same verifier module through its plugin
+        # slot because the shared template engine cannot resolve local includes.
+        if (
+            '{% include "hub/web/verify.mjs" %}' in source
+            or '{% plugin_ui "tlsnotary" "verify" %}' in source
+        ):
             source += (path.parent.parent / "hub/web/verify.mjs").read_text()
         if '{% include "static/paper.js" %}' in source:
             source = source.replace(
