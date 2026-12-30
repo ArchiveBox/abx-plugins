@@ -1,7 +1,7 @@
 {
   "name": "peers",
   "title": "Peers",
-  "description": "Find other ArchiveBox servers and choose which snapshots to share.",
+  "description": "Find other archive servers and choose which snapshots to share.",
   "category": "utilities",
   "display_order": 1090,
   "x-auto-run": false,

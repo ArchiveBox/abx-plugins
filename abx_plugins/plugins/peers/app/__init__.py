@@ -7,11 +7,58 @@ from queue import Empty, SimpleQueue
 from typing import Any
 
 
-def search_suggestions(operator, prefix):
+def icons(trackers):
+    from django.templatetags.static import static
+
+    # Opening Peers or the Library must not contact any remote service.
+    # Ship favicons with each adapter and resolve them on this server.
+    paths = {
+        "archivebox": "favicon.ico",
+        "archiveorg": "peers/archiveorg.ico",
+        "arquivo": "peers/arquivo.ico",
+        "archivetoday": "peers/archivetoday.ico",
+        "ghostarchive": "peers/ghostarchive.ico",
+        "bittorrent": "peers/bittorrent.ico",
+        "kiwix": "peers/kiwix.png",
+        "browsertrix": "peers/browsertrix.svg",
+        "linkwarden": "peers/linkwarden.png",
+        **{name: tracker.icon for name, tracker in trackers.items()},
+    }
+    return {name: static(path) for name, path in paths.items()}
+
+
+def adapters():
+    from . import archivebox, archives, bittorrent, browsertrix, kiwix, linkwarden
+
+    return {
+        "archivebox": archivebox.search,
+        "archiveorg": archives.internet_archive,
+        "arquivo": archives.arquivo,
+        "archivetoday": archives.archive_today,
+        "ghostarchive": archives.ghostarchive,
+        "kiwix": kiwix.search,
+        "browsertrix": browsertrix.search,
+        "linkwarden": linkwarden.search,
+        "bittorrent": bittorrent.search,
+    }
+
+
+def connected(config):
+    from . import bittorrent
     from .models import Peer
 
+    return Peer.objects.filter(
+        status="connected",
+        adapter__in=[*adapters(), *bittorrent.tracker_plugins(config)],
+    )
+
+
+def search_suggestions(operator, prefix):
+    from django.conf import settings
+
     return list(
-        Peer.objects.filter(status="connected", name__icontains=prefix)
+        connected(settings.ARCHIVEBOX_HOST.request_config())
+        .filter(name__icontains=prefix)
         .order_by("name")
         .values_list("name", flat=True)
         .distinct()[:12],
@@ -29,29 +76,24 @@ def stream_external_snapshots(
 ):
     from django.db import connections
 
-    from . import archivebox, archives, bittorrent
+    from . import bittorrent
     from .models import Peer
     from .state import state
 
     if not config.get("PEERS_ENABLED", True) or not user.is_staff:
         return
-    adapters = {
-        "archivebox": archivebox.search,
-        "archiveorg": archives.internet_archive,
-        "arquivo": archives.arquivo,
-        "archivetoday": archives.archive_today,
-        "ghostarchive": archives.ghostarchive,
-        "bittorrent": bittorrent.search,
-    }
+    searches = adapters()
+    trackers = {}
     # A magnet can carry private tracker passkeys. Only dispatch the digest,
     # and never send a magnet or hash to unrelated web archives.
     digest = bittorrent.info_hash(query)
     if digest:
         query = digest
-        adapters = {"bittorrent": bittorrent.search}
+        trackers = bittorrent.tracker_plugins(config)
+        searches = dict.fromkeys(["bittorrent", *trackers], bittorrent.search)
     elif "magnet:" in query.lower():
         return
-    selected = Peer.objects.filter(status="connected", adapter__in=adapters)
+    selected = Peer.objects.filter(status="connected", adapter__in=searches)
     if sources:
         selected = selected.filter(name__in=[name.lower() for name in sources])
     peers = list(selected)
@@ -64,14 +106,15 @@ def stream_external_snapshots(
         try:
             # Each provider yields the host's existing external row shape. A
             # slow title lookup must never delay another provider's first row.
-            search = adapters[peer.adapter]
+            search = searches[peer.adapter]
             options: dict[str, Any] = dict(
                 data=data,
                 search_mode=search_mode,
                 user=user,
                 stop_event=stop_event,
             )
-            if peer.adapter == "bittorrent":
+            if search is bittorrent.search:
+                options["tracker"] = trackers.get(peer.adapter)
                 options["origin"] = (
                     str(config.get("BASE_URL") or "").split(",")[0].rstrip("/")
                 )

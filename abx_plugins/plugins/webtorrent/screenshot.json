@@ -1,0 +1,15 @@
+{
+  "view": "WebTorrent",
+  "app_page": {
+    "path": "/admin/peers/",
+    "source": "tracker.py",
+    "wait_for_selector": "#peerTable:has(#peerRows tr[data-adapter='webtorrent'] .controls button)",
+    "outputs": [
+      {
+        "name": "WebTorrent peer configuration",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #trackerChoices:not([hidden]) #trackerChoice:has(option:checked)"
+      }
+    ]
+  }
+}

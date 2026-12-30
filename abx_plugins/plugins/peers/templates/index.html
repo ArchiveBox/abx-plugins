@@ -14,7 +14,7 @@
 <div id="peers" data-edit="{{ user.is_superuser|yesno:'true,false' }}">
 {% csrf_token %}
 <main id="overview">
-<div class="heading"><div><h1 class="flex">Peers <span class="beta">BETA</span></h1><p>Connect to other ArchiveBox servers and choose which snapshots to share.</p></div>
+<div class="heading"><div><h1 class="flex">Peers <span class="beta">BETA</span></h1><p>Connect to other archive servers and choose which snapshots to share.</p></div>
 <div class="peerActions"><button class="primary" data-action="connect"><i data-i="plus"></i>Connect by URL</button></div></div>
 <div class="layout"><div class="panel" id="lists">
 <table id="peerTable" aria-label="Peers">
@@ -59,17 +59,47 @@
 <div hidden class="addresses" id="peerAddressTip" role="tooltip"></div>
 <template id="shareField">{% with search_field_assets_in_head=True %}{% search_field name="folder_query" field_id="share-query" plugin_search=True %}{% endwith %}</template>
 <template id="urlForm">
-  <label class="field">Peer type<select id="peerType"><option value="archivebox">ArchiveBox</option><option value="bittorrent">BitTorrent / BitTorrent v2 tracker</option></select></label>
-  <div id="nativeFields"><p>Enter the address of the ArchiveBox server you want to connect to.</p>
+  <div id="peerType" role="tablist" aria-label="Peer type">
+    {% for name, tab in peer_types.items %}
+    <button type="button" role="tab" id="peer-{{ name }}" value="{{ name }}"
+            aria-controls="{{ tab.1 }}"
+            aria-selected="{{ forloop.first|yesno:'true,false' }}" tabindex="{{ forloop.first|yesno:'0,-1' }}">{{ tab.0 }}</button>
+    {% endfor %}
+  </div>
+  <div id="browsertrixFields" role="tabpanel" aria-labelledby="peer-browsertrix" hidden>
+    <label class="field">Browsertrix gallery or organization URL<input type="url" id="browsertrixUrl" value="{{ browsertrix_url }}" required></label>
+    <label class="field">Access token (optional)<input type="password" id="browsertrixToken" autocomplete="off"></label>
+    <div id="browsertrixResults" hidden>
+      <label class="field">Collection<select id="browsertrixCollection"></select></label>
+    </div>
+  </div>
+  <div id="linkwardenFields" role="tabpanel" aria-labelledby="peer-linkwarden" hidden>
+    <label class="field">Linkwarden server or collection URL<input type="url" id="linkwardenUrl" required></label>
+    <label class="field">Access token (optional)<input type="password" id="linkwardenToken" autocomplete="off"></label>
+  </div>
+  <div id="kiwixFields" role="tabpanel" aria-labelledby="peer-kiwix" hidden>
+    <label class="field">Kiwix server URL<input type="url" id="kiwixUrl" required></label>
+    <label class="field">Find collections<input type="text" id="kiwixQuery" placeholder="Wikipedia"></label>
+    <div id="kiwixResults" hidden>
+      <label class="field">Collection<select id="kiwixBook"></select></label>
+      <p id="kiwixName"></p>
+    </div>
+  </div>
+  <div id="trackerChoices" role="tabpanel" hidden>
+    <label class="field">Tracker<select id="trackerChoice" required></select></label>
+    <p id="trackerHint"></p>
+  </div>
+  <div id="nativeFields" role="tabpanel" aria-labelledby="peer-archivebox"><p>Enter the address of the ArchiveBox server you want to connect to.</p>
   <label class="field">Server URL<input type="url" id="serverUrl" placeholder="https://demo.archivebox.io" required>
     <small>Use the full URL, including the port if needed.</small></label></div>
-  <div id="trackerFields" hidden>
+  <div id="trackerFields" role="tabpanel" aria-labelledby="peer-bittorrent" hidden>
     <label class="field">Tracker announce URL<input type="url" id="trackerUrl" placeholder="http://bt1.archive.org:6969/announce" required></label>
     <label class="field">Catalog URL (Torznab or Kiwix, optional)<input type="url" id="catalogUrl" placeholder="https://"></label>
     <label class="field">Torznab API key (optional)<input type="password" id="catalogKey" autocomplete="off"></label>
   </div>
 </template>
 <dialog closedby="any" id="modal" aria-labelledby="modal-title"></dialog><div role="status" id="toast"></div>
+{{ peer_icons|json_script:"peer-icons" }}
 {{ initial|json_script:"peer-data" }}
 <script>{{ script|safe }}</script>
 </div>

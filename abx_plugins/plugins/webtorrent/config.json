@@ -1,0 +1,12 @@
+{
+  "name": "webtorrent",
+  "title": "WebTorrent",
+  "description": "Look up info hashes and magnet links on WebTorrent trackers in Peers.",
+  "category": "utilities",
+  "display_order": 1091,
+  "required_plugins": ["peers"],
+  "x-auto-run": false,
+  "properties": {
+    "WEBTORRENT_ENABLED": {"type": "boolean", "default": true}
+  }
+}

@@ -3,8 +3,10 @@
 import random
 import re
 import time
+from itertools import chain
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
+from urllib.parse import urlsplit
 
 from django.apps import apps
 from django.conf import settings
@@ -78,24 +80,50 @@ def offer(scope, query, name, count) -> dict[str, Any]:
     )
 
 
-def listing(data):
+def removable(peer, defaults):
+    from . import bittorrent
+
+    # Disabling a built-in source returns it to Available. Only user-added
+    # connections have credentials or settings that can be removed.
+    return (
+        peer.adapter in ("kiwix", "browsertrix", "linkwarden")
+        and peer.pk.hex not in defaults
+    ) or bittorrent.custom(peer)
+
+
+def listing(data, trackers, defaults):
+    from . import adapters
     from .archivebox import message
     from .discovery import reachable
     from .models import Peer
 
     cache = caches["progress"]
     rows = data["discovered"].copy()
-    for peer in Peer.objects.select_related("folder"):
+    saved = Peer.objects.filter(adapter__in=[*adapters(), *trackers]).select_related(
+        "folder"
+    )
+    # Saved decisions override the available entries with the same ID.
+    for peer in chain(defaults.values(), saved):
         key = peer.pk.hex
         if peer.adapter != "archivebox":
-            from .bittorrent import custom
-
+            title = "Web archive"
+            if peer.adapter == "bittorrent":
+                title = "BitTorrent / BitTorrent v2"
+            elif peer.adapter == "kiwix":
+                title = "Kiwix · " + peer.addresses[0].partition("/content/")[0]
+            elif peer.adapter == "browsertrix":
+                title = "Browsertrix · " + urlsplit(peer.addresses[0]).netloc
+            elif peer.adapter == "linkwarden":
+                title = "Linkwarden"
+            if tracker := trackers.get(peer.adapter):
+                title = tracker.title
             rows[key] = dict(
                 key=key,
                 id=peer.name,
                 state=peer.status,
                 adapter=peer.adapter,
-                removable=custom(peer),
+                removable=removable(peer, defaults),
+                title=title,
             )
             continue
         source = rows.get(key, {}).get("source", 2)

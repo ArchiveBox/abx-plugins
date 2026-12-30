@@ -3,6 +3,48 @@
   "app_page": {
     "path": "/admin/peers/",
     "source": "templates/index.html",
-    "wait_for_selector": "#peers:has(h1 .beta):has(#peerRows .catalog) #localhost:not([hidden]) .advertiseUrl"
+    "wait_for_selector": "#peers:has(h1 .beta):has(#peerRows .catalog):has(button[data-action=connect]):has(#localhost:not([hidden]) .advertiseUrl)",
+    "outputs": [
+      {
+        "name": "ArchiveBox peer configuration",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #nativeFields:not([hidden]) #serverUrl"
+      },
+      {
+        "name": "Browsertrix peer configuration",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #browsertrixResults:not([hidden]) #browsertrixCollection"
+      },
+      {
+        "name": "Linkwarden peer configuration",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #linkwardenFields:not([hidden]) #linkwardenUrl"
+      },
+      {
+        "name": "BitTorrent peer configuration",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #trackerFields:not([hidden]) #trackerUrl"
+      },
+      {
+        "name": "Kiwix peer configuration",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #kiwixResults:not([hidden]) #kiwixBook"
+      },
+      {
+        "name": "Kiwix Wikipedia search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server] a[href$='/Water_security']):has(tr[data-external-server] a[href$='/Water_security_in_Australia'])"
+      },
+      {
+        "name": "Browsertrix search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='webrecorder-websites'] .field-title_str a[href*='/webrecorder-websites/replay'])"
+      },
+      {
+        "name": "Linkwarden search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='bookmarks.gadgeteerza.co.za-105'] .field-title_str a[href*='/public/links/'])"
+      }
+    ]
   }
 }

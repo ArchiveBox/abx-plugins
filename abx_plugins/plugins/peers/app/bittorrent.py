@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 from xml.etree import ElementTree
 
+from django.apps import apps
 from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
 
@@ -21,6 +22,37 @@ TRACKER = "http://bt1.archive.org:6969/announce"
 KIWIX = "https://opds.library.kiwix.org/catalog/v2/entries"
 ZIM = "https://lb.download.kiwix.org/zim/"
 BROWSE = "https://browse.library.kiwix.org/content/"
+
+
+def tracker_plugins(config):
+    # Apps are installed process-wide, but enabling a plugin is a
+    # collection setting and must take effect on the next request.
+    return {
+        name: tracker
+        for app in apps.get_app_configs()
+        if (tracker := getattr(app, "peer_tracker", None))
+        and (name := app.label.removeprefix("abx_"))
+        and config.get(f"{name.upper()}_ENABLED", True)
+    }
+
+
+def tracker_peers(plugins):
+    from .models import Peer
+
+    # Listing public defaults must not write to the collection. Use the same
+    # URL-derived IDs as saved trackers, persisting only an explicit opt-in.
+    peers = {}
+    for name, tracker in plugins.items():
+        for url in tracker.urls:
+            key = uuid5(NAMESPACE_URL, url)
+            peers[key.hex] = Peer(
+                id=key,
+                adapter=name,
+                name=urlsplit(url).hostname,
+                addresses=[url],
+                status="available",
+            )
+    return peers
 
 
 def custom(peer):
@@ -109,9 +141,9 @@ def info_hash(query):
     return ""
 
 
-def magnet(peer, digest):
+def magnet(url, digest):
     prefix = "urn:btih:" if len(digest) == 40 else "urn:btmh:1220"
-    return "magnet:?xt=" + prefix + digest + "&tr=" + quote(peer.addresses[0], safe="")
+    return "magnet:?xt=" + prefix + digest + "&tr=" + quote(url, safe="")
 
 
 def scrape(url, digest):
@@ -245,11 +277,12 @@ def openzim(peer, query, *, stop_event, **options):
         yield dict(result, plugin_data={"magnet": link})
 
 
-def search(peer, query, **options):
+def search(peer, query, *, tracker=None, **options):
     digest = info_hash(query)
     if digest:
-        if stats := scrape(peer.addresses[0], digest):
-            title = "BitTorrent · " + stats
+        lookup = tracker.scrape if tracker else scrape
+        if stats := lookup(peer.addresses[0], digest):
+            title = tracker.title if tracker else "BitTorrent · " + stats
             url = options["origin"] + reverse("peers-torrent", args=(peer.pk, digest))
             yield public_result(url, title + " · " + digest, url)
         return

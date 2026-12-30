@@ -1,0 +1,130 @@
+"""Read-only OPDS catalog and full-text search for kiwix-serve."""
+
+from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
+from uuid import NAMESPACE_URL, uuid5
+from xml.etree import ElementTree
+
+from .archives import public_result
+from .transport import private_host, read
+
+
+def server(url):
+    base = url.strip().rstrip("/")
+    parts = urlsplit(base)
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or parts.username is not None
+        or parts.port == 0
+        or parts.query
+        or parts.fragment
+        or len(base) > 2048
+        or not base.isascii()
+        or "\\" in base
+        or any(c.isspace() for c in base)
+        or "/content/" in parts.path
+    ):
+        raise ValueError("Enter the Kiwix server URL.")
+    if parts.scheme == "http" and not private_host(parts.hostname):
+        raise ValueError("Use HTTPS or a local IP address.")
+    return base
+
+
+def xml(base, path, params, data):
+    host = urlsplit(base).hostname
+    body = read(
+        base + path + "?" + urlencode(params),
+        public=not private_host(host),
+        loopback=data.get("local", False),
+    )
+    try:
+        # Kiwix returns UTF-8 Atom or RSS. An HTML login page isn't a catalog.
+        text = body.decode("utf-8")
+        if "<!DOCTYPE" in text:
+            raise ValueError("Expected a Kiwix XML response.")
+        return ElementTree.fromstring(text)
+    except (ElementTree.ParseError, UnicodeError) as exc:
+        raise ValueError("Expected a Kiwix XML response.") from exc
+
+
+def content_url(base, href, book=""):
+    # A remote catalog or search result may supply absolute links. Only
+    # expose content under the selected server, path prefix and collection.
+    url = urljoin(base + "/", href)
+    prefix = base + "/content/" + (quote(book, safe="") + "/" if book else "")
+    path = unquote(urlsplit(href).path)
+    if not url.startswith(prefix) or "\\" in path or ".." in path.split("/"):
+        return ""
+    return url
+
+
+def collections(base, query, data):
+    root = xml(base, "/catalog/v2/entries", {"q": query, "count": 50}, data)
+    if root.tag != "{http://www.w3.org/2005/Atom}feed":
+        raise ValueError("Enter a kiwix-serve URL with an OPDS catalog.")
+    books = {}
+    for entry in root.findall("{*}entry"):
+        link = entry.find('{*}link[@type="text/html"]')
+        if link is None:
+            continue
+        url = content_url(base, link.get("href", ""))
+        if not url:
+            continue
+        # books.name takes the ZIM filename from the content link. OPDS
+        # <name> omits the edition and can select the wrong archive.
+        book = unquote(url.removeprefix(base + "/content/").rstrip("/"))
+        if (
+            book
+            and len(book) <= 253
+            and "/" not in book
+            and "?" not in book
+            and "#" not in book
+        ):
+            books[book] = entry.findtext("{*}title") or book
+    if not books:
+        raise ValueError("No matching collections on this Kiwix server.")
+    return books
+
+
+def add(args, data):
+    from .models import Peer
+
+    base = server(args["url"])
+    books = collections(base, args.get("q", "").strip(), data)
+    if "book" not in args:
+        return {"books": books}
+    book = args["book"]
+    if book and book not in books:
+        raise ValueError("Choose a collection from this server.")
+    url = base + "/content/" + quote(book, safe="") if book else base
+    _, created = Peer.objects.get_or_create(
+        pk=uuid5(NAMESPACE_URL, url),
+        defaults=dict(
+            adapter="kiwix",
+            name=(book or urlsplit(base).hostname).lower(),
+            addresses=[url],
+            status="connected",
+            version="",
+        ),
+    )
+    if not created:
+        raise ValueError("This Kiwix peer is already listed.")
+
+
+def search(peer, query, *, data, stop_event, **options):
+    base, _, name = peer.addresses[0].partition("/content/")
+    if not query.strip() or stop_event.is_set():
+        return
+    book = unquote(name)
+    params = {"pattern": query.strip(), "format": "xml", "pageLength": "20"}
+    if book:
+        params["books.name"] = book
+    feed = xml(server(base), "/search", params, data)
+    for item in feed.iterfind("channel/item"):
+        if stop_event.is_set():
+            return
+        url = content_url(base, item.findtext("link") or "", book)
+        title = item.findtext("title")
+        if url and title:
+            label = item.findtext("book/title")
+            yield public_result(url, f"{title} · {label}" if label else title, url)

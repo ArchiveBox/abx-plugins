@@ -47,8 +47,11 @@
   const source = ['On the local network', 'Across the internet', 'Server URL', 'On your tailnet']
   const labels = { incoming: 'Wants to connect', sent: 'Request sent', connected: 'Connected', available: 'Available' }
   const button = (action, text, style = '') => `<button data-action="${action}" class="${style}">${text}</button>`
+  const logos = JSON.parse($('peer-icons').textContent)
+  const logo = (type) => logos[type] ? `<img src="${esc(logos[type])}" alt="">` : icon('server')
+  const peerType = () => modal.querySelector('[role=tab][aria-selected=true]')?.value
   const identity = (p, description) => `<div class="identity">
-    <div class="avatar ${p.color}">${icon('server')}</div><div><div class="name">${esc(p.id)}</div>
+    <div class="avatar ${p.color}">${logo(p.adapter || 'archivebox')}</div><div><div class="name">${esc(p.id).replaceAll('.', '.<wbr>')}</div>
     <div class="sub"><span class="version">${esc(p.version || '')}</span><span>${description}</span></div></div></div>`
   function total(n, outgoing) {
     if (n == null) return '—'
@@ -70,12 +73,12 @@
     if (p.adapter) {
       symbol = p.state === 'available' ? 'globe' : 'check'
       controls = p.state === 'available' ? button('enable', 'Enable') : button('disable', 'Disable')
-      if (p.removable) controls += button('deleteTracker', 'Remove')
+      if (p.removable) controls += button('delete', 'Remove')
     }
     const status = p.online == null ? '' : `<i class="dot" title="${p.online ? 'Online' : 'Offline'}"></i>`
     const offline = p.online === false
-    return `<tr class="peer ${p.adapter ? 'catalog' : ''} ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}">
-      <td>${identity(p, p.adapter ? (p.adapter === 'bittorrent' ? 'BitTorrent / BitTorrent v2' : 'Web archive') : symbol ? source[p.source] : '<button class="peerAddress"></button>')}</td>
+    return `<tr class="peer ${p.adapter ? 'catalog' : ''} ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}" data-adapter="${esc(p.adapter || 'archivebox')}">
+      <td>${identity(p, p.adapter ? esc(p.title) : symbol ? source[p.source] : '<button class="peerAddress"></button>')}</td>
       <td class="status"><span class="flex">${symbol ? icon(symbol) : status}${labels[p.state]}</span>${offline ? '<small>Offline</small>' : ''}</td>
       <td class="shared">${total(p.count, true)}</td><td class="received">${total(p.remote?.count, false)}</td>
       <td class="as">${p.count == null ? '—' : `<span>${esc(mine)}</span>`}</td><td class="controls"><div>${controls}</div></td></tr>`
@@ -421,20 +424,87 @@
     if (action === 'done') return rename(false)
     if (action === 'connect') {
       panel('Connect by URL', $('urlForm').innerHTML, 'next', 'Continue')
-      $('peerType').onchange = () => {
-        const track = $('peerType').value === 'bittorrent'
-        $('nativeFields').hidden = track
-        $('trackerFields').hidden = !track
-        modal.querySelector('[data-action=next]').textContent = track ? 'Add tracker' : 'Continue'
+      const next = modal.querySelector('[data-action=next]')
+      for (const type of ['kiwix', 'browsertrix', 'linkwarden']) {
+        const token = $(type + 'Token')
+        $(type + 'Fields').oninput = (event) => {
+          // A token belongs to the server for which it was entered.
+          if (event.target === $(type + 'Url') && token) token.value = ''
+          $('requestError').textContent = ''
+          if (type === 'linkwarden' || event.target.tagName === 'SELECT') return
+          $(type + 'Results').hidden = true
+          next.textContent = 'Find collections'
+        }
+      }
+      const tabs = [...$('peerType').children]
+      for (const tab of tabs) {
+        tab.insertAdjacentHTML('afterbegin', logo(tab.value))
+        tab.onclick = () => selectTab(tab)
+        // Keep one tab stop for the group so Tab goes straight to the active form.
+        tab.onkeydown = (event) => {
+          const index = tabs.indexOf(tab)
+          const target = { ArrowLeft: tabs.at(index - 1), ArrowRight: tabs[(index + 1) % tabs.length], Home: tabs[0], End: tabs.at(-1) }[event.key]
+          if (target) {
+            event.preventDefault()
+            target.focus()
+            target.click()
+          }
+        }
+      }
+      function selectTab(tab) {
+        if (tab.ariaSelected === 'true') return
+        for (const item of tabs) {
+          item.ariaSelected = String(item === tab)
+          item.tabIndex = item === tab ? 0 : -1
+        }
+        const type = tab.value
+        const panel = $(tab.getAttribute('aria-controls'))
+        for (const section of modal.querySelectorAll('[role=tabpanel]')) section.hidden = section !== panel
+        panel.setAttribute('aria-labelledby', tab.id)
+        const preset = panel === $('trackerChoices')
+        $('requestError').textContent = ''
+        next.textContent = preset ? 'Enable' : type === 'bittorrent' ? 'Add tracker' : 'Continue'
+        next.disabled = false
+        if (type === 'linkwarden') next.textContent = 'Add peer'
+        if (type === 'kiwix' || type === 'browsertrix') {
+          $(type + 'Results').hidden = true
+          next.textContent = 'Find collections'
+          return
+        }
+        if (preset) {
+          const options = peers.peers.filter((peer) => peer.adapter === type)
+          $('trackerChoice').replaceChildren(
+            ...options.map((peer) => {
+              const choice = new Option(peer.id, peer.key)
+              choice.disabled = peer.state === 'connected'
+              if (choice.disabled) choice.text += ' (Connected)'
+              return choice
+            })
+          )
+          const choice = $('trackerChoice')
+          const hint = $('trackerHint')
+          // With every tracker connected the browser selects nothing. Keep a
+          // tracker visible for the search hint and leave Enable disabled.
+          if (choice.selectedIndex < 0 && options.length) choice.selectedIndex = 0
+          choice.onchange = () => {
+            const option = options[choice.selectedIndex]
+            next.disabled = !option || option.state === 'connected'
+            hint.hidden = !option
+            if (option)
+              hint.textContent =
+                'Search the Library with peer:' + option.id + ' followed by an info hash or magnet link.'
+          }
+          choice.onchange()
+        }
       }
       $('serverUrl').oninput = () => $('serverUrl').setCustomValidity('')
-      return $('serverUrl').focus()
+      return tabs[0].focus()
     }
-    if (action === 'deleteTracker') {
+    if (action === 'delete' && !modal.contains(btn)) {
       selected = p
       return panel(
         'Remove ' + esc(p.id) + '?',
-        '<p>This removes the tracker and its catalog settings.</p>',
+        p.adapter === 'bittorrent' ? '<p>This removes the tracker and its catalog settings.</p>' : '<p>Remove this peer from searches.</p>',
         'delete',
         'Remove'
       )
@@ -456,7 +526,48 @@
         await api({ action, key: p.key })
         return modal.close()
       }
-      if (action === 'next' && $('peerType').value === 'bittorrent') {
+      const type = peerType()
+      if (action === 'next' && ['kiwix', 'browsertrix', 'linkwarden'].includes(type)) {
+        const input = $(type + 'Url')
+        if (!input.reportValidity()) return
+        const params = { action: type, url: input.value }
+        const token = $(type + 'Token')
+        if (token) params.token = token.value
+        if (type === 'linkwarden') {
+          await api(params)
+          return modal.close()
+        }
+        const zim = type === 'kiwix'
+        if (zim) params.q = $('kiwixQuery').value
+        const select = zim ? $('kiwixBook') : $('browsertrixCollection')
+        const results = $(type + 'Results')
+        if (!results.hidden) {
+          await api({ ...params, [zim ? 'book' : 'collection']: select.value })
+          return modal.close()
+        }
+        const catalog = await api(params)
+        // Catalog lookups may finish after a tab switch or a change of account.
+        if (!select.isConnected || peerType() !== type || params.url !== input.value ||
+            (zim ? params.q !== $('kiwixQuery').value : params.token !== token.value)) return
+        const choices = Object.entries(zim ? catalog.books : catalog.collections).map(([name, title]) => new Option(title, name))
+        if (zim && !params.q.trim()) choices.unshift(new Option('All collections', ''))
+        select.replaceChildren(...choices)
+        if (zim) {
+          select.onchange = () => {
+            $('kiwixName').textContent = select.value
+          }
+          select.onchange()
+        }
+        $('requestError').textContent = ''
+        results.hidden = false
+        btn.textContent = 'Add peer'
+        return select.focus()
+      }
+      if (action === 'next' && !$('trackerChoices').hidden) {
+        await api({ action: 'enable', key: $('trackerChoice').value })
+        return modal.close()
+      }
+      if (action === 'next' && type === 'bittorrent') {
         if (!$('trackerUrl').reportValidity() || !$('catalogUrl').reportValidity()) return
         await api({
           action: 'tracker',

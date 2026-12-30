@@ -8,6 +8,17 @@ from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 
+def private_host(host):
+    # Only literal LAN addresses can opt out of the public DNS/IP checks.
+    try:
+        ip = ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private and not (
+        ip.is_link_local or ip.is_reserved or ip.is_unspecified
+    )
+
+
 def read(
     url,
     body=None,

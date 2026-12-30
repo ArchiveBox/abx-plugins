@@ -493,12 +493,24 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         "output_view",
         f"Snapshot View ({plugin_dir.name})",
     )
-    screenshot_slug = re.sub(r"[^a-z0-9]+", "-", screenshot_view.lower()).strip("-")
+    # The card uses the first view. Its expanded gallery must also expose
+    # every named app page output declared by the same recipe.
+    views = [
+        screenshot_view,
+        *(
+            output["name"]
+            for output in screenshot.get("app_page", {}).get("outputs", [])
+        ),
+    ]
+    screenshots = [
+        (re.sub(r"[^a-z0-9]+", "-", view.lower()).strip("-"), view) for view in views
+    ]
     # A new plugin can ship before the central gallery has captured it.
     # Publish complete screenshot sets from the same revision as the viewer.
     screenshot_dir = Path("screenshots") / plugin_dir.name
     bundled = all(
-        (SITE_DIR / screenshot_dir / f"{screenshot_slug}-{size}.png").is_file()
+        (SITE_DIR / screenshot_dir / f"{slug}-{size}.png").is_file()
+        for slug, _ in screenshots
         for size in ("desktop", "tablet", "mobile")
     )
     required_plugins = as_string_list(config_schema.get("required_plugins"))
@@ -540,7 +552,7 @@ def build_plugin(plugin_dir: Path) -> dict[str, Any]:
         "display_title": display_title,
         "screenshot_profile": screenshot.get("profile", "desktop"),
         "screenshot_dir": screenshot_dir.as_posix() if bundled else "",
-        "screenshots": [(screenshot_slug, screenshot.get("view", "Snapshot view"))]
+        "screenshots": screenshots
         if screenshot
         or "Fullscreen" in template_labels
         or ("Embed" in template_labels and not config_schema.get("card_hidden"))
