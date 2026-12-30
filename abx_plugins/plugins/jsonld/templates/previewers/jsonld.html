@@ -418,11 +418,11 @@ render(async data => {
     }
     summary.append(copy);
     card.append(summary);
-    if (item.comment) comments(item.comment,card,item.commentCount);
     const raw=properties(item,"Properties ("+Object.keys(item).length+")");
     raw.className="properties";
     raw.open=!heading && !body && copy.childElementCount===1;
     card.append(raw);
+    if (item.comment) comments(item.comment,card,item.commentCount);
     return card;
   }
   let index=0;

@@ -7,6 +7,8 @@
     "plugins": [
       "jsonld",
       "title",
+      "comments",
+      "defuddle",
       "forumdl",
       "responses",
       "twitter",
@@ -21,6 +23,7 @@
       "instagram"
     ],
     "urls": [
+      "https://fractalfir.github.io/generated_html/jazelle.html",
       "https://news.ycombinator.com/item?id=1",
       "https://twitter.com/LH/status/2137695738570449094",
       "https://x.com/aaronp613/status/2050154362157076834",

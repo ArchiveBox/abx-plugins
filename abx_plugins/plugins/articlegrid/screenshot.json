@@ -7,10 +7,12 @@
     "plugins": [
       "title",
       "seo",
+      "comments",
       "readability",
       "defuddle"
     ],
     "urls": [
+      "https://fractalfir.github.io/generated_html/jazelle.html",
       "https://www.universetoday.com/articles/top-skywatching-events-for-2027",
       "https://blog.nature.org/2026/09/06/a-nature-conservancy-volunteers-hunt-for-champion-trees/",
       "https://www.dezeen.com/2026/12/22/kapsimalis-architects-santo-1911/",

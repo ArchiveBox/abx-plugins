@@ -5,6 +5,8 @@
 </style></head><body>
 <header><h1>{{ plugin_icon }} HTML to Text</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
 <main><article id="article"></article></main>
+{% load core_tags %}
+{% plugin_ui "discussions" "snapshot_footer" %}
 <script>
 (() => {
   // Full article viewers grow with their content; the snapshot page owns scrolling.

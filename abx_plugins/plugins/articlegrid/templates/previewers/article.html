@@ -7,11 +7,15 @@
 html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh;min-height:0;border:0;background:#fff}
 </style></head><body>
 <header><h1>{{ plugin_icon }} {{ reader_title }}</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
-{% if STATIC_EXPORT %}
 {% load core_tags %}
+{% if STATIC_EXPORT %}
 <template id="document-header">{% plugin_ui "snapshot_header" %}</template>
 {% endif %}
 <iframe id="reader" class="reader" title="{{ reader_title }} reader view" name="preview" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
+{# Keep interactive replies in the trusted preview, outside the passive saved HTML. #}
+{% if STATIC_EXPORT or request.GET.titlebar != "0" or request.GET.previewer %}
+{% plugin_ui "discussions" "snapshot_footer" %}
+{% endif %}
 <script>
 (() => {
   const output=new URL('{{ output_path|escapejs }}',location.href);output.searchParams.delete('preview');output.searchParams.delete('titlebar');output.hash='';const folder=new URL('./',output);
@@ -36,11 +40,12 @@ html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh
   function resizeArticle() {
     if (!articleReady) return;
     const doc = reader.contentDocument;
-    if (!doc?.body) return;
-    // Body is natural-flow content, unlike scrollHeight's iframe viewport floor.
-    const height = Math.ceil(doc.body.getBoundingClientRect().height);
-    if (!Number.isFinite(height) || height <= 0) return;
-    if (reader.style.height !== `${height}px`) reader.style.height = `${height}px`;
+    if (doc?.body) {
+      // Body is natural-flow content, unlike scrollHeight's iframe viewport floor.
+      const height = Math.ceil(doc.body.getBoundingClientRect().height);
+      if (!Number.isFinite(height) || height <= 0) return;
+      if (reader.style.height !== `${height}px`) reader.style.height = `${height}px`;
+    }
     if (!['preview', 'file-preview'].includes(window.name)) return;
     const fullHeight = Math.ceil(document.body.getBoundingClientRect().height);
     if (Number.isFinite(fullHeight) && fullHeight > 0 && fullHeight !== lastHeight) {
@@ -97,13 +102,14 @@ html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh
     return;
   }
   {% endif %}
-  // The inner document scrolls independently in a single-origin sandbox.
-  // Ask for the header there, and leave clipped thumbnails free of metadata.
+  // Both direct and embedded previews need the document's natural height
+  // so the discussion follows the last paragraph in a single scroll area.
+  const thumbnail = window.name !== 'file-preview' && new URLSearchParams(location.search).get('titlebar') === '0';
   output.searchParams.set('previewer', 'article');
-  {% if request.archivebox_config.SHOULD_NEUTER_RISKY_REPLAY %}
+  {% if not STATIC_EXPORT and request.archivebox_config.SHOULD_NEUTER_RISKY_REPLAY %}
   // The reader stays opaque. Its response only permits ArchiveBox's
   // height reporter, so the parent never needs access to the archived DOM.
-  if (window.name === 'file-preview') {
+  if (!thumbnail) {
     reader.setAttribute('sandbox', 'allow-scripts');
     output.searchParams.set('titlebar', '0');
     window.addEventListener('message', event => {
@@ -112,11 +118,14 @@ html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh
       const height = event.data.height;
       if (!Number.isSafeInteger(height) || height <= 0) return;
       reader.style.height = height + 'px';
-      parent.postMessage({type: 'archivebox-preview-height', height}, location.origin);
+      // Only the inner height comes from the sandbox. Report the entire
+      // preview so expanding or collapsing the footer also updates the parent.
+      articleReady = true;
+      resizeArticle();
     });
   }
   {% endif %}
-  if (window.name !== 'file-preview' && new URLSearchParams(location.search).get('titlebar') === '0') {
+  if (thumbnail) {
     output.searchParams.set('_abx_thumbnail', '1');
   }
   reader.src=output.href;

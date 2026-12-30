@@ -38,7 +38,7 @@ render(item => {
   article.append(body);
   if (engagement(item)) article.append(el("p",engagement(item)));
   post.append(title,links,article);
-  comments(item.comment,post,item.commentCount);
   for (const asset of item.hasPart || []) { const p=el("p"); p.append(safeLink(asset.url,asset.name)); post.append(p); }
+  comments(item.comment,post,item.commentCount);
 });
 </script></body></html>

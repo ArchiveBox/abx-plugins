@@ -20,7 +20,6 @@ render(item => {
   const byline = node => el("small",[engagement(node),node.author?.name,node.datePublished?.slice(0,10)].filter(Boolean).join("  ·  "));
   post.append(byline(item),el("p",item.text));
   for (const tag of item.keywords) post.append(el("span",tag,"tag"));
-  comments(item.comment,post);
   post.append(el("h2",item.answerCount+" answers"));
   for (const answer of [item.acceptedAnswer,...item.suggestedAnswer].filter(Boolean)) {
     const section = el("section");
@@ -31,5 +30,6 @@ render(item => {
   }
   post.append(safeLink(item.url,"Original question ↗"));
   if (item.encoding?.contentUrl === "revisions.json") post.append(" · ",safeLink(savedFile("revisions.json"),"Revision history"));
+  comments(item.comment,post);
 });
 </script></body></html>

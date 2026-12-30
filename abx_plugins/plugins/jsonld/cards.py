@@ -64,14 +64,10 @@ def static_assets():
 
 def template_context(slot, context):
     if slot == "static_threads" and context.get("STATIC_EXPORT"):
-        path = context.get("output_path_raw")
-        if path:
-            records = context.get("thread_records") or static_records(
-                context["output_dir"],
-                context["output_files"],
-            )
-        else:
-            records = context["discussion_records"]
+        records = context.get("thread_records") or static_records(
+            context["output_dir"],
+            context["output_files"],
+        )
         # Portable sites already share their UI assets across all snapshots.
         # In-place HTML indexes can also be written without an export root.
         assets = static_assets()
