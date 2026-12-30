@@ -1,6 +1,6 @@
 [project]
 name = "abx-plugins"
-version = "1.14.521"
+version = "1.14.522"
 description = "ArchiveBox-compatible plugin suite (hooks, configs, binaries manifests)"
 authors = [{name = "Nick Sweeting"}, {name = "ArchiveBox"}]
 requires-python = ">=3.12,<3.15"
