@@ -1,3 +1,5 @@
+# ci-runner: hosted-linux
+# Docker Compose is available on the hosted Linux image.
 import json
 import subprocess
 from pathlib import Path
