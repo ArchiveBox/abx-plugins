@@ -225,10 +225,10 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     assert len(assignments) == len({path for path, _, _ in assignments})
     assert len(matrix) < len(expected)
     assert all(1 <= len(item["paths"]) <= 8 for item in matrix)
+    durations = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())[
+        "seconds"
+    ]
     if platform == "linux":
-        durations = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())[
-            "seconds"
-        ]
         for item in matrix:
             if len(item["paths"]) > 1:
                 assert sum(durations[path] for path in item["paths"]) <= 90
@@ -660,6 +660,7 @@ def skip_if_claude_out_of_credits(*errors: str) -> None:
         message = error.lower()
         if (
             "your credit balance is too low to access the anthropic api" in message
+            or "credit balance is too low · add funds:" in message
             or "credit balance too low" in message
         ):
             # A skipped test exits successfully, so the JUnit failure classifier
@@ -672,6 +673,7 @@ def skip_if_claude_out_of_credits(*errors: str) -> None:
     "message",
     [
         "Your credit balance is too low to access the Anthropic API.",
+        "Credit balance is too low · Add funds: clau.de/add-funds",
         "Credit balance too low · Add funds: https://platform.claude.com/spending/billing",
     ],
 )
