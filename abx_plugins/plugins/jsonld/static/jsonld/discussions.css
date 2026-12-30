@@ -275,3 +275,36 @@ main .snapshot-card:has(> .abx-post-replies) { margin-top: 10px; }
     margin: 5px 0;
 }
 .abx-posts .abx-post-media video { width: min(100%, 580px); }
+
+@container (min-width: 800px) {
+    .abx-posts .abx-post-summary:not([aria-expanded=true]) {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        white-space: normal;
+    }
+    /* Reserve the left column only for thumbnails. Full posts, enlarged
+       images and players need the entire row for reading and playback. */
+    .abx-posts article:has(> .abx-post-media > button):not(:has(
+        > .abx-post-media > :is(.expanded, video, audio),
+        > .abx-post-content > [aria-expanded=true]
+    )) {
+        grid-template-columns: 22px 168px minmax(0, 1fr) 24px;
+        & > .abx-post-content { grid-column: 3; }
+        & > :is(.abx-post-stats, .abx-post-replies, blockquote, dl, a:not(.abx-post-open)) { grid-column: 3 / -1; }
+        & > .abx-post-media {
+            grid-column: 2;
+            grid-row: 1 / span 2;
+            margin: 0;
+            display: grid;
+            height: 108px;
+            gap: 4px;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(82px, 1fr);
+            grid-auto-rows: minmax(0, 1fr);
+            &:has(> :nth-child(3)) { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+            &:has(> :last-child:nth-child(3)) > :first-child { grid-row: span 2; }
+            & img { width: 100%; height: 100%; }
+        }
+    }
+}
