@@ -56,16 +56,22 @@ async function showMetadata(element) {
     page.hash = '';
     // Page graphs also describe linked articles. Only the current article
     // can supply the byline, publication date and cover for this card.
-    const articles = selected.filter(({node}) => {
+    const matched = [], unkeyed = [];
+    for (const item of selected) {
+        const {node} = item;
         const main = node.mainEntityOfPage;
-        const target = node.url || (typeof main === 'string' ? main : main?.['@id']) || node['@id'];
-        if (!target) return node.name || node.headline;
+        const target = node.url || (typeof main === 'string' ? main : main?.['@id'] || main?.url) || node['@id'];
+        if (!target) {
+            if (node.name || node.headline) unkeyed.push(item);
+            continue;
+        }
         try {
             const url = new URL(target, page);
             url.hash = '';
-            return url.href === page.href;
-        } catch { return false; }
-    })
+            if (url.href === page.href) matched.push(item);
+        } catch { /* Ignore invalid optional metadata. */ }
+    }
+    const articles = (matched.length ? matched : unkeyed)
         .sort((a,b)=>Number(a.node["@type"]==="WebPage")-Number(b.node["@type"]==="WebPage"));
     // Only use an archived image linked by the article. Never request
     // third-party images from the library page.

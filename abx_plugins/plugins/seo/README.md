@@ -6,9 +6,8 @@ The capture hook saves page metadata in `seo.json`, advertised embeds in `embeds
 
 `templates/snapshot_head.html` contributes server-rendered social tags to the
 ArchiveBox snapshot page through the existing `plugin_ui` slot renderer.
-`config.json` registers `presentation_module`; its optional
-`template_context(slot, context)` prepares this fragment's `social` context.
-The presentation module imports neither ArchiveBox nor Django.
+`cards.py` provides `template_context(slot, context)` to prepare this fragment's
+`social` context.
 
 The plugin prefers saved SEO titles/descriptions, then optionally reads
 `readability/Article.jsonld`, `readability/content.txt`, and
@@ -29,7 +28,7 @@ ArchiveBox's `{% plugin_ui "slot_name" %}` renders each installed plugin's
 `templates/slot_name.html` in plugin-name order. The existing explicit form,
 `{% plugin_ui "plugin_name" "slot_name" %}`, renders only that plugin. Missing
 fragments contribute nothing; a failed optional fragment does not break the page.
-A plugin's existing `presentation_module` may implement
+A plugin's `cards.py` may implement
 `template_context(slot, context)` to return additional values for its fragment.
 Each fragment gets its own context dictionary. The host supplies page context and
 URL helpers; plugin-specific artifact parsing and markup stay in the plugin.

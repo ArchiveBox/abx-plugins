@@ -7,10 +7,10 @@ from functools import cache
 from html.parser import HTMLParser
 from pathlib import Path
 from stat import S_ISREG
-from urllib.parse import unquote, urldefrag, urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from abx_plugins.plugins.base.filesystem import resolve_contained_file
-from abx_plugins.plugins.jsonld.metadata import Page as StructuredPage
+from abx_plugins.plugins.seo.metadata import Page, page_metadata
 
 
 class _Text(HTMLParser):
@@ -20,23 +20,6 @@ class _Text(HTMLParser):
 
     def handle_data(self, data):
         self.parts.append(data)
-
-
-class Page(StructuredPage):
-    def handle_starttag(self, tag, attrs):
-        super().handle_starttag(tag, attrs)
-        fields = dict(attrs)
-        key = (fields.get("property") or fields.get("name") or "").lower()
-        if tag == "meta" and (
-            key.endswith(":image")
-            or key
-            in {
-                "og:image",
-                "og:image:url",
-                "og:image:secure_url",
-            }
-        ):
-            self.cover = self.cover or fields.get("content") or ""
 
 
 def plain(value, limit):
@@ -53,43 +36,6 @@ def plain(value, limit):
 
 def first_plain(*values):
     return next((text for value in values if (text := plain(value, 300))), "")
-
-
-def page_metadata(nodes, url=""):
-    unkeyed = {}
-    # A page can embed structured data for many unrelated things. An
-    # organization logo or a recommended product is not the article cover.
-    for item in nodes if isinstance(nodes, list) else [nodes]:
-        if not isinstance(item, dict):
-            continue
-        if "@graph" in item:
-            if page := page_metadata(item["@graph"], url):
-                return page
-        types = item.get("@type")
-        if any(
-            isinstance(kind, str)
-            and kind.rsplit("/", 1)[-1]
-            in {"Article", "NewsArticle", "BlogPosting", "TechArticle", "WebPage"}
-            for kind in (types if isinstance(types, list) else [types])
-        ):
-            main = item.get("mainEntityOfPage")
-            target = (
-                item.get("url")
-                or (main.get("@id") if isinstance(main, dict) else main)
-                or item.get("@id")
-            )
-            if not url:
-                return item
-            if not target:
-                unkeyed = unkeyed or item
-                continue
-            if isinstance(target, str):
-                try:
-                    if urldefrag(urljoin(url, target)).url == urldefrag(url).url:
-                        return item
-                except ValueError:
-                    continue
-    return unkeyed
 
 
 def article_fields(seo, url=""):
@@ -214,13 +160,19 @@ def template_context(slot, context):
             return ""
 
     if slot == "snapshot_thumbnail":
-        page = Page()
+        page = Page(context["url"])
         page.feed(read(context["output_str"]))
+        page.close()
         try:
             image = urljoin(context["url"], page.cover) if page.cover else ""
         except ValueError:
             image = ""
-        return {"social": {"title": page.title[:140], "image": image}}
+        return {
+            "social": {
+                "title": (page.title or page.document_title)[:140],
+                "image": image,
+            }
+        }
 
     def metadata(path):
         try:

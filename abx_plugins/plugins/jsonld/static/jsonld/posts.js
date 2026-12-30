@@ -70,16 +70,20 @@ export async function discussions(files,signal,source) {
     for (const {node,resolve} of matches) {
         for (const item of [node.comment,node.acceptedAnswer,node.suggestedAnswer].flatMap(objects)) nested.add(resolve(item));
     }
-    const roots=new Map(), threads=new Map(), posts=new Map();
+    const roots=new Map(), threads=new Map(), posts=new Map(), orphans=new Set();
     for (const {node,path,resolve,document} of matches) {
         // A reply permalink can be the only saved part of a thread. Show
         // it once while keeping unrelated graph comments out of the list.
         if (nested.has(node)) continue;
         const permalink = node.url || node["@id"];
-        if ((node.parentItem || types(node).some(type=>type==="Comment" || type==="Answer")) &&
+        // A provider may have captured a reply without access to its parent.
+        // Keep that reply even when another thread in this file matches the URL.
+        const orphan = node.parentItem && !resolve(node.parentItem)?.["@type"];
+        if (!orphan && (node.parentItem || types(node).some(type=>type==="Comment" || type==="Answer")) &&
             !(permalink && (permalink === source || permalink === document?.url))) continue;
         const key=node["@id"] || node.url || node;
         const row=post(node,resolve);
+        if (orphan) orphans.add(row);
         const pending=[row];
         while(pending.length) {
             const child=pending.pop();
@@ -97,7 +101,7 @@ export async function discussions(files,signal,source) {
     }
     const rows=[];
     for (const [key,row] of roots) {
-        if (!threads.has(row.path) || threads.get(row.path)===key) rows.push(row);
+        if (orphans.has(row) || !threads.has(row.path) || threads.get(row.path)===key) rows.push(row);
     }
     // A saved media object may contain a more complete discussion of the
     // same URL. Merge only an exact match and keep distinct comments.
