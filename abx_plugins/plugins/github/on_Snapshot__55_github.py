@@ -138,7 +138,7 @@ def message(raw, parent=None):
                 item["interactionStatistic"].append(total)
     if raw.get("path"):
         item["about"] = raw["path"]
-        item["text"] = raw["path"] + "\n" + body
+        item["articleBody"] = raw["path"] + "\n" + body
     return item
 
 

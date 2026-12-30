@@ -5,9 +5,35 @@
 """Archive the selected MediaWiki revision and its editing context."""
 
 from html import escape
+from html.parser import HTMLParser
 import re
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 from abx_plugins.plugins.base.public_api import capture
+
+
+class RevisionText(HTMLParser):
+    """Preserve the rendered revision's paragraphs without inline styles."""
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+        self.hidden = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("style", "script"):
+            self.hidden = True
+        elif tag == "br":
+            self.parts.append("\n")
+
+    def handle_endtag(self, tag):
+        if tag in ("style", "script"):
+            self.hidden = False
+        elif tag in ("p", "li", "td", "th", "h2", "h3", "h4", "h5", "h6"):
+            self.parts.append("\n")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
 
 
 def extract(url, api):
@@ -60,7 +86,29 @@ def extract(url, api):
     source = rev["slots"]["main"]["content"]
     title = page["title"]
     api.save("source.wiki", source)
-    text = page.get("extract") or source
+    text = page.get("extract")
+    if not text:
+        # The extracts API only serves today's article. Render the exact
+        # saved revision so templates and links agree with source.wiki.
+        rendered = api.fetch(
+            endpoint
+            + urlencode(
+                dict(
+                    action="parse",
+                    oldid=rev["revid"],
+                    format="json",
+                    formatversion=2,
+                    prop="text",
+                    disableeditsection=1,
+                ),
+            ),
+        )
+        reader = RevisionText()
+        reader.feed(rendered["parse"]["text"])
+        reader.close()
+        text = "\n\n".join(
+            line.strip() for line in "".join(reader.parts).splitlines() if line.strip()
+        )
     api.save("content.txt", text)
     result = {
         "@type": "Article",

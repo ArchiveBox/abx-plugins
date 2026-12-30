@@ -22,21 +22,32 @@ function readJSON(file) {
   }
 }
 
-function structuredData(root) {
+function structuredData(root, url, canonical) {
   const blocks = readJSON(path.join(root, "jsonld/graph.jsonld"));
   if (!Array.isArray(blocks)) return [];
-  const entries = [];
+  const entries = [], unkeyed = [];
   function collect(node, pointer, depth = 0) {
     if (depth > 32) return;
     if (Array.isArray(node)) {
       node.forEach((item, i) => collect(item, pointer + "/" + i, depth + 1));
     } else if (node && typeof node === "object") {
-      entries.push({ node, pointer });
+      // Recommendations often have the same type as the page subject.
+      // Keep original pointers and prefer an explicit permalink over an unnamed node.
+      const main = node.mainEntityOfPage;
+      const target = node.url || main?.["@id"] || main?.url || (typeof main === "string" && main) || node["@id"];
+      if (!target) unkeyed.push({ node, pointer });
+      else if (typeof target === "string" && URL.canParse(target, url)) {
+        const link = new URL(target, url);
+        // A shared URL may have a different canonical permalink in Open Graph.
+        link.hash = "";
+        if (link.href === canonical || (link.origin === url.origin && link.pathname === url.pathname && link.search === url.search))
+          entries.push({ node, pointer });
+      }
       if (node["@graph"]) collect(node["@graph"], pointer + "/@graph", depth + 1);
     }
   }
   collect(blocks, "../jsonld/graph.jsonld#");
-  return entries;
+  return entries.concat(unkeyed);
 }
 
 // Keep channel, pin and conversation records interchangeable outside the UI.
@@ -93,14 +104,15 @@ async function capture(name, config, matches, extract, filenames = {}) {
     // Never point at another page's graph after a redirect or failed recapture.
     const document = readJSON(path.join(root,"seo/Article.jsonld")) || readJSON(path.join(root,"seo/WebPage.jsonld"));
     const saved = document?.url === page.url() ? document : null;
+    const current = new URL(page.url());
     const result =
-      supported(page.url()) &&
+      supported(current.href) &&
       (await withTimeout(
         () =>
           extract(
             page,
-            new URL(page.url()),
-            urls.includes(page.url()) ? structuredData(root) : [],
+            current,
+            urls.includes(current.href) ? structuredData(root, current, saved?.["@id"]) : [],
             saved,
           ),
         Math.max(1, deadline - performance.now()),
@@ -118,13 +130,13 @@ async function capture(name, config, matches, extract, filenames = {}) {
     // Only use filenames declared by the plugin. A captured @type is untrusted.
     const kind = [result["@type"]].flat().find(type => Object.hasOwn(filenames, type));
     const file = kind ? filenames[kind] : primary;
-    for (const other of [primary, ...Object.values(filenames)]) {
-      if (other !== file) fs.rmSync(path.join(folder, other), {force:true});
-    }
     writeFileAtomic(
       path.join(folder, file),
       JSON.stringify({ "@context": "https://schema.org", ...result }, null, 2),
     );
+    for (const other of [primary, ...Object.values(filenames)]) {
+      if (other !== file) fs.rmSync(path.join(folder, other), {force:true});
+    }
     emitArchiveResultRecord("succeeded", name + "/" + file);
   } finally {
     await browser.disconnect();
