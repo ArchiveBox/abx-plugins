@@ -40,10 +40,8 @@ const {
   connectToPage,
   copyBrowserDownload,
   captureOriginalResponseBodies,
-  resolvePuppeteerModule,
   resolveChromeLaunchOptions,
 } = require("../chrome/chrome_utils.js");
-const puppeteer = resolvePuppeteerModule();
 
 const PLUGIN_NAME = "staticfile";
 const PLUGIN_DIR = path.basename(__dirname);
@@ -323,7 +321,6 @@ async function setupStaticFileListener() {
   const connection = await connectToPage({
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
-    puppeteer,
   });
   browser = connection.browser;
   page = connection.page;

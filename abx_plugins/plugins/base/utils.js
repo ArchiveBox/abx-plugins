@@ -650,8 +650,11 @@ function getTestEnv() {
 
 function ensureNodeModuleResolution(moduleRef = module) {
   const Module = require("module");
-  const nodeModulesDir = getNodeModulesDir();
   const nodePaths = getProviderNodeModulePaths();
+  // Disabled hooks only need the interpreter to report their skip. There
+  // are no provider paths to project until dependencies have been loaded.
+  if (!nodePaths.length) return;
+  const nodeModulesDir = getNodeModulesDir();
   if (!nodePaths.includes(nodeModulesDir)) {
     nodePaths.unshift(nodeModulesDir);
   }

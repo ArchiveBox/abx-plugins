@@ -44,10 +44,8 @@ ensureNodeModuleResolution(module);
 const {
   connectToPage,
   captureOriginalResponseBodies,
-  resolvePuppeteerModule,
   waitForNavigationComplete,
 } = require("../chrome/chrome_utils.js");
-const puppeteer = resolvePuppeteerModule();
 
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
@@ -295,7 +293,6 @@ async function setupListener() {
   const { browser, page } = await connectToPage({
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
-    puppeteer,
   });
 
   const indexPath = path.join(OUTPUT_DIR, "index.jsonl");
