@@ -65,7 +65,7 @@
       "x-aliases": [
         "GIT_DEFAULT_ARGS"
       ],
-      "description": "Default git fetch arguments"
+      "description": "Default git clone arguments"
     },
     "GIT_ARGS_EXTRA": {
       "type": "array",
@@ -76,7 +76,7 @@
       "x-aliases": [
         "GIT_EXTRA_ARGS"
       ],
-      "description": "Extra arguments for git fetch"
+      "description": "Extra arguments for git clone"
     }
   },
   "category": "media",

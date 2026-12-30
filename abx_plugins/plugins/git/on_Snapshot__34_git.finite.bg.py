@@ -59,8 +59,7 @@ def run_git(
     cmd: list[str | Path],
     deadline: float,
     *,
-    capture: bool = False,
-    lock_fd: int | None = None,
+    lock_fd: int,
 ):
     """Let Git release its own locks before killing its owned process group."""
     started = time.monotonic()
@@ -77,11 +76,10 @@ def run_git(
         cmd,
         env=env,
         start_new_session=True,
-        pass_fds=(lock_fd,) if lock_fd is not None else (),
-        # Hook stdout is JSONL. Git also prints progress such as its init
-        # message to stdout, so route uncaptured output to the hook log.
-        stdout=subprocess.PIPE if capture else sys.stderr,
-        stderr=subprocess.STDOUT if capture else None,
+        pass_fds=(lock_fd,),
+        # Hook stdout is JSONL. Capture Git's diagnostics for failed results.
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
     )
 
@@ -269,39 +267,27 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                 if repo_dir.exists():
                     with measure_git_phase("remove prior checkout"):
                         shutil.rmtree(repo_dir)
-                repo_dir.mkdir()
-                init_cmd = [binary, "-C", repo_dir, "init"]
-                add_remote_cmd = [
-                    binary,
-                    "-C",
-                    repo_dir,
-                    "remote",
-                    "add",
-                    "origin",
-                    url,
-                ]
-                for cmd, error_prefix in (
-                    (init_cmd, "git init failed"),
-                    (add_remote_cmd, "git remote add failed"),
-                ):
-                    result = run_git(cmd, deadline, lock_fd=owner.fileno())
-                    if result.returncode != 0:
-                        return False, None, f"{error_prefix} (exit={result.returncode})"
-
-                # Fetch HEAD explicitly while retaining every other shallow branch
-                # tip: the first wildcard FETCH_HEAD entry is not necessarily HEAD.
+                # Clone negotiates the remote's object format before writing
+                # refs. A separate git init would pick the local default and
+                # reject a remote using a different format. Keep checkout
+                # separate and retain every branch tip even with --depth.
                 fetch_cmd = [
                     binary,
                     "-C",
-                    repo_dir,
-                    "fetch",
+                    scratch,
+                    "clone",
                     *CONFIG.GIT_ARGS,
                     *CONFIG.GIT_ARGS_EXTRA,
+                    "--quiet",
+                    "--no-single-branch",
+                    "--no-checkout",
+                    "--origin",
                     "origin",
-                    "HEAD",
-                    "+refs/heads/*:refs/remotes/origin/*",
+                    "--",
+                    url,
+                    repo_dir.name,
                 ]
-                reset_cmd = [binary, "-C", repo_dir, "reset", "--hard", "FETCH_HEAD"]
+                reset_cmd = [binary, "-C", repo_dir, "reset", "--hard", "HEAD"]
                 submodule_cmd = [
                     binary,
                     "-C",
@@ -317,12 +303,7 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                     (reset_cmd, "git reset failed"),
                     (submodule_cmd, "git submodule update failed"),
                 ):
-                    result = run_git(
-                        cmd,
-                        deadline,
-                        capture=True,
-                        lock_fd=owner.fileno(),
-                    )
+                    result = run_git(cmd, deadline, lock_fd=owner.fileno())
                     if result.returncode != 0:
                         output = result.stdout or ""
                         if (

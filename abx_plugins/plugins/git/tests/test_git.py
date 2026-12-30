@@ -299,8 +299,12 @@ def test_real_git_repo(git_url, clone_any_subpath):
         print(f"Successfully cloned repository in {elapsed_time:.2f}s")
 
 
-def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_path):
-    """FETCH_HEAD's first branch need not be the remote's default branch."""
+@pytest.mark.parametrize("object_format", ["sha1", "sha256"])
+def test_git_checks_out_remote_default_branch_and_retains_other_branches(
+    tmp_path,
+    object_format,
+):
+    """The remote determines both the object format and the default branch."""
     source = tmp_path / "source.git"
     source.mkdir()
     git = install_required_binary_from_config(PLUGIN_DIR, "git")
@@ -316,7 +320,7 @@ def test_git_checks_out_remote_default_branch_and_retains_other_branches(tmp_pat
             timeout=30,
         ).stdout.strip()
 
-    run("init", "--initial-branch=main")
+    run("init", "--initial-branch=main", f"--object-format={object_format}")
     (source / "branch.txt").write_text("default branch content\n")
     (source / "README.md").write_text("# Default branch documentation\n")
     run("add", "branch.txt", "README.md")
