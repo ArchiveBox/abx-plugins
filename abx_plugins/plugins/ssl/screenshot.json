@@ -1,0 +1,8 @@
+{
+  "view": "SSL",
+  "app_page": {
+    "path": "/admin/environment/plugins/builtin.ssl/",
+    "source": "config.json",
+    "wait_for_text": "SSL-related integration points and metadata"
+  }
+}

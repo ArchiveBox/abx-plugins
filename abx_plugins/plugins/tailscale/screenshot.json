@@ -1,0 +1,8 @@
+{
+  "view": "Tailscale",
+  "app_page": {
+    "path": "/admin/environment/plugins/builtin.tailscale/",
+    "source": "config.json",
+    "wait_for_text": "Route worker traffic through the hub's Tailscale exit node"
+  }
+}
