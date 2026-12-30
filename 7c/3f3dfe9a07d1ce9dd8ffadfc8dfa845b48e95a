@@ -1,0 +1,20 @@
+abx_plugins/plugins/jsonld/static/jsonld/discussions.css
+  s_295407bc7af648::t_c9cd9436b7cb1a 278-287,292-310
+  s_295407bc7af648::t_84c6678f8dfcec 288-291
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7c3f3dfe9a07d1ce9dd8ffadfc8dfa845b48e95a",
+  "prompts": {},
+  "sessions": {
+    "s_295407bc7af648": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c3e4-3cac-7133-815a-950c0aa0bd44",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
