@@ -61,7 +61,8 @@ def test_host_card_contains_standalone_preview():
     rendered = templates.get_template("card.html").render(output_path=output_path)
     assert f'data-output="{output_path}"' in rendered
     assert "Submission commitment mismatch" in rendered
-    assert "../hashes/hashes.json" in rendered
+    assert "'hashes.json'" in rendered
+    assert "../hashes/hashes.json" not in rendered
     assert "submittedAt.toISOString()" in rendered
     assert "hash.after(time)" in rendered
     assert "card=1" not in rendered
@@ -262,8 +263,7 @@ def test_live_stamp_and_failed_rerun_preserves_evidence(tmp_path):
     )
     assert f"append {submission['nonce_hex']}" in info.stdout
     assert len(submission["pending_attestations"]) >= 2
-    assert (current / "hashes.json").is_symlink()
-    assert os.readlink(current / "hashes.json") == "../hashes/hashes.json"
+    assert not (current / "hashes.json").is_symlink()
     assert not any(path.is_dir() for path in current.iterdir())
     # A successful second invocation silently replaces the fixed proof path.
     code, record, stderr = run_plugin("opentimestamps", tmp_path, **config)
@@ -290,6 +290,11 @@ def test_live_stamp_and_failed_rerun_preserves_evidence(tmp_path):
     assert verify.returncode != 0
     assert "does not match" in verify.stderr
 
+    # A fresh manifest must not silently retarget the saved proof if stamping fails.
+    code, record, stderr = run_plugin("hashes", tmp_path, HASHES_ENABLED="True")
+    assert code == 0 and record["status"] == "succeeded", stderr
+    assert (tmp_path / "hashes/hashes.json").read_bytes() != manifest
+
     # A real unavailable loopback endpoint, without a fake calendar server.
     with socket.socket() as unavailable:
         unavailable.bind(("127.0.0.1", 0))
@@ -305,5 +310,4 @@ def test_live_stamp_and_failed_rerun_preserves_evidence(tmp_path):
     assert (current / "hashes.json.ots").read_bytes() == proof
     assert (current / "hashes.json").read_bytes() == manifest
     assert not any(path.is_dir() for path in current.iterdir())
-    assert (current / "hashes.json").is_symlink()
-    assert os.readlink(current / "hashes.json") == "../hashes/hashes.json"
+    assert not (current / "hashes.json").is_symlink()

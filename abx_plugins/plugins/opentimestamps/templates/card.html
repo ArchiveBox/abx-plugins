@@ -9,9 +9,7 @@ const output=new URL(document.body.dataset.output,document.baseURI);output.searc
 const status=document.getElementById('status'),hash=document.getElementById('hash');
 const hex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
 try {
-  // The proof folder's manifest is a local symlink. Use the saved
-  // manifest itself so another node can serve the same bytes.
-  const manifestPath=output.pathname.endsWith('/opentimestamps/hashes.json.ots') ? '../hashes/hashes.json' : 'hashes.json';
+  const manifestPath='hashes.json';
   const [manifestResponse,submissionResponse]=await Promise.all([manifestPath,'submission.json'].map(path=>fetch(new URL(path+'?raw=1',output))));
   if (!manifestResponse.ok) throw Error(`HTTP ${manifestResponse.status}`);
   const bytes=await manifestResponse.arrayBuffer(),manifest=JSON.parse(new TextDecoder().decode(bytes));
