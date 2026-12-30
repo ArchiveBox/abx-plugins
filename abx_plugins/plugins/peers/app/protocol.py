@@ -3,14 +3,10 @@
 import http.client
 from hashlib import sha256
 from uuid import UUID
-from django.conf import settings
 from django.core.cache import caches
-from django.core.serializers.json import DjangoJSONEncoder
-import json
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
-from django.db import transaction, IntegrityError
+from django.db import IntegrityError
 from django.utils import timezone
-import secrets
 import time
 from typing import Any
 from ipaddress import ip_address
@@ -18,9 +14,9 @@ from urllib.parse import urlsplit
 
 
 from .transport import fetch
-from .state import HEX, hostname, offer, profile, state
+from .state import HEX, hostname, offer, profile
 
-PATH = "/peers/v1/"
+PATH = "/api/v1/peers"
 ERRORS = (
     ObjectDoesNotExist,
     IntegrityError,
@@ -146,90 +142,6 @@ def connect(remote, status, key, addresses):
     return peer
 
 
-def receive(directory, remote, request):
-    from .models import Peer, APIToken
-
-    with state(directory) as data:
-        source = request.META["REMOTE_ADDR"]
-        protected = request.is_secure() or source in data.get("members", ())
-        if not protected and not data.get("local"):
-            raise ValueError
-        key = identify(remote)["key"]
-        if key == data["key"]:
-            raise ValueError
-        action = remote["action"]
-        if action == "invite":
-            if Peer.objects.filter(status="incoming").count() >= 64:
-                raise ValueError
-            token = secrets.token_hex(16)
-            with transaction.atomic():
-                connect(remote, "incoming", token, [origin(remote["reply"])])
-                remember(remote)
-            return dict(**profile(data), state="incoming", token=token)
-        peer = Peer.objects.filter(
-            pk=key,
-            user__is_active=True,
-            user__is_staff=False,
-            user__is_superuser=False,
-        ).first()
-        if not peer:
-            return dict(**profile(data), state="gone")
-        token = APIToken.objects.get(created_by=peer.user, restricted=True)
-        auth = request.headers.get("Authorization", "")
-        expected = "Bearer " + token.token
-        if not token.is_valid() or not secrets.compare_digest(auth, expected):
-            raise ValueError
-        if action == "remove":
-            peer.revoke()
-            return dict(**profile(data), state="gone")
-        if action == "search":
-            view = token.permissions.filter(
-                content_type__app_label="core",
-                codename="view_snapshot",
-            )
-            if peer.status != "connected" or not view.exists():
-                raise ValueError
-            _, allowed = peer.selection()
-            query, mode = remote["q"], remote["mode"]
-            if (
-                not isinstance(query, str)
-                or len(query) > 4096
-                or not isinstance(mode, str)
-            ):
-                raise ValueError
-            host = settings.ARCHIVEBOX_HOST
-
-            def export_row(pk):
-                # Reapply the share to each hit, even when an index has stale
-                # IDs. The API key itself never enters a result or browser URL.
-                fields = ("id", "title", "url", "permissions", "created_at")
-                row = allowed.filter(pk=pk).values(*fields).first()
-                if not row:
-                    return None
-                grant = dict(
-                    snapshot_id=str(row["id"]),
-                    provider="peers",
-                    access=str(token.pk),
-                )
-                row["thumbnail"] = host.snapshot_replay_grant(**grant, thumbnail=True)
-                if row["permissions"] == "private":
-                    row["grant"] = host.snapshot_replay_grant(**grant)
-                return json.dumps(row, cls=DjangoJSONEncoder) + "\n"
-
-            return host.stream_snapshot_search(
-                request,
-                allowed,
-                query,
-                mode,
-                export_row=export_row,
-                limit=50,
-            )
-        if action != "update" or peer.status not in ("sent", "connected"):
-            raise ValueError
-        update(peer, remote)
-        return message(data, peer)
-
-
 def update(peer, remote, *, used=None):
     # Only an authenticated approval or direct change may supply addresses.
     # An announcement with a matching name cannot redirect a saved API key.
@@ -273,7 +185,17 @@ def notify(peer, data, action):
                 )
                 if details["key"] != peer.pk.hex:
                     continue
-            reply, ms = exchange(data, peer, url, action)
+            start = time.monotonic()
+            reply = fetch(
+                credential_url(url, data) + PATH + "/" + data["key"],
+                message(data, peer) if action == "update" else None,
+                method="PATCH" if action == "update" else "DELETE",
+                token=peer.api_key,
+                loopback=data.get("local", False),
+            )
+            if identify(reply)["key"] != peer.pk.hex:
+                raise ValueError("Server identity changed.")
+            ms = max(1, round(1000 * (time.monotonic() - start)))
             if action == "update":
                 update(peer, reply, used=url)
                 caches["progress"].set("latency:" + peer.pk.hex, {url: ms}, 60)
@@ -282,18 +204,3 @@ def notify(peer, data, action):
             continue
     if action == "update":
         raise ValueError("Could not reach the other server.")
-
-
-def exchange(data, peer, url, action, *, on_row=None, **args):
-    body = message(data, peer) if action == "update" else profile(data)
-    start = time.monotonic()
-    reply = fetch(
-        credential_url(url, data) + PATH,
-        dict(body, action=action, **args),
-        token=peer.api_key,
-        on_row=on_row,
-        loopback=data.get("local", False),
-    )
-    if action != "search" and identify(reply)["key"] != peer.pk.hex:
-        raise ValueError("Server identity changed.")
-    return reply, max(1, round(1000 * (time.monotonic() - start)))

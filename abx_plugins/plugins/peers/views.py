@@ -1,6 +1,5 @@
-"""Django admin UI and the separate, cookie-independent peer endpoint."""
+"""Django admin UI for managing peer connections."""
 
-import json
 import secrets
 from django.db import transaction
 from .app.models import Peer, Folder
@@ -12,7 +11,6 @@ from django.contrib.auth.views import redirect_to_login
 from django.http import (
     Http404,
     HttpResponse,
-    StreamingHttpResponse,
     HttpResponseForbidden,
     HttpResponseNotAllowed,
     JsonResponse,
@@ -20,7 +18,7 @@ from django.http import (
 from django.template import engines
 from django.urls import reverse
 
-from .app.protocol import ERRORS, notify, lookup, receive
+from .app.protocol import ERRORS, notify, lookup
 from .app.protocol import credential_url, connect, fetch, PATH, QUERIES
 from .app.state import hostname, listing, offer, profile, state, METHODS
 
@@ -32,30 +30,6 @@ def directory_for(host, request):
     if not config.get("PEERS_ENABLED", True):
         raise Http404
     return config["DATA_DIR"]
-
-
-def endpoint(request, *, host):
-    directory = directory_for(host, request)
-    if request.method == "GET":
-        with state(directory) as data:
-            return JsonResponse(profile(data))
-    if request.method != "POST":
-        return HttpResponseNotAllowed(["GET", "POST"])
-    try:
-        if (
-            request.content_type == "application/json"
-            and int(request.META.get("CONTENT_LENGTH") or 0) <= 65536
-            and len(request.body) <= 65536
-        ):
-            result = receive(directory, json.loads(request.body), request)
-            return (
-                result
-                if isinstance(result, StreamingHttpResponse)
-                else JsonResponse(result)
-            )
-    except ERRORS:
-        pass
-    return HttpResponse(status=400)
 
 
 def count(host, request, scope, query):
@@ -152,7 +126,6 @@ def change(directory, request, host):
             raise ValueError("Set a reachable server URL before connecting.")
         body = dict(
             **profile(data),
-            action="invite",
             token=token,
             offer=choice,
             reply=reply_url,

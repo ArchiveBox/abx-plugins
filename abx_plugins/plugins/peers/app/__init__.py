@@ -1,119 +1,93 @@
-from concurrent.futures import ThreadPoolExecutor
-from queue import Empty, SimpleQueue
-from urllib.parse import urlencode
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
 from django.conf import settings
-from django.db import connections
 from django.utils import timezone
 
 
-def authorize_snapshot_replay(access, snapshot):
-    from .models import APIToken, Peer
-
-    # A link must stop working as soon as the key, Viewer grant or saved
-    # search changes, including after a browser has redeemed the link.
-    token = APIToken.objects.filter(
-        pk=access,
-        restricted=True,
-        created_by__is_active=True,
-        created_by__is_staff=False,
-        created_by__is_superuser=False,
-        permissions__content_type__app_label="core",
-        permissions__codename="view_snapshot",
-    ).first()
-    if not token or not token.is_valid():
-        return False
-    peer = Peer.objects.filter(user_id=token.created_by_id, status="connected").first()
-    return bool(peer and peer.selection()[1].filter(pk=snapshot.pk).exists())
-
-
 def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
-    from .protocol import ERRORS, exchange, routes, state
+    from .protocol import ERRORS, credential_url, routes
+    from .state import state
     from .models import Peer
+    from .transport import fetch
 
-    admin = user.is_superuser
-    rows = SimpleQueue()
-    directory = settings.ARCHIVEBOX_HOST.request_config()["DATA_DIR"]
-    with state(directory) as current:
-        data = current.copy()
+    with state(settings.ARCHIVEBOX_HOST.request_config()["DATA_DIR"]) as data:
+        connections = list(Peer.objects.filter(status="connected"))
+    if not connections:
+        return
 
     def search(peer):
-        try:
-            run_search(peer)
-        finally:
-            connections.close_all()
-
-    def run_search(peer):
-        received = False
-
-        def publish(row):
-            nonlocal received
+        # A page bounds both the response size and work spent on a slow peer.
+        params = urlencode({"search": query, "search_mode": search_mode, "limit": 50})
+        for address in routes(data, peer):
             if stop_event.is_set():
-                return False
-            received = True
-            # Only the contacted server may provide links and images. Never
-            # forward a peer-supplied redirect or an API key to the browser.
-            if not isinstance(row, dict) or not isinstance(row.get("id"), str):
-                return
-            target = f"{url}/snapshot/{UUID(row['id']).hex}/"
-            hit = {k: row[k] for k in ("title", "url", "permissions", "created_at")}
-            if not isinstance(hit["created_at"], str):
-                return
-            if admin or hit["permissions"] == "public":
-                hit.update(external_server=peer.name, snapshot_url=target)
-                if hit["permissions"] == "private":
-                    hit["snapshot_url"] = (
-                        target + "_auth?" + urlencode({"access": row["grant"]})
-                    )
-                hit["thumbnail_url"] = (
-                    target + "_auth?" + urlencode({"access": row["thumbnail"]})
-                )
-                rows.put(hit)
-
-        for url in routes(data, peer):
-            if stop_event.is_set():
-                return
+                break
             try:
-                exchange(
-                    data,
-                    peer,
-                    url,
-                    "search",
-                    on_row=publish,
-                    q=query,
-                    mode=search_mode,
+                url = credential_url(address, data)
+                page = fetch(
+                    url + "/api/v1/core/snapshots?" + params,
+                    token=peer.api_key,
+                    loopback=data.get("local", False),
                 )
-                if url != peer.addresses[0]:
-                    # A concurrent edit or disconnect wins over this search.
-                    Peer.objects.filter(
-                        pk=peer.pk,
-                        status="connected",
-                        addresses=peer.addresses,
-                    ).update(
-                        addresses=[url, *(u for u in peer.addresses if u != url)],
-                        last_seen=timezone.now(),
-                    )
-                return
+                if isinstance(page["items"], list):
+                    return url, page["items"]
             except ERRORS:
-                # Retrying a partial stream on another interface duplicates hits.
-                if received:
-                    return
+                continue
+        return None
 
     pool = ThreadPoolExecutor(max_workers=8)
     try:
-        jobs = [pool.submit(search, p) for p in Peer.objects.filter(status="connected")]
-        for job in jobs:
-            job.add_done_callback(lambda _: rows.put(None))
-        remaining = len(jobs)
-        while remaining and not stop_event.is_set():
-            try:
-                row = rows.get(timeout=0.1)
-            except Empty:
+        jobs = {pool.submit(search, peer): peer for peer in connections}
+        for job in as_completed(jobs):
+            if stop_event.is_set():
+                break
+            result = job.result()
+            if not result:
                 continue
-            if row is None:
-                remaining -= 1
-            else:
-                yield row
+            peer = jobs[job]
+            url, items = result
+            if url != peer.addresses[0]:
+                # A concurrent edit or disconnect wins over this search.
+                Peer.objects.filter(
+                    pk=peer.pk, status="connected", addresses=peer.addresses
+                ).update(
+                    addresses=[url, *(u for u in peer.addresses if u != url)],
+                    last_seen=timezone.now(),
+                )
+            for item in items[:50]:
+                if stop_event.is_set():
+                    return
+                try:
+                    if not user.is_superuser and item["permissions"] != "public":
+                        continue
+                    # Never let a response point the browser at another server.
+                    # Only use this snapshot's replay host or its same-origin URL.
+                    pk = UUID(item["id"]).hex
+                    original = urlsplit(url)
+                    replay = urlsplit(item["replay_url"])
+                    thumb = urlsplit(item["thumbnail_url"])
+                    if (
+                        replay.netloc
+                        not in (
+                            original.netloc,
+                            f"snap-{pk[-12:]}.{original.netloc}",
+                        )
+                        or thumb.netloc != replay.netloc
+                        or replay.scheme != original.scheme
+                        or thumb.scheme != original.scheme
+                    ):
+                        continue
+                    yield dict(
+                        external_server=peer.name,
+                        snapshot_url=replay.geturl(),
+                        thumbnail_url=thumb.geturl(),
+                        url=item["url"],
+                        title=item["title"],
+                        created_at=item["created_at"],
+                        permissions=item["permissions"],
+                    )
+                except (KeyError, ValueError, AttributeError, TypeError):
+                    continue
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
