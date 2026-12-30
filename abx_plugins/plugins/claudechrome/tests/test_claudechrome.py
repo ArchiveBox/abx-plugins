@@ -257,7 +257,8 @@ assert.equal(wire.screenshotOptions(viewport, 2).clip.scale, 1568 / 2560);
             )
 
             assert returncode == 10, f"Hook failed: {stderr}"
-            assert stdout.strip() == "CLAUDECHROME_ENABLED=False"
+            assert not stdout.strip()
+            assert stderr.strip() == "CLAUDECHROME_ENABLED=False"
 
     def test_snapshot_hook_skips_when_disabled(self):
         """Snapshot hook should skip when CLAUDECHROME_ENABLED=false."""
