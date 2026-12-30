@@ -1343,7 +1343,7 @@ def test_empty_pdf_pages_preserve_literal_markers(tmp_path, formats, page_texts)
             assert record and record["output_str"] == "liteparse/document.pdf.json"
             selected = json.loads((tmp_path / record["output_str"]).read_text())
             assert [page["text"].strip() for page in selected["pages"]] == [
-                page_texts[0]
+                page_texts[0],
             ]
     assert source.read_bytes() == original
 

@@ -423,7 +423,10 @@ def clone_git(url: str, binary: str) -> tuple[bool, str | None, str]:
                     (submodule_cmd, "git submodule update failed"),
                 ):
                     result = run_git(
-                        cmd, deadline, capture=True, lock_fd=owner.fileno()
+                        cmd,
+                        deadline,
+                        capture=True,
+                        lock_fd=owner.fileno(),
                     )
                     if result.returncode != 0:
                         output = result.stdout or ""
