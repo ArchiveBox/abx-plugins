@@ -10,6 +10,11 @@
   "hooks": {"defuddle": {"run": "all"}},
   "required_binaries": [
     {
+      "name": "{NODE_BINARY}",
+      "binproviders": "env,node",
+      "min_version": "22.12.0"
+    },
+    {
       "name": "{DEFUDDLE_BINARY}",
       "binproviders": "env,pnpm",
       "min_version": "0.19.6",
@@ -32,6 +37,11 @@
     "application/json"
   ],
   "properties": {
+    "NODE_BINARY": {
+      "type": "string",
+      "default": "node",
+      "description": "Path to Node.js binary"
+    },
     "DEFUDDLE_ENABLED": {
       "type": "boolean",
       "default": true,

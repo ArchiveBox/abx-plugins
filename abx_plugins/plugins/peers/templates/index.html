@@ -14,7 +14,7 @@
 <div id="peers" data-edit="{{ user.is_superuser|yesno:'true,false' }}">
 {% csrf_token %}
 <main id="overview">
-<div class="heading"><div><h1>Peers</h1><p>Connect to other ArchiveBox servers and choose which snapshots to share.</p></div>
+<div class="heading"><div><h1 class="flex">Peers <span class="beta">BETA</span></h1><p>Connect to other ArchiveBox servers and choose which snapshots to share.</p></div>
 <div class="peerActions"><button class="primary" data-action="connect"><i data-i="plus"></i>Connect by URL</button></div></div>
 <div class="layout"><div class="panel" id="lists">
 <table id="peerTable" aria-label="Peers">

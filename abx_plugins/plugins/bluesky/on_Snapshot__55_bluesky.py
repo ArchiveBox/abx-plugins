@@ -78,7 +78,7 @@ def extract(url, api):
         quote = embed.get("record", {})
         quote = quote.get("record", quote)
         if quote.get("value") and quote.get("author"):
-            result["sharedContent"] = post({**quote, "record": quote["value"]}, uri)
+            result["sharedContent"] = post({**quote, "record": quote["value"]})
         elif external := media.get("external"):
             result["sharedContent"] = {
                 "@type": "WebPage",

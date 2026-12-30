@@ -10,7 +10,7 @@ const FORMATS = {
   drawings: ["svg", "pdf", "png", "jpg"],
 };
 
-function parseDocumentUrl(value) {
+function parseDocumentUrl(value, driveLink) {
   try {
     const url = new URL(value);
     if (
@@ -24,13 +24,21 @@ function parseDocumentUrl(value) {
       /^\/(?:a\/[^/]+\/)?(document|spreadsheets|presentation|drawings)(\/u\/\d+)?\/d\/([\w-]+)(?:\/|$)/
     );
     if (!match || match[3] === "e") return null; // Published IDs are not file IDs.
+    // Drive can omit access parameters when redirecting to an editor.
+    // Keep the requested share's account and key with the editor's file ID.
+    const share = driveLink?.searchParams;
     return {
       kind: match[1],
       id: match[3],
       base: `https://docs.google.com${match[0].replace(/\/$/, "")}`,
-      authuser: url.searchParams.get("authuser") || match[2]?.split("/").pop(),
-      resourcekey: url.searchParams.get("resourcekey"),
+      authuser:
+        share?.get("authuser") ||
+        url.searchParams.get("authuser") ||
+        match[2]?.split("/").pop(),
+      resourcekey:
+        share?.get("resourcekey") || url.searchParams.get("resourcekey"),
       gid:
+        share?.get("gid") ||
         url.searchParams.get("gid") ||
         new URLSearchParams(url.hash.slice(1)).get("gid"),
     };
@@ -114,23 +122,30 @@ async function findSavedResponses(snapshotDir, urls) {
     input: fs.createReadStream(index),
     crlfDelay: Infinity,
   });
-  for await (const line of lines) {
-    try {
-      const entry = JSON.parse(line);
-      const requestUrl = normalizeUrl(entry.requestUrl || entry.url);
-      if (
-        entry.method !== "GET" ||
-        (entry.requestMethod || entry.method) !== "GET" ||
-        entry.status !== 200 ||
-        !wanted.has(requestUrl)
-      )
-        continue;
-      const file = fs.realpathSync(path.resolve(root, entry.path));
-      if (!file.startsWith(`${fs.realpathSync(root)}${path.sep}`)) continue;
-      found.set(requestUrl, { ...entry, file });
-    } catch {
-      /* An optional artifact may be incomplete while its hook runs. */
+  try {
+    for await (const line of lines) {
+      try {
+        const entry = JSON.parse(line);
+        const requestUrl = normalizeUrl(entry.requestUrl || entry.url);
+        if (
+          entry.method !== "GET" ||
+          (entry.requestMethod || entry.method) !== "GET" ||
+          entry.status !== 200 ||
+          !wanted.has(requestUrl)
+        )
+          continue;
+        const file = fs.realpathSync(path.resolve(root, entry.path));
+        if (!file.startsWith(`${fs.realpathSync(root)}${path.sep}`)) continue;
+        found.set(requestUrl, { ...entry, file });
+      } catch {
+        /* An optional artifact may be incomplete while its hook runs. */
+      }
     }
+  } catch {
+    // The optional index can disappear or become unreadable mid-stream.
+    // Verified exports remain usable. The rest use normal provider downloads.
+  } finally {
+    lines.close();
   }
   return found;
 }

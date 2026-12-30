@@ -23,12 +23,9 @@ def template_context(slot, context):
                 .exclude(adapter="archivebox")
                 .values_list("name", "adapter"),
             )
-        from .app import peer_filter
-
-        _, local_query = peer_filter(request.GET.get("q", ""))
         return {
             "local_url": cl.get_query_string(
-                {"q": local_query},
+                {"q": cl.external_query},
                 remove=["external", "p"],
             ),
             "peer_adapters": request._peer_adapters,

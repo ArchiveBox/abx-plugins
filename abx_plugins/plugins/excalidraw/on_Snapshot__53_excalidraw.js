@@ -251,13 +251,16 @@ async function main() {
           )}`,
         );
     }
+    for (const format of ["excalidraw", "svg"]) {
+      if (!downloads.some(item => path.extname(item.suggestedFilename).toLowerCase() === "." + format.toLowerCase()))
+        throw new Error(`Missing ${format} export`);
+    }
     await saveDownloads(
       path.join(snapshotDir, "excalidraw"),
       await page.title(),
       downloads,
       { timeoutMs: remaining() },
     );
-    emitArchiveResultRecord("succeeded", "excalidraw/downloads.json");
   } finally {
     if (page !== sourcePage)
       await closeExportPage({
@@ -270,6 +273,7 @@ async function main() {
       });
     await browser.disconnect();
   }
+  emitArchiveResultRecord("succeeded", "excalidraw/downloads.json");
 }
 main().catch((error) => {
   console.error(error.stack);

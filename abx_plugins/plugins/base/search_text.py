@@ -246,9 +246,9 @@ def find_indexable_content(snap_dir: Path) -> list[tuple[str, str, Path]]:
         # Only extracted article HTML takes priority over raw page captures.
         config = _source_config(resolved_plugin.name)
         article_html = config.get(
-            "snapshot_output_group"
+            "snapshot_output_group",
         ) == "article_text" and config.get("default_output_path", "").endswith(
-            (".html", ".htm")
+            (".html", ".htm"),
         )
 
         # Provider hooks publish native document exports under files/ together

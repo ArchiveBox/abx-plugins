@@ -12,6 +12,7 @@ const {
 } = require("../base/utils.js");
 const {
   connectToPage,
+  readNavigatedUrls,
   openExportPage,
   closeExportPage,
   captureBrowserDownloads,
@@ -49,10 +50,14 @@ async function main() {
   if (!getEnvBool("DROPBOX_ENABLED", true))
     return emitArchiveResultRecord("skipped", "DROPBOX_ENABLED=False");
   if (!url) throw new Error("Missing --url");
-  const original = sharePath(url);
+  const snapshotDir = path.resolve(config.SNAP_DIR || ".");
+  // Only a completed redirect for this input can supply the missing share ID.
+  const navigation = readNavigatedUrls(path.join(snapshotDir, "chrome"));
+  const destination = navigation?.[0] === url ? navigation[1] : url;
+  const original = sharePath(url) || sharePath(destination);
   if (!original)
     return emitArchiveResultRecord("noresults", "Not a Dropbox share URL");
-  if (["dl", "raw"].some((key) => new URL(url).searchParams.get(key) === "1"))
+  if ([url, destination].some(value => ["dl", "raw"].some(key => new URL(value).searchParams.get(key) === "1")))
     return emitArchiveResultRecord(
       "noresults",
       "Direct Dropbox downloads are captured by staticfile",
@@ -64,7 +69,6 @@ async function main() {
     if (ms <= 0) throw new Error("Provider download deadline exceeded");
     return ms;
   };
-  const snapshotDir = path.resolve(config.SNAP_DIR || ".");
   const { browser, page: sourcePage } = await connectToPage({
     chromeSessionDir: path.join(snapshotDir, "chrome"),
     timeoutMs,

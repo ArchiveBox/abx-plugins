@@ -1,31 +1,32 @@
 """Yield results as each adapter finds them, including slow individual lookups."""
 
 import logging
-import re
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from queue import Empty, SimpleQueue
 from typing import Any
 
-external_search_operator = "peer"
 
-# Match whole tokens only. Quoted search phrases and URL substrings are
-# literal content. Pass the rest of the query through with its quotes intact.
-TOKEN = re.compile(r'(?:[^\s"]|"(?:[^"\\]|\\.)*")+')
+def search_suggestions(operator, prefix):
+    from .models import Peer
 
-
-def peer_filter(query):
-    names = set()
-    terms = []
-    for token in TOKEN.findall(query):
-        if token.lower().startswith("peer:"):
-            names.add(token.partition(":")[2].strip('"').lower())
-        else:
-            terms.append(token)
-    return names, " ".join(terms) if names else query
+    return list(
+        Peer.objects.filter(status="connected", name__icontains=prefix)
+        .order_by("name")
+        .values_list("name", flat=True)
+        .distinct()[:12],
+    )
 
 
-def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
+def stream_external_snapshots(
+    query,
+    *,
+    search_mode,
+    user,
+    config,
+    stop_event,
+    sources=(),
+):
     from django.db import connections
 
     from . import archivebox, archives, bittorrent
@@ -42,7 +43,6 @@ def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
         "ghostarchive": archives.ghostarchive,
         "bittorrent": bittorrent.search,
     }
-    names, query = peer_filter(query)
     # A magnet can carry private tracker passkeys. Only dispatch the digest,
     # and never send a magnet or hash to unrelated web archives.
     digest = bittorrent.info_hash(query)
@@ -52,8 +52,8 @@ def stream_external_snapshots(query, *, search_mode, user, config, stop_event):
     elif "magnet:" in query.lower():
         return
     selected = Peer.objects.filter(status="connected", adapter__in=adapters)
-    if names:
-        selected = selected.filter(name__in=names)
+    if sources:
+        selected = selected.filter(name__in=[name.lower() for name in sources])
     peers = list(selected)
     if not peers:
         return

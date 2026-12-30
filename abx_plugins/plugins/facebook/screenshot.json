@@ -1,6 +1,6 @@
 {
   "url": "https://www.facebook.com/groups/pythonprogrammingclub/",
-  "wait_for_text": "Original post",
+  "wait_for_text": "Python Programming Club",
   "config_overrides": {
     "CHROME_WAIT_FOR": "networkidle2"
   }

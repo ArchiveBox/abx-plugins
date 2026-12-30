@@ -102,25 +102,6 @@ def test_advertising_addresses():
     )
 
 
-def test_peer_filter():
-    from abx_plugins.plugins.peers.app import peer_filter
-
-    assert peer_filter('peer:"archive.org" "NASA science"') == (
-        {"archive.org"},
-        '"NASA science"',
-    )
-    assert peer_filter("nasa.gov peer:arquivo.pt peer:ARCHIVE.ORG") == (
-        {"archive.org", "arquivo.pt"},
-        "nasa.gov",
-    )
-    for text in (
-        '"peer:archive.org"',
-        "https://archive.org/peer:archive.org",
-        "nasa.gov",
-    ):
-        assert peer_filter(text) == (set(), text)
-
-
 def test_tracker_lookup():
     from abx_plugins.plugins.peers.app.bittorrent import info_hash
 

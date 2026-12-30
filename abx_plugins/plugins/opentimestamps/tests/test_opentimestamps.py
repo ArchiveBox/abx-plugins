@@ -101,7 +101,7 @@ def test_tlsnotary_card_keeps_complete_receipt_verification():
         autoescape=True,
     )
     rendered = templates.get_template("verify.html").render(
-        template_context("verify", {})
+        template_context("verify", {}),
     )
     assert verifier in rendered
 

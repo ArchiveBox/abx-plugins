@@ -1998,7 +1998,9 @@ def _navigation_metadata(chrome_dir: Path) -> str:
         "unsolved",
     )
     metadata["challenge_cleared"] = navigation.get("challenge") == "cleared"
-    return f"Navigation metadata: {json.dumps(metadata)}"
+    status = metadata.get("status")
+    reason = f"HTTP {status}\n" if status and status >= 400 else ""
+    return f"{reason}Navigation metadata: {json.dumps(metadata)}"
 
 
 @contextmanager
@@ -2173,8 +2175,10 @@ def chrome_session(
                     env=tab_env,
                 )
                 if result.returncode != 0:
+                    # stderr includes the complete navigation URL, including
+                    # credentials. Only publish the allowlisted outcome in CI.
                     raise RuntimeError(
-                        f"Navigation failed: {result.stderr}\n{_navigation_metadata(snapshot_chrome_dir)}",
+                        f"Navigation failed (exit {result.returncode}): {_navigation_metadata(snapshot_chrome_dir)}",
                     )
             except subprocess.TimeoutExpired:
                 kill_chromium_session(chrome_launch_process, chrome_dir)

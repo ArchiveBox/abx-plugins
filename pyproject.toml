@@ -1,6 +1,6 @@
 [project]
 name = "abx-plugins"
-version = "1.14.522"
+version = "1.14.529"
 description = "ArchiveBox-compatible plugin suite (hooks, configs, binaries manifests)"
 authors = [{name = "Nick Sweeting"}, {name = "ArchiveBox"}]
 requires-python = ">=3.12,<3.15"
@@ -20,7 +20,7 @@ classifiers = [
 ]
 dependencies = [
     "abxbus==2.5.117",
-    "abxpkg==1.13.258",
+    "abxpkg==1.13.259",
     "certifi>=2026.10.19",
     "dnspython>=2.6",
     "imagesize>=2.0.0",

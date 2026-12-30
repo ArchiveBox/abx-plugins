@@ -1,13 +1,13 @@
 {% load core_tags %}
 {% if output_path_raw|slice:"-7:" == ".jsonld" %}
 {% plugin_ui "discussions" "previewers/discussions" %}
-{% else %}
+{% elif output_path_raw|slice:"-11:" == "forum.jsonl" %}
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Forum thread</title>
 <style>
 :root{color-scheme:light;--ink:#25282c;--muted:#66717c;--line:#d9dee4;--accent:#315c83;--paper:#fff;--bg:#fff}*{box-sizing:border-box}html,body{min-height:100%;margin:0}body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--font-family-primary, system-ui, sans-serif)}header{display:flex;align-items:center;gap:12px;min-height:49px;padding:6px 16px;border-bottom:1px solid #23435f;background:var(--accent);color:#fff}header h1{margin:0;font-size:15px;white-space:nowrap}nav{display:flex;gap:5px;margin-left:auto}nav a{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:36px;min-height:36px;padding:5px 8px;border:1px solid rgba(0,0,0,.2);border-radius:5px;background:#fff;color:#211c18;text-decoration:none}nav a:hover{background:#f1f5f9}main{width:100%;max-width:1040px;margin:0 auto;padding:16px}.thread-head{padding:0 0 12px;border-bottom:1px solid var(--line)}.eyebrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;color:var(--muted);font-size:12px}.eyebrow strong{color:var(--accent);letter-spacing:.05em;text-transform:uppercase}.thread-title{margin:6px 0;font:600 18px/1.3 var(--font-family-primary, system-ui, sans-serif)}.thread-meta{display:flex;flex-wrap:wrap;gap:5px 14px;color:var(--muted);font-size:13px}.thread-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.thread-links a{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;background:#f8fafc;color:#3f5870;text-decoration:none}.thread-links a:hover{border-color:#aab6c1;background:#fff}.story-text{margin-top:18px;padding:15px 17px;border-left:3px solid var(--accent);background:#f4f8fc;font:16px/1.55 Georgia,'Times New Roman',serif}.story-text:empty{display:none}.rich p{margin:0 0 .72em}.rich p:last-child{margin-bottom:0}.rich a{color:#315c83;text-decoration:underline;text-underline-offset:2px;overflow-wrap:anywhere}.rich pre{max-width:100%;overflow:auto;padding:9px;border-radius:5px;background:#eef1f4;font:12px/1.45 ui-monospace,SFMono-Regular,monospace}.rich code{font:12px/1.45 ui-monospace,SFMono-Regular,monospace}.rich blockquote{margin:8px 0;padding-left:12px;border-left:2px solid #c9d1d8;color:#555e67}.empty{padding:40px;text-align:center;color:var(--muted)}@media(max-width:760px){nav .label{display:none}main{padding:12px}.thread-head{padding:0 0 12px}.thread-title{font-size:18px}}@media(max-width:420px){header{gap:6px;padding:4px 8px}header h1{font-size:14px}nav{gap:3px}nav a{width:40px;height:40px;padding:0}.thread-links a{flex:1;justify-content:center}}
 </style></head><body>
-<header><h1>{{ plugin_icon }} ForumDL</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
+<header><h1>{{ plugin_icon }} forum-dl</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
 <main id="content"><div class="empty">Loading thread…</div></main>
 {% load core_tags static %}
 {% plugin_ui "base" "snapshot_head" %}
@@ -112,7 +112,7 @@ function forum(records) {
     ]);
     const rows = forum(records);
     if (!rows.length) throw new Error('No posts');
-    document.title = (rows[0].title || 'Forum thread') + ' · ForumDL';
+    document.title = (rows[0].title || 'Forum thread') + ' · forum-dl';
     content.replaceChildren();
     for (const row of rows) {
       const base = row.url || "{{ snapshot.url|escapejs }}";
@@ -151,9 +151,11 @@ function forum(records) {
       content.append(tree);
     }
   } catch (error) {
-    console.error('ForumDL viewer:', error);
+    console.error('forum-dl viewer:', error);
     content.replaceChildren(el('div','Unable to read captured forum thread.','empty'));
   }
 })();
 </script></body></html>
+{% else %}
+{% with folder=plugin|add:"/" layout="list" %}{% plugin_ui "base" "directory" %}{% endwith %}
 {% endif %}

@@ -53,6 +53,7 @@ from pathlib import Path
 
 import rich_click as click
 
+from abx_plugins.plugins.base.unpack_downloads import downloaded_files
 from abx_plugins.plugins.base.utils import (
     walk_output_dir,
     emit_archive_result_record,
@@ -213,8 +214,6 @@ def find_document_sources(
         "*_wget",
         "papersdl",
         "googledocs",
-        "googledrive",
-        "dropbox",
         "liteparse_input",
     )
 
@@ -277,9 +276,11 @@ def find_document_sources(
     # once instead of probing absent roots inside this parser's own output.
     with os.scandir(SNAP_DIR) as entries:
         root_entries = list(entries)
-    for root in document_roots:
+    for root in (*document_roots, None):
         for entry in root_entries:
-            if not fnmatch.fnmatchcase(entry.name, root) or not entry.is_dir():
+            if (
+                root and not fnmatch.fnmatchcase(entry.name, root)
+            ) or not entry.is_dir():
                 continue
             root_dir = Path(entry.path)
             # Producer directories may themselves alias another plugin's
@@ -296,13 +297,26 @@ def find_document_sources(
             # including through a symlink alias.
             partial = (
                 _partial_responses(resolved_root)
-                if root.endswith("responses")
+                if root and root.endswith("responses")
                 else set()
             )
+            # Only published files belong to provider exports. Legacy captures
+            # can have a raw files directory without a download manifest.
+            published = downloaded_files(root_dir) if root is None else None
+            if (
+                root is None
+                and published is None
+                and entry.name not in {"dropbox", "googledrive"}
+            ):
+                continue
             candidates = (
-                directory / name
-                for directory, _, files in walk_output_dir(root_dir)
-                for name in files
+                published
+                if published is not None
+                else (
+                    directory / name
+                    for directory, _, files in walk_output_dir(root_dir)
+                    for name in files
+                )
             )
             for match in candidates:
                 suffix = match.suffix.lower()
@@ -317,10 +331,9 @@ def find_document_sources(
                 # hashing, parsing, or embedded-image extraction.
                 # Otherwise an escaping archive can copy private image bytes
                 # into ordinary OCR outputs that no longer look like symlinks.
-                # The walk does not recurse into directory symlinks. Reuse one
-                # lstat for normal files, resolving only actual file links.
-                # Enabling recursive symlink traversal would invalidate this
-                # fast path; full resolution repeats costly ancestor lookups.
+                # A manifest path can cross a directory symlink even when the
+                # file itself is regular. The directory walk skips those links,
+                # so only resolve its file aliases to avoid extra lookups.
                 resolved = resolved_root / match.relative_to(root_dir)
                 if any(
                     part.casefold() == ".persona"
@@ -328,7 +341,7 @@ def find_document_sources(
                 ):
                     continue
                 source_stat = resolved.lstat()
-                if stat.S_ISLNK(source_stat.st_mode):
+                if published is not None or stat.S_ISLNK(source_stat.st_mode):
                     resolved = resolved.resolve()
                     if not resolved.is_relative_to(SNAP_DIR) or any(
                         part.casefold() == ".persona"
@@ -608,6 +621,7 @@ def _process_batch(
     djxl_binary: str,
     office_binary: str,
     hook_deadline: float,
+    target_pages: str,
 ) -> tuple[list[tuple[int, Path, str, str]], list[str]]:
     """Run ``lit batch-parse`` once for an isolated source.
 
@@ -798,15 +812,23 @@ def _process_batch(
                 timeout_phase = "staging"
                 errors.append(f"batch timed out after {timeout}s")
                 break
-            cmd = [
-                binary,
-                "batch-parse",
-                str(input_dir),
-                str(out_dir),
-                "--format",
-                fmt,
-                *args,
-            ]
+            # Only lit parse accepts a page range. Each batch already isolates
+            # one source, so write the same scratch filename as batch-parse.
+            if target_pages:
+                source = input_dir / link_names[0]
+                suffix = ".json" if fmt == "json" else ".txt"
+                cmd = [
+                    binary,
+                    "parse",
+                    str(source),
+                    "--target-pages",
+                    target_pages,
+                    "--output",
+                    str(out_dir / (source.stem + suffix)),
+                ]
+            else:
+                cmd = [binary, "batch-parse", str(input_dir), str(out_dir)]
+            cmd.extend(["--format", fmt, *args])
             native_started_at = time.monotonic()
             try:
                 result = subprocess.run(
@@ -845,7 +867,7 @@ def _process_batch(
             json_text = (
                 _read_if_present(json_out / f"{stem}.json") if "json" in formats else ""
             )
-            if "text" in formats and "json" in formats and json_text:
+            if json_text:
                 try:
                     pages = json.loads(json_text)["pages"]
                     if not isinstance(pages, list) or any(
@@ -857,11 +879,13 @@ def _process_batch(
                         raise ValueError("Invalid LiteParse page number or text")
                     # Exact upstream cli-text.ts serializer: JSON retains the
                     # same page text, so producing both formats need not OCR twice.
-                    text = "\n\n".join(
-                        f"\n--- Page {page['page']} ---\n{page['text']}"
-                        for page in pages
-                    )
+                    if "text" in formats:
+                        text = "\n\n".join(
+                            f"\n--- Page {page['page']} ---\n{page['text']}"
+                            for page in pages
+                        )
                 except (ValueError, KeyError, TypeError) as exc:
+                    json_text = ""
                     errors.append(f"{src.name}: Invalid LiteParse JSON: {exc}")
             # cli-text.ts emits a header even for a page with no extracted text.
             # Match only its complete empty-page serialization, not arbitrary
@@ -1010,7 +1034,8 @@ def extract_liteparse(url: str, scratch_dir: Path) -> tuple[str, str]:
     # Per-source completion bookkeeping (no on-disk merged manifest —
     # search backends auto-discover every .txt in the plugin dir, so
     # we only emit one file per source and nothing else).
-    largest_text_output: dict[int, str] = {}
+    text_outputs: dict[int, str] = {}
+    json_outputs: dict[int, str] = {}
     sources_completed: set[int] = set()
     write_lock = threading.Lock()
     batch_errors: list[str] = []
@@ -1040,16 +1065,24 @@ def extract_liteparse(url: str, scratch_dir: Path) -> tuple[str, str]:
                         src_text_path,
                         f"<!-- source: {src.name} -->\n{text}",
                     )
-                    print(f"{PLUGIN_DIR}/{src_text_path.name}", flush=True)
+                    print(
+                        f"{PLUGIN_DIR}/{src_text_path.name}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                     # Track the largest-source successful text output so the
                     # hook's final ArchiveResult ``output_str`` can point at
                     # something concrete (lowest idx = largest source).
-                    if idx not in largest_text_output or idx < min(largest_text_output):
-                        largest_text_output[idx] = src_text_path.name
+                    text_outputs[idx] = src_text_path.name
 
                 if json_text:
                     write_text_atomic(src_json_path, json_text)
-                    print(f"{PLUGIN_DIR}/{src_json_path.name}", flush=True)
+                    json_outputs[idx] = src_json_path.name
+                    print(
+                        f"{PLUGIN_DIR}/{src_json_path.name}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
 
                 if text or json_text:
                     sources_completed.add(idx)
@@ -1074,6 +1107,7 @@ def extract_liteparse(url: str, scratch_dir: Path) -> tuple[str, str]:
                 str(config.LITEPARSE_DJXL_BINARY),
                 str(config.LITEPARSE_OFFICE_BINARY),
                 hook_deadline,
+                config.LITEPARSE_TARGET_PAGES.strip(),
             ): batch
             for batch in batches
         }
@@ -1115,10 +1149,8 @@ def extract_liteparse(url: str, scratch_dir: Path) -> tuple[str, str]:
 
     # Point the orchestrator's "output" preview at the largest source's
     # per-source text file (lowest idx = largest after the size-desc sort).
-    if largest_text_output:
-        primary_idx = min(largest_text_output)
-        return "succeeded", f"{PLUGIN_DIR}/{largest_text_output[primary_idx]}"
-    return "succeeded", f"{len(sources_completed)} sources extracted"
+    outputs = text_outputs or json_outputs
+    return "succeeded", f"{PLUGIN_DIR}/{outputs[min(outputs)]}"
 
 
 @click.command(
@@ -1136,7 +1168,7 @@ def main(url: str):
             emit_archive_result_record("skipped", "LITEPARSE_ENABLED=False")
             sys.exit(0)
 
-        print("LiteParse extraction started", flush=True)
+        print("LiteParse extraction started", file=sys.stderr, flush=True)
         runtime_tmp = Path(config.TMP_DIR).expanduser() if config.TMP_DIR else None
         if runtime_tmp is not None:
             runtime_tmp.mkdir(parents=True, exist_ok=True)

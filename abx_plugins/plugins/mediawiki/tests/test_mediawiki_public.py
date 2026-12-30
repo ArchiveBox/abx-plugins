@@ -24,4 +24,8 @@ def test_historical_revision(tmp_path):
     )
     assert result["version"] == 1387506547
     assert result["headline"] == "Web archiving"
+    source = (tmp_path / "mediawiki/source.wiki").read_text()
+    assert "[[" in source and "[[" not in result["articleBody"]
+    assert "Web archiving" in result["articleBody"]
+    assert (tmp_path / "mediawiki/content.txt").read_text() == result["articleBody"]
     assert result["hasPart"][0]["version"] == result["version"]

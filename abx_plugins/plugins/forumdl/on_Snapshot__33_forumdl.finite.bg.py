@@ -42,8 +42,6 @@ import rich_click as click
 
 
 # Extractor metadata
-PLUGIN_NAME = "forumdl"
-BIN_NAME = "forum-dl"
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 # Imported by forum-dl at interpreter startup through PYTHONPATH.
 FORUMDL_PATCHES_DIR = Path(__file__).resolve().with_name("forum-dl-patches")
@@ -235,11 +233,12 @@ def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
     if output_format == "warc":
         output_file = output_dir / "forum.warc.gz"
     elif output_format == "jsonl":
-        output_file = output_dir / (".forum.jsonl" if structured else "forum.jsonl")
+        # A probe can return board metadata without posts. Keep the last
+        # complete JSONL file until a replacement thread has been validated.
+        output_file = output_dir / ".forum.jsonl"
+        output_file.unlink(missing_ok=True)
     elif output_format == "maildir":
         output_file = output_dir / "forum"  # maildir is a directory
-    elif output_format in ("mbox", "mh", "mmdf", "babyl"):
-        output_file = output_dir / f"forum.{output_format}"
     else:
         output_file = output_dir / f"forum.{output_format}"
 
@@ -321,9 +320,6 @@ def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
         # A detected board/thread is metadata, not a captured discussion.
         # forum-dl can emit a phpBB board record for ordinary web pages.
         if output_format == "jsonl" and output_file.is_file():
-            output_file.with_name("DiscussionForumPosting.jsonld").unlink(
-                missing_ok=True,
-            )
             has_replies = False
             with output_file.open(encoding="utf-8") as captured:
                 for line in captured:
@@ -348,6 +344,8 @@ def save_forum(url: str, binary: str) -> tuple[bool, str | None, str]:
                 if not saved:
                     return True, "No forum found", ""
                 output_file = saved
+            else:
+                output_file = output_file.replace(output_dir / "forum.jsonl")
 
         # Check if output file was created with content
         if output_file.exists() and output_file.stat().st_size > 0:

@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from html.parser import HTMLParser
 from typing import Any
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 
 def _objects(value):
@@ -223,7 +223,10 @@ def _thread(items, url, parent=None, depth=0):
             node["parentItem"] = {"@id": nodes[target]["@id"]}
             nodes[target].setdefault("comment", []).append(node)
         else:
-            if parent:
+            # A partial thread may contain only the selected reply.
+            if target and target not in nodes and not parent:
+                node["parentItem"] = {"@id": target}
+            elif parent:
                 node["parentItem"] = {"@id": parent}
             roots.append(node)
     return roots
@@ -391,44 +394,69 @@ def _extract(
     post = markup(fields).extract(html, url) if fields and html else {}
     if items:
         post.update({k: v for k, v in items[0].items() if v not in ("", None, [])})
+    # Prefer the permalink to unrelated recommendations of the same type.
+    matched, unkeyed = [], []
     for entry in entries:
-        if entry.get("@type") in (
+        if entry.get("@type") not in (
             "SocialMediaPosting",
             "DiscussionForumPosting",
             "NewsArticle",
             "ImageObject",
             "VideoObject",
         ):
-            if items or entry.get("@type") == "VideoObject" and post.get("articleBody"):
-                if entry.get("interactionStatistic"):
-                    post.setdefault(
-                        "interactionStatistic",
-                        entry["interactionStatistic"],
-                    )
-                if entry.get("comment") and not post.get("comment"):
-                    post["comment"] = entry["comment"]
+            continue
+        main = entry.get("mainEntityOfPage")
+        if isinstance(main, dict):
+            main = main.get("@id") or main.get("url")
+        target = entry.get("url") or main or entry.get("@id")
+        if not target:
+            unkeyed.append(entry)
+        elif isinstance(target, str):
+            try:
+                if urldefrag(urljoin(url, target)).url in (
+                    urldefrag(url).url,
+                    seo.get("@id"),
+                ):
+                    matched.append(entry)
+            except ValueError:
                 continue
-            if not entry.get("author") and not entry.get("comment"):
-                continue
-            for key in (
-                "author",
-                "headline",
-                "commentCount",
-                "comment",
-                "datePublished",
-                "interactionStatistic",
-                "image",
-            ):
-                if entry.get(key) or entry.get(key) == 0:
-                    post[key] = entry[key]
-            post["articleBody"] = (
-                entry.get("articleBody")
-                or entry.get("text")
-                or post.get("articleBody")
-                or entry.get("name")
-                or entry.get("description")
-            )
-            post["datePublished"] = post.get("datePublished") or entry.get("uploadDate")
+    for entry in matched or unkeyed:
+        if items or entry.get("@type") == "VideoObject" and post.get("articleBody"):
+            if entry.get("interactionStatistic"):
+                post.setdefault(
+                    "interactionStatistic",
+                    entry["interactionStatistic"],
+                )
+            if entry.get("comment") and not post.get("comment"):
+                post["comment"] = entry["comment"]
+            continue
+        if (
+            not entry.get("author")
+            and not entry.get("creator")
+            and not entry.get("comment")
+        ):
+            continue
+        for key in (
+            "author",
+            "headline",
+            "commentCount",
+            "comment",
+            "datePublished",
+            "interactionStatistic",
+            "image",
+        ):
+            if entry.get(key) or entry.get(key) == 0:
+                post[key] = entry[key]
+        if entry.get("creator") and not post.get("author"):
+            post["author"] = entry["creator"]
+        post["articleBody"] = (
+            entry.get("articleBody")
+            or entry.get("text")
+            or post.get("articleBody")
+            or entry.get("name")
+            or entry.get("description")
+        )
+        post["datePublished"] = post.get("datePublished") or entry.get("uploadDate")
 
     def meta(key):
         val = seo.get(key)

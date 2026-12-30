@@ -68,3 +68,4 @@ def test_inline_review_reply(tmp_path):
     assert reply["parentItem"]["@id"] == thread["url"]
     assert reply["author"]["name"] == "Builder106"
     assert reply["about"] == thread["about"]
+    assert reply["articleBody"].startswith(reply["about"] + "\n")

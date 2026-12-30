@@ -235,7 +235,8 @@ def test_config_save_wget_false_skips():
 
 
 @pytest.mark.parametrize(
-    "key,enabled", [("WGET_WARC_ENABLED", True), ("WGET_SAVE_WARC", False)]
+    "key,enabled",
+    [("WGET_WARC_ENABLED", True), ("WGET_SAVE_WARC", False)],
 )
 def test_config_save_warc(local_example_url, key, enabled):
     """Test that WGET_WARC_ENABLED=True creates WARC files."""

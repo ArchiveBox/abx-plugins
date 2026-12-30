@@ -2,9 +2,6 @@
   "name": "recipes",
   "title": "Recipes",
   "description": "Extract ingredients, cooking times and instructions from saved pages with recipe-scrapers.",
-  "required_plugins": [
-    "dom"
-  ],
   "hooks": {"recipes": {"run": "all"}},
   "output_mimetypes": [
     "application/ld+json",

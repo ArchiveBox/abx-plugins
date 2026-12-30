@@ -102,6 +102,7 @@ function visibleComments(provider, article) {
     const votes = Number(field(".gsc-upvote-button")?.textContent);
     if (votes) item.upvoteCount = votes;
     for (const button of row.querySelectorAll("button[reaction-count]")) {
+      if (button.closest(selector) !== row) continue;
       const count = Number(button.getAttribute("reaction-count"));
       if (count)
         (item.interactionStatistic ??= []).push({

@@ -65,7 +65,7 @@ async function dumpDom(url, timeoutMs) {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("DOM extraction started");
+    console.error("DOM extraction started");
 
     // Get the full DOM content
     const domContent = await page.evaluate(() => {

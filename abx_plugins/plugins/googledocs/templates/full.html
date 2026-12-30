@@ -533,7 +533,7 @@
               note.textContent =
                 (item.sheet_name || "Single-sheet export") +
                 (rows.length >= 201 || truncated
-                  ? " · Showing the first 200 rows"
+                  ? ` · Showing the first ${Math.max(0, rows.length - 1)} rows`
                   : "") +
                 (rows.some((row) => row.length > 30)
                   ? " · First 30 columns"

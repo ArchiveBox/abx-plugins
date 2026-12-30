@@ -5,6 +5,9 @@
   "category": "utilities",
   "display_order": 1090,
   "x-auto-run": false,
+  "search_operators": {
+    "peer": {"icon": "globe", "description": "Search a connected peer"}
+  },
   "properties": {
     "PEERS_ENABLED": {"type": "boolean", "default": true},
     "PEERS_NAME": {"type":"string","default":"","hidden":true},

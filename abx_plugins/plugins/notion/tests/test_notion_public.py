@@ -230,7 +230,7 @@ def test_product_page_returns_noresults(tmp_path, ensure_chrome_test_prereqs):
         assert not (chrome.parent / "notion").exists()
 
 
-def test_login_page_fails_without_waiting_for_capture_timeout(
+def test_login_page_returns_noresults_without_waiting_for_capture_timeout(
     tmp_path,
     ensure_chrome_test_prereqs,
 ):
@@ -281,12 +281,12 @@ const utils = require(process.argv[1]);
             text=True,
             timeout=10,
         )
-        assert result.returncode == 1, result.stderr
+        code, status, output = {
+            "login": (0, "noresults", "Notion page requires login"),
+            "missing": (1, "failed", "Notion page not found"),
+        }[login.stdout.strip()]
+        assert result.returncode == code, result.stderr
         record = parse_jsonl_output(result.stdout)
-        assert record and record["status"] == "failed", result.stdout
-        expected = {
-            "login": "Notion page requires login",
-            "missing": "Notion page not found",
-        }
-        assert record["output_str"] == expected[login.stdout.strip()], result.stdout
+        assert record and record["status"] == status, result.stdout
+        assert record["output_str"] == output, result.stdout
         assert not (chrome.parent / "notion").exists()

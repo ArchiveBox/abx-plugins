@@ -122,7 +122,7 @@ async function main() {
     if (resolved.login) {
       console.error("Persona must be logged in to icloud.com");
       return emitArchiveResultRecord(
-        "skipped",
+        "noresults",
         "Persona must be logged in to icloud.com",
       );
     }

@@ -24,9 +24,7 @@ def template_context(slot, context):
     outputs = [
         item["path"]
         for item in context["archiveresults"]
-        if item.get("output_group") != "metadata"
-        and item["path"] not in sources
-        and item["path"] not in context.get("thread_outputs", ())
+        if item.get("output_group") != "metadata" and item["path"] not in sources
     ]
     if not outputs:
         return {}

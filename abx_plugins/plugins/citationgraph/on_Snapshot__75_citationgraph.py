@@ -274,6 +274,10 @@ def resolve_references(works, deadline, include_references):
     authors = paper.setdefault("reference_authors", {})
 
     def remember(work):
+        # Compact references still identify the same paper when the response
+        # includes both its OpenAlex ID and DOI.
+        if work.get("id") and work.get("doi"):
+            paper.setdefault("reference_aliases", {})[work["id"]] = work["doi"]
         byline = byline_for(work)
         if title := work.get("title"):
             if key := work.get("id"):
@@ -397,6 +401,7 @@ def paper_graph(works, url, primary):
     # A reference may use OpenAlex while Crossref identifies the same work by DOI.
     # Only collapse aliases explicitly supplied by the provider.
     aliases = {w["id"]: w["doi"] for w in works if w.get("id") and w.get("doi")}
+    aliases.update(works[0].get("reference_aliases", {}))
     graph = {}
 
     def article(key):

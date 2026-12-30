@@ -29,7 +29,7 @@ def test_localai_health_uses_service_target(tmp_path):
                 "port": port["published"],
                 "http": True,
                 "url": f"{base}:{port['published']}",
-            }
+            },
         ],
         base,
         output,

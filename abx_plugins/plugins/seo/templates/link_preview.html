@@ -1,4 +1,4 @@
-function linkPreview(preview, title, image, description, author, published) {
+function linkPreview(preview, title, image, description) {
     preview.className = 'link-preview';
     const copy = document.createElement('div');
     copy.className = 'link-copy';
@@ -10,14 +10,6 @@ function linkPreview(preview, title, image, description, author, published) {
     };
     if (title) add('h2', title);
     if (description) add('p', description);
-    if (author) add('span', author);
-    if (published) {
-        // Format the publisher's day without shifting it into the reader's time zone.
-        const day = new Date(published).toLocaleDateString(undefined, {
-            month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC'
-        });
-        add('time', day).dateTime = published;
-    }
     if (image) {
         image.addEventListener('error', () => image.remove(), {once: true});
         preview.append(image);

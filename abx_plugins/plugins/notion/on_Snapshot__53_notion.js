@@ -148,7 +148,7 @@ async function main() {
       );
       const state = await ready.jsonValue();
       await ready.dispose();
-      if (state === "login") throw new Error("Notion page requires login");
+      if (state === "login") return emitArchiveResultRecord("noresults", "Notion page requires login");
       if (state === "missing") throw new Error("Notion page not found");
       if (state === "redirect")
         return emitArchiveResultRecord("noresults", "Notion redirects to an external site");

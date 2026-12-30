@@ -27,7 +27,6 @@ import html
 import json
 import os
 import re
-import shutil
 import subprocess
 import tempfile
 import time
@@ -69,10 +68,6 @@ METADATA_FILE = "article.json"
 
 def link_archived_images(content: str, url: str, output_dir: Path) -> str:
     images_dir = output_dir / "images"
-    if images_dir.is_symlink() or images_dir.is_file():
-        images_dir.unlink()
-    elif images_dir.is_dir():
-        shutil.rmtree(images_dir)
 
     # Repeated image URLs in this document share one validated alias. Keep
     # this local to the render so no filesystem decisions survive a capture.
@@ -171,7 +166,11 @@ def link_archived_images(content: str, url: str, output_dir: Path) -> str:
                     link = images_dir / relative
                     try:
                         link.parent.mkdir(parents=True, exist_ok=True)
-                        target = os.path.relpath(resolved, link.parent)
+                        # Links will be served from the final directory.
+                        target = os.path.relpath(
+                            resolved,
+                            OUTPUT_DIR / link.parent.relative_to(output_dir),
+                        )
                         try:
                             link.symlink_to(target)
                         except FileExistsError:
@@ -469,21 +468,42 @@ def extract_readability(url: str, binary: str) -> tuple[str, str]:
             source_html,
             url,
         )
-        html_content = render_readability_document(
-            html_content,
-            result_json,
-            url,
-            output_dir,
-        )
-        write_text_atomic(output_dir / OUTPUT_FILE, html_content)
-        write_text_atomic(output_dir / TEXT_FILE, text_content)
-        write_text_atomic(output_dir / METADATA_FILE, json.dumps(result_json, indent=2))
         from abx_plugins.plugins.jsonld import article_document
 
-        write_text_atomic(
-            output_dir / "Article.jsonld",
-            json.dumps(article_document(url, result_json), ensure_ascii=False),
-        )
+        # Keep links from the last successful capture intact while rendering.
+        with tempfile.TemporaryDirectory(dir=output_dir) as temporary:
+            staging = Path(temporary)
+            html_content = render_readability_document(
+                html_content,
+                result_json,
+                url,
+                staging,
+            )
+            write_text_atomic(staging / OUTPUT_FILE, html_content)
+            write_text_atomic(staging / TEXT_FILE, text_content)
+            write_text_atomic(
+                staging / METADATA_FILE,
+                json.dumps(result_json, indent=2),
+            )
+            write_text_atomic(
+                staging / "Article.jsonld",
+                json.dumps(article_document(url, result_json), ensure_ascii=False),
+            )
+            images = output_dir / "images"
+            previous = staging / "previous"
+            if images.exists() or images.is_symlink():
+                images.rename(previous)
+            try:
+                if (staging / "images").exists():
+                    (staging / "images").rename(images)
+                for name in (TEXT_FILE, METADATA_FILE, "Article.jsonld", OUTPUT_FILE):
+                    (staging / name).replace(output_dir / name)
+            except OSError:
+                if images.exists():
+                    images.rename(staging / "images")
+                if previous.exists() or previous.is_symlink():
+                    previous.rename(images)
+                raise
         print(
             f"[readability] phase=outputs-saved elapsed_ms={(time.monotonic() - started_at) * 1000:.0f}",
             file=sys.stderr,
@@ -518,7 +538,7 @@ def main(url: str):
         binary = config.READABILITY_BINARY
 
         # Run extraction
-        print("Readability extraction started", flush=True)
+        print("Readability extraction started", file=sys.stderr, flush=True)
         status, output = extract_readability(url, binary)
         if status == "failed":
             print(f"ERROR: {output}", file=sys.stderr)

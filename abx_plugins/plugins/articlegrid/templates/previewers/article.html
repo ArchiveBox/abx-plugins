@@ -7,6 +7,10 @@
 html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh;min-height:0;border:0;background:#fff}
 </style></head><body>
 <header><h1>{{ plugin_icon }} {{ reader_title }}</h1><nav aria-label="Output actions"><a id="files" title="View all files" aria-label="View all files">📁<span class="label">View all files</span></a><a id="download" download title="Download" aria-label="Download">⤓<span class="label">Download</span></a><a id="raw" title="View raw" aria-label="View raw">&lt;/&gt;<span class="label">View raw</span></a></nav></header>
+{% if STATIC_EXPORT %}
+{% load core_tags %}
+<template id="document-header">{% plugin_ui "snapshot_header" %}</template>
+{% endif %}
 <iframe id="reader" class="reader" title="{{ reader_title }} reader view" name="preview" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
 <script>
 (() => {
@@ -50,7 +54,10 @@ html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh
     // Preserve the saved box ratio when max-width shrinks a large image.
     const width=img.style.width,height=img.style.height;
     if(img.tagName==='IMG'&&/^\d+(?:\.\d+)?px$/.test(width)&&/^\d+(?:\.\d+)?px$/.test(height)&&parseFloat(width)>0&&parseFloat(height)>0){img.style.aspectRatio=parseFloat(width)+' / '+parseFloat(height);img.style.height='auto'}
-  }const style=doc.createElement('style');style.textContent="*{box-sizing:border-box}html,body{height:auto;min-height:0}html{background:#fff}body{display:flow-root;height:fit-content;width:100%;max-width:76ch;margin:0 auto;padding:32px 24px;color:#292724;background:#fff;font:18px/1.68 Georgia,'Times New Roman',serif;overflow-wrap:anywhere}body>main{width:100%;min-height:0;margin:0;padding:0;background:transparent}body>main>article{width:100%;margin:0;font:inherit}body img,body img:not([width]):not([height]){display:inline-block;vertical-align:middle;margin:0 !important;max-width:100%;max-height:none;object-fit:contain}body img[hidden]{display:none!important}body img:not([height]){height:auto}body img:not([width]){width:auto}video{max-width:100%;height:auto}svg{max-width:100%}svg:not([height]){height:auto}pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}table{width:100%;max-width:100%;table-layout:fixed;overflow-wrap:anywhere;overflow:visible}@media(max-width:600px){body{max-width:none;padding:20px 16px;line-height:1.65}}";doc.head.append(style);if(new URLSearchParams(location.search).get('titlebar')==='0')doc.body.style.paddingTop='4px'
+  }
+  // The saved reader can wrap the publisher's own <main>. The body already
+  // provides the page margins, so neither main should add a second inset.
+  const style=doc.createElement('style');style.textContent=`{% include "core/reader_layout.css.html" %}`;doc.head.append(style);if(new URLSearchParams(location.search).get('titlebar')==='0')doc.body.style.paddingTop='4px'
   // Failed remote images can reserve an entire screen above the text.
   for (const image of doc.images) {
     if (image.complete && !image.naturalWidth) image.hidden = true;
@@ -66,6 +73,18 @@ html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh
   resizeArticle();
   });
   {% if STATIC_EXPORT %}
+  // Exported cards and the full preview share one generated file. Keep
+  // the header out of thumbnails and move it into the reader when accessible.
+  const header = document.getElementById('document-header');
+  if (new URLSearchParams(location.search).get('titlebar') !== '0') {
+    reader.addEventListener('load', () => {
+      const doc = reader.contentDocument;
+      if (doc?.body) {
+        for (const image of header.content.querySelectorAll('img')) image.src = new URL(image.getAttribute('src'), location.href);
+        doc.body.prepend(header.content);
+      } else reader.before(header.content);
+    }, {once: true});
+  }
   // Sibling files have opaque origins. Keep the sandbox and give the reader
   // access to the saved text so its usual typography and sizing still apply.
   if (output.protocol === 'file:') {
@@ -78,6 +97,28 @@ html,body{height:auto;min-height:0}.reader{display:block;width:100%;height:100vh
     return;
   }
   {% endif %}
+  // The inner document scrolls independently in a single-origin sandbox.
+  // Ask for the header there, and leave clipped thumbnails free of metadata.
+  output.searchParams.set('previewer', 'article');
+  {% if request.archivebox_config.SHOULD_NEUTER_RISKY_REPLAY %}
+  // The reader stays opaque. Its response only permits ArchiveBox's
+  // height reporter, so the parent never needs access to the archived DOM.
+  if (window.name === 'file-preview') {
+    reader.setAttribute('sandbox', 'allow-scripts');
+    output.searchParams.set('titlebar', '0');
+    window.addEventListener('message', event => {
+      if (event.source !== reader.contentWindow || event.origin !== 'null' ||
+          event.data?.type !== 'archivebox-preview-height') return;
+      const height = event.data.height;
+      if (!Number.isSafeInteger(height) || height <= 0) return;
+      reader.style.height = height + 'px';
+      parent.postMessage({type: 'archivebox-preview-height', height}, location.origin);
+    });
+  }
+  {% endif %}
+  if (window.name !== 'file-preview' && new URLSearchParams(location.search).get('titlebar') === '0') {
+    output.searchParams.set('_abx_thumbnail', '1');
+  }
   reader.src=output.href;
 })();
 </script></body></html>

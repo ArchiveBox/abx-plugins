@@ -28,6 +28,9 @@
   .grow, .identity, .identity > div:last-child { flex: 1; min-width: 0 }
   main { margin: auto; max-width: 1320px; padding: 29px 28px 52px }
   .heading { justify-content: space-between; margin-bottom: 24px }
+  .beta { padding: 4px 8px; border-radius: 6px; color: white; font-size: 11px; line-height: 1; letter-spacing: .09em;
+    background: linear-gradient(115deg, var(--accent), #b52b66 55%, #7044a5);
+    box-shadow: inset 0 1px 0 #ffffff40, 0 2px 4px #92254d26 }
   .heading p { font-size: 14px; margin-top: 3px }
   .heading button { min-height: 39px; font-size: 14px }
   .layout { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 22px; align-items: start }

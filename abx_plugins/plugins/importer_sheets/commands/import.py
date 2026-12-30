@@ -55,7 +55,7 @@ def main(request):
     for row_number, row in enumerate(reader, start=2):
         cell = row.get(column) or ""
         for match in re.finditer(r'https?://[^\s<>"]+', cell):
-            url = fix_url_from_markdown(match[0], preceding_text=cell[:match.start()])
+            url = fix_url_from_markdown(match[0], preceding_text=cell[: match.start()])
             records.append(
                 {
                     "id": item_id([row, url]),
