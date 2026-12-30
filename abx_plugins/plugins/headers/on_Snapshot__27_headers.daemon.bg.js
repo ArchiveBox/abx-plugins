@@ -35,10 +35,8 @@ ensureNodeModuleResolution(module);
 const {
   connectToPage,
   findExtensionMetadataByName,
-  resolvePuppeteerModule,
   waitForNavigationComplete,
 } = require("../chrome/chrome_utils.js");
-const puppeteer = resolvePuppeteerModule();
 
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
@@ -175,7 +173,6 @@ async function setupListener() {
     networkEnabled: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
-    puppeteer,
   });
   const { cdpSession } = connection;
 

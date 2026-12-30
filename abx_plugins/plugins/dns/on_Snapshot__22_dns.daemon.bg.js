@@ -35,10 +35,8 @@ ensureNodeModuleResolution(module);
 // Import chrome-specific utilities from chrome_utils.js
 const {
   connectToPage,
-  resolvePuppeteerModule,
   waitForNavigationComplete,
 } = require("../chrome/chrome_utils.js");
-const puppeteer = resolvePuppeteerModule();
 
 const PLUGIN_DIR = path.basename(__dirname);
 const hookConfig = loadConfig();
@@ -168,7 +166,6 @@ async function setupListener(targetUrl) {
     networkEnabled: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
-    puppeteer,
   });
 
   // Listen for request events to track URLs

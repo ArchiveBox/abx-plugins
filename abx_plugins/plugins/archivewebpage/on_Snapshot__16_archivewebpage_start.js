@@ -38,7 +38,6 @@ const {
 ensureNodeModuleResolution(module);
 
 const chromeUtils = require("../chrome/chrome_utils.js");
-const puppeteer = chromeUtils.resolvePuppeteerModule();
 const {
   resolveAwpExtension,
   getChromeTabIdForPage,
@@ -340,7 +339,6 @@ async function main() {
       chromeSessionDir,
       timeoutMs: overallTimeoutMs,
       requireTargetId: true,
-      puppeteer,
     });
     browser = connection.browser;
     const page = connection.page;

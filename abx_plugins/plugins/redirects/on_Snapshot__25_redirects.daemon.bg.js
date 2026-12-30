@@ -35,10 +35,8 @@ ensureNodeModuleResolution(module);
 // Import chrome-specific utilities from chrome_utils.js
 const {
   connectToPage,
-  resolvePuppeteerModule,
   waitForNavigationComplete,
 } = require("../chrome/chrome_utils.js");
-const puppeteer = resolvePuppeteerModule();
 
 const PLUGIN_NAME = "redirects";
 const PLUGIN_DIR = path.basename(__dirname);
@@ -117,7 +115,6 @@ async function setupRedirectListener() {
     captureResponseBodies: false,
     chromeSessionDir: CHROME_SESSION_DIR,
     timeoutMs: timeout,
-    puppeteer,
   });
   const { page } = connection;
   let pendingNavigation = null;

@@ -22,7 +22,6 @@ const {
 ensureNodeModuleResolution(module);
 
 const chromeUtils = require("../chrome/chrome_utils.js");
-const puppeteer = chromeUtils.resolvePuppeteerModule();
 const {
   openAwpHelperTab,
   resolveChromeDirs,
@@ -323,7 +322,6 @@ async function main() {
       chromeSessionDir,
       timeoutMs,
       requireTargetId: true,
-      puppeteer,
     });
     browser = connection.browser;
     const connectedTargetId = chromeUtils.getTargetIdFromPage(connection.page);
