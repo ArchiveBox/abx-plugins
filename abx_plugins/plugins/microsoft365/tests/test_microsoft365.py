@@ -17,7 +17,7 @@ HOOK = Path(__file__).resolve().parents[1] / "on_Snapshot__53_microsoft365.js"
 
 
 def test_public_word_original(tmp_path, ensure_chrome_test_prereqs):
-    assert HOOK.is_file(), "Microsoft365 hook is missing"
+    assert HOOK.is_file(), "Microsoft 365 hook is missing"
     with chrome_session(tmp_path, test_url=URL, timeout=60) as (_, _, chrome, env):
         result = subprocess.run(
             [str(HOOK), f"--url={URL}"],
@@ -76,7 +76,7 @@ def test_sharepoint_document_login_prerequisite(tmp_path, ensure_chrome_test_pre
         )
         assert result.returncode == 0, result.stderr
         record = parse_jsonl_output(result.stdout)
-        assert record and record["status"] == "skipped", result.stdout
+        assert record and record["status"] == "noresults", result.stdout
         assert record["output_str"] == "Persona must be logged in to microsoft.com"
         assert not (chrome.parent / "microsoft365").exists()
 

@@ -22,6 +22,7 @@ const {
 } = require("../base/utils.js");
 const {
   connectToPage,
+  readNavigatedUrls,
   copyBrowserDownload,
   downloadBrowserResource,
 } = require("../chrome/chrome_utils.js");
@@ -42,8 +43,12 @@ async function main() {
   if (!url) throw new Error("Missing --url");
   if (!getEnvBool("GOOGLEDOCS_ENABLED", true))
     return emitArchiveResultRecord("skipped", "GOOGLEDOCS_ENABLED=False");
-  const source = new URL(url);
-  const originalDoc = parseDocumentUrl(url);
+  const snapshotDir = path.resolve(config.SNAP_DIR || ".");
+  // Only a completed redirect for this input can supply the missing share ID.
+  const navigation = readNavigatedUrls(path.join(snapshotDir, "chrome"));
+  const destination = navigation?.[0] === url ? navigation[1] : url;
+  const originalDoc = parseDocumentUrl(url) || parseDocumentUrl(destination);
+  const source = new URL(parseDocumentUrl(url) ? url : destination);
   const driveLink =
     source.protocol === "https:" &&
     source.host === "drive.google.com" &&
@@ -53,7 +58,6 @@ async function main() {
       "noresults",
       "Not a supported Google document URL"
     );
-  const snapshotDir = path.resolve(config.SNAP_DIR || ".");
   const timeoutMs = getEnvInt("GOOGLEDOCS_TIMEOUT", 120) * 1000;
   const deadline = Date.now() + timeoutMs;
   traceStage("connect:start");

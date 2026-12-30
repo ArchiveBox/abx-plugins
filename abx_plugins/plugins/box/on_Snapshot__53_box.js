@@ -71,7 +71,7 @@ async function main() {
     ) {
       console.error("Persona must be logged in to box.com");
       return emitArchiveResultRecord(
-        "skipped",
+        "noresults",
         "Persona must be logged in to box.com",
       );
     }
@@ -170,7 +170,6 @@ async function main() {
       requireZip: folder,
       timeoutMs: remaining(),
     });
-    emitArchiveResultRecord("succeeded", "box/downloads.json");
   } finally {
     if (page !== sourcePage)
       await closeExportPage({
@@ -183,6 +182,7 @@ async function main() {
       });
     await browser.disconnect();
   }
+  emitArchiveResultRecord("succeeded", "box/downloads.json");
 }
 main().catch((error) => {
   console.error(error.stack || error.message);

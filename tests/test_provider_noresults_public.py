@@ -25,7 +25,7 @@ from tests.test_provider_noresults import (
 # Provider hooks own these messages. The URL rules only decide whether to run.
 NORESULTS = {
     "onedrive": "Not a shared OneDrive item",
-    "microsoft365": "Not a Microsoft365 document URL",
+    "microsoft365": "Not a Microsoft 365 document URL",
     "notion": "Not a Notion document page",
     "figma": "Not a Figma document",
     "tldraw": "Not a tldraw board",

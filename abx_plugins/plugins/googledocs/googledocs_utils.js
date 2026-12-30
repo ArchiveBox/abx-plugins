@@ -114,23 +114,30 @@ async function findSavedResponses(snapshotDir, urls) {
     input: fs.createReadStream(index),
     crlfDelay: Infinity,
   });
-  for await (const line of lines) {
-    try {
-      const entry = JSON.parse(line);
-      const requestUrl = normalizeUrl(entry.requestUrl || entry.url);
-      if (
-        entry.method !== "GET" ||
-        (entry.requestMethod || entry.method) !== "GET" ||
-        entry.status !== 200 ||
-        !wanted.has(requestUrl)
-      )
-        continue;
-      const file = fs.realpathSync(path.resolve(root, entry.path));
-      if (!file.startsWith(`${fs.realpathSync(root)}${path.sep}`)) continue;
-      found.set(requestUrl, { ...entry, file });
-    } catch {
-      /* An optional artifact may be incomplete while its hook runs. */
+  try {
+    for await (const line of lines) {
+      try {
+        const entry = JSON.parse(line);
+        const requestUrl = normalizeUrl(entry.requestUrl || entry.url);
+        if (
+          entry.method !== "GET" ||
+          (entry.requestMethod || entry.method) !== "GET" ||
+          entry.status !== 200 ||
+          !wanted.has(requestUrl)
+        )
+          continue;
+        const file = fs.realpathSync(path.resolve(root, entry.path));
+        if (!file.startsWith(`${fs.realpathSync(root)}${path.sep}`)) continue;
+        found.set(requestUrl, { ...entry, file });
+      } catch {
+        /* An optional artifact may be incomplete while its hook runs. */
+      }
     }
+  } catch {
+    // The optional index can disappear or become unreadable mid-stream.
+    // Verified exports remain usable. The rest use normal provider downloads.
+  } finally {
+    lines.close();
   }
   return found;
 }
