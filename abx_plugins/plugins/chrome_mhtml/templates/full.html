@@ -258,8 +258,12 @@
       } catch {}
       return fonts
     }
-    function renderMhtmlToHtml(rawMhtml, sourceUrl, savedFonts) {
-      const decodedParts = parseMhtmlParts(rawMhtml).parts.map(decodeMhtmlPart)
+    function renderMhtmlToHtml(rawMhtml, rawUrl, savedFonts) {
+      const { headers, parts } = parseMhtmlParts(rawMhtml)
+      // The archive URL identifies the file. Chrome records the original page
+      // separately, so child frames can precede it in the multipart stream.
+      const sourceUrl = headers["snapshot-content-location"] || rawUrl
+      const decodedParts = parts.map(decodeMhtmlPart)
       const rootPart = findRootHtmlPart(decodedParts, sourceUrl)
       const baseUrl = rootPart.location || sourceUrl
       const resources = new Map(savedFonts)

@@ -20,10 +20,14 @@ const {
   emitArchiveResultRecord,
   emitProcessReady,
 } = require("../base/utils.js");
-ensureNodeModuleResolution(module);
-
 // A new browser must not inherit a previous session's saved persona identity.
 const hookConfig = loadConfig(null, { hydrateUserAgent: false });
+if (!hookConfig.CHROME_ENABLED) {
+  emitArchiveResultRecord("skipped", "CHROME_ENABLED=False");
+  process.exit(0);
+}
+ensureNodeModuleResolution(module);
+
 const CHROME_ISOLATION =
   String(hookConfig.CHROME_ISOLATION || "crawl").toLowerCase() === "snapshot"
     ? "snapshot"
@@ -90,7 +94,7 @@ async function cleanup() {
   if (cleanupPromise) {
     return cleanupPromise;
   }
-  if (launchInProgress && !chromeCdpUrl) {
+  if (launchInProgress && (!chromeCdpUrl || !chromeProcessIsLocal)) {
     cleanupRequestedDuringLaunch = true;
     if (!chromeProcessIsLocal) {
       console.error(
@@ -171,7 +175,7 @@ async function main() {
       // executor that this daemon is ready before all browser setup completes.
       onSpawn: (spawnedSession) => recordLaunch(spawnedSession.pid),
       onCdpReady: (readySession) =>
-        recordCdpSession(readySession, !keepAlive),
+        recordCdpSession(readySession, !cdpUrlOverride && !keepAlive),
     });
     launchInProgress = false;
 

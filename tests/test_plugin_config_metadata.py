@@ -737,14 +737,14 @@ def test_opencode_provider_schema_reaches_only_declared_hook_consumers() -> None
         assert all(config[key] == provider_keys[key] for key in expected), plugin
 
 
-def test_chrome_accepts_system_chromium_and_pins_puppeteer_download() -> None:
+def test_chrome_accepts_system_chromium_and_installs_stable_chrome() -> None:
     binaries = get_hydrated_required_binaries(PLUGINS_ROOT / "chrome", env={})
     chrome = next(item for item in binaries if item["name"] == "chromium")
     assert chrome["binproviders"] == "env,puppeteer"
     # Accept the browser shipped in ArchiveBox 0.9.77 as well as Debian stable.
     assert chrome["min_version"] == "156.0.0" and not chrome.get("max_version")
     assert chrome["overrides"]["puppeteer"]["install_args"] == [
-        "chrome@156",
+        "chrome@stable",
         "--install-deps",
     ]
 

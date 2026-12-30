@@ -97,7 +97,7 @@
       "overrides": {
         "puppeteer": {
           "install_args": [
-            "chrome@156",
+            "chrome@stable",
             "--install-deps"
           ]
         },
@@ -168,16 +168,6 @@
       "type": "boolean",
       "default": true,
       "description": "Run Chrome in headless mode"
-    },
-    "PERSONAS_DIR": {
-      "type": "string",
-      "default": "",
-      "description": "Shared Chrome/browser personas root"
-    },
-    "ACTIVE_PERSONA": {
-      "type": "string",
-      "default": "Default",
-      "description": "Active browser persona name"
     },
     "CHROME_SANDBOX": {
       "type": "boolean",

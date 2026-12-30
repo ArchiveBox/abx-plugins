@@ -64,8 +64,9 @@ def assert_unconfigured_hook(hook, tmp_path):
         text=True,
         timeout=10,
     )
-    assert result.returncode == 10, result.stderr
-    assert result.stdout == ""
+    assert result.returncode == 0, result.stderr
+    record = json.loads(result.stdout)
+    assert record["type"] == "ArchiveResult" and record["status"] == "skipped"
     assert result.stderr == ""
     assert not list(tmp_path.iterdir())
 
@@ -141,7 +142,7 @@ const {connectToPage} = require(process.argv[1]);
             env=env,
             timeout=180,
         )
-        assert code == {"succeeded": 0, "failed": 1, "skipped": 10}[expected_status], (
+        assert code == {"succeeded": 0, "failed": 1, "skipped": 0}[expected_status], (
             stderr + stdout
         )
         records = parse_jsonl_records(stdout)
