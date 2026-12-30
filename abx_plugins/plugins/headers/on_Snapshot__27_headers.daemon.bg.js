@@ -27,6 +27,7 @@ const {
   parseArgs,
   emitArchiveResultRecord,
   emitProcessReady,
+  writeFileAtomic,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -157,7 +158,7 @@ function writeHeadersFile(navigationState = null, forceRewrite = false) {
   // A remote mount can forget an empty prefix between readiness and capture.
   // Recreate only the plugin directory, never a deleted snapshot.
   if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR);
-  fs.writeFileSync(outputPath, JSON.stringify(record, null, 2));
+  writeFileAtomic(outputPath, JSON.stringify(record, null, 2));
   const wasWritten = headersWritten;
   headersWritten = true;
   const headerCount = Object.keys(responseHeadersWithStatus).length;
@@ -170,9 +171,6 @@ function writeHeadersFile(navigationState = null, forceRewrite = false) {
 async function setupListener() {
   const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
   const timeout = getEnvInt("HEADERS_TIMEOUT", getEnvInt("TIMEOUT", 30)) * 1000;
-  try {
-    fs.unlinkSync(outputPath);
-  } catch (error) {}
   const connection = await connectToPage({
     networkEnabled: false,
     chromeSessionDir: CHROME_SESSION_DIR,
@@ -247,7 +245,6 @@ async function setupListener() {
 
   // Create the output file only after listeners are attached so callers can
   // use its existence as a readiness signal before triggering navigation.
-  // Removing the previous headers may have removed the last object here.
   if (!fs.existsSync(OUTPUT_DIR)) fs.mkdirSync(OUTPUT_DIR);
   fs.closeSync(fs.openSync(outputPath, "a"));
 

@@ -48,7 +48,7 @@ let lastProgressLine = "";
 function emitProgress(line) {
   if (line && line !== lastProgressLine) {
     lastProgressLine = line;
-    console.log(line);
+    console.error(line);
   }
 }
 
@@ -204,6 +204,14 @@ async function main() {
     ensureNodeModuleResolution(module);
     const { connectToPage } = require("../chrome/chrome_utils.js");
 
+    if (hookConfig.CHROME_ISOLATION === "snapshot") {
+      const { configure2Captcha } = require("./twocaptcha_internal.js");
+      const result = await configure2Captcha(CHROME_SESSION_DIR);
+      if (!result.verified) {
+        await finish("configuration", result.error || "2Captcha extension unavailable");
+        return;
+      }
+    }
     const connection = await connectToPage({
       networkEnabled: false,
       chromeSessionDir: CHROME_SESSION_DIR,

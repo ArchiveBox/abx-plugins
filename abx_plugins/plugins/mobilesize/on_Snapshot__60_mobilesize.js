@@ -145,12 +145,12 @@ async function main() {
         await step(() => page.evaluate(({x, y}) => window.scrollTo({left:x, top:y, behavior:"instant"}), original), deadline);
       }
     }
-    emitArchiveResultRecord("succeeded", `resized to ${width}x${height}, restored desktop viewport`);
   } finally {
     console.error(`[mobilesize] disconnecting (${Date.now() - startedAt}ms)`);
     await browser.disconnect();
     console.error(`[mobilesize] disconnected (${Date.now() - startedAt}ms)`);
   }
+  emitArchiveResultRecord("succeeded", `resized to ${width}x${height}, restored desktop viewport`);
 }
 
 main().catch(error => {

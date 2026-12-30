@@ -16,7 +16,7 @@ import pytest
 from abx_plugins.plugins.base.testing import (
     get_hook_script,
     get_plugin_dir,
-    start_process_and_wait_for_file,
+    start_process_and_wait_for_ready,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_NAVIGATE_HOOK,
@@ -29,15 +29,6 @@ pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 # Get the path to the redirects hook
 PLUGIN_DIR = get_plugin_dir(__file__)
 REDIRECTS_HOOK = get_hook_script(PLUGIN_DIR, "on_Snapshot__*_redirects.*")
-
-
-def prenav_is_ready(path: Path) -> bool:
-    if not path.is_file():
-        return False
-    try:
-        return json.loads(path.read_text()).get("status") == "ready"
-    except json.JSONDecodeError:
-        return False
 
 
 class TestRedirectsPlugin:
@@ -79,17 +70,14 @@ class TestRedirectsWithChrome:
                 # Use the environment from chrome_session (already has CHROME_HEADLESS=true)
 
                 # Run redirects hook with the active Chrome session (background hook)
-                marker_path = Path(env["SNAP_DIR"]) / "redirects" / "prenav.json"
-                result = start_process_and_wait_for_file(
+                result = start_process_and_wait_for_ready(
                     [
                         str(REDIRECTS_HOOK),
                         f"--url={test_url}",
                         f"--snapshot-id={snapshot_id}",
                     ],
-                    marker_path,
                     cwd=snapshot_chrome_dir,
                     env=env,
-                    ready=prenav_is_ready,
                 )
 
                 nav_result = subprocess.run(
@@ -165,10 +153,10 @@ class TestRedirectsWithChrome:
         except RuntimeError:
             raise
 
-    def test_redirects_hook_publishes_prenav_ready_marker(self, chrome_test_urls):
-        """Redirects hook should publish a pre-navigation ready marker."""
+    def test_redirects_hook_signals_ready_before_navigation(self, chrome_test_urls):
+        """Navigation can start immediately after the Process readiness signal."""
         test_url = chrome_test_urls["redirect_url"]
-        snapshot_id = "test-redirects-prenav-ready"
+        snapshot_id = "test-redirects-ready"
 
         with chrome_session(
             self.temp_dir,
@@ -178,25 +166,17 @@ class TestRedirectsWithChrome:
             navigate=False,
             timeout=30,
         ) as (_chrome_process, _chrome_pid, snapshot_chrome_dir, env):
-            marker_path = Path(env["SNAP_DIR"]) / "redirects" / "prenav.json"
-            result = start_process_and_wait_for_file(
+            result = start_process_and_wait_for_ready(
                 [
                     str(REDIRECTS_HOOK),
                     f"--url={test_url}",
                     f"--snapshot-id={snapshot_id}",
                 ],
-                marker_path,
                 cwd=snapshot_chrome_dir,
                 env=env,
-                ready=prenav_is_ready,
             )
 
-            assert marker_path.exists(), f"Missing prenav marker: {marker_path}"
-            marker = json.loads(marker_path.read_text())
-            assert marker["phase"] == "pre_navigation"
-            assert marker["status"] == "ready"
-            assert marker["plugin"] == "redirects"
-            assert marker["url"] == test_url
+            assert result.poll() is None
 
             nav_result = subprocess.run(
                 [
@@ -224,7 +204,7 @@ class TestRedirectsWithChrome:
         string with the snapshot URL as typed flagged every IRI as a redirect.
         """
         httpserver.expect_request(path.split("?")[0]).respond_with_data(
-            "<html><body>no redirect here</body></html>",
+            "<html><body><script>if (false) window.location = '/unused';</script>no redirect here</body></html>",
             content_type="text/html; charset=utf-8",
         )
         # A bare origin with no path is the other URL Chrome rewrites.
@@ -236,7 +216,7 @@ class TestRedirectsWithChrome:
         if path == "/plain":
             httpserver.clear()
             httpserver.expect_request("/").respond_with_data(
-                "<html><body>no redirect here</body></html>",
+                "<html><body><script>if (false) window.location = '/unused';</script>no redirect here</body></html>",
                 content_type="text/html; charset=utf-8",
             )
         snapshot_id = "test-redirects-unredirected"
@@ -249,17 +229,14 @@ class TestRedirectsWithChrome:
             navigate=False,
             timeout=30,
         ) as (_chrome_process, _chrome_pid, snapshot_chrome_dir, env):
-            marker_path = Path(env["SNAP_DIR"]) / "redirects" / "prenav.json"
-            result = start_process_and_wait_for_file(
+            result = start_process_and_wait_for_ready(
                 [
                     str(REDIRECTS_HOOK),
                     f"--url={test_url}",
                     f"--snapshot-id={snapshot_id}",
                 ],
-                marker_path,
                 cwd=snapshot_chrome_dir,
                 env=env,
-                ready=prenav_is_ready,
             )
             nav_result = subprocess.run(
                 [

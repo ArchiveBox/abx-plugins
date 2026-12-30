@@ -11,6 +11,17 @@
   "snapshot_output_group": "html",
   "output_mimetypes": [
     "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "application/rtf",
+    "application/gzip",
+    "application/vnd.rar",
+    "application/vnd.debian.binary-package",
+    "application/wasm",
     "application/epub+zip",
     "image/",
     "audio/",
@@ -32,6 +43,12 @@
         "USE_STATICFILE"
       ],
       "description": "Enable static file detection"
+    },
+    "STATICFILE_MAX_SIZE": {
+      "type": "integer",
+      "default": 1073741824,
+      "minimum": 1,
+      "description": "Maximum static file size in bytes"
     },
     "STATICFILE_TIMEOUT": {
       "type": "integer",

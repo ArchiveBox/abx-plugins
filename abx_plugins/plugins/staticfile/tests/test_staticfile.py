@@ -25,7 +25,7 @@ from abx_plugins.plugins.base.testing import (
     get_hook_script,
     get_plugin_dir,
     parse_jsonl_output,
-    start_process_and_wait_for_file,
+    start_process_and_wait_for_ready,
 )
 from abx_plugins.plugins.base.utils import is_non_html_document
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
@@ -106,15 +106,6 @@ def terminate_process(proc: subprocess.Popen[str]) -> tuple[str, str]:
     return proc.communicate(timeout=30)
 
 
-def prenav_is_ready(path: Path) -> bool:
-    if not path.is_file():
-        return False
-    try:
-        return json.loads(path.read_text()).get("status") == "ready"
-    except json.JSONDecodeError:
-        return False
-
-
 def run_staticfile_capture(
     staticfile_dir,
     snapshot_chrome_dir,
@@ -134,27 +125,24 @@ def run_staticfile_capture(
 
     if start_responses:
         responses_dir.mkdir(exist_ok=True)
-        responses_proc = start_process_and_wait_for_file(
+        responses_proc = start_process_and_wait_for_ready(
             [
                 str(RESPONSES_HOOK),
                 f"--url={url}",
                 f"--snapshot-id={snapshot_id}",
             ],
-            responses_dir / "index.jsonl",
             cwd=responses_dir,
             env=env,
         )
 
-    hook_proc = start_process_and_wait_for_file(
+    hook_proc = start_process_and_wait_for_ready(
         [
             str(STATICFILE_HOOK),
             f"--url={url}",
             f"--snapshot-id={snapshot_id}",
         ],
-        staticfile_dir / "prenav.json",
         cwd=staticfile_dir,
         env=env,
-        ready=prenav_is_ready,
     )
 
     if before_navigation is not None:
@@ -499,16 +487,14 @@ const chrome = require(process.argv[1]);
         ) as (_chrome_process, _chrome_pid, snapshot_chrome_dir, env):
             staticfile_dir = snapshot_chrome_dir.parent / "staticfile"
             staticfile_dir.mkdir(exist_ok=True)
-            hook_proc = start_process_and_wait_for_file(
+            hook_proc = start_process_and_wait_for_ready(
                 [
                     str(STATICFILE_HOOK),
                     f"--url={test_url}",
                     f"--snapshot-id={snapshot_id}",
                 ],
-                staticfile_dir / "prenav.json",
                 cwd=staticfile_dir,
                 env=env,
-                ready=prenav_is_ready,
             )
             if main_response == "http-403":
                 nav_result = subprocess.run(

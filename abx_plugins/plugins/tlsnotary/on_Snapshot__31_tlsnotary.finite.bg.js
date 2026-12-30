@@ -182,10 +182,18 @@ function cleanup() {
             id: extensionId,
           })
           .catch(() => {});
-      if (browser) await browser.disconnect();
-      server?.closeAllConnections();
-      server?.close();
-      if (releaseLock) await releaseLock();
+      // A lost browser must not leave the verifier port and capacity
+      // occupied for subsequent snapshots.
+      try {
+        if (browser) await browser.disconnect();
+      } finally {
+        try {
+          server?.closeAllConnections();
+          server?.close();
+        } finally {
+          if (releaseLock) await releaseLock();
+        }
+      }
     })();
   }
   return cleanupPromise;
