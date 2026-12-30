@@ -512,7 +512,7 @@ def main(url: str):
         if not CONFIG.GIT_CLONE_ANY_SUBPATH and (
             urlsplit(url).path.rstrip("/") != urlsplit(git_url).path.rstrip("/")
         ):
-            emit_archive_result_record("noresults", "Repository subpath")
+            emit_archive_result_record("noresults", "Is git URL but is not homepage")
             return
         if git_url != url:
             print(f"Normalizing git URL to repo root: {git_url}", file=sys.stderr)

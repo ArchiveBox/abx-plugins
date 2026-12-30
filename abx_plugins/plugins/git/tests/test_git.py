@@ -79,12 +79,21 @@ def test_handles_non_git_url():
         ("https://github.com/sponsors/pirate", "Not a git URL"),
         ("https://github.com/topics/python", "Not a git URL"),
         ("https://github.com/orgs/ArchiveBox/repositories", "Not a git URL"),
-        ("https://github.com/ArchiveBox/abxpkg/issues", "Repository subpath"),
-        ("https://github.com/ArchiveBox/abxpkg/tree/main", "Repository subpath"),
-        ("https://gitlab.com/gitlab-org/gitlab/-/issues", "Repository subpath"),
+        (
+            "https://github.com/ArchiveBox/abxpkg/issues",
+            "Is git URL but is not homepage",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg/tree/main",
+            "Is git URL but is not homepage",
+        ),
+        (
+            "https://gitlab.com/gitlab-org/gitlab/-/issues",
+            "Is git URL but is not homepage",
+        ),
         (
             "https://github.com/ArchiveBox/abxpkg/blob/main/README.md",
-            "Repository subpath",
+            "Is git URL but is not homepage",
         ),
         (
             "https://wicg.github.io/__archivebox_missing_repository__.git",
