@@ -58,7 +58,6 @@ const JS_REDIRECT_SETTLE_MS = 10000;
 let redirectChain = [];
 let originalUrl = "";
 let finalUrl = "";
-let page = null;
 let initialRecorded = false;
 let writeFailure = null;
 let metaRefresh = null;
@@ -120,7 +119,8 @@ async function setupRedirectListener() {
     timeoutMs: timeout,
     puppeteer,
   });
-  page = connection.page;
+  const { page } = connection;
+  let pendingNavigation = null;
 
   // Track main-frame navigation requests using Puppeteer's canonical request model.
   page.on("request", (request) => {
@@ -136,7 +136,10 @@ async function setupRedirectListener() {
         return;
       }
 
-      const redirectChain = request.redirectChain();
+      // The last navigation request retains the complete HTTP chain. Wait
+      // for its frame commit before publishing a client hop or HTTP redirects:
+      // a request can be cancelled, and its HTTP responses precede the commit.
+      pendingNavigation = request;
 
       if (!initialRecorded) {
         appendRedirectEntry(outputPath, {
@@ -148,19 +151,6 @@ async function setupRedirectListener() {
         });
         initialRecorded = true;
       }
-
-      const previousRequest = redirectChain.at(-1);
-      const previousResponse = previousRequest?.response?.();
-      if (previousRequest && previousResponse) {
-        appendRedirectEntry(outputPath, {
-          timestamp: new Date().toISOString(),
-          from_url: previousRequest.url(),
-          to_url: requestUrl,
-          status: previousResponse.status(),
-          type: "http",
-        });
-      }
-
     } catch (e) {
       return;
     }
@@ -183,52 +173,41 @@ async function setupRedirectListener() {
       if (frame !== page.mainFrame()) return;
       const newUrl = frame.url();
       if (!newUrl || !newUrl.startsWith("http")) return;
-      if (!lastObservedUrl) {
-        lastObservedUrl = newUrl;
-        return;
+      const request = pendingNavigation;
+      pendingNavigation = null;
+      // HTTP requests omit fragments. A history or fragment navigation can
+      // also commit without a matching network request.
+      const chain = request && request.url().split("#")[0] === newUrl.split("#")[0]
+        ? [...request.redirectChain(), request]
+        : [];
+      const firstUrl = chain.length > 1 ? chain[0].url() : newUrl;
+      if (lastObservedUrl && lastObservedUrl !== firstUrl) {
+        const refresh = metaRefresh?.url === firstUrl;
+        appendRedirectEntry(outputPath, {
+          timestamp: new Date().toISOString(),
+          from_url: lastObservedUrl,
+          to_url: firstUrl,
+          status: null,
+          type: refresh ? "meta_refresh" : "javascript",
+          ...(refresh ? { content: metaRefresh.content } : {}),
+        });
       }
-      if (newUrl === lastObservedUrl) return;
-      appendRedirectEntry(outputPath, {
-        timestamp: new Date().toISOString(),
-        from_url: lastObservedUrl,
-        to_url: newUrl,
-        status: null,
-        type: metaRefresh?.url === newUrl ? "meta_refresh" : "javascript",
-        ...(metaRefresh?.url === newUrl ? { content: metaRefresh.content } : {}),
-      });
+      for (let i = 1; i < chain.length; i++) {
+        const previous = chain[i - 1];
+        appendRedirectEntry(outputPath, {
+          timestamp: new Date().toISOString(),
+          from_url: previous.url(),
+          to_url: i === chain.length - 1 ? newUrl : chain[i].url(),
+          status: previous.response()?.status() ?? null,
+          type: "http",
+        });
+      }
+      lastObservedUrl = newUrl;
       metaRefresh = null;
     } catch (e) {
       // Ignore frame navigation errors
     }
   });
-
-  return { browser: connection.browser, page };
-}
-
-async function settleForLateRedirects(page, durationMs, intervalMs = 500) {
-  const deadline = Date.now() + durationMs;
-  while (Date.now() < deadline) {
-    try {
-      const currentUrl = page.url();
-      if (
-        currentUrl &&
-        currentUrl.startsWith("http") &&
-        lastObservedUrl &&
-        currentUrl !== lastObservedUrl
-      ) {
-        appendRedirectEntry(path.join(OUTPUT_DIR, OUTPUT_FILE), {
-          timestamp: new Date().toISOString(),
-          from_url: lastObservedUrl,
-          to_url: currentUrl,
-          status: null,
-          type: "javascript",
-        });
-      }
-    } catch (e) {
-      // Ignore transient page access errors while settling.
-    }
-    await new Promise((resolve) => setTimeout(resolve, intervalMs));
-  }
 }
 
 function emitResult(result) {
@@ -299,7 +278,7 @@ async function main() {
     } catch (e) {
       console.error(`WARN: ${e.message}`);
     }
-    await settleForLateRedirects(page, JS_REDIRECT_SETTLE_MS);
+    await new Promise((resolve) => setTimeout(resolve, JS_REDIRECT_SETTLE_MS));
     await handleShutdown("DONE");
   } catch (e) {
     const error = `${e.name}: ${e.message}`;

@@ -197,6 +197,63 @@ class TestRedirectsWithChrome:
             _stdout, stderr = result.communicate(timeout=20)
             assert result.returncode == 0, stderr
 
+    @pytest.mark.parametrize(
+        ("directive", "kind"),
+        [
+            (
+                "<script>setTimeout(() => location.assign('/jump'), 1000)</script>",
+                "javascript",
+            ),
+            ('<meta http-equiv="refresh" content="1;url=/jump">', "meta_refresh"),
+        ],
+    )
+    def test_client_redirect_followed_by_http_redirect(
+        self, httpserver, directive, kind
+    ):
+        httpserver.expect_request("/start").respond_with_data(
+            f"<html><head>{directive}</head><body>Redirecting</body></html>",
+            content_type="text/html",
+        )
+        httpserver.expect_request("/jump").respond_with_data(
+            "", status=302, headers={"Location": "/destination"}
+        )
+        httpserver.expect_request("/destination").respond_with_data(
+            "<html><title>Destination</title></html>", content_type="text/html"
+        )
+        start, jump, destination = (
+            httpserver.url_for(path) for path in ("/start", "/jump", "/destination")
+        )
+        with chrome_session(
+            self.temp_dir, test_url=start, navigate=False, timeout=30
+        ) as (_, _, chrome, env):
+            recorder = start_process_and_wait_for_ready(
+                [str(REDIRECTS_HOOK), f"--url={start}"], cwd=chrome, env=env
+            )
+            navigation = subprocess.run(
+                [str(CHROME_NAVIGATE_HOOK), f"--url={start}"],
+                cwd=chrome,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                env=env,
+            )
+            assert navigation.returncode == 0, navigation.stderr
+            stdout, stderr = recorder.communicate(timeout=20)
+            assert recorder.returncode == 0, stderr
+            saved = chrome.parent / "redirects/redirects.jsonl"
+            records = [json.loads(line) for line in saved.read_text().splitlines()]
+            assert [
+                (r["type"], r["from_url"], r["to_url"], r["status"]) for r in records
+            ] == [
+                ("initial", None, start, None),
+                (kind, start, jump, None),
+                ("http", jump, destination, 302),
+            ]
+            result = json.loads(stdout)
+            assert result["status"] == "succeeded"
+            assert result["redirect_count"] == 2
+            assert result["final_url"] == destination
+
     @pytest.mark.parametrize("path", ["/über?q=ü", "/plain"])
     def test_unredirected_url_is_not_reported_as_redirect(self, httpserver, path):
         """Chrome reports the URL it requested in normalized URI form
