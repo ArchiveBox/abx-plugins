@@ -46,12 +46,12 @@ from urllib.request import HTTPHandler, HTTPSHandler, Request, build_opener
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
     build_request,
-    captured_document_path,
     has_binary_source_navigation,
     has_failed_source_navigation,
     get_config,
     iri_to_uri,
 )
+from abx_plugins.plugins.responses.documents import captured_document_path
 
 import rich_click as click
 

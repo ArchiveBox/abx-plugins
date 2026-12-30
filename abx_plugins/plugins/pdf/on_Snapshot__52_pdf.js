@@ -21,9 +21,9 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
-  hasStaticFileOutput,
   isNonHtmlDocument,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 const hookConfig = loadConfig();

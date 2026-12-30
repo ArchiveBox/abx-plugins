@@ -27,9 +27,9 @@ const {
   writeFileAtomic,
   parseArgs,
   emitArchiveResultRecord,
-  hasStaticFileOutput,
   isNonHtmlDocument,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 ensureNodeModuleResolution(module);
 
 // Import chrome-specific utilities from chrome_utils.js

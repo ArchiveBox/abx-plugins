@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from abx_plugins.plugins.base.testing import parse_jsonl_output
-from abx_plugins.plugins.base.utils import has_staticfile_output
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import chrome_session
 from abx_plugins.plugins.staticfile.tests.test_staticfile import run_staticfile_capture
 from tests.test_staticfile_skip_helpers import _js_has_staticfile_output

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from abx_plugins.plugins.base.testing import install_binary_with_abxpkg
-from abx_plugins.plugins.base.utils import (
+from abx_plugins.plugins.staticfile.utils import (
     has_staticfile_output,
     iter_staticfile_text_inputs,
 )
@@ -17,7 +17,7 @@ from abx_plugins.plugins.parse_rss_urls.parse_rss_test_helpers import parse_rss_
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-BASE_UTILS_JS = REPO_ROOT / "abx_plugins" / "plugins" / "base" / "utils.js"
+STATICFILE_UTILS_JS = REPO_ROOT / "abx_plugins" / "plugins" / "staticfile" / "utils.js"
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
@@ -241,7 +241,7 @@ def _js_has_staticfile_output(staticfile_dir: Path) -> bool:
             "-e",
             (
                 "const { hasStaticFileOutput } = require("
-                f"{json.dumps(str(BASE_UTILS_JS))}"
+                f"{json.dumps(str(STATICFILE_UTILS_JS))}"
                 ");"
                 "console.log(hasStaticFileOutput(process.argv[1]) ? 'true' : 'false');"
             ),

@@ -34,8 +34,9 @@ console.error("[mobilesize] loading configuration (0ms)");
 const path = require("path");
 const {
   loadConfig, getEnvBool, getEnvInt, parseArgs, emitArchiveResultRecord,
-  hasStaticFileOutput, isNonHtmlDocument,
+  isNonHtmlDocument,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 const {connectToPage, waitForNavigationComplete, withTimeout} = require("../chrome/chrome_utils.js");
 const config = loadConfig();
 console.error(`[mobilesize] configuration loaded (${Date.now() - startedAt}ms)`);

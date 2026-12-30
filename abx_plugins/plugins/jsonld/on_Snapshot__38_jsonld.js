@@ -3,7 +3,8 @@
 // ///
 const fs = require("fs");
 const path = require("path");
-const { loadConfig, emitArchiveResultRecord, writeFileAtomic, isNonHtmlDocument, hasStaticFileOutput } = require("../base/utils.js");
+const { loadConfig, emitArchiveResultRecord, writeFileAtomic, isNonHtmlDocument } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 const { connectToPage } = require("../chrome/chrome_utils.js");
 
 async function main() {

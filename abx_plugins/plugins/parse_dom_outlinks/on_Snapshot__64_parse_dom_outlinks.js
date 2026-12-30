@@ -23,10 +23,10 @@ const {
   parseArgs,
   emitArchiveResultRecord,
   emitSnapshotRecord,
-  hasStaticFileOutput,
   isNonHtmlDocument,
   writeFileAtomic,
 } = require("../base/utils.js");
+const { hasStaticFileOutput } = require("../staticfile/utils.js");
 ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 

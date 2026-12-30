@@ -13,12 +13,12 @@ from pathlib import Path
 
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
-    has_staticfile_output,
     is_non_html_document,
     find_article_html_source,
     load_config,
     write_text_atomic,
 )
+from abx_plugins.plugins.staticfile.utils import has_staticfile_output
 
 PLUGIN_DIR = Path(__file__).resolve().parent.name
 CONFIG = load_config()
