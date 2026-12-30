@@ -834,10 +834,33 @@ function writeFileAtomic(filePath, contents) {
 // Sibling plugin output checking
 // ---------------------------------------------------------------------------
 
+function navigationOutputPath(snapshotDir) {
+  // Match Python's producer lookup. Only inspect outputs present in this
+  // snapshot, giving configured plugin directories precedence over bundled ones.
+  const roots = (process.env.ABX_PLUGINS_DIR || "").split(path.delimiter).filter(Boolean).reverse()
+    .map(root => root.replace(/^~(?=\/|$)/, os.homedir()));
+  roots.push(path.dirname(__dirname));
+  const candidates = [];
+  for (const directory of fs.readdirSync(snapshotDir).sort()) {
+    const name = directory.replace(/^\d+_/, "");
+    const config = roots.map(root => path.join(root, name, "config.json")).find(file => fs.existsSync(file));
+    if (!config) continue;
+    const schema = configCache.get(config)?.pluginSchema ?? JSON.parse(fs.readFileSync(config, "utf8"));
+    for (const node of schema.canonical_outputs || []) {
+      if (node.name === "navigation" && node.contentUrl) {
+        candidates.push({position: node.position, file: path.join(snapshotDir, directory, node.contentUrl)});
+      }
+    }
+  }
+  return candidates.sort((a, b) => a.position - b.position).find(({file}) => fs.existsSync(file))?.file;
+}
+
 // Match Python's has_failed_source_navigation for optional sibling metadata.
 function hasFailedSourceNavigation(url, snapshotDir) {
   try {
-    const navigation = JSON.parse(fs.readFileSync(path.join(snapshotDir, "chrome/navigation.json"), "utf8"));
+    const file = navigationOutputPath(snapshotDir);
+    if (!file) return false;
+    const navigation = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!navigation || navigation.url !== url) return false;
     return (Number.isInteger(navigation.status) && navigation.status >= 400 && navigation.status < 600) ||
       (navigation.status == null && /net::ERR_|Navigation timeout of /.test(navigation.error || ""));
@@ -847,8 +870,10 @@ function hasFailedSourceNavigation(url, snapshotDir) {
 }
 
 // Match Python's is_non_html_document, including 2xx attachment navigations.
-function isNonHtmlDocument(navigationPath = "../chrome/navigation.json") {
+function isNonHtmlDocument(navigationPath) {
   try {
+    navigationPath ??= navigationOutputPath("..");
+    if (!navigationPath) return false;
     const navigation = JSON.parse(fs.readFileSync(navigationPath, "utf8"));
     if (!navigation || typeof navigation.content_type !== "string") return false;
     if (

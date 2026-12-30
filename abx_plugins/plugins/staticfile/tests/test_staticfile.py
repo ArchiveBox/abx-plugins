@@ -13,6 +13,7 @@ import subprocess
 import shutil
 import tempfile
 import time
+from contextlib import chdir
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -374,14 +375,14 @@ const chrome = require(process.argv[1]);
         assert navigation_state["status"] == 200
         assert navigation_state["content_type"] == "image/png"
         assert is_non_html_document(str(navigation_path))
+        js_command = [
+            "node",
+            "-e",
+            "process.stdout.write(String(require(process.argv[1]).isNonHtmlDocument(process.argv[2])))",
+            str(PLUGIN_DIR.parent / "base" / "utils.js"),
+        ]
         js_guard = subprocess.run(
-            [
-                "node",
-                "-e",
-                "process.stdout.write(String(require(process.argv[1]).isNonHtmlDocument(process.argv[2])))",
-                str(PLUGIN_DIR.parent / "base" / "utils.js"),
-                str(navigation_path),
-            ],
+            [*js_command, str(navigation_path)],
             capture_output=True,
             text=True,
             timeout=10,
@@ -397,6 +398,14 @@ const chrome = require(process.argv[1]);
         assert responses_result is not None, responses_stdout
         assert responses_result["status"] == "noresults", responses_stderr
         assert (responses_dir / "index.jsonl").read_text() == ""
+
+        # Older snapshots prefix the producer directory with its hook order.
+        # Both guards must find the same saved response without a caller path.
+        snapshot_chrome_dir.rename(snapshot_chrome_dir.with_name("30_chrome"))
+        with chdir(staticfile_dir):
+            assert is_non_html_document()
+            detected = subprocess.check_output(js_command, text=True, timeout=10)
+            assert detected == "true"
 
     def test_staticfile_skips_html_pages(self, staticfile_test_urls):
         """Staticfile hook should skip HTML pages (not static files)."""
