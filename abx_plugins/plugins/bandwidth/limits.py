@@ -42,8 +42,9 @@ def _refresh(host, window, now):
     # sample the larger 24h window at most once a minute, only when enabled.
     future = _pending.get(window)
     if future and future.done() and now != _checked[window]:
+        # A failed sample must leave the next admission free to schedule a new one.
+        _pending.pop(window)
         _counts[window] = future.result()
-        _pending.pop(window, None)
     if window not in _pending and now - _checked.get(window, 0) >= (
         2 if window == "min" else 60
     ):
@@ -55,7 +56,7 @@ def _refresh(host, window, now):
 def _rules(limits, domain, overrides=None):
     overrides = overrides or {}
     return {
-        **limits["*"],
+        **limits.get("*", {}),
         **overrides.get("*", {}),
         **limits.get(domain, {}),
         **overrides.get(domain, {}),
@@ -80,6 +81,8 @@ def _usage(rules, ip, domain, windows, now, authority=None):
 
 
 def get_snapshot_admission(host, config, ip_public):
+    if not config.get("BANDWIDTH_ENABLED", True):
+        return None
     limits = config["DOMAIN_RATE_LIMITS"]
     enabled = {
         k.split(":")[0]

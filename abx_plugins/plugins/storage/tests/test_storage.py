@@ -353,6 +353,8 @@ def test_batches_progress_cancellation_and_limits(binary, tmp_path):
     else:
         pytest.fail(f"No batch progress: {current}")
     assert scan.browse(config)["entry"]["entries"] > previous
+    assert scan.start(config) is None
+    assert process.poll() is None
     scan.cancel(config)
     while scan.status(config)["scanning"] and time.monotonic() < deadline:
         time.sleep(0.02)
