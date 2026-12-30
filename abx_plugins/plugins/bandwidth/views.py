@@ -13,7 +13,7 @@ from ipaddress import IPv6Address, ip_address
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from .limits import SCOPES, site_limits
+from .limits import SCOPES, TRANSFER_SCOPES, get_transfer_limits, site_limits
 from .network import sample_sockets
 
 ROOT = Path(__file__).parent
@@ -54,6 +54,9 @@ def view(request, *, host, data=False, asset=None):
     config = host.request_config(request)
     if not config.get("BANDWIDTH_ENABLED", True):
         raise Http404
+    get_domain = getattr(host, "storage_domain", None)
+    storage = get_domain(request) if get_domain else ""
+    scopes = {**SCOPES, **TRANSFER_SCOPES} if storage else SCOPES
     if request.method == "POST":
         from django.core.exceptions import ValidationError
         from django.core.validators import validate_domain_name
@@ -61,20 +64,38 @@ def view(request, *, host, data=False, asset=None):
 
         limits = {}
         try:
-            columns = [request.POST.getlist(scope) for scope in SCOPES]
+            columns = [request.POST.getlist(scope) for scope in scopes]
             for domain, *values in zip(
                 request.POST.getlist("domain"),
                 *columns,
                 strict=True,
             ):
                 domain = domain.strip().lower().rstrip(".")
-                if domain != "*":
+                if not domain:
+                    raise ValueError
+                if (
+                    domain != "*"
+                    and domain != storage
+                    and domain not in config["DOMAIN_RATE_LIMITS"]
+                ):
                     validate_domain_name(domain)
                 if domain in limits or any(v and not v.isdecimal() for v in values):
                     raise ValueError
                 limits[domain] = {
-                    scope: int(v) for scope, v in zip(SCOPES, values) if v
+                    scope: int(v) for scope, v in zip(scopes, values) if v
                 }
+                if (
+                    domain not in ("*", storage)
+                    and limits[domain].keys() & TRANSFER_SCOPES.keys()
+                ):
+                    raise ValueError
+                # Retain limits for a disconnected destination when unrelated
+                # request rules are edited, including the shared defaults.
+                if not storage or domain not in ("*", storage):
+                    prior = config["DOMAIN_RATE_LIMITS"].get(domain, {})
+                    limits[domain].update(
+                        {k: prior[k] for k in TRANSFER_SCOPES if k in prior}
+                    )
                 if domain == "*":
                     # Omitted settings inherit the manifest's 2000 requests per
                     # minute. Clearing that default means unlimited on reload.
@@ -110,8 +131,12 @@ def view(request, *, host, data=False, asset=None):
         limits = {"*": {}, **config["DOMAIN_RATE_LIMITS"]}
         editing = request.GET.get("tab") == "limits"
         selected = request.GET.get("domain", "") if editing else ""
+        if storage:
+            limits.setdefault(storage, {})
         if selected:
-            limits.setdefault(selected, dict(limits["*"]))
+            limits.setdefault(
+                selected, {k: v for k, v in limits["*"].items() if k in SCOPES}
+            )
         context = {
             **host.admin_context(request),
             "poll_ms": interval,
@@ -119,13 +144,20 @@ def view(request, *, host, data=False, asset=None):
                 (
                     domain,
                     [
-                        (scope, label, rules.get(scope, ""))
-                        for scope, label in SCOPES.items()
+                        (
+                            scope,
+                            label,
+                            rules.get(scope, ""),
+                            scope in SCOPES or domain in ("*", storage),
+                        )
+                        for scope, label in scopes.items()
                     ],
                 )
                 for domain, rules in limits.items()
             ],
-            "scopes": SCOPES,
+            "scopes": scopes,
+            "storage": storage,
+            "transfer_scopes": TRANSFER_SCOPES,
             "editing": editing,
             "selected_domain": selected,
             "saved": request.GET.get("saved") == "1",
@@ -147,6 +179,12 @@ def view(request, *, host, data=False, asset=None):
     after = request.GET.get("after")
     before = request.GET.get("history")
     source = request.GET.get("source", "downloads")
+    if source == "storage":
+        transfers = get_transfer_limits(config, storage)
+        return JsonResponse(
+            transfers.sample() if transfers else {},
+            headers={"Cache-Control": "private, no-store"},
+        )
     if source not in {"downloads", "hits", "groups"} or (
         source != "downloads" and before is None
     ):
@@ -162,7 +200,7 @@ def view(request, *, host, data=False, asset=None):
     cache_scope = (
         f"{config['DATA_DIR']}:{limit}:{after}:{before}:{period}:{source}:{ids}"
     )
-    cache_scope += str(config.get("DOMAIN_RATE_LIMITS"))
+    cache_scope += storage + str(config.get("DOMAIN_RATE_LIMITS"))
     key = "live-network:" + sha256(cache_scope.encode()).hexdigest()
     result = cache.get(key)
     if result is None:
@@ -199,6 +237,8 @@ def view(request, *, host, data=False, asset=None):
         elif before is None:
             result = sample(page)
             result["limits"] = site_limits(host, config)
+            if transfers := get_transfer_limits(config, storage):
+                result["storage"] = transfers.sample()
         else:
             result = {
                 "time": time.time(),

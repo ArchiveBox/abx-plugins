@@ -252,6 +252,10 @@ function ingestObservations(data) {
     addTraffic(site, row.time, { observations: 1 });
   }
 }
+function transferRate({ rate, limit }) {
+  const value = (rate / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 });
+  return value + (limit ? " / " + limit.toLocaleString() : "") + " KiB/s";
+}
 function ingest(data) {
   if (previous && data.time <= previous.time) return;
   const now = data.time,
@@ -370,6 +374,19 @@ function ingest(data) {
   for (const [g, rate] of liveRates) {
     g.rate = rate;
     g.peak = Math.max(g.peak, rate);
+  }
+  if (data.storage) {
+    const storage = data.storage;
+    const site = group(sites, storage.domain);
+    site.storage = storage;
+    $("upload-rate").textContent = "↑ " + bytes(storage.upload.rate) + "/s";
+    // Storage runs outside capture hooks. Add only bytes transferred between
+    // polls so the first page load never imports an older session's totals.
+    if (previous?.storage?.domain === storage.domain) {
+      const change = (key) => Math.max(0, storage[key].bytes - previous.storage[key].bytes);
+      addTraffic(site, now, { bytes: change("download") + change("upload"), measured: true });
+      liveBytes += change("download");
+    }
   }
   ingestDownloads(data, owners);
   totalRate = delta > 0 ? liveBytes / delta : 0;
@@ -567,6 +584,15 @@ function renderCard(card, g, kind, chartMaximum) {
         )
       );
     if (stats.childElementCount) card.append(stats);
+    if (g.storage) {
+      const row = el("div", null, "site-stats");
+      row.append(
+        el("strong", "django-storages"),
+        chip("receive", "Storage download rate", transferRate(g.storage.download)),
+        chip("send", "Storage upload rate", transferRate(g.storage.upload))
+      );
+      card.append(row);
+    }
     for (const { ip, persona, usage } of g.limits || []) {
       const row = el("div", null, "site-stats");
       if (ip) row.append(chip("interfaces", "Public IP", ip));
@@ -700,11 +726,12 @@ function render() {
       sort === "cpu" ? g.cpu : sort === "disk" ? g.disk : g.windows[2].bytes;
     const groups = [...map.values()]
       .filter((g) => id !== "sites" || g.id)
-      .filter((g) => (!rangeSeconds && g.hasHistory) || g.active || g.limits || g.windows[2].measured || g.windows[2].hits || g.windows[2].observations || (
+      .filter((g) => (!rangeSeconds && g.hasHistory) || g.active || g.storage || g.limits || g.windows[2].measured || g.windows[2].hits || g.windows[2].observations || (
         ["crawls", "plugins"].includes(id) && g.last >= (rangeSeconds ? now - rangeSeconds : 0)
       ))
       .sort(
         (a, b) =>
+          Number(Boolean(b.storage)) - Number(Boolean(a.storage)) ||
           weight(b) - weight(a) ||
           b.windows[2].bytes - a.windows[2].bytes ||
           b.windows[2].hits + b.windows[2].observations - a.windows[2].hits - a.windows[2].observations ||
@@ -867,4 +894,27 @@ if ($("dashboard")) {
   const form = $("domain-limits");
   for (const event of ["input", "click"]) form.addEventListener(event, () => form.querySelector('[role="status"]')?.remove());
   form.querySelector("[autofocus]")?.select();
+  const outputs = form.querySelectorAll("output[data-direction]");
+  async function pollStorage() {
+    if (document.hidden || busy) return;
+    busy = true;
+    try {
+      const response = await fetch("data/?source=storage", { signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error(String(response.status));
+      const storage = await response.json();
+      for (const output of outputs) {
+        const { rate } = storage[output.dataset.direction];
+        output.value = "Live " + transferRate({ rate });
+      }
+    } catch {
+      for (const output of outputs) output.value = "—";
+    } finally {
+      busy = false;
+    }
+  }
+  if (outputs.length) {
+    setInterval(pollStorage, Number(root.dataset.pollMs));
+    document.addEventListener("visibilitychange", pollStorage);
+    pollStorage();
+  }
 }

@@ -8,7 +8,7 @@
       {
         "name": "Domain Rate Limits",
         "path": "/admin/bandwidth/?tab=limits",
-        "wait_for_selector": "#domain-limits button[type=submit]"
+        "wait_for_selector": "#domain-limits:has(input[name=domain]) button[type=submit]"
       }
     ]
   }

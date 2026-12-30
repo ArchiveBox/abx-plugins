@@ -11,7 +11,7 @@
     },
     "DOMAIN_RATE_LIMITS": {
       "title": "Domain Rate Limits",
-      "description": "Rate limit in requests per minute per domain and public IP, estimated from hook starts. Use min or day with iface__ip_public for each public IP or global for all nodes. Use * for defaults and 0 for unlimited.",
+      "description": "Rate limit in requests per minute per domain and public IP, estimated from hook starts. Use min or day with iface__ip_public for each public IP or global for all nodes. Set upload:machine and download:machine in KiB/s for the storage domain. Use * for defaults and 0 for unlimited.",
       "type": "object",
       "additionalProperties": {
         "type": "object",

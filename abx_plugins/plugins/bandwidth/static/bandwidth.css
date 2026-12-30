@@ -413,9 +413,23 @@
 #domain-limits:not(:has(input[name="day:global"]:is(:hover, :focus, :not(:placeholder-shown)))) [data-scope="day:global"]:not(:hover) {
   color: var(--body-quiet-color, #64748b);
 }
-@media (max-width: 820px) {
+#bandwidth-ui #domain-limits.with-storage { max-width: 1260px; }
+#bandwidth-ui #domain-limits.with-storage .limit-rule {
+  grid-template-columns: minmax(0, 2fr) repeat(6, minmax(0, 1fr)) 26px;
+}
+#bandwidth-ui #domain-limits .remove-rule { grid-column: -2; }
+#bandwidth-ui #domain-limits .storage-domain { overflow-wrap: anywhere; }
+#bandwidth-ui #domain-limits .storage-domain span { display: block; font-size: 12px; }
+#bandwidth-ui #domain-limits label:has(output) { position: relative; }
+#bandwidth-ui #domain-limits output {
+  position: absolute; top: calc(100% + 3px); left: 0; font-size: 12px; font-weight: 600;
+}
+#bandwidth-ui #domain-limits .limit-rule:has(output) { padding-bottom: 30px; }
+@media (max-width: 960px) {
   #bandwidth-ui #domain-limits .headings { display: none; }
-  #bandwidth-ui #domain-limits .limit-rule { grid-template-columns: 1fr 1fr; padding: 14px 0; }
+  #bandwidth-ui #domain-limits .limit-rule,
+  #bandwidth-ui #domain-limits.with-storage .limit-rule { grid-template-columns: 1fr 1fr; padding: 14px 0; }
+  #bandwidth-ui #domain-limits.with-storage .limit-rule:has(output) { padding-bottom: 30px; }
   #bandwidth-ui #domain-limits .limit-rule > :first-child { grid-area: 1 / 1 / 2 / -1; max-width: calc(100% - 36px); }
   #bandwidth-ui #domain-limits .remove-rule { grid-area: 1 / 2; justify-self: end; width: 32px; }
   #bandwidth-ui #domain-limits label span { display: block; font-size: 12px; margin-bottom: 4px; }

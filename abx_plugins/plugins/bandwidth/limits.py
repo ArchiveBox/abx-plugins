@@ -1,6 +1,7 @@
 """Domain Rate Limits use hook starts as a proxy for requests."""
 
 import time
+from struct import Struct
 from concurrent.futures import ThreadPoolExecutor
 
 SCOPES = {
@@ -154,3 +155,102 @@ def site_limits(host, config):
         if usage:
             rows.append(dict(ip=ip, domain=domain, persona=persona, usage=usage))
     return rows
+
+
+_STATE = Struct("dQQQQ")
+TRANSFER_SCOPES = {
+    "download:machine": "Download (KiB/s)",
+    "upload:machine": "Upload (KiB/s)",
+}
+
+
+def get_transfer_limits(config, domain):
+    if domain and config.get("BANDWIDTH_ENABLED", True):
+        return TransferLimits(config, domain)
+
+
+class TransferLimits:
+    def __init__(self, config, domain):
+        from hashlib import sha256
+        from pathlib import Path
+
+        self.domain = domain
+        self.rules = _rules(config["DOMAIN_RATE_LIMITS"], domain)
+        # The machine's scratch directory is shared by web, CLI and storage
+        # workers. A collection may override it with the same path as a peer.
+        key = sha256(f"{config['DATA_DIR']}:{domain}".encode()).hexdigest()
+        self.directory = Path(config["TMP_DIR"]) / "bandwidth" / key
+
+    def limit(self, direction):
+        return self.rules.get(f"{direction}:machine", 0)
+
+    def chunk_size(self, direction):
+        # Bound outstanding reservations even with dozens of concurrent PUTs.
+        limit = self.limit(direction)
+        return min(65536, limit * 1024 // 64) if limit else 65536
+
+    def record(self, direction, size):
+        # Scratch space is best effort. A missing or full cache must never
+        # abort an archive upload or prevent replay of an existing object.
+        import fcntl
+        import os
+
+        path = self.directory / direction
+        limit = self.limit(direction)
+        try:
+            if not self.directory.exists():
+                self.directory.mkdir(parents=True, exist_ok=True)
+            # Share the schedule across SDK threads and processes, but release
+            # the lock before sleeping so another reader can reserve its turn.
+            with open(
+                os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "r+b", buffering=0
+            ) as state:
+                fcntl.flock(state, fcntl.LOCK_EX)
+                now = time.monotonic()
+                due, total, second, current, previous = _sample(state, now)
+                due = max(now, due) + size / (limit * 1024) if limit else now
+                state.seek(0)
+                state.write(
+                    _STATE.pack(due, total + size, second, current + size, previous)
+                )
+        except OSError:
+            return
+        if (delay := due - time.monotonic()) > 0:
+            time.sleep(delay)
+
+    def sample(self):
+        import fcntl
+
+        result = {"domain": self.domain}
+        for direction in ("download", "upload"):
+            try:
+                with (self.directory / direction).open("rb") as state:
+                    fcntl.flock(state, fcntl.LOCK_SH)
+                    now = time.monotonic()
+                    _, total, second, current, previous = _sample(state, now)
+                    rate = current + round(previous * (1 - (now - second)))
+            except OSError:
+                total = rate = 0
+            result[direction] = dict(
+                bytes=total, rate=rate, limit=self.limit(direction)
+            )
+        return result
+
+
+def _sample(state, now):
+    # Keep only two seconds for an immediate rolling rate on first paint,
+    # plus a cumulative byte count for deltas between dashboard polls.
+    second = int(now)
+    raw = state.read(_STATE.size)
+    if len(raw) != _STATE.size:
+        return 0, 0, second, 0, 0
+    due, total, last, current, previous = _STATE.unpack(raw)
+    if last == second:
+        return due, total, last, current, previous
+    return (
+        due if last < second else 0,
+        total,
+        second,
+        0,
+        current if last == second - 1 else 0,
+    )
