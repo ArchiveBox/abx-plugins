@@ -70,7 +70,7 @@ export async function select(files, accepted, signal) {
                 const source = pointer[2].split('/').reduce((item,k) => item?.[k], documents.get(pointer[1]));
                 if (source && typeof source === 'object') node = {...source,...node};
             }
-            matches.push({node,path,resolve});
+            matches.push({node,path,resolve,document});
         }
     }
     return matches;

@@ -37,7 +37,8 @@ function render(template, row, files, multiple, root) {
     const title = article.querySelector('.abx-post-title');
     if (row.path) {
         const fragment = row.path.split('/').map(encodeURIComponent).join('/');
-        title.hash = fragment;
+        // A bare file path opens the source JSON instead of the saved thread.
+        title.hash = fragment + '?previewer=discussions';
         article.querySelector('.abx-post-open').href = title.href;
     }
     const content = article.querySelector('.abx-post-content');
@@ -58,7 +59,7 @@ function render(template, row, files, multiple, root) {
         const target = link(row.link, original);
         if (target) header.append(target);
     }
-    const panel = replies(row, original, root, files, header, true);
+    const panel = replies(row, original, root, files, true);
     if (panel) article.append(panel);
     return article;
 }

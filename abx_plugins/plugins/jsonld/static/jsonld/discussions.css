@@ -133,6 +133,7 @@ abx-discussions { display: block; }
 .abx-posts .abx-post-replies {
     min-width: 0;
     grid-column: 2 / -1;
+    margin-top: 4px;
     font-family: ui-sans-serif, system-ui, sans-serif;
     color: color-mix(in srgb, var(--ink) 88%, #144981);
 }
@@ -157,45 +158,37 @@ abx-discussions { display: block; }
     line-height: 20px;
 }
 .abx-posts .abx-post-preview b { color: var(--accent); margin-right: 5px; }
-.abx-posts .abx-post-toggle[aria-expanded=true] ~ .abx-post-preview { display: none; }
-.abx-posts .abx-post-byline .abx-post-stats {
-    flex-wrap: nowrap;
-    white-space: nowrap;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    max-width: 48%;
-}
-.abx-posts .abx-post-more { display: none; }
-.abx-posts .abx-post-stats [popover] {
-    max-width: 84vw;
-    padding: 12px;
-    background: var(--body-bg, white);
-    border: 1px solid var(--rule);
-    border-radius: 8px;
-    box-shadow: 0 3px 16px #0002;
-}
-.abx-posts .abx-post-stats [popover] .abx-post-stats { max-width: none; flex-wrap: wrap; }
+.abx-posts .abx-post-replies[open] > summary .abx-post-preview { display: none; }
 .abx-posts .abx-post-toggle {
     flex: none;
-    white-space: nowrap;
-    font: 650 12px/22px system-ui, sans-serif;
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    padding: 3px 9px;
+    font-size: 12px;
+    font-weight: 650;
     color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border-radius: 20px;
 }
 .abx-posts .abx-post-replies > summary::-webkit-details-marker { display:none; }
-.abx-posts .abx-post-toggle:hover, .abx-posts summary:hover .abx-post-toggle { text-decoration: underline; }
+.abx-posts .abx-post-replies > summary .abx-post-toggle::before { content: '+'; font: 600 15px/1 system-ui; }
+.abx-posts .abx-post-replies[open] > summary .abx-post-toggle::before { content: '−'; }
+.abx-posts .abx-post-replies > summary:hover .abx-post-toggle { color: var(--ink); }
 .abx-posts .abx-post-comment { padding: 9px 0 1px 12px; border-inline-start: 2px solid var(--thread-line); margin-inline-start: 7px; }
 .abx-posts .abx-post-comment:hover { border-color: var(--accent); }
 .abx-posts .abx-post-comment > .abx-post-byline > b { color: var(--accent); font-weight: 650; font-size: 13px; }
 .abx-posts .abx-post-comment a { color: var(--accent); background: none; padding: 0; }
 .abx-posts .abx-post-comment a:hover { color: var(--ink); }
-.abx-posts .abx-post-comment .abx-post-stats { margin: 0; }
+.abx-posts article > .abx-post-stats { grid-column: 2 / -1; }
+.abx-posts .abx-post-replies > summary .abx-post-stats { min-width: 0; }
 .abx-posts section { container-type: inline-size; }
 @container (max-width: 600px) {
     .abx-posts article { padding: 7px 8px; column-gap: 6px; }
     .abx-posts .abx-post-title { font-size: 15px; }
     .abx-posts .abx-post-byline { gap: 4px 7px; }
     /* Let the byline use the full width above a thumbnail so the site
-       and author still fit alongside the reactions and reply count. */
+       and author still fit. */
     .abx-posts article > .abx-post-content { display: contents; }
     .abx-posts .abx-post-content > .abx-post-byline { grid-column: 2 / 4; }
     .abx-posts .abx-post-content > :is(.abx-post-title, .abx-post-summary) { grid-column: 2; }
@@ -204,12 +197,8 @@ abx-discussions { display: block; }
     .abx-posts article > .abx-post-media:has(.expanded, video, audio) { grid-row: 4; max-width: 100%; }
     .abx-posts .abx-post-comment { padding-inline-start: 8px; margin-inline-start: 2px; }
     .abx-posts .abx-post-stats { gap: 3px 7px; }
-    .abx-posts .abx-post-preview { display: none; }
-    .abx-posts .abx-post-stats:has(> .abx-post-more) > span:not(:first-child),
-    .abx-posts .abx-post-content > .abx-post-byline:has(.abx-post-toggle) > time,
-    .abx-posts .abx-post-content > .abx-post-byline > time ~ a { display: none; }
-    .abx-posts .abx-post-more { display: inline-block; color: var(--accent); font-weight: bold; }
-    .abx-posts .abx-post-content > .abx-post-byline > .abx-post-stats { flex-shrink: 0; }
+    .abx-posts .abx-post-replies > summary { gap: 7px; flex-wrap: wrap; }
+    .abx-posts .abx-post-replies > summary .abx-post-preview { flex-basis: 100%; }
 }
 @container (max-width: 270px) {
     .abx-posts .abx-post-comment { margin-inline-start: 0; padding-inline-start: 4px; }

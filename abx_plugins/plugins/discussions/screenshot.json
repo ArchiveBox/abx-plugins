@@ -8,6 +8,8 @@
       "jsonld",
       "title",
       "forumdl",
+      "responses",
+      "twitter",
       "github",
       "reddit",
       "telegram",
@@ -19,6 +21,7 @@
     ],
     "urls": [
       "https://news.ycombinator.com/item?id=1",
+      "https://twitter.com/LH/status/2137695738570449094",
       "https://github.com/ArchiveBox/ArchiveBox/pull/24",
       "https://github.com/microsoft/vscode/issues/10121",
       "https://www.whatsapp.com/channel/0029Va4K0PZ5a245NkngBA2M/797",

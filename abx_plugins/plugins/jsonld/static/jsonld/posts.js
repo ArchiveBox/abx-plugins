@@ -48,22 +48,30 @@ export async function discussions(files,signal,source) {
     for (const {node,resolve} of matches) {
         for (const item of [node.comment,node.acceptedAnswer,node.suggestedAnswer].flatMap(objects)) nested.add(resolve(item));
     }
-    const roots=new Map();
-    for (const {node,path,resolve} of matches) {
-        if (nested.has(node)) continue;
+    const roots=new Map(), threads=new Map();
+    for (const {node,path,resolve,document} of matches) {
+        // Missing ancestors do not turn a reply into a top-level post.
+        if (nested.has(node) || node.parentItem || types(node).some(type=>type==="Comment" || type==="Answer")) continue;
         const key=node["@id"] || node.url || node;
         const row=post(node,resolve);
         row.path=path;
         const pending=[row];
         while(pending.length) {
             const child=pending.pop();
+            // A permalink may point at a reply. Older captures can also list
+            // unconnected posts in @graph. Only the thread containing the
+            // permalink belongs in the list, even after a redirect.
+            if (document?.["@graph"] && child.url && (child.url===document.url || child.url===source)) threads.set(path,key);
             child.media=mediaPaths(files,path,child.images);
             pending.push(...child.replies);
         }
         const previous=roots.get(key);
         if (!previous || row.replies.length>previous.replies.length) roots.set(key,row);
     }
-    const rows=[...roots.values()];
+    const rows=[];
+    for (const [key,row] of roots) {
+        if (!threads.has(row.path) || threads.get(row.path)===key) rows.push(row);
+    }
     // A saved media object may contain a more complete discussion of the
     // same URL. Merge only an exact match and keep distinct comments.
     for(const {node,path,resolve} of entries.filter(({node})=>!types(node).some(type=>accepted.has(type)))) {

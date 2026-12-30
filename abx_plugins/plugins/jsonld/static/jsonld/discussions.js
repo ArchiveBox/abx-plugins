@@ -69,7 +69,7 @@ function votes(score) {
 }
 
 function replyLabel(count) {
-    return '[' + count.toLocaleString() + (count === 1 ? ' reply]' : ' replies]');
+    return count.toLocaleString() + (count === 1 ? ' reply' : ' replies');
 }
 
 export function stats(row) {
@@ -112,24 +112,9 @@ export function preview(row,base,root,files={},embedded=false) {
     return article;
 }
 
-export function replies(row, base, root, files, header = null, preview = false) {
+export function replies(row, base, root, files, preview = false) {
     const bar = stats(row);
-    if (header && bar) {
-        // A long list of reactions would push the reply count off a phone.
-        // Keep the first visible and let a tap reveal the full breakdown.
-        if (bar.childElementCount > 2 && 'popover' in HTMLElement.prototype) {
-            const more = el('button', 'abx-post-more', '…');
-            more.type = 'button';
-            more.setAttribute('aria-label', 'Show all counts');
-            const counts = el('div');
-            counts.popover = 'auto';
-            counts.append(bar.cloneNode(true));
-            more.popoverTargetElement = counts;
-            bar.append(more, counts);
-        }
-        header.prepend(bar);
-    }
-    if (!row.replies.length) return header ? null : bar;
+    if (!row.replies.length) return bar;
     // Render only the visible level. A single board can have thousands of
     // comments; closed descendants cost no DOM and initiate no requests.
     const pending = [...row.replies];
@@ -139,34 +124,14 @@ export function replies(row, base, root, files, header = null, preview = false) 
         count++;
         for (const child of current.replies) pending.push(child);
     }
-    // The list keeps controls in the byline and expands comments below
-    // the body. Embedded threads have their own native disclosure instead.
-    const panel = el(header ? 'section' : 'details', 'abx-post-replies');
-    const toggle = el(header ? 'button' : 'span', 'abx-post-toggle', replyLabel(count));
+    // Use the same disclosure at every depth. Only saved replies can
+    // expand, even when the site reports a larger total.
+    const panel = el('details', 'abx-post-replies');
+    const summary = el('summary');
+    const toggle = el('span', 'abx-post-toggle', replyLabel(count));
     if (row.count > count) toggle.title = count.toLocaleString() + ' saved · ' + Number(row.count).toLocaleString() + ' total';
-    if (header) {
-        toggle.type = 'button';
-        toggle.setAttribute('aria-expanded', 'false');
-        if (bar) bar.after(toggle);
-        else header.prepend(toggle);
-        panel.hidden = true;
-        toggle.addEventListener('click', () => {
-            panel.hidden = !panel.hidden;
-            toggle.setAttribute('aria-expanded', String(!panel.hidden));
-            if (!panel.hidden && !panel.childElementCount) renderReplies(panel);
-        });
-    } else {
-        const summary = el('summary');
-        if (bar) summary.append(bar);
-        summary.append(toggle);
-        panel.append(summary);
-        panel.addEventListener('toggle', () => {
-            if (!panel.open || panel.childElementCount > 1) return;
-            const section = el('section');
-            renderReplies(section);
-            panel.append(section);
-        });
-    }
+    summary.append(toggle);
+    if (bar) summary.append(bar);
     if (preview) {
         // Preserve lazy expansion. Read one comment as plain text without
         // instantiating media or links for any of the collapsed replies.
@@ -176,11 +141,12 @@ export function replies(row, base, root, files, header = null, preview = false) 
         if (first.author) snippet.append(el('b', null, first.author + '  '));
         const excerpt = first.html ? body(first, base).textContent : first.text;
         if (typeof excerpt === 'string') snippet.append(excerpt.trim().slice(0, 240));
-        if (snippet.textContent) header.append(snippet);
+        if (snippet.textContent) summary.append(snippet);
     }
-    return panel;
-
-    function renderReplies(section) {
+    panel.append(summary);
+    panel.addEventListener('toggle', () => {
+        if (!panel.open || panel.childElementCount > 1) return;
+        const section = el('section');
         for (const reply of row.replies) {
             const item = el('div', 'abx-post-comment');
             if (reply.html) item.classList.add('comment');
@@ -195,11 +161,13 @@ export function replies(row, base, root, files, header = null, preview = false) 
             item.append(header, body(reply, base, root));
             const media = mediaBox(files, reply.media || []);
             if (media.childElementCount) item.append(media);
-            const children = replies(reply, base, root, files, header);
+            const children = replies(reply, base, root, files);
             if (children) item.append(children);
             section.append(item);
         }
-    }
+        panel.append(section);
+    });
+    return panel;
 }
 
 export function mediaBox(files, paths) {
