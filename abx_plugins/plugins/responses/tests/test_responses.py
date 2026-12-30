@@ -16,7 +16,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 from pathlib import Path
 
 import pytest
@@ -43,36 +43,81 @@ RESPONSES_HOOK = get_hook_script(PLUGIN_DIR, "on_Snapshot__*_responses.*")
 FILENAME_UTILS = PLUGIN_DIR / "filename_utils.js"
 
 
-@pytest.mark.parametrize(
-    "url,alias",
-    [
-        ("https://example.com/callback:6761", "example.com/callback%3A6761"),
-        ("https://example.com/a|b*c.js", "example.com/a%7Cb%2Ac.js"),
-        ("https://[2001:db8::1]/x.png", "[2001%3Adb8%3A%3A1]/x.png"),
-        ("https://example.com:8443/plain.js", "example.com/plain.js"),
-    ],
-)
-def test_alias_path_has_no_characters_windows_refuses(url, alias):
-    node_binary = os.environ.get("NODE_BINARY")
-    assert node_binary and Path(node_binary).is_file(), (
-        "NODE_BINARY was not resolved by abxpkg"
+def test_aliases_escape_characters_windows_refuses(tmp_path, httpserver):
+    # Requested path and its alias. The last one checks an ordinary name.
+    aliases = {
+        "/callback:6761": "callback%3A6761",
+        "/w*x.svg": "w%2Ax.svg",
+        "/lib/a|b.svg": "lib/a%7Cb.svg",
+        "/plain.svg": "plain.svg",
+    }
+    bodies = {
+        path: f'<svg xmlns="http://www.w3.org/2000/svg" width="{i}" height="1"/>'.encode()
+        for i, path in enumerate(aliases, 1)
+    }
+    for path, body in bodies.items():
+        httpserver.expect_request(path).respond_with_data(
+            body, content_type="image/svg+xml"
+        )
+    httpserver.expect_request("/").respond_with_data(
+        "<!doctype html>" + "".join(f'<img src="{path}">' for path in aliases),
+        content_type="text/html",
     )
+    url = httpserver.url_for("/")
+    with chrome_session(tmp_path, test_url=url, navigate=False, timeout=30) as (
+        _,
+        _,
+        chrome_dir,
+        env,
+    ):
+        output = chrome_dir.parent / "responses"
+        output.mkdir()
+        index = output / "index.jsonl"
+        process = start_process_and_wait_for_file(
+            [str(RESPONSES_HOOK), f"--url={url}"], index, cwd=output, env=env
+        )
+        try:
+            navigation = subprocess.run(
+                [str(CHROME_NAVIGATE_HOOK), f"--url={url}"],
+                cwd=chrome_dir,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            assert navigation.returncode == 0, navigation.stderr
+            wait_for_file(
+                index,
+                process=process,
+                ready=lambda p: (
+                    {
+                        unquote(urlparse(json.loads(line)["url"]).path)
+                        for line in p.read_text().splitlines()
+                    }
+                    >= set(aliases)
+                ),
+            )
+        finally:
+            process.terminate()
+            stdout, stderr = process.communicate(timeout=30)
+        assert process.returncode == 0, (stdout, stderr)
 
-    result = subprocess.run(
-        [
-            node_binary,
-            "-e",
-            "const { getResponseAliasPath } = require(process.argv[1]);"
-            "console.log(getResponseAliasPath(process.argv[2], ''));",
-            str(FILENAME_UTILS),
-            url,
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=20,
-    )
-    assert result.stdout.strip() == alias
+    records = {
+        unquote(urlparse(row["url"]).path): row
+        for row in map(json.loads, index.read_text().splitlines())
+    }
+    for path, name in aliases.items():
+        record = records[path]
+        assert (output / record["path"]).read_bytes() == bodies[path]
+        for prefix in ("", record["resourceType"]):
+            alias = output / prefix / urlparse(url).hostname / name
+            assert alias.is_symlink(), alias
+            assert alias.read_bytes() == bodies[path]
+    saved = [path.relative_to(output).as_posix() for path in output.rglob("*")]
+    assert not [name for name in saved if set(name) & set(":|*")]
+    results = [json.loads(line) for line in stdout.splitlines() if line.startswith("{")]
+    result = next(row for row in results if row.get("type") == "ArchiveResult")
+    assert result["status"] == "succeeded"
 
 
 def test_chrome_error_page_resources_are_not_saved(tmp_path):
