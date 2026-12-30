@@ -203,7 +203,9 @@ class TransferLimits:
             # Share the schedule across SDK threads and processes, but release
             # the lock before sleeping so another reader can reserve its turn.
             with open(
-                os.open(path, os.O_RDWR | os.O_CREAT, 0o600), "r+b", buffering=0
+                os.open(path, os.O_RDWR | os.O_CREAT, 0o600),
+                "r+b",
+                buffering=0,
             ) as state:
                 fcntl.flock(state, fcntl.LOCK_EX)
                 now = time.monotonic()
@@ -211,7 +213,7 @@ class TransferLimits:
                 due = max(now, due) + size / (limit * 1024) if limit else now
                 state.seek(0)
                 state.write(
-                    _STATE.pack(due, total + size, second, current + size, previous)
+                    _STATE.pack(due, total + size, second, current + size, previous),
                 )
         except OSError:
             return
@@ -232,7 +234,9 @@ class TransferLimits:
             except OSError:
                 total = rate = 0
             result[direction] = dict(
-                bytes=total, rate=rate, limit=self.limit(direction)
+                bytes=total,
+                rate=rate,
+                limit=self.limit(direction),
             )
         return result
 
