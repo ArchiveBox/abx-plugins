@@ -384,10 +384,7 @@ async function main() {
     let primary;
     for (const [name, node] of Object.entries(outputs)) {
       const filename = name + ".jsonld";
-      if (!node) {
-        fs.rmSync(path.join(dir, filename), { force: true });
-        continue;
-      }
+      if (!node) continue;
       writeFileAtomic(
         path.join(dir, filename),
         JSON.stringify({ "@context": "https://schema.org", ...node })
@@ -399,9 +396,13 @@ async function main() {
       process.exitCode = 1;
       return;
     }
-    return primary
-      ? emitArchiveResultRecord("succeeded", primary)
-      : emitArchiveResultRecord("noresults", "No products or reviews");
+    if (!primary)
+      return emitArchiveResultRecord("noresults", "No products or reviews");
+    // A blocked or interrupted capture must leave the previous files available.
+    for (const [name, node] of Object.entries(outputs)) {
+      if (!node) fs.rmSync(path.join(dir, name + ".jsonld"), { force: true });
+    }
+    return emitArchiveResultRecord("succeeded", primary);
   } finally {
     await browser.disconnect();
   }

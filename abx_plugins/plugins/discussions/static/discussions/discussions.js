@@ -1,4 +1,4 @@
-import {el, link, body, dateLabel, attachments, replies} from '../jsonld/discussions.js';
+import {el, link, dateLabel, attachments, replies} from '../jsonld/discussions.js';
 
 function siteIcon(host, path) {
     // Choose the icon of the actual producer, including newly installed hooks.
@@ -46,7 +46,7 @@ function render(template, row, files, multiple, root) {
     if (row.title) title.textContent = row.title;
     if (typeof row.text === 'string' && row.text && !row.title && (social || multiple || row.replies.length || title.textContent.trim() === row.author || title.textContent.includes(row.text.slice(0, 32)))) title.remove();
     const panel = replies(row, original, root, files, true);
-    const excerpt = row.html ? body(row, original).textContent : row.text;
+    const excerpt = row.text;
     if (typeof excerpt === 'string' && excerpt.trim() && (!title.parentNode || excerpt.trim() !== title.textContent.trim())) {
         const summary = el(social || row.replies.length ? 'button' : 'a', 'abx-post-summary', excerpt.trim());
         if (summary instanceof HTMLButtonElement) {

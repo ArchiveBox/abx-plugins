@@ -72,8 +72,12 @@ export async function discussions(files,signal,source) {
     }
     const roots=new Map(), threads=new Map(), posts=new Map();
     for (const {node,path,resolve,document} of matches) {
-        // Missing ancestors do not turn a reply into a top-level post.
-        if (nested.has(node) || node.parentItem || types(node).some(type=>type==="Comment" || type==="Answer")) continue;
+        // A reply permalink can be the only saved part of a thread. Show
+        // it once while keeping unrelated graph comments out of the list.
+        if (nested.has(node)) continue;
+        const permalink = node.url || node["@id"];
+        if ((node.parentItem || types(node).some(type=>type==="Comment" || type==="Answer")) &&
+            !(permalink && (permalink === source || permalink === document?.url))) continue;
         const key=node["@id"] || node.url || node;
         const row=post(node,resolve);
         const pending=[row];

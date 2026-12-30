@@ -5,7 +5,14 @@
 """Read saved YouTube videos, Shorts and comment threads."""
 
 import re
-from abx_plugins.plugins.jsonld.social import capture, _Markup, _states, _post, _get
+from abx_plugins.plugins.jsonld.social import (
+    capture,
+    _Markup,
+    _states,
+    _post,
+    _get,
+    _many,
+)
 
 
 class YouTube(_Markup):
@@ -50,6 +57,43 @@ class YouTube(_Markup):
                 like_count=_get(info, "likeCount"),
                 view_count=video.get("viewCount"),
             )
+            return post
+
+        # A watch page can show the video's description and byline even
+        # when its player omits videoDetails. Ignore the recommendation list.
+        for state in _states(data, "ytInitialData"):
+            video_id = _get(state, "currentVideoEndpoint", "watchEndpoint", "videoId")
+            if not isinstance(video_id, str) or not video_id or video_id not in url:
+                continue
+            results = _get(
+                state,
+                "contents",
+                "twoColumnWatchNextResults",
+                "results",
+                "results",
+                "contents",
+            )
+            for item in _many(results):
+                primary = _get(item, "videoPrimaryInfoRenderer")
+                if primary:
+                    if title := _many(_get(primary, "title", "runs")):
+                        post["headline"] = _get(title[0], "text")
+                    post["view_count"] = _get(
+                        primary,
+                        "viewCount",
+                        "videoViewCountRenderer",
+                        "originalViewCount",
+                    )
+                secondary = _get(item, "videoSecondaryInfoRenderer")
+                if secondary:
+                    post["articleBody"] = _get(
+                        secondary,
+                        "attributedDescription",
+                        "content",
+                    )
+                    owner = _get(secondary, "owner", "videoOwnerRenderer")
+                    if author := _many(_get(owner, "title", "runs")):
+                        post["author"] = _get(author[0], "text")
             break
         return post
 

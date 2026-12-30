@@ -1,6 +1,6 @@
 {
   "url": "https://www.rednote.com/discovery/item/6a36bbd6000000002103c0bb",
-  "wait_for_text": "Original post",
+  "wait_for_text": "个人的qq人绘画过程分享",
   "config_overrides": {
     "CHROME_WAIT_FOR": "networkidle2"
   }

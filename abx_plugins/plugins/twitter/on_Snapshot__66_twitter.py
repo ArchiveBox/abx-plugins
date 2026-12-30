@@ -150,6 +150,7 @@ def extract(root, url, **kwargs):
                 name = f"image-{Path(urlsplit(src).path).stem}{path.suffix}"
                 if not re.fullmatch(r"image-[\w-]+\.(?:jpe?g|png|webp|gif)", name):
                     return None
+                (root / "twitter").mkdir(exist_ok=True)
                 with TemporaryDirectory(dir=root / "twitter") as directory:
                     target = Path(directory) / name
                     shutil.copyfile(source, target)
