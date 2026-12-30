@@ -94,7 +94,7 @@ def view(request, *, host, data=False, asset=None):
                 if not storage or domain not in ("*", storage):
                     prior = config["DOMAIN_RATE_LIMITS"].get(domain, {})
                     limits[domain].update(
-                        {k: prior[k] for k in TRANSFER_SCOPES if k in prior}
+                        {k: prior[k] for k in TRANSFER_SCOPES if k in prior},
                     )
                 if domain == "*":
                     # Omitted settings inherit the manifest's 2000 requests per
@@ -135,7 +135,8 @@ def view(request, *, host, data=False, asset=None):
             limits.setdefault(storage, {})
         if selected:
             limits.setdefault(
-                selected, {k: v for k, v in limits["*"].items() if k in SCOPES}
+                selected,
+                {k: v for k, v in limits["*"].items() if k in SCOPES},
             )
         context = {
             **host.admin_context(request),

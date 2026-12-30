@@ -36,12 +36,14 @@ def test_storage_transfer_limits(tmp_path):
     assert get_transfer_limits({**config, "BANDWIDTH_ENABLED": False}, domain) is None
     assert get_transfer_limits(config, "") is None
     limits = get_transfer_limits(config, domain)
+    assert limits is not None
     assert limits.sample()["download"] == {"bytes": 0, "rate": 0, "limit": 0}
 
     def upload():
         # Independent transfers share one budget even when they open the file
         # at the same time, as happens for multipart uploads.
         worker = get_transfer_limits(config, domain)
+        assert worker is not None
         with source.open("rb") as stream:
             while chunk := stream.read(worker.chunk_size("upload")):
                 worker.record("upload", len(chunk))
