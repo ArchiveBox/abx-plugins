@@ -18,7 +18,6 @@ const path = require("path");
 const {
   ensureNodeModuleResolution,
   getEnvBool,
-  getEnvInt,
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
@@ -27,7 +26,7 @@ const {
   writeFileAtomic,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
-const { connectToPage } = require("../chrome/chrome_utils.js");
+const { connectToPage, withTimeout } = require("../chrome/chrome_utils.js");
 const hookConfig = loadConfig();
 
 if (!getEnvBool("CHROME_MHTML_ENABLED", true)) {
@@ -47,7 +46,8 @@ const OUTPUT_FILE = "snapshot.mhtml";
 const CHROME_SESSION_DIR = "../chrome";
 
 async function waitForFrameTreeSettled(page, timeoutMs) {
-  const settleTimeoutMs = Math.min(Math.max(timeoutMs, 1000), 5000);
+  const settleTimeoutMs = Math.min(timeoutMs, 5000);
+  if (settleTimeoutMs <= 0) return;
   if (typeof page.waitForNetworkIdle === "function") {
     await page
       .waitForNetworkIdle({ idleTime: 500, timeout: settleTimeoutMs })
@@ -86,28 +86,25 @@ async function captureMhtml(timeoutMs) {
     browser = connection.browser;
     const page = connection.page;
     const cdpSession = connection.cdpSession;
-    console.log("Chrome MHTML capture started");
+    console.error("Chrome MHTML capture started");
 
-    await waitForFrameTreeSettled(page, timeoutMs);
+    // Settling is optional. Keep at least half the remaining time for CDP capture.
+    const remaining = deadline - Date.now();
+    await waitForFrameTreeSettled(page, Math.floor(remaining / 4));
     console.error(`[chrome_mhtml] phase=frames-settled elapsed_ms=${Date.now() - startedAt}`);
     await cdpSession.send("Page.enable").catch(() => null);
 
-    const remainingMs = deadline - Date.now();
-    const captureTimeoutMs = Math.max(1000, remainingMs - 5000);
-    if (captureTimeoutMs <= 1000) {
+    const captureTimeoutMs = deadline - Date.now();
+    if (captureTimeoutMs <= 0) {
       return { success: false, error: "Chrome MHTML capture timed out" };
     }
 
     console.error(`[chrome_mhtml] phase=captureSnapshot started elapsed_ms=${Date.now() - startedAt}`);
-    const snapshot = await Promise.race([
-      cdpSession.send("Page.captureSnapshot", { format: "mhtml" }),
-      new Promise((_, reject) => {
-        setTimeout(
-          () => reject(new Error("Chrome MHTML capture timed out")),
-          captureTimeoutMs
-        );
-      }),
-    ]);
+    const snapshot = await withTimeout(
+      () => cdpSession.send("Page.captureSnapshot", { format: "mhtml" }),
+      captureTimeoutMs,
+      "Chrome MHTML capture timed out"
+    );
     console.error(`[chrome_mhtml] phase=captureSnapshot completed elapsed_ms=${Date.now() - startedAt}`);
     const mhtmlContent = snapshot && snapshot.data;
 
@@ -126,7 +123,7 @@ async function captureMhtml(timeoutMs) {
     return { success: false, error: `${e.name}: ${e.message}` };
   } finally {
     if (browser) {
-      browser.disconnect();
+      await browser.disconnect();
     }
   }
 }
@@ -153,8 +150,7 @@ async function main() {
       process.exit(0);
     }
 
-    const timeoutMs =
-      getEnvInt("CHROME_MHTML_TIMEOUT", getEnvInt("TIMEOUT", 30)) * 1000;
+    const timeoutMs = hookConfig.CHROME_MHTML_TIMEOUT * 1000;
     const result = await captureMhtml(timeoutMs);
 
     if (result.success) {

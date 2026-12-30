@@ -1,7 +1,9 @@
-"""The managed capture browser must use the committed stable Chrome release."""
+"""The managed browser must satisfy Chrome’s minimum and match the live session."""
 
 import json
 import subprocess
+
+from abxpkg import SemVer
 
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_UTILS,
@@ -17,8 +19,8 @@ def test_managed_browser_is_stable_chrome(
     ensure_chrome_test_prereqs,
 ):
     env = get_test_env()
-    # A fresh image should download the selected milestone. Isolate both the
-    # cache and shim so a newer compatible installation cannot mask the default.
+    # A fresh install must exercise the stable channel even when the machine
+    # already has another compatible version in a managed provider cache.
     env["ABXPKG_LIB_DIR"] = str(tmp_path / "lib")
     env["ABXPKG_PUPPETEER_ROOT"] = str(tmp_path / "puppeteer")
     config = json.loads((CHROME_UTILS.parent / "config.json").read_text())
@@ -27,10 +29,9 @@ def test_managed_browser_is_stable_chrome(
         for binary in config["required_binaries"]
         if binary["name"] == "{CHROME_BINARY}"
     )
-    milestone = "156"
-    assert chrome["overrides"]["puppeteer"]["install_args"][0] == f"chrome@{milestone}"
+    assert chrome["overrides"]["puppeteer"]["install_args"][0] == "chrome@stable"
     # A system Chromium can satisfy the env provider without exercising
-    # the managed Chrome pin. Select the declared provider for both probes.
+    # the managed installation. Select the declared provider for both probes.
     assert "puppeteer" in chrome["binproviders"].split(",")
     chrome["binproviders"] = "puppeteer"
     config_path = tmp_path / "chrome.json"
@@ -47,7 +48,7 @@ def test_managed_browser_is_stable_chrome(
     )
     expected_version = version.stdout.strip().split()[-1]
     assert version.stdout.strip() == f"Google Chrome for Testing {expected_version}"
-    assert expected_version.split(".")[0] == milestone
+    assert SemVer(expected_version) >= SemVer(chrome["min_version"])
     httpserver.expect_request("/").respond_with_data(
         "<!doctype html><title>Stable Chrome capture</title><h1>ArchiveBox</h1>",
         content_type="text/html",

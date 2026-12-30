@@ -260,15 +260,15 @@ def test_interrupted_cooldown_does_not_retry(tmp_path, httpserver):
             stderr=subprocess.PIPE,
             text=True,
         )
-        assert process.stdout is not None
+        assert process.stderr is not None
 
-        def read_stdout():
-            assert process.stdout is not None
-            for line in process.stdout:
+        def read_stderr():
+            assert process.stderr is not None
+            for line in process.stderr:
                 if "waiting 10000ms before one retry" in line:
                     cooling.set()
 
-        reader = threading.Thread(target=read_stdout)
+        reader = threading.Thread(target=read_stderr)
         reader.start()
         try:
             assert cooling.wait(timeout=10), "Hook never entered the cooldown"

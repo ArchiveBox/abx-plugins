@@ -7,14 +7,14 @@ const {
   loadConfig,
   emitArchiveResultRecord,
   ensureNodeModuleResolution,
-  PROCESS_EXIT_SKIPPED,
 } = require("../base/utils.js");
 const config = loadConfig(path.join(__dirname, "config.json"), {
   hydrateUserAgent: false,
 });
 const script = config.PUPPETEER_SCRIPT.trim();
 if (!config.PUPPETEER_ENABLED || !script) {
-  process.exit(PROCESS_EXIT_SKIPPED);
+  emitArchiveResultRecord("skipped", config.PUPPETEER_ENABLED ? "No script configured" : "PUPPETEER_ENABLED=False");
+  process.exit(0);
 }
 ensureNodeModuleResolution(module);
 const {
@@ -27,45 +27,37 @@ const outputDir = path.join(path.resolve(config.SNAP_DIR || "."), "puppeteer");
 fs.mkdirSync(outputDir, { recursive: true });
 process.chdir(outputDir);
 const timeoutMs = config.PUPPETEER_TIMEOUT * 1000;
-let connection, browser, page, evaluate, disconnect;
+let connection;
 let timer;
 
 async function run() {
   connection = await attachSnapshot(config, timeoutMs);
-  browser = connection.browser;
-  page = connection.page;
-  disconnect = () => browser.disconnect();
-  evaluate = (expression) => page.evaluate(expression);
+  const { browser, page } = connection;
+  const evaluate = (expression) => page.evaluate(expression);
   await confirmMainWorld(evaluate, connection);
-  if (script) {
-    const AsyncFunction = Object.getPrototypeOf(
-      async function () {},
-    ).constructor;
-    const scriptResult = await new AsyncFunction(
-      "browser",
-      "page",
-      "config",
-      "client",
-      "outputDir",
-      script,
-    )(browser, page, config, undefined, outputDir);
-    if (scriptResult?.status === "skipped") {
-      return {
-        status: "skipped",
-        reason:
-          typeof scriptResult.reason === "string"
-            ? scriptResult.reason
-            : "Script skipped",
-      };
-    }
-  } else {
-    throw new Error("A script is required");
+  const AsyncFunction = Object.getPrototypeOf(
+    async function () {},
+  ).constructor;
+  const scriptResult = await new AsyncFunction(
+    "browser",
+    "page",
+    "config",
+    "client",
+    "outputDir",
+    script,
+  )(browser, page, config, undefined, outputDir);
+  if (scriptResult?.status === "skipped") {
+    return {
+      status: "skipped",
+      reason:
+        typeof scriptResult.reason === "string"
+          ? scriptResult.reason
+          : "Script skipped",
+    };
   }
   const result = await evaluate(summaryExpression);
-  const output = outputDir;
-  fs.mkdirSync(output, { recursive: true });
   fs.writeFileSync(
-    path.join(output, "result.log"),
+    path.join(outputDir, "result.log"),
     JSON.stringify(
       { target_id: connection.targetId, title: result.title, url: result.url },
       null,
@@ -78,11 +70,7 @@ async function run() {
 }
 
 async function cleanup() {
-  try {
-    if (disconnect) await disconnect();
-  } finally {
-    if (connection) await connection.browser.disconnect();
-  }
+  if (connection) await connection.browser.disconnect();
 }
 process.once("SIGTERM", () => {
   cleanup().finally(() => process.exit(143));
@@ -102,7 +90,6 @@ Promise.race([
       await cleanup();
       if (output?.status === "skipped") {
         emitArchiveResultRecord("skipped", output.reason);
-        process.exitCode = PROCESS_EXIT_SKIPPED;
       } else {
         emitArchiveResultRecord("succeeded", output);
       }

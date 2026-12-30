@@ -26,6 +26,7 @@ const {
   parseArgs,
   emitArchiveResultRecord,
   emitProcessReady,
+  writeFileAtomic,
 } = require("../base/utils.js");
 ensureNodeModuleResolution(module);
 
@@ -76,15 +77,6 @@ function emitResult(status, output) {
   emitArchiveResultRecord(status, output);
 }
 
-function writeFrameAtomic(filePath, data) {
-  const tmpPath = path.join(
-    path.dirname(filePath),
-    `.${path.basename(filePath)}.${process.pid}.tmp`
-  );
-  fs.writeFileSync(tmpPath, data);
-  fs.renameSync(tmpPath, filePath);
-}
-
 function cleanupOldFrames(maxFrames) {
   if (maxFrames <= 0 || frameCount % 5 !== 0) return;
   let frames = [];
@@ -115,7 +107,16 @@ function cleanupFinalFrames(keepFrames) {
   }
   const retainedFrames = frames.slice(Math.max(0, frames.length - keepFrames));
   for (const name of retainedFrames) {
-    writeFrameAtomic(path.join(OUTPUT_DIR, name), fs.readFileSync(path.join(LIVE_DIR, name)));
+    writeFileAtomic(path.join(OUTPUT_DIR, name), fs.readFileSync(path.join(LIVE_DIR, name)));
+  }
+  // A shorter recapture must not advertise retained frames from a prior run.
+  if (frameCount > 0) {
+    const keep = new Set(retainedFrames);
+    for (const name of fs.readdirSync(OUTPUT_DIR)) {
+      if (/^frame-\d+\.jpg$/.test(name) && !keep.has(name)) {
+        fs.unlinkSync(path.join(OUTPUT_DIR, name));
+      }
+    }
   }
   for (const name of frames) {
     try {
@@ -140,6 +141,8 @@ async function startScreencast() {
 
   console.error("chrome screencast starting");
   fs.mkdirSync(LIVE_DIR, { recursive: true });
+  // An interrupted process may have left live JPEGs for this Snapshot.
+  cleanupFinalFrames(0);
 
   const timeoutMs =
     getEnvInt("CHROME_TIMEOUT", getEnvInt("TIMEOUT", 60)) * 1000;
@@ -193,9 +196,9 @@ async function startScreencast() {
     );
     nextFrameNumber += 1;
     frameCount += 1;
-    writeFrameAtomic(framePath, jpeg);
-    writeFrameAtomic(LATEST_FRAME, jpeg);
-    cleanupOldFrames(LIVE_FRAME_BUFFER);
+    writeFileAtomic(framePath, jpeg);
+    writeFileAtomic(LATEST_FRAME, jpeg);
+    cleanupOldFrames(Math.max(LIVE_FRAME_BUFFER, keepFramesOnExit));
   };
   stopFrames = await startPageScreencast(page, writeFrame, {
     quality, fps, scale: screenshotScale, bringToFront: true,
