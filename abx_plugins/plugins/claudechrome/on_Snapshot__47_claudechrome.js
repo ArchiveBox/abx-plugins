@@ -630,7 +630,9 @@ async function runComputerUseLoop(page, cdpClient, prompt, options) {
   // Keep the last real screenshot if the optional final capture runs out of time.
   const finalCaptureMs = Math.min(30_000, timeout * 1000 - (Date.now() - startTime));
   let finalScreenshot = lastScreenshot;
-  if (finalCaptureMs > 0) {
+  // If the first request failed, Claude never changed the page. Another
+  // capture can exhaust the download deadline and hide the API error.
+  if ((!error || actionCount > 0) && finalCaptureMs > 0) {
     try {
       finalScreenshot = await takeScreenshot(page, { timeoutMs: finalCaptureMs, attempts: 1 });
     } catch (captureError) {
