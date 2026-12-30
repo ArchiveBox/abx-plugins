@@ -12,14 +12,28 @@ def template_context(slot, context):
         True,
     ):
         return {}
+    from .app.models import Peer
+
     if request.GET.get("external") == "peers":
-        return {"local_url": cl.get_query_string(remove=["external", "p"])}
+        # The same named slot is reused for every streamed fragment. Keep
+        # the icon mapping for this request only, never in a result cache.
+        if not hasattr(request, "_peer_adapters"):
+            request._peer_adapters = list(
+                Peer.objects.filter(status="connected")
+                .exclude(adapter="archivebox")
+                .values_list("name", "adapter"),
+            )
+        return {
+            "local_url": cl.get_query_string(
+                {"q": cl.external_query},
+                remove=["external", "p"],
+            ),
+            "peer_adapters": request._peer_adapters,
+        }
     # Local folders and filters do not exist on other servers. Only forward
     # an explicit, portable query, including an empty library's first search.
     if cl.snapshot_scope - {"q", "search_mode", "viewer"} or cl.snapshot_view_plugin:
         return {}
-    from .app.models import Peer
-
     url = reverse("peers-index")
     if Peer.objects.filter(status="connected").exists():
         url = cl.get_query_string({"external": "peers"}, remove=["p", "o"])

@@ -8,8 +8,8 @@ from django.db import transaction
 from ninja import Body, Router
 from ninja.errors import HttpError
 
+from .app.archivebox import ERRORS, connect, identify, message, origin, remember, update
 from .app.models import Peer
-from .app.protocol import ERRORS, connect, identify, message, origin, remember, update
 from .app.state import profile, state
 
 router = Router(tags=["Peers"])
@@ -18,7 +18,11 @@ routers = (("/peers", router),)
 
 def snapshot_token_queryset(token):
     # Revoking the Viewer grant or disconnecting must also invalidate replay.
-    peer = Peer.objects.filter(user=token.created_by, status="connected").first()
+    peer = Peer.objects.filter(
+        adapter="archivebox",
+        user=token.created_by,
+        status="connected",
+    ).first()
     return peer.selection()[1] if peer else None
 
 
@@ -58,7 +62,7 @@ def invite(request, body: Body[dict]):
     data = context(request)
     if (
         len(request.body) > 65536
-        or Peer.objects.filter(status="incoming").count() >= 64
+        or Peer.objects.filter(adapter="archivebox", status="incoming").count() >= 64
     ):
         raise HttpError(400, "Invalid invitation")
     try:
@@ -77,6 +81,7 @@ def invite(request, body: Body[dict]):
 def update_connection(request, key: UUID, body: Body[dict]):
     data = context(request)
     peer = Peer.objects.filter(
+        adapter="archivebox",
         pk=key,
         user=request.auth,
         status__in=("sent", "connected"),
@@ -95,7 +100,7 @@ def update_connection(request, key: UUID, body: Body[dict]):
 @router.delete("/{key}", auth=authenticate)
 def remove_connection(request, key: UUID):
     data = context(request)
-    peer = Peer.objects.filter(pk=key, user=request.auth).first()
+    peer = Peer.objects.filter(adapter="archivebox", pk=key, user=request.auth).first()
     if not peer:
         raise HttpError(404, "Unknown connection")
     peer.revoke()

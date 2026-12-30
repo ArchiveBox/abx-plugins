@@ -1,20 +1,21 @@
-"""Authenticated peer messages. Only the admin view can grant a local share."""
+"""ArchiveBox REST adapter. Only an admin can grant a local share."""
 
 import http.client
+import secrets
+import time
 from hashlib import sha256
+from ipaddress import ip_address
+from typing import Any
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
+
 from django.core.cache import caches
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
-import time
-from typing import Any
-from ipaddress import ip_address
-from urllib.parse import urlsplit
 
-
-from .transport import fetch
 from .state import HEX, hostname, offer, profile
+from .transport import fetch
 
 PATH = "/api/v1/peers"
 ERRORS = (
@@ -124,8 +125,9 @@ def remember(remote):
 
 
 def connect(remote, status, key, addresses):
-    from .models import Peer, APIToken
     from django.contrib.auth.models import Permission
+
+    from .models import APIToken, Peer
 
     details = identify(remote)
     if not HEX.fullmatch(remote["token"]):
@@ -204,3 +206,155 @@ def notify(peer, data, action):
             continue
     if action == "update":
         raise ValueError("Could not reach the other server.")
+
+
+def count(scope, query):
+    from .models import Folder, Snapshot
+
+    if scope not in ("all", "public", "specific") or (
+        scope == "specific" and not query
+    ):
+        return 0
+    # Compile the same smart-folder predicate used by the grant, without
+    # saving a preview folder or materializing snapshots or domain groups.
+    folder = Folder(name="Shares", rules={"query": QUERIES.get(scope, query)})
+    return Snapshot.objects.in_folder(
+        folder.pk,
+        folders=[folder, *Folder.objects.all()],
+    ).count()
+
+
+def change(request, data, peer):
+    from .models import Folder, Peer
+
+    args = request.POST
+    action, key = args["action"], args.get("key")
+    if action == "lookup":
+        remote = lookup(args["url"], local=data.get("local", False))
+        key = remote["key"]
+        if key == data["key"] or Peer.objects.filter(pk=key).exists():
+            raise ValueError("This server is already listed.")
+        return remote
+    expected = {
+        "send": None,
+        "accept": "incoming",
+        "save": "connected",
+        "remove": "connected",
+        "cancel": "sent",
+        "decline": "incoming",
+    }
+    if expected[action] != (peer and peer.status):
+        raise ValueError("This connection has changed. Refresh the page.")
+    if peer and action in ("remove", "cancel", "decline"):
+        notify(peer, data, "remove")
+        peer.revoke()
+        return
+    choice = offer(args["share"], args.get("query", ""), "", 0)
+    query = QUERIES.get(choice["share"], choice["query"])
+    if peer:
+        with transaction.atomic():
+            peer.status = "connected"
+            peer.grant(query, request.user)
+        # The other server calls back with its offer. Commit before calling it.
+        notify(peer, data, "update")
+        return
+
+    target = data["discovered"].get(key, {})
+    local = data.get("local", False)
+    remote = lookup(
+        args.get("url") or target["url"],
+        target.get("source", 2),
+        local=local,
+    )
+    if remote["key"] != key or key == data["key"]:
+        raise ValueError("Server identity changed.")
+    url = credential_url(remote["url"], data)
+    if query:
+        Folder(rules={"query": query}, name="Shares").clean()
+    # Send only one callback address until both admins have approved.
+    reply_url = data.get("localhostUrl") if local else data.get("lanUrl")
+    if not local:
+        reply_url = (
+            data.get("public")
+            if url.startswith("https:")
+            else data.get("tailnetUrl") or reply_url
+        )
+    if not reply_url:
+        raise ValueError("Set a reachable server URL before connecting.")
+    token = secrets.token_hex(16)
+    choice["count"] = count(choice["share"], choice["query"])
+    body = dict(**profile(data), token=token, offer=choice, reply=reply_url)
+    reply = fetch(url + PATH, body, loopback=local)
+    if reply["state"] != "incoming" or reply["key"] != key:
+        raise ValueError("Request was not accepted.")
+    with transaction.atomic():
+        connect(reply, "sent", token, [url]).grant(query, request.user)
+
+
+def search(peer, query, *, data, search_mode, user, stop_event):
+    from .models import Peer
+
+    # A page bounds both the response size and work spent on a slow peer.
+    params = urlencode({"search": query, "search_mode": search_mode, "limit": 50})
+    for address in routes(data, peer):
+        if stop_event.is_set():
+            return
+        try:
+            url = credential_url(address, data)
+            page = fetch(
+                url + "/api/v1/core/snapshots?" + params,
+                token=peer.api_key,
+                loopback=data.get("local", False),
+            )
+            if isinstance(page["items"], list):
+                items = page["items"]
+                break
+        except ERRORS:
+            continue
+    else:
+        return
+    if stop_event.is_set():
+        return
+    if url != peer.addresses[0]:
+        # A concurrent edit or disconnect wins over this search.
+        Peer.objects.filter(
+            pk=peer.pk,
+            status="connected",
+            addresses=peer.addresses,
+        ).update(
+            addresses=[url, *(u for u in peer.addresses if u != url)],
+            last_seen=timezone.now(),
+        )
+    for item in items[:50]:
+        if stop_event.is_set():
+            return
+        try:
+            if not user.is_superuser and item["permissions"] != "public":
+                continue
+            # Never let a response point the browser at another server.
+            # Only use this snapshot's replay host or its same-origin URL.
+            pk = UUID(item["id"]).hex
+            original = urlsplit(url)
+            replay = urlsplit(item["replay_url"])
+            thumb = urlsplit(item["thumbnail_url"])
+            if (
+                replay.netloc
+                not in (
+                    original.netloc,
+                    f"snap-{pk[-12:]}.{original.netloc}",
+                )
+                or thumb.netloc != replay.netloc
+                or replay.scheme != original.scheme
+                or thumb.scheme != original.scheme
+            ):
+                continue
+            yield dict(
+                snapshot_url=replay.geturl(),
+                thumbnail_url=thumb.geturl(),
+                url=item["url"],
+                title=item["title"],
+                created_at=item["created_at"],
+                permissions=item["permissions"],
+            )
+        except (KeyError, ValueError, AttributeError, TypeError):
+            continue

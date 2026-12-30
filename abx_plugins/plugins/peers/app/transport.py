@@ -8,7 +8,7 @@ from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 
-def fetch(
+def read(
     url,
     body=None,
     *,
@@ -16,15 +16,17 @@ def fetch(
     loopback=False,
     token=None,
     method=None,
+    tracker=False,
 ):
     # Resolve once and connect to that exact address. No redirects, proxy
     # credentials or cookies can cross the boundary to a discovered server.
     parts = urlsplit(url)
     tls = parts.scheme == "https"
-    if public and not tls:
+    if public and not tls and not tracker:
         raise ValueError("Internet peers require HTTPS.")
     port = parts.port or (443 if tls else 80)
-    conn = http.client.HTTPConnection(parts.hostname, port, timeout=3)
+    timeout = 8 if public else 3
+    conn = http.client.HTTPConnection(parts.hostname, port, timeout=timeout)
     for family, kind, proto, _, addr in socket.getaddrinfo(
         parts.hostname,
         port,
@@ -42,7 +44,7 @@ def fetch(
         ):
             continue
         sock = socket.socket(family, kind, proto)
-        sock.settimeout(3)
+        sock.settimeout(timeout)
         try:
             sock.connect(addr)
             conn.sock = (
@@ -59,7 +61,12 @@ def fetch(
     else:
         raise ValueError("Server unavailable.")
     try:
-        headers = {"Content-Type": "application/json", "Host": parts.netloc}
+        headers = {
+            "Host": parts.netloc,
+            "User-Agent": "ArchiveBox (+https://archivebox.io/)",
+        }
+        if body is not None:
+            headers["Content-Type"] = "application/json"
         if token:
             headers["Authorization"] = "Bearer " + token
         conn.request(
@@ -72,9 +79,13 @@ def fetch(
         if reply.status not in (200, 202):
             raise ValueError("Server unavailable.")
         # Bound a page of snapshot metadata before decoding JSON.
-        value = json.loads(reply.read(2 * 1024 * 1024))
-        if not isinstance(value, dict):
-            raise ValueError("Invalid response.")
-        return value
+        return reply.read(2 * 1024 * 1024)
     finally:
         conn.close()
+
+
+def fetch(url, body=None, **options):
+    value = json.loads(read(url, body, **options))
+    if not isinstance(value, dict):
+        raise ValueError("Invalid response.")
+    return value

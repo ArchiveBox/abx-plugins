@@ -1,10 +1,10 @@
 """Durable requests and connections. Discovery never inserts rows."""
 
 from django.apps import apps
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models, transaction
-from django.db.models import OneToOneField, SET_NULL, CASCADE
-from django.conf import settings
+from django.db.models import CASCADE, SET_NULL, OneToOneField
 from signal_webhooks.fields import TokenField
 
 APIToken = apps.get_model("api.APIToken", require_ready=False)
@@ -16,10 +16,22 @@ class Peer(models.Model):
     id = models.UUIDField(primary_key=True, editable=False)
     name = models.CharField(max_length=253)
     version = models.CharField(max_length=48)
-    statuses = [("incoming", "Incoming"), ("sent", "Sent"), ("connected", "Connected")]
+    adapter = models.CharField(max_length=32, default="archivebox")
+    catalog_url = models.URLField(max_length=2048, blank=True)
+    statuses = [
+        ("available", "Available"),
+        ("incoming", "Incoming"),
+        ("sent", "Sent"),
+        ("connected", "Connected"),
+    ]
     status = models.CharField(max_length=10, choices=statuses)
-    user_id: int
-    user = OneToOneField(settings.AUTH_USER_MODEL, CASCADE, related_name="+")
+    user_id: int | None
+    user = OneToOneField(
+        str(settings.AUTH_USER_MODEL),
+        CASCADE,
+        null=True,
+        related_name="+",
+    )
     folder = OneToOneField("core.Folder", SET_NULL, null=True, related_name="+")
     api_key = TokenField(max_length=256, blank=True, editable=False)
     addresses = models.JSONField(default=list)
@@ -32,9 +44,9 @@ class Peer(models.Model):
         # existing account or a folder belonging to a different connection.
         self.name = name
         username = f"peer-{name[:130]}-{self.pk.hex[-10:]}"
-        if self.user_id:
-            self.user.username = username
-            self.user.save(update_fields=["username"])
+        if self.user_id and (user := self.user):
+            user.username = username
+            user.save(update_fields=["username"])
         else:
             self.user = User.objects.create_user(username=username)
         if self.folder_id:
@@ -79,6 +91,6 @@ class Peer(models.Model):
         # This dedicated passwordless account owns only the restricted key.
         # Cascading from it removes both token and grant, freeing its name.
         user = self.user
-        if user.is_staff or user.is_superuser or user.has_usable_password():
+        if not user or user.is_staff or user.is_superuser or user.has_usable_password():
             raise ValueError("Check the peer account before disconnecting.")
         user.delete()

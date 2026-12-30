@@ -42,6 +42,7 @@
   <button data-action="copy" class="plain" aria-label="Copy server ID" title="Copy server ID"><i data-i="copy"></i></button>
 </div><span class="sub">ArchiveBox {{ initial.version }}</span></div>
 <div class="section"><h2>Advertising</h2><p class="lead">Choose where other servers can find you.</p>
+<div class="block" hidden id="localhost"><i data-i="server"></i><div class="grow"><h3>Localhost</h3></div></div>
 <div class="block"><i data-i="wifi"></i><div class="grow"><h3>On the local network</h3></div><button aria-label="Advertise on the local network" class="toggle" role="switch" aria-checked="true" data-action="advertise" data-index="0"></button></div>
 <div class="block" id="tailnet">
   <i data-i="tailscale"></i><div class="grow"><h3>On your tailnet</h3></div>
@@ -58,9 +59,15 @@
 <div hidden class="addresses" id="peerAddressTip" role="tooltip"></div>
 <template id="shareField">{% with search_field_assets_in_head=True %}{% search_field name="folder_query" field_id="share-query" plugin_search=True %}{% endwith %}</template>
 <template id="urlForm">
-  <p>Enter the address of the ArchiveBox server you want to connect to.</p>
+  <label class="field">Peer type<select id="peerType"><option value="archivebox">ArchiveBox</option><option value="bittorrent">BitTorrent / BitTorrent v2 tracker</option></select></label>
+  <div id="nativeFields"><p>Enter the address of the ArchiveBox server you want to connect to.</p>
   <label class="field">Server URL<input type="url" id="serverUrl" placeholder="https://demo.archivebox.io" required>
-    <small>Use the full URL, including the port if needed.</small></label>
+    <small>Use the full URL, including the port if needed.</small></label></div>
+  <div id="trackerFields" hidden>
+    <label class="field">Tracker announce URL<input type="url" id="trackerUrl" placeholder="http://bt1.archive.org:6969/announce" required></label>
+    <label class="field">Catalog URL (Torznab or Kiwix, optional)<input type="url" id="catalogUrl" placeholder="https://"></label>
+    <label class="field">Torznab API key (optional)<input type="password" id="catalogKey" autocomplete="off"></label>
+  </div>
 </template>
 <dialog closedby="any" id="modal" aria-labelledby="modal-title"></dialog><div role="status" id="toast"></div>
 {{ initial|json_script:"peer-data" }}

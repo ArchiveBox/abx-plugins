@@ -45,6 +45,7 @@
   .name { font-size: 13.5px; font-weight: 670; line-height: 1.4; overflow-wrap: anywhere }
   .sub { font-size: 12px }
   .version, .latency, .addressURL, output, b { font-variant-numeric: tabular-nums }
+  .version:empty { display: none }
   .version { white-space: nowrap }
   .version::after { content: '·'; padding-inline: 5px; color: #8994a4 }
 
@@ -115,7 +116,8 @@
   }
   .incoming, .sent { background: #fff7e1; --status-color: #945108 }
   .connected { background: #effaf3; cursor: pointer; --status-color: var(--green) }
-  .connected:hover { background: #e2f6eb }
+  .peer.catalog { cursor: default }
+  .connected:not(.catalog):hover { background: #e2f6eb }
   .status { color: var(--status-color,var(--muted)); font-weight: 600; --icon: 15px; --gap: 6px }
   .status small { display: block; font-size: 11px; margin-left: 14px; font-weight: 500 }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #22a16e; flex: none }
@@ -150,7 +152,8 @@
   .modalBody { padding: 21px 23px 23px; overflow-y: auto; overscroll-behavior: contain }
   footer { background: #f8fafc }
   .field { display: block; margin-top: 17px; font-size: 13px; font-weight: 650 }
-  .field input { width: 100%; margin: 6px 0 4px; padding: 9px 11px; font-size: 14px; border-radius: 7px }
+  .field input, .field select { width: 100%; margin: 6px 0 4px; padding: 9px 11px; font-size: 14px; border-radius: 7px }
+  .field select { height: 40px; padding-block: 0 }
   .field small { font-weight: 400; font-size: 12px }
   .exchange { display: grid; grid-template-columns: minmax(0,1fr) var(--between,clamp(78px,10vw,116px)) minmax(0,1fr) }
   .serverCard { display: flex; flex-direction: column; --size: 39px }
