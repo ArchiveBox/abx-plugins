@@ -413,6 +413,11 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
     # Reserve both metadata destinations after user args; media templates remain
     # configurable, but metadata uses the normal sanitized title-based filenames.
     metadata_dir = tempfile.TemporaryDirectory(prefix="archivebox-ytdlp-metadata-")
+    # A completed file can keep its original timestamp on both --continue
+    # and --mtime. Ask yt-dlp for the final path after processing and moves.
+    completed = Path(metadata_dir.name) / "downloads.jsonl"
+    completed.touch()
+    cmd.extend(["--print-to-file", "after_move:%(filepath)j", str(completed)])
     # --add-metadata also attaches raw info.json to MKV/MKA. Keep ordinary
     # title/chapters metadata, but use only the sanitized sidecar for full JSON.
     cmd.append("--no-embed-info-json")
@@ -486,8 +491,10 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
 
     try:
         print(f"[ytdlp] Starting download (timeout={timeout}s)", file=sys.stderr)
-        before = {
-            file: file.stat().st_mtime_ns for file in downloaded_files(output_dir)
+        sidecars = {
+            file: file.stat().st_mtime_ns
+            for file in downloaded_files(output_dir)
+            if file.suffix.lower() not in AUDIO_VIDEO_EXTENSIONS
         }
         deadline = time.monotonic() + timeout
         returncode, stderr = run_ytdlp()
@@ -512,11 +519,17 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
 
         # Metadata and thumbnails can be written before a media download fails.
         # Preserve those files, but do not let them hide the yt-dlp error.
+        with completed.open(encoding="utf-8") as paths:
+            media = {Path(json.loads(line)).absolute() for line in paths}
         output = selected_output(
             [
                 file
                 for file in downloaded_files(output_dir)
-                if before.get(file) != file.stat().st_mtime_ns
+                if (
+                    file.absolute() in media
+                    if file.suffix.lower() in AUDIO_VIDEO_EXTENSIONS
+                    else sidecars.get(file) != file.stat().st_mtime_ns
+                )
             ]
         )
         if output and returncode == 0:
