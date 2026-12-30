@@ -1,0 +1,120 @@
+"""Per-collection identity and independent, per-peer sharing decisions."""
+
+import random
+import re
+import time
+from importlib.metadata import PackageNotFoundError, version
+from typing import Any
+
+from django.apps import apps
+from django.core.cache import caches
+
+try:
+    VERSION = "v" + version("archivebox")
+except PackageNotFoundError:
+    VERSION = ""
+LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+HEX = re.compile("[0-9a-f]{32}")
+
+
+def hostname(name):
+    if isinstance(name, str) and len(name) <= 253:
+        name = name.lower()
+        if not name or all(LABEL.fullmatch(part) for part in name.split(".")):
+            return name
+    raise ValueError("Enter a valid hostname.")
+
+
+def identity() -> dict[str, Any]:
+    # Keep the pseudonym stable without disclosing the machine's GUID.
+    machine = apps.get_model("machine.Machine").current_readonly(
+        fields=["id", "config"],
+    )
+    key, config = machine.pk.hex, machine.config or {}
+    rng = random.Random(key)
+    adjective = rng.choice(
+        "quiet bright silver amber soft blue coral snowy small calm green sunny swift misty rosy hazel".split(),
+    )
+    noun = rng.choice(
+        "heron willow otter cedar fern wren hazel maple fox hawk river birch dune lark oak finch".split(),
+    )
+    return dict(
+        id=config.get("PEERS_NAME") or f"{adjective}-{noun}",
+        key=key,
+        advertise=[config.get(key, d) for key, d in zip(METHODS, (True, False, True))],
+    )
+
+
+METHODS = ("PEERS_LAN", "PEERS_INTERNET", "PEERS_TAILNET")
+
+
+def state():
+    cache = caches["progress"]
+    peers, available = cache.get("peers:browse", ({}, None))
+    data = cache.get("peers:discovery", {"addresses": []})
+    return dict(data, **identity(), discovered=peers, directoryAvailable=available)
+
+
+def profile(data):
+    return dict(id=data["id"], key=data["key"], version=VERSION)
+
+
+def offer(scope, query, name, count) -> dict[str, Any]:
+    if scope not in ("none", "public", "specific", "all"):
+        raise ValueError("Choose a sharing option.")
+    if scope == "specific" and (
+        not isinstance(query, str) or not query.strip() or len(query) > 4096
+    ):
+        raise ValueError("Enter a snapshot search.")
+    if type(count) is not int or not 0 <= count < 2**53:
+        raise ValueError("Invalid count.")
+    return dict(
+        share=scope,
+        query=query.strip() if scope == "specific" else "",
+        shownAs=hostname(name),
+        count=count if scope != "none" else 0,
+    )
+
+
+def listing(data):
+    from .models import Peer
+    from .protocol import message
+
+    cache = caches["progress"]
+    rows = data["discovered"].copy()
+    for peer in Peer.objects.select_related("folder"):
+        key = peer.pk.hex
+        source = rows.get(key, {}).get("source", 2)
+        row = dict(
+            key=key,
+            id=peer.name,
+            state=peer.status,
+            source=source,
+            version=peer.version,
+            remote=cache.get("offer:" + key),
+        )
+        if peer.status != "incoming":
+            row.update(message(data, peer)["offer"])
+        if peer.status == "connected":
+            # Only an explicit measurement can establish that every route failed.
+            times = cache.get("latency:" + key)
+            row.update(urls=peer.addresses, timings=times)
+            if times is not None:
+                row["online"] = bool(times)
+            elif key in rows or (
+                peer.last_seen and time.time() - peer.last_seen.timestamp() < 35
+            ):
+                row["online"] = True
+        rows[key] = row
+    colors = ("teal", "violet", "ochre", "sky", "rose")
+    for key, row in rows.items():
+        row["color"] = colors[int(key[-2:], 16) % len(colors)]
+    return dict(
+        **profile(data),
+        peers=list(rows.values()),
+        advertise=data["advertise"],
+        advertiseUrls=[data.get(k, "") for k in ("lanUrl", "public", "tailnetUrl")],
+        addresses=data["addresses"],
+        error=data.get("error", ""),
+        directoryAvailable=data["directoryAvailable"],
+    )
