@@ -1,0 +1,51 @@
+abx_plugins/plugins/discussions/screenshot.json
+  s_3904e21b37ea98::t_8f8def48126381 13,26-29
+abx_plugins/plugins/discussions/static/discussions/discussions.js
+  s_94b60963166e6e::t_2bb9f944905ec0 1,45,47-48,51-61,65
+abx_plugins/plugins/discussions/templates/previewers/discussions.html
+  s_3904e21b37ea98::t_60e47931ac6a1a 6-7,15-27
+abx_plugins/plugins/jsonld/static/jsonld/discussions.css
+  s_94b60963166e6e::t_d3346b0acd4eb3 84-86,99-121,246-280
+abx_plugins/plugins/jsonld/static/jsonld/discussions.js
+  s_295407bc7af648::t_efbb2e11108386 63,80-83,86-92,94-97,108-158,165,209
+abx_plugins/plugins/jsonld/static/jsonld/posts.js
+  s_94b60963166e6e::t_7540af9fc7a05e 2-3,8,11,14-19,30-42,53,57,59,73,86,88-89,101,103-115,121-125
+abx_plugins/plugins/twitter/README.md
+  s_3904e21b37ea98::t_c03a0402f7b22f 1
+abx_plugins/plugins/twitter/on_Snapshot__55_twitter.py
+  s_94b60963166e6e::t_81449be0227e8c 7,10-11,19-21,83-86,93,99-105,108,119-122,124-126,128,133-298
+abx_plugins/plugins/twitter/templates/full.html
+  s_295407bc7af648::t_4c0f3bb102dca3 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1d450ed3bd5914f1ca5076a5fc27e05486652c88",
+  "prompts": {},
+  "sessions": {
+    "s_295407bc7af648": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c3e4-3cac-7133-815a-950c0aa0bd44",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_3904e21b37ea98": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2c31c-cb8c-7201-9667-d0880fd7ef89",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_94b60963166e6e": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2bdd6-d92a-7a51-bd9c-c9e0f486305b",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
