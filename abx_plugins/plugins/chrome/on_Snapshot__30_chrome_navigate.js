@@ -28,13 +28,17 @@ const {
   emitArchiveResultRecord,
   writeFileAtomic,
 } = require("../base/utils.js");
+const hookConfig = loadConfig();
+if (!hookConfig.CHROME_ENABLED) {
+  emitArchiveResultRecord("skipped", "CHROME_ENABLED=False");
+  process.exit(0);
+}
 ensureNodeModuleResolution(module);
 const { connectToPage, findExtensionMetadataByName, readBrowserMetadata, resolvePuppeteerModule, withTimeout } = require("./chrome_utils.js");
 const puppeteer = resolvePuppeteerModule();
 
 const CHROME_SESSION_DIR = ".";
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
 if (!fs.existsSync(OUTPUT_DIR)) {
@@ -292,7 +296,7 @@ async function navigate(url) {
       }
       const timeout = Math.min(requestedPageLoadTimeout, remainingBudget);
       attempts += 1;
-      console.log(
+      console.error(
         `Navigating to ${navigationUrl} (wait: ${waitUntil}, timeout: ${timeout}ms)`
       );
       if (waitUntil === "domcontentloaded") {
@@ -341,7 +345,7 @@ async function navigate(url) {
         error = `HTTP ${status}: server cooldown exceeds remaining navigation budget`;
         break;
       }
-      console.log(`HTTP ${status}: waiting ${retryAfterMs}ms before one retry`);
+      console.error(`HTTP ${status}: waiting ${retryAfterMs}ms before one retry`);
       const refusedRequestId = mainRequestId;
       const refusedUrl = page.url();
       const refusedLoaderId = mainDocumentResponse?.loaderId;
@@ -363,7 +367,7 @@ async function navigate(url) {
       if (delayAfterLoad >= hookBudget - (Date.now() - navStartTime)) {
         throw new Error("Post-load delay exceeds remaining navigation budget");
       }
-      console.log(`Waiting ${delayAfterLoad}ms after load...`);
+      console.error(`Waiting ${delayAfterLoad}ms after load...`);
       await sleep(delayAfterLoad);
     }
 
@@ -426,13 +430,13 @@ async function navigate(url) {
       if (finalDocument?.challenged && !challengeDeadline) {
         // Never restart the passive wait when the same challenge reloads.
         challengeDeadline = Math.min(now + CHALLENGE_WAIT_MS, deadline - 5000);
-        console.log(`Waiting up to ${Math.max(0, challengeDeadline - now)}ms for Cloudflare challenge to clear...`);
+        console.error(`Waiting up to ${Math.max(0, challengeDeadline - now)}ms for Cloudflare challenge to clear...`);
       }
       if (finalDocument?.solving && !solveDeadline) {
         // A widget, an API key or a 403 alone cannot extend the normal budget.
         // Use a single clock even if the extension starts another attempt.
         solveDeadline = now + CHALLENGE_WAIT_MS;
-        console.log("2Captcha solving");
+        console.error("2Captcha solving");
       }
       const waitingUntil = Math.max(
         finalDocument?.challenged ? challengeDeadline : 0,
@@ -448,7 +452,7 @@ async function navigate(url) {
       }
       if (challengeDeadline) {
         challenge = finalDocument && !finalDocument.challenged ? "cleared" : "unsolved";
-        if (finalDocument) console.log(`Cloudflare challenge ${challenge} after ${now - navStartTime}ms`);
+        if (finalDocument) console.error(`Cloudflare challenge ${challenge} after ${now - navStartTime}ms`);
         else if (now >= challengeDeadline) throw new Error("Current document did not settle during challenge");
       }
       if (finalDocument) break;
@@ -515,7 +519,7 @@ async function main() {
       ? `page loaded http=${result.status}`
       : "page loaded";
     if (result.challenge === "unsolved") output += " (Cloudflare challenge unsolved)";
-    console.log(
+    console.error(
       `Page loaded: ${result.finalUrl} (HTTP ${result.status}) in ${result.elapsed}ms (waitUntil: ${result.waitUntil})`
     );
   } else {
@@ -547,12 +551,16 @@ async function main() {
     console.error(`ERROR: ${error}${detail}`);
   }
 
-  // Output clean JSONL (no RESULT_JSON= prefix)
-  emitArchiveResultRecord(status, output || error || "",
-    result.retryAt && [429, 503].includes(result.status)
-      ? { output_json: { status: result.status, retry_at: result.retryAt } }
-      : {}
-  );
+  // Rules inspect the settled URL and challenge directly, without parsing logs.
+  emitArchiveResultRecord(status, output || error || "", {
+    output_json: {
+      status: result.status,
+      // Match the searchable, lower-case JSON keys used by headers and redirects.
+      ...(result.finalUrl ? { final_url: result.finalUrl } : {}),
+      ...(result.challenge ? { challenge: result.challenge } : {}),
+      ...(result.retryAt && [429, 503].includes(result.status) ? { retry_at: result.retryAt } : {}),
+    },
+  });
 
   process.exit(status === "succeeded" ? 0 : 1);
 }

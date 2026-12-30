@@ -25,10 +25,8 @@ TITLE = (
     r"log ?in|log into facebook|log in or sign up to view|sign in( to (continue|cern|your account)|"
     r" or create an account)?|authentication required|login required)[.…!]*(\s*$|\s+[|•・·–—-]\s+)"
 )
-# Chrome's Page loaded line records the final URL. Stop before query strings
-# and fragments so a return URL cannot look like an authentication redirect.
+# Stop before query strings and fragments so a return URL cannot look like an authentication redirect.
 AUTH = r"https?://[^?#\s]+/((log|sign)[-_]?in|signing|auth|authenticate|oauth2?|sso)([/;?#\s]|$)"
-LOADED = r"(^|\n)Page loaded: " + AUTH
 ERROR = r"^HTTP [45][0-9]{2}(:| |$)|net::ERR_HTTP_RESPONSE_CODE_FAILURE"
 
 # A rendered title supersedes a longer bookmark or an earlier challenge title.
@@ -43,7 +41,7 @@ QUERY = (
     '  archiveresult__chrome__on_snapshot__30_chrome_navigate__failed__output_str__iregex:"Current document did not settle during challenge" OR\n'
     '  archiveresult__chrome__on_snapshot__30_chrome_navigate__succeeded__output_str__iregex:"Cloudflare challenge unsolved"\n)) OR\n'
     f"(~url__iregex:{json.dumps('^' + AUTH)} AND\n"
-    f"  archiveresult__chrome__on_snapshot__30_chrome_navigate__succeeded__process__stdout__iregex:{json.dumps(LOADED)})"
+    f"  archiveresult__chrome__on_snapshot__30_chrome_navigate__succeeded__output_json__final_url__iregex:{json.dumps('^' + AUTH)})"
 )
 
 DEFAULTS = dict(

@@ -53,8 +53,6 @@ def collect_files(
 ) -> list[tuple[Path, str, int]]:
     """Recursively collect all files in snapshot directory."""
     exclude_dirs = exclude_dirs or [
-        "hashes",
-        "opentimestamps",
         ".git",
         "__pycache__",
         "chrome_profile",
@@ -69,7 +67,11 @@ def collect_files(
         if root == snapshot_dir:
             # Session state belongs to the runner and can change after this
             # snapshot finishes (or be shared with the next snapshot).
-            dirs[:] = [d for d in dirs if d not in {".persona", ".abx-dl"}]
+            dirs[:] = [
+                d
+                for d in dirs
+                if d not in {".persona", ".abx-dl", "hashes", "opentimestamps"}
+            ]
 
         for filename in filenames:
             filepath = root / filename
@@ -111,6 +113,8 @@ def collect_files(
                 entry := shared_file_metadata(filepath, os.environ)
             ):
                 return rel_path, entry["hash"], entry["size"]
+            return None
+        if not stat.S_ISREG(info.st_mode):
             return None
         return rel_path, sha256_file(filepath), info.st_size
 

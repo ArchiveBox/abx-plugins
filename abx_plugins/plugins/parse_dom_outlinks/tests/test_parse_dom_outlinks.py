@@ -182,6 +182,7 @@ class TestParseDomOutlinksWithChrome:
               <body>
                 <h1 id="About">About</h1>
                 <a href="#About">About</a>
+                <a href="s/blog">Blog</a>
               </body>
             </html>
             """,
@@ -222,6 +223,12 @@ class TestParseDomOutlinksWithChrome:
                     if line.strip()
                 }
 
+                assert "https://docs.monadical.com/s/blog" in urls
+                assert {
+                    record["url"]
+                    for record in map(json.loads, result.stdout.splitlines())
+                    if record["type"] == "Snapshot"
+                } == urls
                 assert f"{final_url}#About" in urls
                 assert "https://docs.monadical.com/#About" not in urls
                 assert f"{test_url}#About" not in urls

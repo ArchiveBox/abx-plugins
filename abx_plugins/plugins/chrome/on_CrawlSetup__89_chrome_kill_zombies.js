@@ -14,6 +14,8 @@ const {
   ensureNodeModuleResolution,
   loadConfig,
 } = require("../base/utils.js");
+const hookConfig = loadConfig();
+if (!hookConfig.CHROME_ENABLED) process.exit(0);
 ensureNodeModuleResolution(module);
 
 const {
@@ -22,7 +24,6 @@ const {
 } = require("./chrome_utils.js");
 
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const CRAWL_DIR = path.resolve((hookConfig.CRAWL_DIR || ".").trim());
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || CRAWL_DIR).trim());
 const CHROME_USER_DATA_DIR = getChromeSessionOptionsFromConfig(hookConfig)
@@ -55,7 +56,7 @@ async function main() {
   const cpuMicros = cpu.user + cpu.system;
   const cpuUsage =
     elapsedMicros > 0 ? Math.round((cpuMicros / elapsedMicros) * 100) : 0;
-  console.log(`${killed} chrome zombies. cpu usage: ${cpuUsage}%`);
+  console.error(`${killed} chrome zombies. cpu usage: ${cpuUsage}%`);
   process.exit(0);
 }
 

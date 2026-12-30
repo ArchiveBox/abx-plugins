@@ -2,15 +2,12 @@
   "name": "email",
   "title": "Email",
   "description": "Read saved email messages, .eml exports and expanded Gmail conversations.",
-  "required_plugins": [
-    "dom",
-    "responses"
-  ],
   "hooks": {"email": {"run": "all"}},
   "output_mimetypes": [
     "application/json"
   ],
   "properties": {
+    "NODE_BINARY": {"type": "string", "default": "node", "description": "Path to Node.js binary"},
     "EMAIL_ENABLED": {
       "type": "boolean",
       "default": true,
@@ -23,6 +20,7 @@
   "default_output_path": "email.json",
   "card_interactive": true,
   "required_binaries": [
+    {"name": "{NODE_BINARY}", "binproviders": "env,node,apt,brew", "min_version": "22.12.0", "overrides": {"apt": {"install_args": ["nodejs"]}}},
     {
       "name": "postal-mime",
       "binproviders": "env,pnpm",

@@ -16,8 +16,12 @@ services:
     image: twinproduction/gatus:v5.37.0
     user: "911:911"
     restart: unless-stopped
+    # Only Gatus needs the credentials referenced by the site's checks.
+    env_file:
+      - path: ${HUB_DATA_DIR:-./data}/gatus.env
+        required: false
     environment:
-      GATUS_CONFIG_PATH: /data/config.yaml
+      GATUS_CONFIG_PATH: /data
     depends_on:
       gatus-config:
         condition: service_completed_successfully

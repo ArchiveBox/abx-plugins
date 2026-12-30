@@ -5,7 +5,6 @@
 
 const path = require("path");
 const {
-  PROCESS_EXIT_SKIPPED,
   emitArchiveResultRecord,
   ensureNodeModuleResolution,
   getEnv,
@@ -15,7 +14,7 @@ const {
 
 async function main() {
   if (!getEnvBool("UBLOCK_ENABLED", true)) {
-    process.exit(PROCESS_EXIT_SKIPPED);
+    return emitArchiveResultRecord("skipped", "UBLOCK_ENABLED=False");
   }
   if (getEnv("CHROME_ISOLATION", "crawl").toLowerCase() !== "snapshot") {
     emitArchiveResultRecord("skipped", "CHROME_ISOLATION=crawl");

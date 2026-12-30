@@ -1,6 +1,7 @@
 # ci-environment: provider-paid-manual
 """Explicitly approved real 2Captcha solve; never run this on a normal CI event."""
 
+import json
 import os
 import signal
 import subprocess
@@ -67,10 +68,12 @@ class TestTwoCaptchaPaid(_TwoCaptchaRuntime):
                     start_new_session=True,
                 )
                 try:
-                    assert (
-                        read_captcha_progress(hook_process)
-                        == "twocaptcha observer attached"
-                    )
+                    assert hook_process.stdout is not None
+                    assert json.loads(hook_process.stdout.readline()) == {
+                        "type": "Process",
+                        "status": "ready",
+                        "output_str": "twocaptcha observer attached",
+                    }
                     navigate = subprocess.run(
                         [
                             str(NAVIGATE_HOOK),

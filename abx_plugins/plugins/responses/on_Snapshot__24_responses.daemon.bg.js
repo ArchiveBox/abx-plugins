@@ -78,19 +78,6 @@ const onRequest = (request) => recording.add(request);
 let responseListener = null;
 const PROGRESS_DEBOUNCE_MS = 3000;
 
-// Resource types to capture (by default, capture everything)
-const DEFAULT_TYPES = [
-  "document",
-  "script",
-  "stylesheet",
-  "font",
-  "image",
-  "media",
-  "xhr",
-  "fetch",
-  "websocket",
-];
-
 function emitProgress(line) {
   if (!line) {
     return;
@@ -167,7 +154,11 @@ async function publishResponse(indexPath, entry, target, paths) {
         console.error(`ERROR: Cannot save response alias: ${message}`);
       }
     }
-    await fs.promises.appendFile(indexPath, JSON.stringify(entry) + "\n");
+    // Downstream hooks read this index during capture. Publish the first
+    // complete record atomically, then stream subsequent records in order.
+    const line = JSON.stringify(entry) + "\n";
+    if (responseCount) await fs.promises.appendFile(indexPath, line);
+    else writeFileAtomic(indexPath, line);
     responseCount += 1;
     emitResponseProgress();
   }).catch(error => {
@@ -289,7 +280,7 @@ async function writeSpooledResponse(filename, outputPath) {
 
 async function setupListener() {
   const timeout = getEnvInt("RESPONSES_TIMEOUT", 30) * 1000;
-  const typesStr = getEnv("RESPONSES_TYPES", DEFAULT_TYPES.join(","));
+  const typesStr = getEnv("RESPONSES_TYPES");
   const typesToSave = typesStr.split(",").map((t) => t.trim().toLowerCase());
 
   // Create subdirectories
@@ -309,7 +300,7 @@ async function setupListener() {
 
   const indexPath = path.join(OUTPUT_DIR, "index.jsonl");
   originalResponses = await captureOriginalResponseBodies(page, { resourceTypes: typesToSave });
-  writeFileAtomic(indexPath, "");
+  fs.closeSync(fs.openSync(indexPath, "a"));
 
   // One capture can request every srcset width for the same animated GIF.
   // Keep the URL records and both aliases, but store identical raster bytes
@@ -404,7 +395,8 @@ async function setupListener() {
       );
       const isHtmlResponse =
         mimeBase === "text/html" ||
-        ["html", "htm"].includes((extension || "").toLowerCase());
+        mimeBase === "application/xhtml+xml" ||
+        ["html", "htm", "xhtml"].includes((extension || "").toLowerCase());
       if (isHtmlResponse) {
         if (
           bodySize > preferredOutputSize ||
@@ -562,6 +554,7 @@ async function handleShutdown(signal) {
   if (captureFailureCount) {
     await emitResult("failed", `${captureFailureCount} response capture error(s), ${responseCount} saved: ${firstCaptureError}`);
   } else {
+    if (!responseCount) writeFileAtomic(path.join(OUTPUT_DIR, "index.jsonl"), "");
     await emitResult(responseCount > 0 ? "succeeded" : "noresults");
   }
   if (browser) {

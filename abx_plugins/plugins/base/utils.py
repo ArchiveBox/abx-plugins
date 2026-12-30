@@ -2,7 +2,7 @@
 
 Provides common helpers used across multiple plugins:
 - Typed config loading from `config.json` with `x-aliases` and `x-fallback`
-- JSONL record emission (archive results, binary requests, installed binaries)
+- JSONL record emission (archive results, installed binaries)
 - Atomic file writing (`write_text_atomic`, `write_file_atomic`)
 - HTML source discovery (`find_html_source`)
 - Sibling plugin output checking (`has_staticfile_output`)
@@ -86,30 +86,6 @@ def _parse_config_value(value: str) -> Any:
         return json.loads(value)
     except json.JSONDecodeError:
         return value
-
-
-def parse_extra_hook_args(args: list[str]) -> dict[str, Any]:
-    """Parse unknown Click hook args, accepting both JSON and plain strings."""
-    parsed: dict[str, Any] = {}
-    idx = 0
-    while idx < len(args):
-        arg = str(args[idx])
-        idx += 1
-        if not arg.startswith("--"):
-            continue
-
-        if "=" in arg:
-            raw_key, raw_value = arg[2:].split("=", 1)
-        else:
-            raw_key = arg[2:]
-            if idx < len(args) and not str(args[idx]).startswith("--"):
-                raw_value = str(args[idx])
-                idx += 1
-            else:
-                raw_value = "true"
-
-        parsed[raw_key.replace("-", "_")] = _parse_config_value(raw_value)
-    return parsed
 
 
 def _schema_types(prop: Mapping[str, Any]) -> set[str]:
@@ -1566,7 +1542,7 @@ def captured_document_path(base: Path, url: str | None = None) -> Path | None:
     return None
 
 
-def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Path, ...]:
+def iter_staticfile_text_inputs(snap_dir: Path | str | None = None, url: str | None = None) -> tuple[Path, ...]:
     """Return imported text and the captured main document's raw text body."""
     base = Path(snap_dir or os.environ.get("SNAP_DIR") or ".").expanduser().resolve()
     staticfile_dir = base / "staticfile"
@@ -1599,7 +1575,7 @@ def iter_staticfile_text_inputs(snap_dir: Path | str | None = None) -> tuple[Pat
             path = (base / output).resolve()
             if path.is_relative_to(base):
                 paths.add(path)
-    document = captured_document_path(base)
+    document = captured_document_path(base, url)
     if document:
         paths.add(document)
     return tuple(
@@ -1704,7 +1680,7 @@ def read_snapshot_source_text(
     do not authorize a new origin request per parser. Saved/imported text still
     takes precedence, and a failure for another URL is unrelated.
     """
-    source_paths = iter_staticfile_text_inputs(snap_dir)
+    source_paths = iter_staticfile_text_inputs(snap_dir, url)
     if source_paths:
         return "\n".join(
             path.read_text(encoding="utf-8", errors="replace") for path in source_paths
@@ -2016,35 +1992,13 @@ def emit_archive_result_record(
                             or not Path(url).is_file()
                         ):
                             continue
-                if url:
+                if url and Path(url).is_file():
                     graph.append({**node, "contentUrl": url})
             if graph:
                 record["output_json"] = {
                     "@context": "https://schema.org",
                     "@graph": graph,
                 }
-    print_and_flush(sys.stdout, json.dumps(merge_EXTRA_CONTEXT(record)))
-
-
-def emit_binary_request_record(
-    name: str,
-    binproviders: str,
-    overrides: dict[str, Any] | None = None,
-    min_version: str | None = None,
-    max_version: str | None = None,
-) -> None:
-    """Output BinaryRequest JSONL record for a dependency."""
-    record: dict[str, Any] = {
-        "type": "BinaryRequest",
-        "name": name,
-        "binproviders": binproviders,
-    }
-    if overrides:
-        record["overrides"] = overrides
-    if min_version:
-        record["min_version"] = min_version
-    if max_version:
-        record["max_version"] = max_version
     print_and_flush(sys.stdout, json.dumps(merge_EXTRA_CONTEXT(record)))
 
 
@@ -2120,32 +2074,30 @@ def write_text_atomic(path: Path, text: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+def html_output_dirs(base: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Resolve existing HTML captures from their producer manifests."""
+    # Only inspect producers present in this snapshot. Reading the whole
+    # catalog in every text hook adds many redundant filesystem operations.
+    roots = [
+        Path(value).expanduser()
+        for value in os.environ.get("ABX_PLUGINS_DIR", "").split(os.pathsep)
+        if value
+    ]
+    for directory in sorted(base.glob("*/")):
+        # Older output directories can include a numeric hook-order prefix.
+        name = re.sub(r"^[0-9]+_", "", directory.name)
+        for root in [*reversed(roots), PLUGINS_DIR]:
+            config = root / name / "config.json"
+            if not config.is_file():
+                continue
+            schema = _load_schema(config)
+            if schema.get("snapshot_output_group") == "html":
+                yield directory, schema
+            break
+
+
 def find_html_source(*, prefer_dom: bool = False) -> str | None:
     """Find HTML content from other extractors in the snapshot directory."""
-    dom_patterns = [
-        "dom/output.html",
-        "*_dom/output.html",
-        "dom/*.html",
-        "*_dom/*.html",
-    ]
-    singlefile_patterns = [
-        "singlefile/singlefile.html",
-        "*_singlefile/singlefile.html",
-        "singlefile/*.html",
-        "*_singlefile/*.html",
-    ]
-    wget_patterns = [
-        "wget/**/*.html",
-        "*_wget/**/*.html",
-        "wget/**/*.htm",
-        "*_wget/**/*.htm",
-    ]
-    search_patterns = [
-        *(dom_patterns if prefer_dom else singlefile_patterns),
-        *(singlefile_patterns if prefer_dom else dom_patterns),
-        *wget_patterns,
-    ]
-
     from concurrent.futures import ThreadPoolExecutor
 
     def provider_export(directory: Path) -> Path | None:
@@ -2163,8 +2115,8 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
         return directory if next(directory.glob("downloads.json"), None) else None
 
     for base in (Path.cwd(), Path.cwd().parent):
-        # Provider exports include virtualized content that the current DOM may
-        # omit (for example Notion tables), so prefer their published HTML.
+        # Provider exports include virtualized content that the current
+        # document may omit, so prefer their published HTML.
         with ThreadPoolExecutor(max_workers=8) as pool:
             exports = pool.map(provider_export, base.glob("*/"))
             providers = sorted(path for path in exports if path is not None)
@@ -2176,10 +2128,30 @@ def find_html_source(*, prefer_dom: bool = False) -> str | None:
                     and match.stat().st_size
                 ):
                     return str(match)
-        for pattern in search_patterns:
-            for match in base.glob(pattern):
+        sources = []
+        for directory, schema in html_output_dirs(base):
+            default = schema.get("default_output_path")
+            for output in schema.get("canonical_outputs", ()):
+                if output.get("name") != "html":
+                    continue
+                # Crawler inputs are rendered documents without inlined
+                # assets. Prefer them for article extraction, preserving
+                # canonical ordering among other representations.
+                rendered = default and default in schema.get("crawler_output_paths", ())
+                priority = -1 if prefer_dom and rendered else output["position"]
+                sources.append((priority, directory, default))
+        for _, directory, default in sorted(sources):
+            if default:
+                match = directory / default
                 if match.is_file() and match.stat().st_size > 0:
                     return str(match)
+                patterns = ("*.html",)
+            else:
+                patterns = ("**/*.html", "**/*.htm")
+            for pattern in patterns:
+                for match in directory.glob(pattern):
+                    if match.is_file() and match.stat().st_size > 0:
+                        return str(match)
 
     return None
 

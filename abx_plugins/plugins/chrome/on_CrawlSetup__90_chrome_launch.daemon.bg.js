@@ -31,6 +31,9 @@ const { startupErrorDiagnostic } = require("./startup_diagnostic.js");
 const fs = require("fs");
 const path = require("path");
 const { ensureNodeModuleResolution, loadConfig, emitProcessReady } = require("../base/utils.js");
+// A new browser must not inherit a previous session's saved persona identity.
+const hookConfig = loadConfig(null, { hydrateUserAgent: false });
+if (!hookConfig.CHROME_ENABLED) process.exit(0);
 ensureNodeModuleResolution(module);
 const {
   acquireSessionLock,
@@ -45,8 +48,6 @@ const {
 
 // Extractor metadata
 const PLUGIN_DIR = path.basename(__dirname);
-// A new browser must not inherit a previous session's saved persona identity.
-const hookConfig = loadConfig(null, { hydrateUserAgent: false });
 const CRAWL_DIR = path.resolve((hookConfig.CRAWL_DIR || ".").trim());
 const chromeSessionOptions = getChromeSessionOptionsFromConfig(hookConfig);
 const CHROME_USER_DATA_DIR = chromeSessionOptions.CHROME_USER_DATA_DIR;
@@ -108,7 +109,7 @@ async function cleanup() {
   if (cleanupPromise) {
     return cleanupPromise;
   }
-  if (launchInProgress && !chromeCdpUrl) {
+  if (launchInProgress && (!chromeCdpUrl || !chromeProcessIsLocal)) {
     cleanupRequestedDuringLaunch = true;
     if (!chromeProcessIsLocal) {
       console.error(
@@ -157,7 +158,6 @@ async function cleanup() {
       }
       if (browserExited) process.exit(1);
       console.error(`${CHROME_BINARY} exited successfully`);
-      console.log(JSON.stringify({ succeeded: true, skipped: false })); // we launched and we killed it (nothing was skipped)
     } else {
       if (!chromeCdpUrl) {
         console.error(
@@ -166,12 +166,6 @@ async function cleanup() {
         process.exit(1);
       }
       console.error(`leaving ${CHROME_BINARY} running (CHROME_KEEPALIVE=True)`);
-      console.log(
-        JSON.stringify({
-          succeeded: true,
-          skipped: chromeCdpUrl ? true : false,
-        })
-      ); // we didn't launch it (we connected over CDP), and we didn't kill it, so we skipped basically the whole hook
     }
     process.exit(0);
   })();
@@ -244,7 +238,7 @@ async function main() {
       },
       onCdpReady: (readySession) => {
         startupPhase = "cdp-ready";
-        recordCdpSession(readySession, !keepAlive);
+        recordCdpSession(readySession, !cdpUrlOverride && !keepAlive);
       },
     });
     launchInProgress = false;

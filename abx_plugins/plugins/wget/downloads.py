@@ -1,4 +1,4 @@
-"""Replay roots for Wget's saved host directory layout."""
+"""Extract completed downloads from Wget diagnostics."""
 
 import re
 from urllib.parse import urlsplit

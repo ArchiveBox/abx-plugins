@@ -154,3 +154,18 @@ def test_failed_download_preserves_previous_capture(tmp_path):
     assert result.returncode != 0
     assert json.loads(result.stdout)["status"] == "failed"
     assert {path.name: path.read_bytes() for path in output.iterdir()} == previous
+
+
+def test_replace_release_removes_obsolete_distributions(tmp_path):
+    output = tmp_path / "packageregistry"
+    releases = []
+    for version in ("2.32.3", "2.32.4"):
+        result = run_hook(tmp_path, f"https://pypi.org/project/requests/{version}/")
+        assert result.returncode == 0, result.stderr
+        metadata = json.loads((output / "metadata.json").read_bytes())
+        assert metadata["version"] == version
+        releases.append({entry["filename"] for entry in metadata["files"]})
+    previous, current = releases
+    assert previous and current and previous.isdisjoint(current)
+    assert all((output / name).is_file() for name in current)
+    assert not any((output / name).exists() for name in previous)

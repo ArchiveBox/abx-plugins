@@ -385,6 +385,14 @@ def test_hashes_include_chrome_evidence_but_not_profiles_or_session_markers(tmp_
     }
     # Cross multiple batches in reverse lexical order. Thread completion
     # order must never change the root hash or the manifest ordering.
+    retained.update(
+        {
+            "wget/hashes/index.html": "hashes",
+            "wget/opentimestamps/index.html": "timestamps",
+        }
+    )
+    if hasattr(os, "mkfifo"):
+        os.mkfifo(tmp_path / "pipe")
     retained.update({f"responses/{i}.txt": str(i) for i in reversed(range(68))})
     excluded = {
         "chrome/browser.json": '{"ready": true}',

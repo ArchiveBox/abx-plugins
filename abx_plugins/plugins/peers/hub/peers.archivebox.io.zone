@@ -1,0 +1,9 @@
+$ORIGIN peers.archivebox.io.
+$TTL 60
+@ IN SOA ns-peers.archivebox.io. hostmaster.archivebox.io. 1 3600 600 86400 60
+@ IN NS ns-peers.archivebox.io.
+b._dns-sd._udp IN PTR @
+db._dns-sd._udp IN PTR @
+r._dns-sd._udp IN PTR @
+dr._dns-sd._udp IN PTR @
+_services._dns-sd._udp IN PTR _archivebox._tcp

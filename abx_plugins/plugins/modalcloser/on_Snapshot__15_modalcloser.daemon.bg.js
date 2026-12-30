@@ -73,7 +73,7 @@ let lastProgressLine = "";
 function emitProgress(line) {
   if (line && line !== lastProgressLine) {
     lastProgressLine = line;
-    console.log(line);
+    console.error(line);
   }
 }
 
@@ -86,15 +86,16 @@ async function closeModals(page) {
     // Provider download hooks temporarily own their CSS confirmation modals.
     if (document.documentElement.dataset.abxDownloadActive === "true") return 0;
     let closed = 0;
+    const visible = el => el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
 
     // Bootstrap 4/5 - use Bootstrap's modal API
     if (typeof bootstrap !== "undefined" && bootstrap.Modal) {
       document.querySelectorAll(".modal.show").forEach((el) => {
         try {
           const modal = bootstrap.Modal.getInstance(el);
-          if (modal) {
+          if (modal && visible(el)) {
             modal.hide();
-            closed++;
+            if (!visible(el)) closed++;
           }
         } catch (e) {}
       });
@@ -103,10 +104,10 @@ async function closeModals(page) {
     // Bootstrap 3 / jQuery - use jQuery modal API
     if (typeof jQuery !== "undefined" && jQuery.fn && jQuery.fn.modal) {
       try {
-        const $modals = jQuery(".modal.in, .modal.show");
+        const $modals = jQuery(".modal.in, .modal.show").filter((_, el) => visible(el));
         if ($modals.length > 0) {
           $modals.modal("hide");
-          closed += $modals.length;
+          closed += $modals.filter((_, el) => !visible(el)).length;
         }
       } catch (e) {}
     }
@@ -135,7 +136,7 @@ async function closeModals(page) {
       if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) return;
       try {
         el.click();
-        closed++;
+        if (!visible(el)) closed++;
       } catch (e) {}
     });
 
@@ -164,10 +165,10 @@ async function closeModals(page) {
     // jQuery UI Dialog
     if (typeof jQuery !== "undefined" && jQuery.ui && jQuery.ui.dialog) {
       try {
-        const $dialogs = jQuery(".ui-dialog-content");
+        const $dialogs = jQuery(".ui-dialog-content").filter((_, el) => visible(el));
         if ($dialogs.length > 0) {
           $dialogs.dialog("close");
-          closed += $dialogs.length;
+          closed += $dialogs.filter((_, el) => !visible(el)).length;
         }
       } catch (e) {}
     }
@@ -175,16 +176,22 @@ async function closeModals(page) {
     // SweetAlert2
     if (typeof Swal !== "undefined" && Swal.close) {
       try {
-        Swal.close();
-        closed++;
+        const popup = document.querySelector(".swal2-popup");
+        if (popup && visible(popup)) {
+          Swal.close();
+          if (!visible(popup)) closed++;
+        }
       } catch (e) {}
     }
 
     // SweetAlert 1
     if (typeof swal !== "undefined" && swal.close) {
       try {
-        swal.close();
-        closed++;
+        const popup = document.querySelector(".swal-modal, .sweet-alert");
+        if (popup && visible(popup)) {
+          swal.close();
+          if (!visible(popup)) closed++;
+        }
       } catch (e) {}
     }
 
@@ -408,10 +415,10 @@ async function main() {
       const message = dialog.message().substring(0, 100);
       console.error(`Auto-closing dialog: ${type} - "${message}"`);
 
-      // Small delay before accepting (some pages expect a brief pause)
+      // Dismissal must never submit a confirmation or fill a prompt.
       await sleep(dialogDelay * 1000);
       try {
-        await dialog.accept();
+        await dialog.dismiss();
         dialogsClosed++;
         emitProgress(formatClosedCount(dialogsClosed + cssModalsClosed));
       } catch (e) {

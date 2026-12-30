@@ -26,7 +26,6 @@ from abx_plugins.plugins.twocaptcha.tests.test_twocaptcha import (
     install_twocaptcha_extension,
     kill_chrome,
     launch_chrome,
-    read_captcha_progress,
     twocaptcha_install_state,
 )
 
@@ -162,15 +161,15 @@ class TestTwoCaptcha(_TwoCaptchaRuntime):
                 stderr=subprocess.PIPE,
                 start_new_session=True,
             ) as hook:
-                assert hook.stdout
+                assert hook.stderr
                 events = b""
                 try:
                     with selectors.DefaultSelector() as selector:
-                        selector.register(hook.stdout, selectors.EVENT_READ)
+                        selector.register(hook.stderr, selectors.EVENT_READ)
                         while b"1 captcha detected" not in events and selector.select(
                             20,
                         ):
-                            chunk = os.read(hook.stdout.fileno(), 4096)
+                            chunk = os.read(hook.stderr.fileno(), 4096)
                             if not chunk:
                                 break
                             events += chunk
@@ -178,8 +177,8 @@ class TestTwoCaptcha(_TwoCaptchaRuntime):
                     if hook.poll() is None:
                         os.killpg(hook.pid, signal.SIGTERM)
                     out, err = hook.communicate(timeout=20)
-                stdout = (events + out).decode()
-                assert "1 captcha detected" in stdout, (stdout, err)
+                stdout = out.decode()
+                assert b"1 captcha detected" in events + err, (stdout, err)
                 assert hook.returncode == 1, (stdout, err)
                 results = [
                     record
@@ -234,10 +233,12 @@ class TestTwoCaptcha(_TwoCaptchaRuntime):
                 )
 
                 try:
-                    assert (
-                        read_captcha_progress(hook_process)
-                        == "twocaptcha observer attached"
-                    )
+                    assert hook_process.stdout is not None
+                    assert json.loads(hook_process.stdout.readline()) == {
+                        "type": "Process",
+                        "status": "ready",
+                        "output_str": "twocaptcha observer attached",
+                    }
                     navigate = subprocess.run(
                         [
                             str(NAVIGATE_HOOK),

@@ -56,7 +56,7 @@ let recordCount = 0;
 let shuttingDown = false;
 let primaryHostname = "";
 let primaryIp = "";
-let firstResolvedIp = "";
+let writeError = null;
 let keepAliveTimer = null;
 let configuredNameservers = [];
 let diagnostics;
@@ -99,9 +99,6 @@ function writeDnsRecord({ hostname, ip, port = null, url = "", requestId = null,
   seenResolutions.set(resolutionKey, true);
 
   const isIPv6 = ip.includes(":");
-  if (!firstResolvedIp) {
-    firstResolvedIp = ip;
-  }
   if (!primaryIp && hostname === primaryHostname) {
     primaryIp = ip;
     if (isIPv6) sendDiagnostic("AAAA");
@@ -120,7 +117,7 @@ function writeDnsRecord({ hostname, ip, port = null, url = "", requestId = null,
     nameservers: [...configuredNameservers],
   };
 
-  fs.appendFileSync(path.join(OUTPUT_DIR, OUTPUT_FILE), JSON.stringify(dnsRecord) + "\n");
+  appendRecord(JSON.stringify(dnsRecord) + "\n");
   recordCount += 1;
   emitProgress(`${recordCount} DNS record${recordCount === 1 ? "" : "s"}`);
   return true;
@@ -262,7 +259,7 @@ async function setupListener(targetUrl) {
           nameservers: [...configuredNameservers],
         };
 
-        fs.appendFileSync(outputPath, JSON.stringify(dnsRecord) + "\n");
+        appendRecord(JSON.stringify(dnsRecord) + "\n");
         recordCount += 1;
         emitProgress(
           `${recordCount} DNS record${recordCount === 1 ? "" : "s"}`
@@ -299,29 +296,15 @@ async function setupListener(targetUrl) {
   return { browser, page, client, seenResolutions };
 }
 
-function emitResult(status = "succeeded") {
-  const outputPath = path.join(OUTPUT_DIR, OUTPUT_FILE);
-  let resolvedIp = primaryIp || firstResolvedIp || "";
-
-  if (!resolvedIp && fs.existsSync(outputPath)) {
-    for (const line of fs.readFileSync(outputPath, "utf8").split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("{")) continue;
-      try {
-        const record = JSON.parse(trimmed);
-        const ip = record.ip || "";
-        const hostname = record.hostname || "";
-        if (!ip) continue;
-        if (!resolvedIp) resolvedIp = ip;
-        if (primaryHostname && hostname === primaryHostname) {
-          resolvedIp = ip;
-          break;
-        }
-      } catch (e) {}
-    }
+function appendRecord(line) {
+  // Event callbacks outlive the startup promise. Surface filesystem failures
+  // in the final result even if other addresses were successfully recorded.
+  try {
+    fs.appendFileSync(OUTPUT_FILE, line);
+  } catch (error) {
+    writeError ||= error;
+    throw error;
   }
-
-  emitArchiveResultRecord(status, resolvedIp);
 }
 
 function sendDiagnostic(message) {
@@ -352,7 +335,7 @@ async function saveDiagnostics() {
       diagnostics.once("exit", () => resolve());
       diagnostics.postMessage(null);
     });
-    if (line) fs.appendFileSync(OUTPUT_FILE, line);
+    if (line) appendRecord(line);
   } catch (error) {
     console.warn("DNS diagnostics:", error.message);
   } finally {
@@ -369,13 +352,15 @@ async function handleShutdown(signal) {
     keepAliveTimer = null;
   }
   await saveDiagnostics();
-  emitResult("succeeded");
+  if (writeError) emitArchiveResultRecord("failed", writeError.message);
+  else if (recordCount) emitArchiveResultRecord("succeeded", primaryIp);
+  else emitArchiveResultRecord("noresults", "No DNS records captured");
   if (browser) {
     try {
       browser.disconnect();
     } catch (e) {}
   }
-  process.exit(0);
+  process.exit(writeError ? 1 : 0);
 }
 
 async function main() {
@@ -410,7 +395,7 @@ async function main() {
     } catch (e) {
       console.error(`WARN: ${e.message}`);
     }
-    if (recordCount === 0) {
+    if (!primaryIp) {
       await lookupTargetHost(url, connection.seenResolutions);
     }
 

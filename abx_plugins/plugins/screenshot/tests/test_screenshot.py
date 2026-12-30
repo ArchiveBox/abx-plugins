@@ -1274,7 +1274,7 @@ def test_exited_chrome_endpoint_fails(chrome_test_url):
         assert result.returncode != 0
 
 
-def test_invalid_timeout_uses_default(chrome_test_url):
+def test_invalid_timeout_fails(chrome_test_url):
     """Test that invalid SCREENSHOT_TIMEOUT fails through the hook's ArchiveResult path."""
     with tempfile.TemporaryDirectory() as tmpdir:
         with chrome_session(

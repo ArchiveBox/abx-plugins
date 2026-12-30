@@ -125,8 +125,8 @@ def main(url: str) -> None:
         raise SystemExit(1)
 
     try:
-        print("SingleFile extraction started", flush=True)
-        print("generating singlefile.html...")
+        print("SingleFile extraction started", file=sys.stderr, flush=True)
+        print("generating singlefile.html...", file=sys.stderr)
         success, output, error = save_singlefile_with_extension(
             url,
             int(config.SINGLEFILE_TIMEOUT),

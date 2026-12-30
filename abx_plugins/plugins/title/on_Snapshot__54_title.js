@@ -7,7 +7,7 @@
  * Requires a Chrome session (from chrome plugin) and connects to it via CDP
  * to get the page title (which includes JS-rendered content).
  *
- * Usage: on_Snapshot__10_title.js --url=<url>
+ * Usage: on_Snapshot__54_title.js --url=<url>
  * Output: Writes title/title.txt
  *
  * Environment variables:
@@ -24,12 +24,16 @@ const {
   emitArchiveResultRecord,
   writeFileAtomic,
 } = require("../base/utils.js");
+const hookConfig = loadConfig();
+if (!hookConfig.TITLE_ENABLED) {
+  emitArchiveResultRecord("skipped", "TITLE_ENABLED=False");
+  process.exit(0);
+}
 ensureNodeModuleResolution(module);
 const { connectToPage } = require("../chrome/chrome_utils.js");
 
 // Extractor metadata
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
 if (!fs.existsSync(OUTPUT_DIR)) {
@@ -86,7 +90,7 @@ async function main() {
   const url = args.url;
 
   if (!url) {
-    console.error("Usage: on_Snapshot__10_title.js --url=<url>");
+    console.error("Usage: on_Snapshot__54_title.js --url=<url>");
     emitArchiveResultRecord("failed", "missing required args");
     process.exit(1);
   }

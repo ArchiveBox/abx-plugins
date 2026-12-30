@@ -22,6 +22,7 @@ const {
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
+  emitSnapshotRecord,
   hasStaticFileOutput,
   isNonHtmlDocument,
   writeFileAtomic,
@@ -64,7 +65,7 @@ async function extractOutlinks(url, depth, timeoutMs) {
     });
     browser = connection.browser;
     const page = connection.page;
-    console.log("parsing 1 files for urls...");
+    console.error("parsing 1 files for urls...");
 
     // This hook emits only anchor links in urls.jsonl. Serializing the whole
     // DOM and reading every element's computed style collected unused asset
@@ -76,7 +77,10 @@ async function extractOutlinks(url, depth, timeoutMs) {
         const raw = elem.getAttribute("href") || "";
         if (!raw) continue;
         try {
-          urls.add(new URL(raw, window.location.href).href);
+          // Fragment links target this rendered page even when a document
+          // editor publishes a site-wide base URL for its other links.
+          const base = raw.trimStart().startsWith("#") ? window.location.href : document.baseURI;
+          urls.add(new URL(raw, base).href);
         } catch {
           urls.add(raw);
         }
@@ -133,6 +137,9 @@ async function extractOutlinks(url, depth, timeoutMs) {
       .join("\n");
 
     writeFileAtomic(urlsPath, urlsJsonl + "\n");
+    for (const href of crawlableUrls) {
+      emitSnapshotRecord({ url: href, plugin: PLUGIN_NAME, depth: depth + 1 });
+    }
 
     return {
       success: true,
@@ -168,7 +175,7 @@ async function main() {
   try {
     // Check if enabled
     if (!getEnvBool("PARSE_DOM_OUTLINKS_ENABLED", true)) {
-      console.log("Skipping DOM outlinks (PARSE_DOM_OUTLINKS_ENABLED=False)");
+      console.error("Skipping DOM outlinks (PARSE_DOM_OUTLINKS_ENABLED=False)");
       emitArchiveResultRecord("skipped", "disabled by config");
       process.exit(0);
     }
@@ -191,7 +198,7 @@ async function main() {
     if (result.success) {
       status = result.status;
       output = result.output;
-      console.log(output);
+      console.error(output);
     } else {
       status = "failed";
       error = result.error;

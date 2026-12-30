@@ -21,14 +21,17 @@ const path = require("path");
 const {
   ensureNodeModuleResolution,
   parseArgs,
-  getEnvInt,
   loadConfig,
   emitArchiveResultRecord,
 } = require("../base/utils.js");
+const hookConfig = loadConfig();
+if (!hookConfig.CHROME_ENABLED) {
+  emitArchiveResultRecord("skipped", "CHROME_ENABLED=False");
+  process.exit(0);
+}
 ensureNodeModuleResolution(module);
 
 const PLUGIN_DIR = path.basename(__dirname);
-const hookConfig = loadConfig();
 const SNAP_DIR = path.resolve((hookConfig.SNAP_DIR || ".").trim());
 const OUTPUT_DIR = path.join(SNAP_DIR, PLUGIN_DIR);
 if (!fs.existsSync(OUTPUT_DIR)) {
@@ -55,13 +58,10 @@ async function main() {
     process.exit(1);
   }
 
-  const timeoutSeconds = getEnvInt(
-    "CHROME_TAB_TIMEOUT",
-    getEnvInt("CHROME_TIMEOUT", getEnvInt("TIMEOUT", 60))
-  );
+  const timeoutSeconds = hookConfig.CHROME_TIMEOUT;
   const timeoutMs = timeoutSeconds * 1000;
 
-  console.log("waiting for chrome to launch...");
+  console.error("waiting for chrome to launch...");
   console.error(
     `[chrome_wait] Waiting for Chrome session (timeout=${timeoutSeconds}s)...`
   );
@@ -73,7 +73,7 @@ async function main() {
     probeTimeoutMs: 1000,
     puppeteer,
   });
-  console.log("verifying chrome is ready...");
+  console.error("verifying chrome is ready...");
   if (!readySession?.cdpUrl || !readySession?.targetId) {
     const error = CHROME_SESSION_REQUIRED_ERROR;
     console.error(`[chrome_wait] ERROR: ${error}`);
@@ -83,12 +83,6 @@ async function main() {
 
   const cdpUrl = readySession.cdpUrl;
   const targetId = readySession.targetId;
-  if (!cdpUrl || !targetId) {
-    const error = CHROME_SESSION_REQUIRED_ERROR;
-    console.error(`[chrome_wait] ERROR: ${error}`);
-    emitArchiveResultRecord("failed", error);
-    process.exit(1);
-  }
 
   console.error(
     `[chrome_wait] Chrome session ready (verified CDP connection, cdp_url=${cdpUrl.slice(

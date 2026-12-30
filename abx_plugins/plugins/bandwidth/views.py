@@ -75,8 +75,10 @@ def view(request, *, host, data=False, asset=None):
                 limits[domain] = {
                     scope: int(v) for scope, v in zip(SCOPES, values) if v
                 }
-            if not limits.get("*") or next(iter(SCOPES)) not in limits["*"]:
-                raise ValueError
+                if domain == "*":
+                    # Omitted settings inherit the manifest's 2000 requests per
+                    # minute. Clearing that default means unlimited on reload.
+                    limits[domain].setdefault("min:iface__ip_public", 0)
         except (ValueError, ValidationError):
             return HttpResponse(
                 "Enter unique domains and nonnegative whole numbers.",
@@ -105,7 +107,7 @@ def view(request, *, host, data=False, asset=None):
         else None
     )
     if not data:
-        limits = dict(config["DOMAIN_RATE_LIMITS"])
+        limits = {"*": {}, **config["DOMAIN_RATE_LIMITS"]}
         editing = request.GET.get("tab") == "limits"
         selected = request.GET.get("domain", "") if editing else ""
         if selected:

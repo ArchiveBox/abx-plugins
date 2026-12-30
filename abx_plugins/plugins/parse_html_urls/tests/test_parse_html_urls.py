@@ -652,7 +652,7 @@ class TestParseHtmlUrls:
         entry = json.loads(file_lines[0])
         assert entry["url"] == "https://example.com/from-html"
 
-    def test_skips_when_no_urls_found(self, tmp_path):
+    def test_noresults_when_no_urls_found(self, tmp_path):
         """Test that script succeeds without output when no URLs are found."""
         input_file = tmp_path / "page.html"
         input_file.write_text("<html><body>No links here</body></html>")

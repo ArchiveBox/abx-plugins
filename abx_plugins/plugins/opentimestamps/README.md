@@ -49,9 +49,9 @@ those values. `--url` identifies the hook invocation; it is not sent to calendar
 
 ## Ordering and filesystem contract
 
-`on_Snapshot__92_tlsnotary.js` → `on_Snapshot__93_hashes.py` →
-`on_Snapshot__99_opentimestamps.py`. All three are foreground hooks: the next one
-starts after the previous process exits.
+`on_Snapshot__31_tlsnotary.finite.bg.js` → `on_Snapshot__93_hashes.py` →
+`on_Snapshot__99_opentimestamps.py`. TLSNotary runs in the background.
+Hashes and OpenTimestamps run in the foreground in sequence.
 Hashes declares `"run": "all"` so supported runners flush and stop
 snapshot monitors after TLSNotary finishes and before the manifest is generated.
 
@@ -68,7 +68,9 @@ files. Direct callers must finish producers, run hashes successfully, and then
 run OpenTimestamps. Concurrent writers/runs in the same snapshot are unsupported.
 
 The manifest is created after the foreground captures, declared downloads, and
-snapshot monitor cleanup finish. Shared browser/session state (`chrome/`,
+snapshot monitor cleanup finish. The Chrome session markers `cdp_url.txt`,
+`target_id.txt`, `chrome.pid`, `browser.json`, `url.txt` and `navigation.json`,
+shared session directories (
 `.persona/`, `.abx-dl/`) and the root runner `index.jsonl` are excluded because
 they can change after this snapshot finishes. Archived responses, certificates,
 TLSNotary evidence, and retained screencast frames remain included.
@@ -101,7 +103,7 @@ OpenTimestamps emits `skipped`; missing prerequisites and network errors emit
 
 `opentimestamps/` contains:
 
-- `hashes.json`: relative symlink to `../hashes/hashes.json`; no copied manifest.
+- `hashes.json`: the exact manifest submitted for this timestamp.
 - `hashes.json.ots`: detached proof for the exact manifest file bytes.
 - `submission.json`: local submission times, configured calendars, required replies,
   manifest digest, random nonce, submitted digest, pending attestation URIs, proof size.
@@ -109,9 +111,8 @@ OpenTimestamps emits `skipped`; missing prerequisites and network errors emit
 
 The result points to `opentimestamps/hashes.json.ots`. Outputs use fixed paths and
 successful reruns overwrite them silently. Temporary stamping happens outside the
-snapshot; failed submissions preserve previous outputs. Normal capture ordering
-finalizes producer outputs before hashing and stamping. Changing the hashes
-manifest afterward invalidates its timestamp proof; the symlink tracks that same file.
+snapshot. Failed submissions preserve previous outputs, including the original
+manifest even if Hashes has since generated a newer one.
 
 The full template shows the actual manifest fields, hash inputs, recipients and
 local submission metadata. It verifies the local digest calculation, not Bitcoin

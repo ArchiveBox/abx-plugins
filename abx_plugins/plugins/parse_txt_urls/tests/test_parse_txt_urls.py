@@ -276,7 +276,7 @@ Also see https://github.com/user/repo for the code.
         assert "https://other.test/path" in urls
         assert all('"' not in url for url in urls)
 
-    def test_skips_when_no_urls_found(self, tmp_path):
+    def test_noresults_when_no_urls_found(self, tmp_path):
         """Test that script succeeds without output when no URLs are found."""
         input_file = tmp_path / "empty.txt"
         input_file.write_text("no urls here, just plain text")

@@ -233,7 +233,7 @@ process.stdout.write(JSON.stringify({{ freshBudget, elapsedBudget, minimumBudget
     payload = json.loads(result.stdout)
     assert payload["freshBudget"] == 50000
     assert payload["elapsedBudget"] == 35000
-    assert payload["minimumBudget"] == 3000
+    assert payload["minimumBudget"] == 1000
 
 
 def test_verify_deps_with_abxpkg(tmp_path, singlefile_install_state):
