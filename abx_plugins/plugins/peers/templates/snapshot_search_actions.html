@@ -7,16 +7,25 @@
 {% for server,logo in peer_adapters %}
 .snapshot-library [data-external-server="{{ server }}"] { --peer-icon: url("{{ logo }}") }
 {% endfor %}
-/* Kiwix provides square collection icons instead of page screenshots. */
+/* Preserve the whole cover or collection icon in the wide preview cell. */
+.snapshot-library [data-external-server="archive.org"] .screenshot-thumbnail,
 .snapshot-library [data-external-server="tracker.openzim.org"] .screenshot-thumbnail {
   object-fit: contain !important;
 }
 .snapshot-library #result_list [data-external-server="tracker.openzim.org"] .field-title_str > a {
   white-space: normal !important;
 }
+/* A missing local favicon should still identify the source, especially
+   for collections where every replay URL starts with the same letter. */
+.snapshot-library [data-external-server] .snapshot-thumbnail-initial {
+  color: transparent;
+  width: 26px;
+  height: 26px;
+  background: var(--peer-icon) center / contain no-repeat;
+}
 /* Some archives restrict hotlinked thumbnails. Keep the source visible
    while a preview loads and when the browser cannot display it. */
-.snapshot-library [data-external-server="ghostarchive.org"] .field-preview_icon a {
+.snapshot-library [data-external-server] .field-preview_icon a:has(> .screenshot-thumbnail) {
   background: var(--peer-icon) center / 30px no-repeat;
 }
 .snapshot-library [data-external-server] a[aria-label][title] { position: relative }

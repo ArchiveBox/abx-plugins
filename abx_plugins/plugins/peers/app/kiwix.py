@@ -56,6 +56,9 @@ def xml(base, path, params, data):
         base + path + "?" + urlencode(params),
         public=not private_host(host),
         loopback=data.get("local", False),
+        # Large ZIM indexes on Internet-in-a-Box can take 20 seconds to
+        # answer a single search even when the server connects immediately.
+        response_timeout=30 if path == "/search" else None,
     )
     try:
         # Kiwix returns UTF-8 Atom or RSS. An HTML login page isn't a catalog.
@@ -76,6 +79,18 @@ def content_url(base, href, book=""):
     if not url.startswith(prefix) or "\\" in path or ".." in path.split("/"):
         return ""
     return url
+
+
+def collection_icon(base, url):
+    # The search feed omits page images. The validated content link identifies
+    # the ZIM even on a multi-book server, so all its hits share one cached icon.
+    name, _, article = url.removeprefix(base + "/content/").partition("/")
+    book = quote(unquote(name), safe="")
+    # Older ZIMs put articles in the A namespace and icons in the - namespace.
+    # They can lack the illustration metadata provided by newer editions.
+    if article.startswith("A/"):
+        return f"{base}/content/{book}/-/favicon"
+    return f"{base}/raw/{book}/meta/Illustration_48x48@1"
 
 
 def collections(base, query, data):
@@ -147,4 +162,5 @@ def search(peer, query, *, data, stop_event, **options):
         title = item.findtext("title")
         if url and title:
             label = item.findtext("book/title")
-            yield public_result(url, f"{title} · {label}" if label else title, url)
+            result = public_result(url, f"{title} · {label}" if label else title, url)
+            yield dict(result, favicon_url=collection_icon(base, url))

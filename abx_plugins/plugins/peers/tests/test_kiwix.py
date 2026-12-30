@@ -38,3 +38,22 @@ def test_internet_in_a_box():
     assert kiwix.IIAB == base + "/content/" + book
     assert kiwix.content_url(base, path, book) == kiwix.IIAB + "/A/Water_security"
     assert not kiwix.content_url(base, path, "wikipedia_es_all_maxi_2024-05")
+    assert kiwix.collection_icon(base, kiwix.IIAB + "/A/Kiwix") == (
+        kiwix.IIAB + "/-/favicon"
+    )
+
+
+def test_gutenberg_collection_icon():
+    base = "https://iiab.live/kiwix"
+    book = base + "/content/gutenberg_en_all_2022-12"
+    page = book + "/A/Adventures%20of%20Sherlock%20Holmes.48320.html"
+    assert kiwix.collection_icon(base, page) == book + "/-/favicon"
+
+
+def test_zimit_collection_icon():
+    base = "https://kiwix.archivebox.io"
+    book = "getbootstrap.com_en_all_2026-06"
+    page = f"{base}/content/{book}/getbootstrap.com/docs/5.3/components/buttons/"
+    assert kiwix.collection_icon(base, page) == (
+        base + "/raw/" + book + "/meta/Illustration_48x48@1"
+    )

@@ -28,6 +28,7 @@ def read(
     token=None,
     method=None,
     tracker=False,
+    response_timeout=None,
 ):
     # Resolve once and connect to that exact address. No redirects, proxy
     # credentials or cookies can cross the boundary to a discovered server.
@@ -86,6 +87,10 @@ def read(
             json.dumps(body) if body else None,
             headers,
         )
+        # Some catalogs compute a full-text result before sending headers.
+        # Keep the shorter connection and TLS limits for unreachable hosts.
+        if response_timeout is not None:
+            conn.sock.settimeout(response_timeout)
         reply = conn.getresponse()
         if reply.status not in (200, 202):
             raise ValueError("Server unavailable.")

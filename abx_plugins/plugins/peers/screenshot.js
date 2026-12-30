@@ -126,17 +126,38 @@ async function search(page, adapter, name, query, configure, links) {
     }
     await page.bringToFront()
     await page.type('[aria-controls=searchbar-options]', query + ' peer:' + name)
-    await page.keyboard.press('Enter')
+    // Catalogs stream matches separately. Wait for the last chunk so the
+    // screenshot shows the final count and no in-progress request bar.
+    const [response] = await Promise.all([
+      page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/search-stream/')),
+      page.keyboard.press('Enter'),
+    ])
+    await response.buffer()
     // Both compact and wide layouts have a hidden copy of the peer link.
     // Require the visible article titles from the intended collection.
     const rows = 'tr[data-external-server="' + name + '"]'
     for (const link of links) {
       await page.waitForSelector(rows + ' .field-title_str > a[href*="' + link + '"]', { visible: true })
     }
-    await page.waitForFunction(selector => {
+    // An exact info hash identifies one torrent. A catalog search needs
+    // multiple distinct rows so an isolated link cannot pass for a result list.
+    await page.waitForFunction((selector, count) => {
       const titles = [...document.querySelectorAll(selector + ' .field-title_str > a')]
-      return titles.filter(a => a.innerText.trim()).length >= 2
-    }, {}, rows)
+      return new Set(titles.filter(a => a.innerText.trim()).map(a => a.href)).size >= count
+    }, {}, rows, /^[a-f0-9]{40}$/.test(query) ? 1 : 2)
+    // Keep the temporary Kiwix server alive until its actual ZIM icon loads.
+    if (adapter === 'kiwix') {
+      await page.waitForFunction(selector => {
+        const icon = document.querySelector(selector + ' img:is([src*="/meta/Illustration_"], [src$="/-/favicon"])')
+        return icon?.naturalWidth > 0 && icon.getClientRects().length
+      }, {}, rows)
+    }
+    // Remote previews may load after the search stream closes. Wait for the
+    // visible ones to decode or show the actual fallback used by the Library.
+    await page.$$eval(rows + ' img.screenshot-thumbnail', images => Promise.allSettled(
+      images.filter(img => img.getClientRects().length && img.getBoundingClientRect().top < innerHeight)
+        .map(img => img.decode()),
+    ))
   } finally {
     await peers.bringToFront()
     if (wasDisabled && await peers.$(disable)) {
@@ -159,8 +180,8 @@ exports['Kiwix Wikipedia search'] = (page, dir) => wikipedia(dir, url =>
 exports['Internet-in-a-Box search'] = page => search(page, 'kiwix', 'iiab.live', 'kiwix',
   null, ['/A/Kiwix', '/A/ZIM_(file_format)'])
 
-exports['kiwix.archivebox.io search'] = page => search(page, 'kiwix', 'kiwix.archivebox.io', 'buttons',
-  null, ['/components/button-group/', '/components/buttons/'])
+exports['kiwix.archivebox.io search'] = page => search(page, 'kiwix', 'kiwix.archivebox.io', 'pandas dataframe',
+  null, ['/content/stackoverflow.com_en_all_'])
 
 exports['Browsertrix search'] = page => search(page, 'browsertrix', 'webrecorder-websites', 'browsertrix',
   null, ['docs.browsertrix.com%2Fdeploy', 'docs.browsertrix.com%2Fdevelop'])
@@ -170,3 +191,48 @@ exports['Linkwarden search'] = page => search(page, 'linkwarden', 'bookmarks.gad
     await linkwarden(peers)
     return 'bookmarks.gadgeteerza.co.za-105'
   }, ['/public/links/'])
+
+exports['Internet Archive search'] = page => search(page, 'archiveorg', 'archive.org', 'linux',
+  null, ['https://archive.org/details/'])
+
+exports['Archive.today URL lookup'] = page => search(page, 'archivetoday', 'archive.today', 'https://github.com/',
+  null, ['https://archive.today/'])
+
+exports['Arquivo.pt URL lookup'] = page => search(page, 'arquivo', 'arquivo.pt', 'https://github.com/',
+  null, ['https://arquivo.pt/wayback/'])
+
+exports['Ghostarchive search'] = page => search(page, 'ghostarchive', 'ghostarchive.org', 'itslinuxfoss.com',
+  null, ['https://ghostarchive.org/archive/'])
+
+function collection(page, term, book, query, path) {
+  return search(page, 'kiwix', book, query, async peers => {
+    await connect(peers, 'kiwix')
+    await peers.type('#kiwixUrl', 'https://iiab.live/kiwix')
+    await peers.type('#kiwixQuery', term)
+    await peers.click('#modal [data-action=next]')
+    await peers.waitForSelector('#kiwixBook option[value="' + book + '"]')
+    await peers.select('#kiwixBook', book)
+    return book
+  }, ['/kiwix/content/' + book + path])
+}
+
+exports['Project Gutenberg search'] = page => collection(page, 'Gutenberg', 'gutenberg_en_all_2022-12', 'sherlock', '/A/')
+exports['Raspberry Pi Stack Exchange search'] = page => collection(page, 'Raspberry Pi',
+  'raspberrypi.stackexchange.com_en_all_2023-05', 'gpio', '/questions/')
+
+exports['OpenZIM catalog search'] = page => search(page, 'bittorrent', 'tracker.openzim.org', 'wikipedia',
+  async peers => {
+    await connect(peers, 'bittorrent')
+    await peers.type('#trackerUrl', 'https://tracker.openzim.org/announce')
+    await peers.type('#catalogUrl', 'https://opds.library.kiwix.org/catalog/v2/entries')
+    return 'tracker.openzim.org'
+  }, ['https://browse.library.kiwix.org/content/'])
+
+// Check a torrent published by the selected tracker’s community. WebTorrent’s
+// demo swarm can be absent from the Internet Archive tracker.
+exports.lookup = (page, adapter, name, hash) =>
+  search(page, adapter, name, hash, null, [new URL('/admin/peers/', page.url()).href, '/' + hash + '/'])
+
+// https://archive.org/details/ubuntu-20.04-desktop-amd64_202505
+exports['BitTorrent info hash lookup'] = page =>
+  exports.lookup(page, 'bittorrent', 'bt1.archive.org', '3199b4b18580a8ff930bc0902af8cbd64c36fce3')

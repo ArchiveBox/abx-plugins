@@ -74,6 +74,7 @@ def stream_external_snapshots(
     stop_event,
     sources=(),
 ):
+    from django.conf import settings
     from django.db import connections
 
     from . import bittorrent
@@ -115,9 +116,10 @@ def stream_external_snapshots(
             )
             if search is bittorrent.search:
                 options["tracker"] = trackers.get(peer.adapter)
-                options["origin"] = (
-                    str(config.get("BASE_URL") or "").split(",")[0].rstrip("/")
-                )
+                # The authenticated magnet redirect lives on the admin host.
+                # On a split deployment the public site returns 404 for it.
+                admin = settings.ARCHIVEBOX_HOST.route_urls(None)["admin"]
+                options["origin"] = admin.removesuffix("/admin")
             items = search(peer, query, **options)
             for item in islice(items, 50):
                 if stop_event.is_set():

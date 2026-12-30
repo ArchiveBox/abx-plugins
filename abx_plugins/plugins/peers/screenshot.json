@@ -41,11 +41,6 @@
         "wait_for_selector": "body:has(tr[data-external-server='iiab.live'] .field-title_str a[href$='/A/Kiwix'])"
       },
       {
-        "name": "kiwix.archivebox.io search",
-        "path": "/admin/core/snapshot/",
-        "wait_for_selector": "body:has(tr[data-external-server='kiwix.archivebox.io'] .field-title_str a[href*='/components/button-group/'])"
-      },
-      {
         "name": "Browsertrix search",
         "path": "/admin/core/snapshot/",
         "wait_for_selector": "body:has(tr[data-external-server='webrecorder-websites'] .field-title_str a[href*='/webrecorder-websites/replay'])"
@@ -54,6 +49,51 @@
         "name": "Linkwarden search",
         "path": "/admin/core/snapshot/",
         "wait_for_selector": "body:has(tr[data-external-server='bookmarks.gadgeteerza.co.za-105'] .field-title_str a[href*='/public/links/'])"
+      },
+      {
+        "name": "Internet Archive search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='archive.org'] .field-title_str a[href*='https://archive.org/details/'])"
+      },
+      {
+        "name": "Archive.today URL lookup",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='archive.today'] .field-title_str a[href*='https://archive.today/'])"
+      },
+      {
+        "name": "Arquivo.pt URL lookup",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='arquivo.pt'] .field-title_str a[href*='https://arquivo.pt/wayback/'])"
+      },
+      {
+        "name": "Ghostarchive search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='ghostarchive.org'] .field-title_str a[href*='https://ghostarchive.org/archive/'])"
+      },
+      {
+        "name": "Project Gutenberg search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='gutenberg_en_all_2022-12'] .field-title_str a[href*='/A/'])"
+      },
+      {
+        "name": "Raspberry Pi Stack Exchange search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='raspberrypi.stackexchange.com_en_all_2023-05'] .field-title_str a[href*='/questions/'])"
+      },
+      {
+        "name": "OpenZIM catalog search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='tracker.openzim.org'] .field-title_str a[href*='https://browse.library.kiwix.org/content/'])"
+      },
+      {
+        "name": "BitTorrent info hash lookup",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='bt1.archive.org'] .field-title_str a[href*='/admin/peers/'])"
+      },
+      {
+        "name": "kiwix.archivebox.io search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='kiwix.archivebox.io'] .field-title_str a[href*='/content/stackoverflow.com_en_all_'])"
       }
     ]
   }
