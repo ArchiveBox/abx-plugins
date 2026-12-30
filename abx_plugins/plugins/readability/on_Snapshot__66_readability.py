@@ -168,7 +168,8 @@ def link_archived_images(content: str, url: str, output_dir: Path) -> str:
                         link.parent.mkdir(parents=True, exist_ok=True)
                         # Links will be served from the final directory.
                         target = os.path.relpath(
-                            resolved, OUTPUT_DIR / link.parent.relative_to(output_dir)
+                            resolved,
+                            OUTPUT_DIR / link.parent.relative_to(output_dir),
                         )
                         try:
                             link.symlink_to(target)
@@ -473,12 +474,16 @@ def extract_readability(url: str, binary: str) -> tuple[str, str]:
         with tempfile.TemporaryDirectory(dir=output_dir) as temporary:
             staging = Path(temporary)
             html_content = render_readability_document(
-                html_content, result_json, url, staging
+                html_content,
+                result_json,
+                url,
+                staging,
             )
             write_text_atomic(staging / OUTPUT_FILE, html_content)
             write_text_atomic(staging / TEXT_FILE, text_content)
             write_text_atomic(
-                staging / METADATA_FILE, json.dumps(result_json, indent=2)
+                staging / METADATA_FILE,
+                json.dumps(result_json, indent=2),
             )
             write_text_atomic(
                 staging / "Article.jsonld",

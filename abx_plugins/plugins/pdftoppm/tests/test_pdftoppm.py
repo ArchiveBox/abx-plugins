@@ -24,7 +24,7 @@ def test_published_pdf(tmp_path):
         {
             "title": source.stem,
             "downloads": [
-                {"filePath": str(transport), "suggestedFilename": source.name}
+                {"filePath": str(transport), "suggestedFilename": source.name},
             ],
         },
     )

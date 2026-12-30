@@ -52,5 +52,5 @@ def normalize_git_url(url: str, domains: str) -> str | None:
         return None
 
     return urlunsplit(
-        (parsed.scheme, parsed.netloc, "/" + "/".join(path_parts), "", "")
+        (parsed.scheme, parsed.netloc, "/" + "/".join(path_parts), "", ""),
     )
