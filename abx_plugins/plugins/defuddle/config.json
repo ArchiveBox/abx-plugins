@@ -27,6 +27,23 @@
           "version": "0.19.13"
         }
       }
+    },
+    {
+      "name": "linkedom",
+      "binproviders": "env,pnpm",
+      "min_version": "0.18.13",
+      "postinstall_scripts": false,
+      "overrides": {
+        "env": {
+          "library_names": ["linkedom"]
+        },
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/linkedom",
+          "install_args": ["linkedom@0.18.13"],
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/linkedom/node_modules/linkedom/cjs/index.js",
+          "version": "0.18.13"
+        }
+      }
     }
   ],
   "output_mimetypes": [
