@@ -462,14 +462,21 @@ async function main() {
     const timeoutSeconds = hookConfig.CHROME_TIMEOUT;
     const timeoutMs = timeoutSeconds * 1000;
     const probeTimeoutMs = processIsLocal
-      ? 1000
+      ? Math.min(timeoutMs, 1000)
       : Math.min(timeoutMs, Math.max(Math.floor(timeoutMs / 4), 1000), 10000);
     const existingSnapshotSession = await inspectChromeSessionArtifacts(
       OUTPUT_DIR,
       {
         requireTargetId: true,
         processIsLocal,
-        probeTimeoutMs,
+        ...(processIsLocal
+          ? {}
+          : {
+              probeTimeoutMs: Math.min(
+                timeoutMs,
+                Math.max(probeTimeoutMs, 1500)
+              ),
+            }),
       }
     );
     const existingTargetId = existingSnapshotSession.state?.targetId;
