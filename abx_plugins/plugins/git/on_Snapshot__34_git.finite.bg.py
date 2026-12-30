@@ -37,6 +37,7 @@ import zipfile
 from stat import S_IFLNK, S_ISREG
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 from abx_plugins.plugins.git import normalize_git_url
 
 from abx_plugins.plugins.git.download_cache import cache_key
@@ -81,7 +82,9 @@ def run_git(
         env=env,
         start_new_session=True,
         pass_fds=(lock_fd,) if lock_fd is not None else (),
-        stdout=subprocess.PIPE if capture else None,
+        # Hook stdout is JSONL. Git also prints progress such as its init
+        # message to stdout, so route uncaptured output to the hook log.
+        stdout=subprocess.PIPE if capture else sys.stderr,
         stderr=subprocess.STDOUT if capture else None,
         text=True,
     )
@@ -493,11 +496,21 @@ def main(url: str):
     error = ""
 
     try:
+        if not CONFIG.GIT_ENABLED:
+            emit_archive_result_record("skipped", "GIT_ENABLED=False")
+            return
         git_url, _ = cache_key(CONFIG.model_dump(), url)
         if git_url is None:
             print(f"Skipping git clone for non-git URL: {url}", file=sys.stderr)
             emit_archive_result_record("noresults", "Not a git URL")
             sys.exit(0)
+        # Compare paths so a trailing slash, query or fragment on the
+        # repository homepage doesn't turn it into a subpage.
+        if not CONFIG.GIT_CLONE_ANY_SUBPATH and (
+            urlsplit(url).path.rstrip("/") != urlsplit(git_url).path.rstrip("/")
+        ):
+            emit_archive_result_record("noresults", "Repository subpath")
+            return
         if git_url != url:
             print(f"Normalizing git URL to repo root: {git_url}", file=sys.stderr)
 

@@ -55,6 +55,11 @@
       "default": "github.com,gitlab.com,bitbucket.org,gist.github.com,codeberg.org,gitea.com,git.sr.ht",
       "description": "Comma-separated list of domains to treat as git repositories"
     },
+    "GIT_CLONE_ANY_SUBPATH": {
+      "type": "boolean",
+      "default": false,
+      "description": "Clone the repository when archiving subpages such as issues, files, and commits"
+    },
     "GIT_ARGS": {
       "type": "array",
       "items": {

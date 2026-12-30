@@ -79,6 +79,13 @@ def test_handles_non_git_url():
         ("https://github.com/sponsors/pirate", "Not a git URL"),
         ("https://github.com/topics/python", "Not a git URL"),
         ("https://github.com/orgs/ArchiveBox/repositories", "Not a git URL"),
+        ("https://github.com/ArchiveBox/abxpkg/issues", "Repository subpath"),
+        ("https://github.com/ArchiveBox/abxpkg/tree/main", "Repository subpath"),
+        ("https://gitlab.com/gitlab-org/gitlab/-/issues", "Repository subpath"),
+        (
+            "https://github.com/ArchiveBox/abxpkg/blob/main/README.md",
+            "Repository subpath",
+        ),
         (
             "https://wicg.github.io/__archivebox_missing_repository__.git",
             "No git repository found",
@@ -107,6 +114,7 @@ def test_expected_repository_absence_exits_cleanly(tmp_path, url, message):
     assert previous.read_text() == "Preserve the previous capture until replacement.\n"
     if message == "Not a git URL":
         assert not (output / ".git").exists()
+    assert not (output / "repository.zip").exists()
 
 
 def test_refused_git_connection_remains_failed(tmp_path):
@@ -159,7 +167,14 @@ def test_denied_https_preserves_acquisition_error_and_previous_output(tmp_path):
     assert previous.read_bytes() == b"Previous complete capture\n"
 
 
-def test_real_git_repo():
+@pytest.mark.parametrize(
+    ("git_url", "clone_any_subpath"),
+    [
+        ("https://github.com/ArchiveBox/abxpkg", False),
+        ("https://github.com/ArchiveBox/abxpkg/issues", True),
+    ],
+)
+def test_real_git_repo(git_url, clone_any_subpath):
     """Test that git can clone a real GitHub repository."""
     git_loaded = install_required_binary_from_config(PLUGIN_DIR, "git")
     assert git_loaded and git_loaded.abspath, "git is required for git plugin tests"
@@ -168,10 +183,9 @@ def test_real_git_repo():
     with tempfile.TemporaryDirectory() as tmpdir:
         tmpdir = Path(tmpdir)
 
-        # Use a real but small GitHub repository
-        git_url = "https://github.com/ArchiveBox/abxpkg"
-
         env = os.environ.copy()
+        if clone_any_subpath:
+            env["GIT_CLONE_ANY_SUBPATH"] = "True"
         env["GIT_TIMEOUT"] = "120"  # Give it time to clone
         env["GIT_BINARY"] = str(git_loaded.abspath)
         env["SNAP_DIR"] = str(tmpdir)
@@ -392,6 +406,7 @@ def test_cache_reuses_original_checkout_until_fetch_expires(tmp_path):
                 "DATA_DIR": str(tmp_path),
                 "PLUGIN_CACHE_DIR": str(tmp_path / "cache/users/reader/plugins"),
                 "SNAP_DIR": str(snap),
+                "GIT_CLONE_ANY_SUBPATH": "True",
                 "GIT_CACHE_TTL": str(ttl),
                 "CACHE_CANDIDATES": json.dumps(
                     [
