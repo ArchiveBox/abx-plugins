@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import json
+import re
 from importlib.util import resolve_name
 from pathlib import Path
 
@@ -65,7 +67,10 @@ def _collect_forbidden_imports(
             ):
                 continue
 
-            if isinstance(node.func, ast.Name) and node.func.id == "__import__":
+            if isinstance(node.func, ast.Name) and node.func.id in {
+                "__import__",
+                "import_module",
+            }:
                 if _is_forbidden_import(first_arg.value, forbidden_roots):
                     violations.append((node.lineno, first_arg.value))
 
@@ -97,7 +102,50 @@ def plugin_dependency_violations():
         for path in PLUGINS_ROOT.glob("*/*.py")
         if path.stem in {"apps", "admin", "middleware", "urls", "views", "api", "cards"}
     )
+    # A lazy import still runs a provider behind the user's back when another
+    # plugin calls a shared helper. Discover SDKs from installed manifests so
+    # adding a provider doesn't require extending a blacklist in the host.
+    siblings = set()
+    libraries = set()
+    for manifest in PLUGINS_ROOT.glob("*/config.json"):
+        name = manifest.parent.name
+        if name == "base":
+            continue
+        siblings.add(name)
+        config = json.loads(manifest.read_text())
+        for binary in (
+            *config.get("required_binaries", []),
+            *config.get("x-python-dependencies", []),
+        ):
+            if isinstance(binary, dict):
+                for spec in binary.get("overrides", {}).values():
+                    if isinstance(spec, dict):
+                        libraries.update(spec.get("library_names", []))
     failures: list[str] = []
+    for script in (PLUGINS_ROOT / "base").rglob("*.js"):
+        if "tests" in script.parts:
+            continue
+        for lineno, line in enumerate(script.read_text().splitlines(), 1):
+            for name in re.findall(
+                r"""\bplugin(?:Name|Id|_name|_id)?\s*(?:===?|!==?)\s*["']([^"']+)["']""",
+                line,
+            ):
+                if name in siblings:
+                    failures.append(f"base/{script.name}:{lineno} selects {name!r}")
+            for module in re.findall(
+                r"""(?:require\s*\(|import\s*\(|from\s+|import\s+)\s*["']([^"']+)""",
+                line,
+            ):
+                if (
+                    module.startswith(".")
+                    and not (script.parent / module)
+                    .resolve()
+                    .is_relative_to(PLUGINS_ROOT / "base")
+                ) or any(
+                    module == lib or module.startswith(f"{lib}/") for lib in libraries
+                ):
+                    failures.append(f"base/{script.name}:{lineno} imports {module!r}")
+    sibling_modules = tuple(f"abx_plugins.plugins.{name}" for name in siblings)
     for path in _iter_non_test_plugin_python_files():
         rel = path.relative_to(PLUGINS_ROOT)
         module = ".".join(path.relative_to(REPO_ROOT).with_suffix("").parts)
@@ -107,6 +155,8 @@ def plugin_dependency_violations():
             if is_host_adapter
             else ("archivebox", "abx_dl", "django", *integrations)
         )
+        if rel.parts[0] == "base":
+            forbidden += (*sibling_modules, *libraries)
         for lineno, module_name in _collect_forbidden_imports(path, forbidden):
             failures.append(f"{rel}:{lineno} imports {module_name!r}")
     return failures
