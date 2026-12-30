@@ -36,6 +36,16 @@
         "wait_for_selector": "body:has(tr[data-external-server] a[href$='/Water_security']):has(tr[data-external-server] a[href$='/Water_security_in_Australia'])"
       },
       {
+        "name": "Internet-in-a-Box search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='iiab.live'] .field-title_str a[href$='/A/Kiwix'])"
+      },
+      {
+        "name": "kiwix.archivebox.io search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "body:has(tr[data-external-server='kiwix.archivebox.io'] .field-title_str a[href*='/components/button-group/'])"
+      },
+      {
         "name": "Browsertrix search",
         "path": "/admin/core/snapshot/",
         "wait_for_selector": "body:has(tr[data-external-server='webrecorder-websites'] .field-title_str a[href*='/webrecorder-websites/replay'])"

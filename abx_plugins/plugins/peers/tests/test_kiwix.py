@@ -29,3 +29,12 @@ def test_kiwix_server():
     ):
         with pytest.raises(ValueError):
             kiwix.server(url)
+
+
+def test_internet_in_a_box():
+    base = "https://iiab.live/kiwix"
+    book = "wikipedia_en_all_maxi_2024-01"
+    path = f"/kiwix/content/{book}/A/Water_security"
+    assert kiwix.IIAB == base + "/content/" + book
+    assert kiwix.content_url(base, path, book) == kiwix.IIAB + "/A/Water_security"
+    assert not kiwix.content_url(base, path, "wikipedia_es_all_maxi_2024-05")

@@ -156,6 +156,12 @@ exports['Kiwix Wikipedia search'] = (page, dir) => wikipedia(dir, url =>
   search(page, 'kiwix', null, 'water security', peers => selectWikipedia(peers, url),
     ['/Water_security', '/Water_security_in_Australia']))
 
+exports['Internet-in-a-Box search'] = page => search(page, 'kiwix', 'iiab.live', 'kiwix',
+  null, ['/A/Kiwix', '/A/ZIM_(file_format)'])
+
+exports['kiwix.archivebox.io search'] = page => search(page, 'kiwix', 'kiwix.archivebox.io', 'buttons',
+  null, ['/components/button-group/', '/components/buttons/'])
+
 exports['Browsertrix search'] = page => search(page, 'browsertrix', 'webrecorder-websites', 'browsertrix',
   null, ['docs.browsertrix.com%2Fdeploy', 'docs.browsertrix.com%2Fdevelop'])
 

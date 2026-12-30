@@ -115,7 +115,7 @@ def admin(request):
         raise Http404
     trackers = bittorrent.tracker_plugins(config)
     defaults = bittorrent.tracker_peers(trackers)
-    for peer in (browsertrix.default_peer(), kiwix.default_peer()):
+    for peer in (browsertrix.default_peer(), *kiwix.default_peers()):
         defaults[peer.pk.hex] = peer
     data = state()
     try:

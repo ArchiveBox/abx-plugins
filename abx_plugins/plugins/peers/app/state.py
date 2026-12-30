@@ -92,7 +92,7 @@ def removable(peer, defaults):
 
 
 def listing(data, trackers, defaults):
-    from . import adapters
+    from . import adapters, kiwix
     from .archivebox import message
     from .discovery import reachable
     from .models import Peer
@@ -110,7 +110,11 @@ def listing(data, trackers, defaults):
             if peer.adapter == "bittorrent":
                 title = "BitTorrent / BitTorrent v2"
             elif peer.adapter == "kiwix":
-                title = "Kiwix · " + peer.addresses[0].partition("/content/")[0]
+                title = (
+                    "Internet-in-a-Box · Wikipedia"
+                    if peer.addresses[0] == kiwix.IIAB
+                    else "Kiwix · " + peer.addresses[0].partition("/content/")[0]
+                )
             elif peer.adapter == "browsertrix":
                 title = "Browsertrix · " + urlsplit(peer.addresses[0]).netloc
             elif peer.adapter == "linkwarden":

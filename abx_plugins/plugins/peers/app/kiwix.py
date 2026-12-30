@@ -7,21 +7,25 @@ from xml.etree import ElementTree
 from .archives import public_result
 from .transport import private_host, read
 
+# Internet-in-a-Box serves multiple languages. Kiwix rejects a search
+# across all of them, so scope the preset to the indexed English Wikipedia.
+IIAB = "https://iiab.live/kiwix/content/wikipedia_en_all_maxi_2024-01"
 
-def default_peer():
+
+def default_peers():
     from .models import Peer
 
-    # Use the same ID as adding all collections by URL. Listing the preset
-    # must neither contact the server nor create a connection.
-    url = "https://kiwix.archivebox.io"
-    return Peer(
-        pk=uuid5(NAMESPACE_URL, url),
-        adapter="kiwix",
-        name=urlsplit(url).hostname,
-        addresses=[url],
-        status="available",
-        version="",
-    )
+    # Match the URL-derived IDs used by the form so an existing connection
+    # keeps its saved state. Listing the presets never contacts either host.
+    for url in ("https://kiwix.archivebox.io", IIAB):
+        yield Peer(
+            pk=uuid5(NAMESPACE_URL, url),
+            adapter="kiwix",
+            name=urlsplit(url).hostname,
+            addresses=[url],
+            status="available",
+            version="",
+        )
 
 
 def server(url):
