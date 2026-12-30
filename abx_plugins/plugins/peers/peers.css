@@ -849,7 +849,7 @@
   #scopeQuery {
     padding: 0 13px 13px 14px;
   }
-  #scopeQuery .abx-query-control {
+  #scopeQuery .django-query-control {
     border-radius: 6px;
   }
   #scopeQuery .suggestion {
@@ -857,12 +857,12 @@
     box-shadow: none;
     border-radius: 0;
   }
-  #scopeQuery .abx-query-clear {
+  #scopeQuery .django-query-clear {
     min-height: 28px;
     box-shadow: none;
     padding-inline: 4px;
   }
-  #scopeQuery .abx-search-field svg {
+  #scopeQuery .django-search-query-input svg {
     stroke: none;
     fill: currentColor;
   }
@@ -872,7 +872,7 @@
     margin-top: 5px;
     font-weight: 600;
   }
-  #scopeQuery:has(.error:not([hidden])) .abx-query-control {
+  #scopeQuery:has(.error:not([hidden])) .django-query-control {
     border-color: #b3254e;
   }
   .serverCard.remote {

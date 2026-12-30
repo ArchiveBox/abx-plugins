@@ -606,8 +606,8 @@
     panel.prepend($('shareField').content.cloneNode(true))
     const input = $('share-query')
     input.value = p.query || ''
-    window.archiveboxSearchField(panel)
-    input.dispatchEvent(new Event('archivebox:load'))
+    window.djangoSearchQueryInput(panel)
+    input.dispatchEvent(new Event('search:load'))
     const count = $('shareCount')
 
     let generation = 0,
