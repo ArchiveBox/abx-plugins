@@ -47,12 +47,13 @@ async function main() {
   // Only a completed redirect for this input can supply the missing share ID.
   const navigation = readNavigatedUrls(path.join(snapshotDir, "chrome"));
   const destination = navigation?.[0] === url ? navigation[1] : url;
-  const originalDoc = parseDocumentUrl(url) || parseDocumentUrl(destination);
-  const source = new URL(parseDocumentUrl(url) ? url : destination);
-  const driveLink =
-    source.protocol === "https:" &&
-    source.host === "drive.google.com" &&
-    (/^\/file\/d\/[\w-]+/.test(source.pathname) || source.pathname === "/open");
+  const driveLink = [new URL(url), new URL(destination)].find(
+    (link) =>
+      link.origin === "https://drive.google.com" &&
+      (/^\/file\/d\/[\w-]+/.test(link.pathname) || link.pathname === "/open")
+  );
+  const originalDoc =
+    parseDocumentUrl(url) || parseDocumentUrl(destination, driveLink);
   if (!originalDoc && !driveLink)
     return emitArchiveResultRecord(
       "noresults",
@@ -68,7 +69,7 @@ async function main() {
   });
   traceStage("connect:done");
   try {
-    const currentDoc = parseDocumentUrl(page.url());
+    const currentDoc = parseDocumentUrl(page.url(), driveLink);
     if (
       originalDoc &&
       currentDoc &&
@@ -83,7 +84,7 @@ async function main() {
       );
     // Preserve link access and selected-sheet context through Google's redirects.
     for (const key of ["resourcekey", "authuser", "gid"])
-      doc[key] = originalDoc?.[key] || source.searchParams.get(key) || doc[key];
+      doc[key] = originalDoc?.[key] || doc[key];
     const requested = [
       ...new Set(getEnvArray("GOOGLEDOCS_FORMATS", config.GOOGLEDOCS_FORMATS)),
     ];

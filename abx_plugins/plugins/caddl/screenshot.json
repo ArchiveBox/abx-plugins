@@ -24,8 +24,7 @@
   },
   "public_lane": "cad",
   "output_ready": {
-    "selector": "#model[data-state=\"ready\"]",
-    "positive_attribute": "data-rendered-triangles",
+    "selector": "#model[data-state=\"ready\"][data-rendered-triangles]:not([data-rendered-triangles=\"0\"])",
     "error_selector": "#model[data-state=\"error\"]"
   }
 }

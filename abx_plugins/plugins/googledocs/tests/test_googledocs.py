@@ -40,6 +40,12 @@ def test_export_plans(ensure_chrome_test_prereqs):
         const sheet = parseDocumentUrl('https://docs.google.com/spreadsheets/d/abc/edit?authuser=2#gid=42');
         assert.equal(exportUrl(sheet, 'csv'), 'https://docs.google.com/spreadsheets/d/abc/export?format=csv&authuser=2&gid=42');
         assert.equal(exportUrl(sheet, 'xlsx'), 'https://docs.google.com/spreadsheets/d/abc/export?format=xlsx&authuser=2');
+        const id = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms';
+        for (const share of [`file/d/${id}/view?`, `open?id=${id}&`]) {
+            const source = new URL(`https://drive.google.com/${share}authuser=2&resourcekey=key&gid=42`);
+            const redirected = parseDocumentUrl(`https://docs.google.com/spreadsheets/d/${id}/edit`, source);
+            assert.equal(exportUrl(redirected, 'csv'), `https://docs.google.com/spreadsheets/d/${id}/export?format=csv&authuser=2&resourcekey=key&gid=42`);
+        }
         const slide = parseDocumentUrl('https://docs.google.com/presentation/d/abc/edit#slide=id.p');
         assert.equal(exportUrl(slide, 'pptx'), 'https://docs.google.com/presentation/d/abc/export/pptx');
         const drawing = parseDocumentUrl('https://docs.google.com/drawings/d/abc/edit');

@@ -10,7 +10,7 @@ const FORMATS = {
   drawings: ["svg", "pdf", "png", "jpg"],
 };
 
-function parseDocumentUrl(value) {
+function parseDocumentUrl(value, driveLink) {
   try {
     const url = new URL(value);
     if (
@@ -24,13 +24,21 @@ function parseDocumentUrl(value) {
       /^\/(?:a\/[^/]+\/)?(document|spreadsheets|presentation|drawings)(\/u\/\d+)?\/d\/([\w-]+)(?:\/|$)/
     );
     if (!match || match[3] === "e") return null; // Published IDs are not file IDs.
+    // Drive can omit access parameters when redirecting to an editor.
+    // Keep the requested share's account and key with the editor's file ID.
+    const share = driveLink?.searchParams;
     return {
       kind: match[1],
       id: match[3],
       base: `https://docs.google.com${match[0].replace(/\/$/, "")}`,
-      authuser: url.searchParams.get("authuser") || match[2]?.split("/").pop(),
-      resourcekey: url.searchParams.get("resourcekey"),
+      authuser:
+        share?.get("authuser") ||
+        url.searchParams.get("authuser") ||
+        match[2]?.split("/").pop(),
+      resourcekey:
+        share?.get("resourcekey") || url.searchParams.get("resourcekey"),
       gid:
+        share?.get("gid") ||
         url.searchParams.get("gid") ||
         new URLSearchParams(url.hash.slice(1)).get("gid"),
     };
