@@ -1,4 +1,4 @@
-import {el, link, body, dateLabel, mediaBox, replies} from '../jsonld/discussions.js';
+import {el, link, body, dateLabel, attachments, replies} from '../jsonld/discussions.js';
 
 function siteIcon(host, path) {
     // Choose the icon of the actual producer, including newly installed hooks.
@@ -42,24 +42,27 @@ function render(template, row, files, multiple, root) {
         article.querySelector('.abx-post-open').href = title.href;
     }
     const content = article.querySelector('.abx-post-content');
+    const social = row["@type"].includes("SocialMediaPosting");
     if (row.title) title.textContent = row.title;
-    if (typeof row.text === 'string' && row.text && !row.title && (multiple || row.replies.length || title.textContent.trim() === row.author || title.textContent.includes(row.text.slice(0, 32)))) title.remove();
-    // A summary is a single link, even when the original includes HTML
-    // anchors or media. Prefer the reader, then the saved thread itself.
+    if (typeof row.text === 'string' && row.text && !row.title && (social || multiple || row.replies.length || title.textContent.trim() === row.author || title.textContent.includes(row.text.slice(0, 32)))) title.remove();
+    const panel = replies(row, original, root, files, true);
     const excerpt = row.html ? body(row, original).textContent : row.text;
     if (typeof excerpt === 'string' && excerpt.trim() && (!title.parentNode || excerpt.trim() !== title.textContent.trim())) {
-        const summary = el('a', 'abx-post-summary', excerpt.trim());
-        summary.href = content.dataset.article || title.href;
+        const summary = el(social || row.replies.length ? 'button' : 'a', 'abx-post-summary', excerpt.trim());
+        if (summary instanceof HTMLButtonElement) {
+            // The disclosure owns the state so either control can open or
+            // close this level without disturbing an expanded descendant.
+            summary.type = 'button';
+            summary.setAttribute('aria-expanded', 'false');
+            if (row.replies.length) {
+                summary.onclick = () => { panel.open = !panel.open; };
+                panel.addEventListener('toggle', () => summary.setAttribute('aria-expanded', String(panel.open)));
+            } else summary.onclick = () => summary.setAttribute('aria-expanded', String(summary.getAttribute('aria-expanded') !== 'true'));
+        } else summary.href = content.dataset.article || title.href;
         summary.dir = 'auto';
         content.append(summary);
     }
-    const media = mediaBox(files, row.media || []);
-    if (media.childElementCount) article.append(media);
-    if (row.link && row.link !== original) {
-        const target = link(row.link, original);
-        if (target) header.append(target);
-    }
-    const panel = replies(row, original, root, files, true);
+    article.append(attachments(row, original, root, files));
     if (panel) article.append(panel);
     return article;
 }

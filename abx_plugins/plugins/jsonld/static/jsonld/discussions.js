@@ -60,6 +60,7 @@ export function body(row, url, root) {
 }
 
 const number = new Intl.NumberFormat(undefined, {notation: 'compact', maximumFractionDigits: 1});
+const views = new Intl.NumberFormat('en', {notation: 'compact', maximumFractionDigits: 0});
 function votes(score) {
     if (score == null || !Number.isFinite(Number(score))) return null;
     const stat = el('span', 'abx-post-votes', number.format(score));
@@ -76,18 +77,24 @@ export function stats(row) {
     const bar = el('div', 'abx-post-stats');
     const score = votes(row.score);
     if (score) bar.append(score);
-    for (const [value, icon, label] of [[row.downvotes,'▼','downvotes'], [row.likes,'♥','likes'], [row.views,'','views']]) {
-        if (value == null || !Number.isFinite(Number(value))) continue;
-        const unit = Number(value) === 1 ? label.replace(/s$/, '') : label;
-        const stat = el('span', null, (icon ? icon + ' ' : '') + number.format(value) + ' ' + unit);
-        stat.title = Number(value).toLocaleString() + ' ' + unit;
+    if (row.downvotes != null && Number.isFinite(Number(row.downvotes))) {
+        const unit = Number(row.downvotes) === 1 ? 'downvote' : 'downvotes';
+        const stat = el('span', null, '▼ ' + number.format(row.downvotes) + ' ' + unit);
+        stat.title = Number(row.downvotes).toLocaleString() + ' ' + unit;
         bar.append(stat);
     }
-    for (const value of row.counters || []) if (value) bar.append(el('span', null, value));
-    if (!row.replies.length && row.count) {
-        const count = Number(row.count);
-        bar.append(el('span', null, replyLabel(count)));
+    function count(value, label, formatted) {
+        if (value == null || !Number.isFinite(Number(value))) return;
+        const stat = el('span', 'abx-post-' + label, formatted);
+        stat.title = Number(value).toLocaleString() + ' ' + (Number(value) === 1 ? label.slice(0,-1) : label);
+        stat.setAttribute('role', 'img');
+        stat.setAttribute('aria-label', stat.title);
+        bar.append(stat);
     }
+    count(row.likes, 'likes', Number(row.likes).toLocaleString());
+    for (const value of row.counters || []) if (value) bar.append(el('span', null, value));
+    if (!row.replies.length && row.count) bar.append(el('span', null, replyLabel(Number(row.count))));
+    count(row.views, 'views', views.format(row.views).toLowerCase());
     return bar.childElementCount ? bar : null;
 }
 
@@ -98,13 +105,64 @@ export function dateLabel(value) {
     return Number.isNaN(time.getTime()) ? String(value) : time.toISOString().slice(0, 10);
 }
 
+function comment(reply,base,root,files,quote=false) {
+    const item = el(quote ? 'blockquote' : 'div', 'abx-post-comment');
+    if (reply.html) item.classList.add('comment');
+    const header = el('div', 'abx-post-byline');
+    header.append(el('b', null, reply.author || '[deleted]'));
+    if (reply.date) header.append(el('time', null, dateLabel(reply.date)));
+    const source = reply.url && link(reply.url, base, '↗');
+    if (source) {
+        source.setAttribute('aria-label', quote ? 'Open quoted post' : 'Open original reply');
+        header.append(source);
+    }
+    item.append(header, body(reply, base, root));
+    item.append(attachments(reply,base,root,files));
+    const children = replies(reply, base, root, files);
+    if (children) item.append(children);
+    return item;
+}
+
+export function attachments(row,base,root,files) {
+    const content = document.createDocumentFragment();
+    const media = mediaBox(files, row.media || []);
+    if (media.childElementCount) content.append(media);
+    for (const item of row.sharedContent || []) {
+        if (item.replies) {
+            content.append(comment(item,base,root,files,true));
+        } else if (item.suggestedAnswer?.length) {
+            const poll = el('dl');
+            const total = item.suggestedAnswer.reduce((sum,answer)=>sum+(Number(answer.upvoteCount)||0),0);
+            for (const answer of item.suggestedAnswer) {
+                const choice=el('dt',null,answer.text);
+                const count=el('dd');
+                if (answer.upvoteCount != null) {
+                    const votes=Number(answer.upvoteCount);
+                    if (total>0) {
+                        const percent=100*votes/total;
+                        choice.style.setProperty('--percent',percent+'%');
+                        count.append(percent.toFixed(1)+'% · ');
+                    }
+                    count.append(votes.toLocaleString()+(votes===1?' vote':' votes'));
+                }
+                poll.append(choice,count);
+            }
+            content.append(poll);
+        } else if (item.url && item.url !== row.url) {
+            const target=link(item.url,base,item.headline);
+            if (target) content.append(target);
+        }
+    }
+    return content;
+}
+
 export function preview(row,base,root,files={},embedded=false) {
     const panel=replies(row,base,root,files);
     if (embedded) return panel;
     const article=el("article","abx-posts snapshot-card");
     if (row.title) article.append(el("h2",null,row.title));
     if (row.author || row.date) article.append(el("strong",null,[row.author,dateLabel(row.date)].filter(Boolean).join(" · ")));
-    article.append(body(row,base,root));
+    article.append(body(row,base,root),attachments(row,base,root,files));
     if (panel) {
         if (row.replies.length) panel.open = true;
         article.append(panel);
@@ -148,21 +206,7 @@ export function replies(row, base, root, files, preview = false) {
         if (!panel.open || panel.childElementCount > 1) return;
         const section = el('section');
         for (const reply of row.replies) {
-            const item = el('div', 'abx-post-comment');
-            if (reply.html) item.classList.add('comment');
-            const header = el('div', 'abx-post-byline');
-            header.append(el('b', null, reply.author || '[deleted]'));
-            if (reply.date) header.append(el('time', null, dateLabel(reply.date)));
-            const source = reply.url && link(reply.url, base, '↗');
-            if (source) {
-                source.setAttribute('aria-label', 'Open original reply');
-                header.append(source);
-            }
-            item.append(header, body(reply, base, root));
-            const media = mediaBox(files, reply.media || []);
-            if (media.childElementCount) item.append(media);
-            const children = replies(reply, base, root, files);
-            if (children) item.append(children);
+            const item = comment(reply,base,root,files);
             section.append(item);
         }
         panel.append(section);
