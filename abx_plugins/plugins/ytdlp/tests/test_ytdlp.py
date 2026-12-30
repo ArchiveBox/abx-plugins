@@ -1268,7 +1268,9 @@ def test_extra_args_aliases_reach_real_download(
 
 
 def test_direct_audio_rerun_keeps_completed_download(
-    tmp_path, media_test_url, ytdlp_runtime_env
+    tmp_path,
+    media_test_url,
+    ytdlp_runtime_env,
 ):
     env = {
         **os.environ,

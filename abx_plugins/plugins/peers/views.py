@@ -134,11 +134,35 @@ def torrent(request, key, digest):
     peer = get_object_or_404(Peer, pk=key, adapter="bittorrent", status="connected")
     # A magnet is a local client action. Keep the library's external links
     # HTTP-only, and make opening a torrent a separate explicit click.
+    magnet = bittorrent.magnet(peer, digest)
+    browse = ""
+    name = peer.name
+    if path := request.GET.get("zim"):
+        # Recheck the publisher's hash before offering their magnet. The URL
+        # can be edited and the remote edition can change between requests.
+        if peer.catalog_url != bittorrent.KIWIX:
+            raise Http404
+        try:
+            magnet = bittorrent.zim_magnet(path, peer.addresses[0])
+        except (ValueError, OSError) as exc:
+            raise Http404 from exc
+        if bittorrent.info_hash(magnet) != digest:
+            raise Http404
+        name = path.split("/")[-1]
+        browse = format_html(
+            '<a class="button" href="{}">Browse archive</a>',
+            bittorrent.BROWSE + name.removesuffix(".zim"),
+        )
     content = format_html(
-        '<h1>{}</h1><p><code>{}</code></p><a class="button" href="{}">Open in BitTorrent client</a>',
-        peer.name,
+        '<section class="module" style="overflow-wrap:anywhere;max-width:48rem;margin:2rem auto;padding:1.5rem">'
+        "<h1>{}</h1><p>{}</p><p>Info hash &nbsp; <code>{}</code></p>"
+        '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:1.5rem">'
+        '{}<a class="button" href="{}">Open in BitTorrent client</a></div></section>',
+        name,
+        peer.name if browse else "BitTorrent",
         digest,
-        bittorrent.magnet(peer, digest),
+        browse,
+        magnet,
     )
     template = engines["django"].from_string(
         '{% extends "admin/base.html" %}{% block content %}{{ content }}{% endblock %}',

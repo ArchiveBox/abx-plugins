@@ -87,7 +87,7 @@
     },
     {
       "files": [
-        "**/twocaptcha/on_CrawlSetup*.js"
+        "**/twocaptcha/twocaptcha_internal.js"
       ],
       "globals": {
         "Config": "readonly"

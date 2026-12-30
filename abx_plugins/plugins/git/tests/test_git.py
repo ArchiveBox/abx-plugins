@@ -115,15 +115,68 @@ def test_expected_repository_absence_exits_cleanly(tmp_path, url, message):
         timeout=30,
     )
     assert result.returncode == 0, result.stderr
-    assert parse_jsonl_output(result.stdout) == {
-        "type": "ArchiveResult",
-        "status": "noresults",
-        "output_str": message,
-    }
+    expected = {"type": "ArchiveResult", "status": "noresults", "output_str": message}
+    if message == "Is git URL but is not homepage":
+        expected["output_json"] = {"repo_url": "/".join(url.split("/")[:5])}
+    assert parse_jsonl_output(result.stdout) == expected
     assert previous.read_text() == "Preserve the previous capture until replacement.\n"
     if message == "Not a git URL":
         assert not (output / ".git").exists()
     assert not (output / "repository.zip").exists()
+
+
+@pytest.mark.parametrize(
+    ("url", "homepage"),
+    [
+        (
+            "https://github.com/ArchiveBox/abxpkg#readme",
+            "https://github.com/ArchiveBox/abxpkg",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg?tab=readme-ov-file",
+            "https://github.com/ArchiveBox/abxpkg",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg/",
+            "https://github.com/ArchiveBox/abxpkg",
+        ),
+        (
+            "https://github.com/ArchiveBox/abxpkg.git",
+            "https://github.com/ArchiveBox/abxpkg",
+        ),
+        (
+            "https://github.com/simonw/llm/discussions/2092",
+            "https://github.com/simonw/llm",
+        ),
+        (
+            "https://gitlab.com/gitlab-org/project-templates/express/-/tree/main",
+            "https://gitlab.com/gitlab-org/project-templates/express",
+        ),
+        (
+            "https://bitbucket.org/atlassianlabs/atlassian-oauth-examples/src/master/",
+            "https://bitbucket.org/atlassianlabs/atlassian-oauth-examples",
+        ),
+        ("https://github.com/ArchiveBox", None),
+        ("https://github.com/orgs/ArchiveBox/discussions", None),
+        ("https://gitlab.com/groups/gitlab-org/-/issues", None),
+        ("https://bitbucket.org/atlassian/workspace/repositories/", None),
+    ],
+)
+def test_repository_homepage(tmp_path, url, homepage):
+    result = subprocess.run(
+        [str(GIT_HOOK), "--url", url],
+        cwd=tmp_path,
+        env={**os.environ, "SNAP_DIR": str(tmp_path), "GIT_TERMINAL_PROMPT": "0"},
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    assert result.returncode == 0, result.stderr
+    record = parse_jsonl_output(result.stdout)
+    assert record is not None, result.stdout
+    assert record["status"] == "noresults"
+    assert record.get("output_json") == ({"repo_url": homepage} if homepage else None)
+    assert not (tmp_path / "git" / "repository.zip").exists()
 
 
 def test_refused_git_connection_remains_failed(tmp_path):

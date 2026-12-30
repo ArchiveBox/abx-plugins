@@ -11,12 +11,16 @@ from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 from xml.etree import ElementTree
 
+from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
 
-from .archives import internet_archive, public_result
+from .archives import public_result
 from .transport import read
 
 TRACKER = "http://bt1.archive.org:6969/announce"
+KIWIX = "https://opds.library.kiwix.org/catalog/v2/entries"
+ZIM = "https://lb.download.kiwix.org/zim/"
+BROWSE = "https://browse.library.kiwix.org/content/"
 
 
 def custom(peer):
@@ -60,8 +64,12 @@ def add(args):
             or len(key) > 128
         ):
             raise ValueError(
-                "Enter a Torznab HTTPS URL without credentials or query parameters.",
+                "Enter an HTTPS catalog URL without credentials or query parameters.",
             )
+    if catalog == KIWIX and (key or tracker != "https://tracker.openzim.org/announce"):
+        raise ValueError(
+            "Use https://tracker.openzim.org/announce with Kiwix and leave the API key blank.",
+        )
     _, created = Peer.objects.get_or_create(
         pk=uuid5(NAMESPACE_URL, tracker),
         defaults=dict(
@@ -79,9 +87,12 @@ def add(args):
 
 
 def info_hash(query):
+    # The library quotes literal URLs to distinguish them from operators.
     value = query.strip().lower()
+    if value.startswith('"') and value.endswith('"'):
+        value = value[1:-1]
     if value.startswith("magnet:?"):
-        topics = parse_qs(urlsplit(query.strip()).query).get("xt", [])
+        topics = parse_qs(urlsplit(value).query).get("xt", [])
         return next(
             (
                 digest
@@ -110,18 +121,21 @@ def scrape(url, digest):
     parts = urlsplit(url)
     if parts.scheme != "udp":
         if not parts.path.rsplit("/", 1)[-1].startswith("announce"):
-            return False
+            return ""
         path = (
             parts.path.rsplit("/", 1)[0]
             + "/"
             + parts.path.rsplit("/", 1)[-1].replace("announce", "scrape", 1)
         )
         data = read(
-            parts._replace(path=path, query=urlencode({"info_hash": key})).geturl(),
+            parts._replace(
+                path=path,
+                query=urlencode({"info_hash": key}, quote_via=quote),
+            ).geturl(),
             public=True,
             tracker=True,
         )
-        return b"5:filesd20:" + key + b"d" in data
+        return scrape_activity(data, key)
     # BEP 15 requires the tracker's connection ID and an echoed transaction
     # ID for each datagram. A scrape sends no listening port or peer ID.
     family, kind, _, _, addr = socket.getaddrinfo(
@@ -131,7 +145,7 @@ def scrape(url, digest):
     )[0]
     ip = ip_address(addr[0])
     if not ip.is_global or ip.is_multicast:
-        return False
+        return ""
     with socket.socket(family, kind) as sock:
         sock.settimeout(3)
         sock.connect(addr)
@@ -145,30 +159,103 @@ def scrape(url, digest):
             return packet[8:]
 
         connection = request(struct.pack("!Q", 0x41727101980), 0)
-        return len(connection) == 8 and any(request(connection, 2, key)[:12])
+        if len(connection) != 8:
+            raise ValueError("Invalid tracker connection")
+        counts = request(connection, 2, key)
+        if len(counts) != 12:
+            raise ValueError("Invalid tracker response")
+        seeds, _, leeches = struct.unpack("!III", counts)
+        return activity(seeds, leeches)
+
+
+def scrape_activity(data, key):
+    # Some trackers echo unknown hashes with all counters set to zero.
+    # Read only the requested hash's integer fields in the files dictionary.
+    prefix = b"d5:filesd20:" + key + b"d"
+    if not data.startswith(prefix):
+        return ""
+    fields = re.match(
+        rb"8:completei(\d{1,20})e(?:10:downloadedi\d+e)?10:incompletei(\d{1,20})e",
+        data[len(prefix) :],
+    )
+    return activity(int(fields[1]), int(fields[2])) if fields else ""
+
+
+def activity(seeds, leeches):
+    if not seeds and not leeches:
+        return ""
+    return f"{seeds} seeder{'s' if seeds != 1 else ''} · {leeches} leecher{'s' if leeches != 1 else ''}"
+
+
+def zim_magnet(path, tracker):
+    # Only follow publisher links for a single ZIM edition. A catalog hit
+    # alone says nothing about which tracker carries the torrent.
+    if not re.fullmatch(
+        r"[\w.-]+/[\w.+-]+\.zim",
+        path,
+        flags=re.ASCII,
+    ) or path.startswith("."):
+        return ""
+    link = read(ZIM + path + ".magnet", public=True).decode().strip()
+    if link.startswith("magnet:?") and tracker in parse_qs(urlsplit(link).query).get(
+        "tr",
+        [],
+    ):
+        return link
+    return ""
+
+
+def openzim(peer, query, *, origin, stop_event, **options):
+    params = urlencode({"q": query, "count": 10})
+    catalog = read(KIWIX + "?" + params, public=True)
+    tracker = peer.addresses[0]
+    for entry in ElementTree.fromstring(catalog).iterfind("{*}entry"):
+        if stop_event.is_set():
+            return
+        archive = entry.find('{*}link[@type="application/x-zim"]')
+        if archive is None or not archive.get("href", "").startswith(ZIM):
+            continue
+        path = archive.attrib["href"][len(ZIM) :]
+        try:
+            digest = info_hash(zim_magnet(path, tracker))
+            if (
+                not digest
+                or stop_event.is_set()
+                or not (stats := scrape(tracker, digest))
+            ):
+                continue
+        except (OSError, ValueError):
+            # A missing magnet for one edition mustn't discard later matches.
+            continue
+        book = path.split("/")[-1].removesuffix(".zim")
+        page = reverse("peers-torrent", args=(peer.pk, digest))
+        icon = entry.find('{*}link[@rel="http://opds-spec.org/image/thumbnail"]')
+        size = (
+            filesizeformat(length) + " · " if (length := archive.get("length")) else ""
+        )
+        yield public_result(
+            BROWSE + book,
+            f"{entry.findtext('{*}title')} · {size}{stats}",
+            origin + page + "?" + urlencode({"zim": path}),
+            "https://opds.library.kiwix.org" + icon.attrib["href"]
+            if icon is not None
+            else "",
+            entry.findtext("{*}updated", ""),
+        )
 
 
 def search(peer, query, **options):
     digest = info_hash(query)
-    if not custom(peer):
-        if not digest or len(digest) == 40:
-            yield from internet_archive(
-                peer,
-                "btih:" + digest if digest else query,
-                torrents=True,
-                **options,
-            )
-            return
     if digest:
-        if scrape(peer.addresses[0], digest):
-            url = reverse("peers-torrent", args=(peer.pk, digest))
-            yield public_result(
-                options["origin"] + url,
-                "BitTorrent · " + digest,
-                options["origin"] + url,
-            )
+        if stats := scrape(peer.addresses[0], digest):
+            title = "BitTorrent · " + stats
+            url = options["origin"] + reverse("peers-torrent", args=(peer.pk, digest))
+            yield public_result(url, title + " · " + digest, url)
         return
     if not query.strip() or not peer.catalog_url:
+        return
+    if peer.catalog_url == KIWIX:
+        yield from openzim(peer, query, **options)
         return
     params = {"t": "search", "q": query, "limit": 20}
     if peer.api_key:

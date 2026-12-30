@@ -530,7 +530,7 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
                     if file.suffix.lower() in AUDIO_VIDEO_EXTENSIONS
                     else sidecars.get(file) != file.stat().st_mtime_ns
                 )
-            ]
+            ],
         )
         if output and returncode == 0:
             return True, output, ""
@@ -598,7 +598,8 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
                     data = json.loads(source.read_bytes())
                 except (ValueError, OSError, RecursionError) as error:
                     print(
-                        f"Ignoring incomplete {source.name}: {error}", file=sys.stderr
+                        f"Ignoring incomplete {source.name}: {error}",
+                        file=sys.stderr,
                     )
                     continue
 

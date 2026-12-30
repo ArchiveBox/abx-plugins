@@ -121,3 +121,23 @@ def test_tracker_lookup():
     v2 = "caf1e1c30e81cb361b9ee167c4aa64228a7fa4fa9f6105232b28ad099f3a302e"
     assert info_hash("magnet:?xt=urn:btmh:1220" + v2 + "&dn=bittorrent-v2-test") == v2
     assert info_hash(v2) == v2
+
+
+def test_openzim_scrape():
+    from abx_plugins.plugins.peers.app.bittorrent import scrape_activity
+
+    # Recorded tracker.openzim.org responses for the English Stack Overflow
+    # ZIM and an Internet Archive WACZ hash absent from OpenZIM.
+    stack = bytes.fromhex("7de573327cf037c4bfb161e8851b03c1f3596843")
+    wacz = bytes.fromhex("db13677eb3dbec5524417fd6dbc040af29506db3")
+    active = (
+        b"d5:filesd20:"
+        + stack
+        + b"d8:completei63e10:downloadedi720e10:incompletei2eeee"
+    )
+    empty = (
+        b"d5:filesd20:" + wacz + b"d8:completei0e10:downloadedi0e10:incompletei0eeee"
+    )
+    assert scrape_activity(active, stack) == "63 seeders · 2 leechers"
+    assert not scrape_activity(empty, wacz)
+    assert not scrape_activity(active, wacz)

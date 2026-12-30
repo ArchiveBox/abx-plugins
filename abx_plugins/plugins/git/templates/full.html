@@ -34,7 +34,18 @@
  listing=browseZip?.href||folder.href+'?files=1';
  {% endif %}
  byId('files').href=listing;
- const source='{{ snapshot.url|escapejs }}';try{const url=new URL(source);if(['http:','https:'].includes(url.protocol)){byId('source').href=url.href;byId('source').hidden=false;const parts=url.pathname.split('/').filter(Boolean);byId('name').textContent=parts.slice(0,2).join(' / ').replace(/\.git$/,'')||url.hostname}}catch{}
+ const source='{{ snapshot.url|escapejs }}';
+ try {
+   const url=new URL(source);
+   if(['http:','https:'].includes(url.protocol)){
+     byId('source').href=url.href;
+     byId('source').hidden=false;
+     // GitLab project names include every subgroup before the /-/ separator.
+     const path=url.pathname.split('/-/')[0].split('/').filter(Boolean);
+     const parts=url.hostname==='gitlab.com'?path:path.slice(0,2);
+     byId('name').textContent=parts.join(' / ').replace(/\.git$/,'')||url.hostname;
+   }
+ } catch {}
  document.title=byId('name').textContent+' · Archived repository';
  // Measure natural body boxes, not scrollHeight, which cannot shrink below
  // the current viewport after filtering the listing or widening the README.

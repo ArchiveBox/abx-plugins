@@ -117,7 +117,8 @@ def test_live_reader_requests_seo_only_after_selection(tmp_path):
     ) == {"author": "Michael J. DeLuca"}
     assert not read(b'{"author":"https://mossyskull.com/author/mjd/"}', context["url"])
     assert not read(
-        b'{"@graph":[{"@type":"Organization","name":"ArchiveBox"}]}', context["url"]
+        b'{"@graph":[{"@type":"Organization","name":"ArchiveBox"}]}',
+        context["url"],
     )
     assert not read(b"[]", context["url"])
     context["output_files"].pop("seo/seo.json")

@@ -5773,9 +5773,12 @@ def test_chrome_cleanup_on_crawl_end():
         stdout, stderr = chrome_launch_process.communicate(timeout=15)
 
         assert chrome_launch_process.returncode == 0, stderr
-        assert {"succeeded": True, "skipped": False} in [
-            json.loads(line) for line in stdout.splitlines() if line.startswith("{")
-        ]
+        # Crawl setup emits only readiness on stdout. Cleanup reports its
+        # outcome on stderr so the runner never sees a second hook record.
+        [ready] = parse_jsonl_records(stdout)
+        assert (ready["type"], ready["status"]) == ("Process", "ready")
+        assert ready["output_str"].endswith(" session started")
+        assert "exited successfully" in stderr
         assert not is_pid_alive(chrome_pid), "Chrome should be killed after SIGTERM"
 
         assert not (chrome_runtime_dir(chrome_dir) / "chrome.pid").exists(), (

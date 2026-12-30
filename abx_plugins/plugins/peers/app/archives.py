@@ -44,12 +44,8 @@ def timestamp(digits):
     return datetime.strptime(digits, "%Y%m%d%H%M%S").replace(tzinfo=UTC).isoformat()
 
 
-def internet_archive(peer, query, *, torrents=False, **options):
-    # The item catalog has titles and thumbnails. Its format index also
-    # identifies items that the Internet Archive distributes via BitTorrent.
+def internet_archive(peer, query, **options):
     term = query.strip() or "*:*"
-    if torrents and not term.startswith("btih:"):
-        term = f'({term}) AND format:"Archive BitTorrent" AND licenseurl:*'
     params = urlencode(
         {
             "q": term,
@@ -64,8 +60,6 @@ def internet_archive(peer, query, *, torrents=False, **options):
         key = quote(item["identifier"], safe="")
         url = "https://archive.org/details/" + key
         title = (item.get("title") or key).replace("_", " ")
-        if torrents:
-            title = "BitTorrent · " + title
         yield public_result(
             url,
             title,

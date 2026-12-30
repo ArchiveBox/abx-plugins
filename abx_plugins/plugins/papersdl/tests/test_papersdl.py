@@ -283,7 +283,12 @@ def test_parse_jsonl_empty_and_unreadable_input(tmp_path):
     command = [require_papersdl_binary(), "parse", "--format", "jsonl"]
     env = {**os.environ, "PYTHONPATH": str(PLUGIN_DIR / "papers-dl-patches")}
     empty = subprocess.run(
-        command, env=env, capture_output=True, input="", text=True, timeout=30
+        command,
+        env=env,
+        capture_output=True,
+        input="",
+        text=True,
+        timeout=30,
     )
     assert empty.returncode == 0, empty.stderr
     assert empty.stdout == ""

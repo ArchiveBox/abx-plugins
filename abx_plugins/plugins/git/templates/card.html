@@ -85,7 +85,13 @@ const byId=id=>document.getElementById(id),el=(tag,text,cls)=>{const n=document.
  const relative=file=>file.root?file.path:file.plugin+'/'+file.path;
  const valid=path=>!path.startsWith('/')&&!path.split('/').some(part=>part==='..'||part==='.'||part==='');
  const fileURL=path=>new URL(path.split('/').map(encodeURIComponent).join('/'),root);
-try{const url=new URL('{{ snapshot.url|escapejs }}');byId('name').textContent=url.pathname.split('/').filter(Boolean).slice(0,2).join(' / ').replace(/\.git$/,'')||url.hostname}catch{}
+try {
+   const url=new URL('{{ snapshot.url|escapejs }}');
+   // GitLab project names include every subgroup before the /-/ separator.
+   const path=url.pathname.split('/-/')[0].split('/').filter(Boolean);
+   const parts=url.hostname==='gitlab.com'?path:path.slice(0,2);
+   byId('name').textContent=parts.join(' / ').replace(/\.git$/,'')||url.hostname;
+ } catch {}
  // Parse one already-captured page inertly; never run its scripts or load its assets.
  const page=['dom','wget','singlefile'].map(plugin=>captures.find(f=>f.plugin===plugin&&/\.html?$/i.test(f.path)&&valid(relative(f)))).find(Boolean);
  if(page&&!repo){const url=fileURL(relative(page));url.searchParams.set('raw','1');fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.text()}).then(text=>{const template=el('template');template.innerHTML=text;const doc=template.content;const description=doc.querySelector('.f4.my-3')?.textContent.trim()||doc.querySelector('meta[name="description"]')?.content||doc.querySelector('meta[property="og:description"]')?.content;if(description)byId('description').textContent=description;const star=doc.querySelector('#repo-stars-counter-star, [href$="/stargazers"] .Counter, [href$="/stargazers"] strong');if(star){byId('stars').textContent='☆ '+(star.getAttribute('title')||star.textContent).trim()+' stars';if(!repo)byId('stars').hidden=false}const topics=new Set([...doc.querySelectorAll('a.topic-tag, a[data-octo-click="topic_click"]')].map(n=>n.textContent.trim()).filter(Boolean));for(const topic of [...topics].slice(0,20))byId('topics').append(el('span',topic,'topic'))}).catch(()=>{})}

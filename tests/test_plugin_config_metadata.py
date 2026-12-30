@@ -179,6 +179,17 @@ def test_plugin_settings_categories() -> None:
         assert config["category"] == category, name
 
 
+def test_shazam_and_whosampled_disabled_by_default() -> None:
+    # Users should see what leaves their collection before enabling either lookup.
+    notice = "Sends audio/metadata to 3rd party service to look up music."
+    for name in ("shazam", "whosampled"):
+        config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
+        enabled = config["properties"][f"{name.upper()}_ENABLED"]
+        assert enabled["default"] is False
+        for field in (config, enabled):
+            assert notice in field["description"].splitlines()
+
+
 def test_liteparse_display_name() -> None:
     plugin = PLUGINS_ROOT / "liteparse"
     config = json.loads((plugin / "config.json").read_text())
