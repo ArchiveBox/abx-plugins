@@ -1486,10 +1486,9 @@ def captured_document_path(base: Path, url: str | None = None) -> Path | None:
     # not DOM/SingleFile (which can transform feeds or bookmark exports). The
     # response index is reset for each capture and records only completed bodies.
     try:
-        navigation = json.loads((base / "chrome/navigation.json").read_text())
+        navigation = _read_navigation(base)
         if (
-            isinstance(navigation, dict)
-            and (
+            (
                 url is None
                 or (navigation.get("url") == url and not navigation.get("error"))
             )
@@ -1615,15 +1614,31 @@ def matches_url(parsed, patterns: list[str]) -> bool | None:
     return not patterns
 
 
-def read_source_navigation(url: str, snap_dir: Path) -> dict:
-    """Use Chrome's navigation result only for the exact requested source."""
+def _read_navigation(base: Path, navigation_path: str | None = None) -> dict:
+    """Read the first available navigation output in declared position order."""
     try:
-        navigation = json.loads((snap_dir / "chrome/navigation.json").read_text())
+        if navigation_path is None:
+            candidates = sorted(
+                (node["position"], directory / node["contentUrl"])
+                for directory, schema in _snapshot_output_dirs(base)
+                for node in schema.get("canonical_outputs", ())
+                if node.get("name") == "navigation" and node.get("contentUrl")
+            )
+            path = next((path for _, path in candidates if path.is_file()), None)
+            if path is None:
+                return {}
+        else:
+            path = Path(navigation_path)
+        navigation = json.loads(path.read_text())
     except (OSError, ValueError):
         return {}
-    if not isinstance(navigation, dict) or navigation.get("url") != url:
-        return {}
-    return navigation
+    return navigation if isinstance(navigation, dict) else {}
+
+
+def read_source_navigation(url: str, snap_dir: Path) -> dict:
+    """Use a saved navigation result only for the exact requested source."""
+    navigation = _read_navigation(snap_dir)
+    return navigation if navigation.get("url") == url else {}
 
 
 def has_failed_source_navigation(
@@ -2077,8 +2092,8 @@ def write_text_atomic(path: Path, text: str) -> None:
 # ---------------------------------------------------------------------------
 
 
-def html_output_dirs(base: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
-    """Resolve existing HTML captures from their producer manifests."""
+def _snapshot_output_dirs(base: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Resolve existing captures from their producer manifests."""
     # Only inspect producers present in this snapshot. Reading the whole
     # catalog in every text hook adds many redundant filesystem operations.
     roots = [
@@ -2093,10 +2108,15 @@ def html_output_dirs(base: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
             config = root / name / "config.json"
             if not config.is_file():
                 continue
-            schema = _load_schema(config)
-            if schema.get("snapshot_output_group") == "html":
-                yield directory, schema
+            yield directory, _load_schema(config)
             break
+
+
+def html_output_dirs(base: Path) -> Iterator[tuple[Path, dict[str, Any]]]:
+    """Resolve existing HTML captures from their producer manifests."""
+    for directory, schema in _snapshot_output_dirs(base):
+        if schema.get("snapshot_output_group") == "html":
+            yield directory, schema
 
 
 def find_html_source(*, prefer_dom: bool = False) -> str | None:
@@ -2371,19 +2391,14 @@ def find_article_html_source(url: str = "") -> str | None:
 # ---------------------------------------------------------------------------
 
 
-def is_non_html_document(navigation_path: str = "../chrome/navigation.json") -> bool:
+def is_non_html_document(navigation_path: str | None = None) -> bool:
     """Whether the main response is known to be a non-HTML document.
 
     Navigation records document.contentType before post-navigation hooks run.
     A 2xx attachment may abort browser navigation after its non-HTML response
     headers arrive. Other failed, missing, or older records do not suppress work.
     """
-    try:
-        navigation = json.loads(Path(navigation_path).read_text())
-    except (OSError, ValueError):
-        return False
-    if not isinstance(navigation, dict):
-        return False
+    navigation = _read_navigation(Path(".."), navigation_path)
     if navigation.get("error") and not (
         "ERR_ABORTED" in str(navigation["error"])
         and isinstance(navigation.get("status"), int)
