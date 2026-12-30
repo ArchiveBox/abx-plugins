@@ -1,0 +1,9 @@
+{
+  "view": "ripgrep Search",
+  "app_page": {
+    "path": "/admin/core/snapshot/?q=archive&search_mode=contents%3Aripgrep",
+    "source": "search.py",
+    "wait_for_selector": "body:has(input[name='search_mode'][value='contents:ripgrep']):has(#result_list .field-title_str)"
+  },
+  "config": true
+}

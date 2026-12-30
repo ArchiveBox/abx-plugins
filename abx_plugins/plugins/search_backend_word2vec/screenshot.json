@@ -1,0 +1,9 @@
+{
+  "view": "Word2Vec Search",
+  "app_page": {
+    "path": "/admin/core/snapshot/?q=similar%3A%22human+speech%22&search_mode=query",
+    "source": "search.py",
+    "wait_for_selector": "body:has(#result_list .field-title_str):has(.filter-badge [data-icon='≈'])"
+  },
+  "config": true
+}
