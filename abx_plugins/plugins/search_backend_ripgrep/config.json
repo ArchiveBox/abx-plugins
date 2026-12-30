@@ -46,8 +46,6 @@
         "type": "string"
       },
       "default": [
-        "--files-with-matches",
-        "--no-messages",
         "--ignore-case"
       ],
       "x-aliases": [

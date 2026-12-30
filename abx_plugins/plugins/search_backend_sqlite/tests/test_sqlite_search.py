@@ -35,23 +35,21 @@ SEARCH_SCRIPT = Path(__file__).resolve().parents[1] / "search.py"
 
 
 def test_load_sqlite_config_resolves_runtime_values_and_aliases(tmp_path: Path):
-    config = load_sqlite_config(
-        {
-            "ABX_RUNTIME": "archivebox",
-            "DATA_DIR": str(tmp_path),
-            "SNAP_DIR": str(tmp_path / "snapshot"),
-            "SEARCH_BACKEND_SQLITE_ENABLED": "false",
-            "SQLITEFTS_DB": "custom-search.sqlite3",
-            "FTS_SEPARATE_DATABASE": "false",
-            "FTS_TOKENIZERS": "unicode61",
-        },
-    )
+    env = {
+        "ABX_RUNTIME": "archivebox",
+        "DATA_DIR": str(tmp_path),
+        "SNAP_DIR": str(tmp_path / "snapshot"),
+        "SEARCH_BACKEND_SQLITE_ENABLED": "false",
+        "SQLITEFTS_DB": "custom-search.sqlite3",
+        "FTS_TOKENIZERS": "unicode61",
+    }
+    config = load_sqlite_config(env)
 
     assert config.DATA_DIR == str(tmp_path)
     assert config.SNAP_DIR == str(tmp_path / "snapshot")
     assert config.SEARCH_BACKEND_SQLITE_ENABLED is False
     assert config.SEARCH_BACKEND_SQLITE_DB == "custom-search.sqlite3"
-    assert config.SEARCH_BACKEND_SQLITE_SEPARATE_DATABASE is False
+    assert get_db_path(env) == tmp_path / "custom-search.sqlite3"
     assert config.SEARCH_BACKEND_SQLITE_TOKENIZERS == "unicode61"
 
 
