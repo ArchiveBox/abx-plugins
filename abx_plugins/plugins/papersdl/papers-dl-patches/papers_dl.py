@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import inspect
 import os
 import sys
 
@@ -7,7 +8,7 @@ from loguru import logger
 from parse.parse import format_output, id_patterns, parse_file, parse_ids_from_text
 
 
-async def fetch_paper(args) -> str:
+async def fetch_paper(args) -> str | None:
     # Parsing article citations only needs the identifier patterns.
     import aiohttp
     from fetch import fetch
@@ -163,15 +164,14 @@ async def run():
         logger.add(sys.stderr, level="ERROR", enqueue=True, format="{message}")
 
     if hasattr(args, "func"):
-        if asyncio.iscoroutinefunction(args.func):
+        if inspect.iscoroutinefunction(args.func):
             result = await args.func(args)
         else:
             result = args.func(args)
 
         if result:
             print(result)
-        else:
-            # TODO: change this to be more general
+        elif getattr(args, "format", None) != "jsonl":
             print("No papers found")
     else:
         parser.print_help()

@@ -43,6 +43,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+from collections import deque
 import time
 from contextlib import suppress
 from itertools import pairwise
@@ -168,6 +169,10 @@ def save_media_graph():
     records = []
     ffmpeg = shutil.which(CONFIG.FFMPEG_BINARY)
     ffprobe = shutil.which("ffprobe", path=str(Path(ffmpeg).parent)) if ffmpeg else None
+    media = {}
+    for file in sorted(OUTPUT_DIR.iterdir()):
+        if not file.is_symlink() and file.is_file():
+            media.setdefault(file.stem, []).append(file)
     for source in sorted(OUTPUT_DIR.glob("*.info.json")):
         try:
             if source.is_symlink() or source.stat().st_size > 8 * 1024 * 1024:
@@ -210,9 +215,7 @@ def save_media_graph():
         record: dict = {k: v for k, v in node.items() if isinstance(v, str) and v}
         # Only point at siblings matching the sanitized sidecar basename.
         stem = source.name.removesuffix(".info.json")
-        for file in OUTPUT_DIR.iterdir():
-            if file.stem != stem or file.is_symlink() or not file.is_file():
-                continue
+        for file in media.get(stem, ()):
             if file.suffix.lower() in AUDIO_VIDEO_EXTENSIONS:
                 record["contentUrl"] = quote(file.name)
                 # Direct MP3 URLs often yield only a filename in info.json.
@@ -286,8 +289,10 @@ def save_media_graph():
             target.setdefault("comment", []).append(comment)
         if isinstance(info.get("comment_count"), int):
             record["commentCount"] = info["comment_count"]
-        records.append(record)
-    # Mixed playlists retain their source order in a single graph.
+        index = info.get("playlist_index")
+        records.append((index if isinstance(index, int) else float("inf"), record))
+    # Use the extractor's order, retaining filename order for unnumbered items.
+    records = [row for _, row in sorted(records, key=lambda item: item[0])]
     paths = {
         "MusicRecording": "MusicRecording.jsonld",
         "VideoObject": "VideoObject.jsonld",
@@ -295,11 +300,11 @@ def save_media_graph():
     }
     kinds = {row["@type"] for row in records}
     target = paths[kinds.pop()] if len(kinds) == 1 else "graph.jsonld"
+    if records:
+        write_text_atomic(OUTPUT_DIR / target, json.dumps(records, ensure_ascii=False))
     for name in [*paths.values(), "graph.jsonld"]:
         if name != target or not records:
             (OUTPUT_DIR / name).unlink(missing_ok=True)
-    if records:
-        write_text_atomic(OUTPUT_DIR / target, json.dumps(records, ensure_ascii=False))
 
 
 def downloaded_files(output_dir: Path) -> list[Path]:
@@ -350,18 +355,16 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
 
     Returns: (success, output_path, error_message)
     """
-    # Load config from config.json (auto-resolves x-aliases and x-fallback from env)
-    config = load_config(CONFIG_PATH, hydrate_binaries=False)
-    timeout = config.YTDLP_TIMEOUT
-    check_ssl = config.YTDLP_CHECK_SSL_VALIDITY
-    cookies_file = config.YTDLP_COOKIES_FILE
-    max_size = config.YTDLP_MAX_SIZE
-    ytdlp_args = download_args(config.YTDLP_ARGS, url)
-    ytdlp_args_extra = config.YTDLP_ARGS_EXTRA
+    timeout = CONFIG.YTDLP_TIMEOUT
+    check_ssl = CONFIG.YTDLP_CHECK_SSL_VALIDITY
+    cookies_file = CONFIG.YTDLP_COOKIES_FILE
+    max_size = CONFIG.YTDLP_MAX_SIZE
+    ytdlp_args = download_args(CONFIG.YTDLP_ARGS, url)
+    ytdlp_args_extra = CONFIG.YTDLP_ARGS_EXTRA
 
-    binary = str(config.YTDLP_BINARY)
-    node_binary = str(config.NODE_BINARY)
-    ffmpeg_binary = str(config.FFMPEG_BINARY)
+    binary = str(CONFIG.YTDLP_BINARY)
+    node_binary = str(CONFIG.NODE_BINARY)
+    ffmpeg_binary = str(CONFIG.FFMPEG_BINARY)
 
     # Output directory is current directory (hook already runs in output dir)
     output_dir = Path(".")
@@ -373,7 +376,10 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
         f"--plugin-dirs={YTDLP_PLUGIN_DIRS}",
         *ytdlp_args,
         # Format with max_size limit (appended after YTDLP_ARGS so it can be overridden by YTDLP_ARGS_EXTRA)
-        f"--format=(bv*+ba/b)[filesize<={max_size}][filesize_approx<=?{max_size}]/(bv*+ba/b)",
+        # Streams may not advertise size until transfer. Apply the same limit
+        # to the downloader instead of falling back to an unbounded format.
+        f"--format=(bv*+ba/b)[filesize<=?{max_size}][filesize_approx<=?{max_size}]",
+        f"--max-filesize={max_size}",
         f"--js-runtimes=node:{node_binary}",
     ]
     if ffmpeg_binary and any(
@@ -440,7 +446,7 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
         global ACTIVE_PROCESS
         # Forward progress directly. Only stderr can request impersonation,
         # and each attempt needs its own diagnostics for error classification.
-        lines: list[str] = []
+        lines: deque[str] = deque(maxlen=256)
         if jar is not None:
             # /dev/fd shares the file position on macOS. Start every attempt
             # with a fresh copy, including the generic impersonation retry.
@@ -463,7 +469,7 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
         def _read_stderr() -> None:
             if process.stderr:
                 for line in process.stderr:
-                    lines.append(line)
+                    lines.append(line[-4096:])
                     sys.stderr.write(line)
 
         reader = threading.Thread(target=_read_stderr, daemon=True)
@@ -480,6 +486,9 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
 
     try:
         print(f"[ytdlp] Starting download (timeout={timeout}s)", file=sys.stderr)
+        before = {
+            file: file.stat().st_mtime_ns for file in downloaded_files(output_dir)
+        }
         deadline = time.monotonic() + timeout
         returncode, stderr = run_ytdlp()
         if returncode != 0 and "impersonate" in stderr.lower():
@@ -503,7 +512,13 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
 
         # Metadata and thumbnails can be written before a media download fails.
         # Preserve those files, but do not let them hide the yt-dlp error.
-        output = selected_output(downloaded_files(output_dir))
+        output = selected_output(
+            [
+                file
+                for file in downloaded_files(output_dir)
+                if before.get(file) != file.stat().st_mtime_ns
+            ]
+        )
         if output and returncode == 0:
             return True, output, ""
         else:
@@ -566,7 +581,13 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
         # The private directory also prevents exposure before this boundary runs.
         try:
             for source in Path(metadata_dir.name).glob("*.info.json"):
-                data = json.loads(source.read_text())
+                try:
+                    data = json.loads(source.read_bytes())
+                except (ValueError, OSError, RecursionError) as error:
+                    print(
+                        f"Ignoring incomplete {source.name}: {error}", file=sys.stderr
+                    )
+                    continue
 
                 def without_cookies(value):
                     if isinstance(value, dict):
@@ -579,7 +600,8 @@ def save_ytdlp(url: str) -> tuple[bool, str | None, str]:
                         return [without_cookies(item) for item in value]
                     return value
 
-                (output_dir / source.name).write_text(
+                write_text_atomic(
+                    output_dir / source.name,
                     json.dumps(without_cookies(data), ensure_ascii=False, indent=2)
                     + "\n",
                 )
@@ -595,10 +617,8 @@ def main(url: str):
     """Download video/audio from a URL using yt-dlp."""
 
     try:
-        config = load_config(CONFIG_PATH, hydrate_binaries=False)
-
         # Check if yt-dlp downloading is enabled
-        if not config.YTDLP_ENABLED:
+        if not CONFIG.YTDLP_ENABLED:
             print("Skipping ytdlp (YTDLP_ENABLED=False)", file=sys.stderr)
             emit_archive_result_record("skipped", "YTDLP_ENABLED=False")
             sys.exit(0)
@@ -629,8 +649,8 @@ def main(url: str):
 
         cache = DownloadCache.for_media(
             OUTPUT_DIR,
-            config,
-            cache_key(config.model_dump(), url),
+            CONFIG,
+            cache_key(CONFIG.model_dump(), url),
         )
         if reused := cache.restore():
             save_media_graph()

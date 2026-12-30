@@ -7,7 +7,6 @@ import subprocess
 import sys
 import wave
 from collections import deque
-from contextlib import closing
 from importlib import import_module
 from urllib.parse import quote, urlsplit
 
@@ -19,9 +18,9 @@ BYTES_PER_SECOND = 2 * RATE
 MAX_REQUESTS = 30
 
 
-def windows(path, ffmpeg, stream, *, start=0):
-    # Shazam fingerprints 12 seconds. Keep six seconds of overlap so a track
-    # change near a boundary still gets a clean window. Include the last tail.
+def window(path, ffmpeg, stream, *, start=0):
+    # The caller chooses the next position after recognition. Stop decoding
+    # at this fingerprint boundary so the exit code describes this probe.
     command = [
         ffmpeg,
         "-nostdin",
@@ -32,6 +31,8 @@ def windows(path, ffmpeg, stream, *, start=0):
         str(path),
         "-map",
         f"0:{stream}",
+        "-t",
+        "12",
         "-ac",
         "1",
         "-ar",
@@ -40,26 +41,14 @@ def windows(path, ffmpeg, stream, *, start=0):
         "s16le",
         "pipe:1",
     ]
-    with subprocess.Popen(command, stdout=subprocess.PIPE) as process:
-        assert process.stdout
-        try:
-            block = process.stdout.read(12 * BYTES_PER_SECOND)
-            while block:
-                buf = io.BytesIO()
-                with wave.open(buf, "wb") as wav:
-                    wav.setparams((1, 2, RATE, 0, "NONE", "NONE"))
-                    wav.writeframes(block)
-                yield start, start + len(block) / BYTES_PER_SECOND, buf.getvalue()
-                next_block = process.stdout.read(6 * BYTES_PER_SECOND)
-                if not next_block:
-                    break
-                block = block[6 * BYTES_PER_SECOND :] + next_block
-                start += 6
-            if process.wait() or not block:
-                raise ValueError(f"Could not decode {path.name}")
-        finally:
-            if process.poll() is None:
-                process.kill()
+    result = subprocess.run(command, stdout=subprocess.PIPE)
+    if result.returncode or not result.stdout:
+        raise ValueError(f"Could not decode {path.name}")
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setparams((1, 2, RATE, 0, "NONE", "NONE"))
+        wav.writeframes(result.stdout)
+    return start, start + len(result.stdout) / BYTES_PER_SECOND, buf.getvalue()
 
 
 def possible_single(item):
@@ -132,13 +121,10 @@ def recognition_windows(path, ffmpeg, item, matches, requests):
             continue
         middle = (left + right) / 2
         start = max(0, middle - 6)
-        # Close the decoder before waiting for the network. Holding a pipe
-        # open during each lookup would leave ffmpeg blocked on its output.
-        with closing(windows(path, ffmpeg, item["stream"], start=start)) as audio:
-            window = next(audio)
+        sample = window(path, ffmpeg, item["stream"], start=start)
         # Only decoded windows consume an attempt. Reserve it before handing
         # it to the client so misses, timeouts and errors count equally.
-        yield requests.popleft(), middle, window
+        yield requests.popleft(), middle, sample
         if span >= 24 and (not single or span == duration):
             pending.extend(((left, middle), (middle, right)))
 

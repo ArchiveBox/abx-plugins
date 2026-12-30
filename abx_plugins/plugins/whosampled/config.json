@@ -2,8 +2,6 @@
   "name": "whosampled",
   "title": "WhoSampled",
   "description": "Find samples on saved WhoSampled pages and in recordings between 30 seconds and 30 minutes using saved MusicRecording metadata or audio tags.",
-  "type": "object",
-  "additionalProperties": false,
   "category": "metadata",
   "display_order": 92,
   "required_plugins": ["chrome"],
