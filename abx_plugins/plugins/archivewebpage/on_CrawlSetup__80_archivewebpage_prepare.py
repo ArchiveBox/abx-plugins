@@ -13,10 +13,14 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from abx_plugins.plugins.base.utils import write_text_atomic
+from abx_plugins.plugins.base.utils import load_config, write_text_atomic
 
 
 EXTENSION_NAME = "archivewebpage"
+
+config = load_config(hydrate_binaries=False, hydrate_user_agent=False)
+if not config.ARCHIVEWEBPAGE_ENABLED:
+    raise SystemExit(0)
 
 extensions_dir = Path(os.environ["CHROMEWEBSTORE_EXTENSIONS_DIR"])
 metadata_path = extensions_dir / f"{EXTENSION_NAME}.extension.json"
@@ -27,8 +31,6 @@ manifest_path = Path(metadata["unpacked_path"]) / "manifest.json"
 if not manifest_path.is_file():
     raise RuntimeError(f"Chrome extension manifest was not prepared: {manifest_path}")
 
-# The host already supplies the resolved crawl paths. This hook uses no
-# plugin settings, so avoid rebuilding Chrome's config model to read them.
 personas = Path(os.environ["PERSONAS_DIR"])
 crawl = Path(os.environ["CRAWL_DIR"])
 source = manifest_path.parent

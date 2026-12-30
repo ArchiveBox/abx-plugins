@@ -522,6 +522,28 @@ def test_empty_extension_directory_uses_managed_cache(tmp_path):
         kill_chromium_session(process, chrome_dir)
 
 
+@pytest.mark.parametrize(
+    "plugin_name",
+    ["archivewebpage", "istilldontcareaboutcookies", "ublock"],
+)
+def test_disabled_extension_prepare_skips_missing_metadata(tmp_path, plugin_name):
+    env = _isolated_test_env(tmp_path)
+    env[f"{plugin_name.upper()}_ENABLED"] = "false"
+    plugin = CHROME_UTILS.parent.parent / plugin_name
+    # Run the hook directly so the shebang cannot populate the extension cache.
+    result = subprocess.run(
+        [sys.executable, str(plugin / f"on_CrawlSetup__80_{plugin_name}_prepare.py")],
+        cwd=env["CRAWL_DIR"],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == ""
+    assert not list(Path(env["CRAWL_DIR"]).iterdir())
+
+
 def test_prepared_awp_extension_respects_selection_and_preserves_provider_cache(
     tmp_path,
 ):
