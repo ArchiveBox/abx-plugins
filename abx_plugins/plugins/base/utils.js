@@ -350,33 +350,33 @@ function hydrateUserAgent(config, properties) {
 
 function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = true } = {}) {
   const pluginConfigPath = resolveConfigPath(configPath);
-  const pluginMtime = fs.statSync(pluginConfigPath).mtimeMs;
-  const baseMtime = fs.statSync(BASE_CONFIG_PATH).mtimeMs;
-  const cacheKey = pluginConfigPath;
-  const cached = configCache.get(cacheKey);
+  const cached = configCache.get(pluginConfigPath);
   if (
     cached &&
-    cached.pluginMtime === pluginMtime &&
-    cached.baseMtime === baseMtime &&
+    cached.manifests.every(([filename, mtime]) => fs.statSync(filename).mtimeMs === mtime) &&
     cached.environment.every(([key, value]) => process.env[key] === value)
   ) {
     return hydrateIdentity ? hydrateUserAgent({ ...cached.config }, cached.properties) : { ...cached.config };
   }
 
-  const baseSchema = JSON.parse(fs.readFileSync(BASE_CONFIG_PATH, "utf8"));
-  const pluginSchema =
-    pluginConfigPath === BASE_CONFIG_PATH
-      ? baseSchema
-      : JSON.parse(fs.readFileSync(pluginConfigPath, "utf8"));
+  // Match Python's dependency-first merge. A changed dependency can supply
+  // new aliases and defaults even when the calling hook's manifest is unchanged.
+  const manifests = new Map();
+  const properties = {};
+  function visit(filename) {
+    if (manifests.has(filename)) return;
+    manifests.set(filename, fs.statSync(filename).mtimeMs);
+    const schema = JSON.parse(fs.readFileSync(filename, "utf8"));
+    for (const name of schema.required_plugins || []) {
+      const dependency = path.join(__dirname, "..", name, "config.json");
+      if (fs.existsSync(dependency)) visit(dependency);
+    }
+    Object.assign(properties, schema.properties);
+    return schema;
+  }
+  if (pluginConfigPath !== BASE_CONFIG_PATH) visit(BASE_CONFIG_PATH);
+  const pluginSchema = visit(pluginConfigPath);
   maybeSkipUnsupportedSnapshotUrl();
-
-  const properties =
-    pluginConfigPath === BASE_CONFIG_PATH
-      ? baseSchema.properties || {}
-      : {
-          ...baseSchema.properties,
-          ...pluginSchema.properties,
-        };
 
   const config = {};
   const explicitConfigKeys = new Set();
@@ -429,13 +429,12 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
   if (!config.PERSONAS_DIR) {
     config.PERSONAS_DIR = path.join(getPlatformUserConfigDir(), "personas");
   }
-  configCache.set(cacheKey, {
+  configCache.set(pluginConfigPath, {
     environment: Array.from(envKeys, key => [key, process.env[key]]),
     config,
     properties,
     pluginSchema,
-    pluginMtime,
-    baseMtime,
+    manifests: Array.from(manifests),
   });
   return hydrateIdentity ? hydrateUserAgent({ ...config }, properties) : { ...config };
 }
@@ -899,24 +898,6 @@ function hasStaticFileOutput(staticfileDir = "../staticfile") {
   return false;
 }
 
-function iterStaticfileTextInputs(snapDir = null) {
-  const base = path.resolve(snapDir || process.env.SNAP_DIR || ".");
-  const staticfileDir = path.join(base, "staticfile");
-  if (!fs.existsSync(staticfileDir)) return [];
-  return fs
-    .readdirSync(staticfileDir)
-    .filter((name) => name.endsWith(".txt"))
-    .map((name) => path.join(staticfileDir, name))
-    .filter((filePath) => {
-      try {
-        return fs.statSync(filePath).isFile() && fs.statSync(filePath).size > 0;
-      } catch (error) {
-        return false;
-      }
-    })
-    .sort();
-}
-
 module.exports = {
   PROCESS_EXIT_SKIPPED,
   isAutomaticUserAgent,
@@ -947,7 +928,6 @@ module.exports = {
   hasStaticFileOutput,
   isNonHtmlDocument,
   hasFailedSourceNavigation,
-  iterStaticfileTextInputs,
 };
 
 if (require.main === module) {

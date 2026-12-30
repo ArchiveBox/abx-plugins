@@ -139,6 +139,22 @@ class Host(Protocol):
 
     def browser_sources(self) -> dict[str, Any]: ...
 
+    def open_persona_browser(self, name: str) -> None: ...
+
+    def save_plugin_config(
+        self,
+        request: Any,
+        plugin: str,
+        values: dict[str, Any],
+    ) -> None: ...
+
+    @staticmethod
+    def recent_hook_starts(
+        seconds: int,
+        *,
+        persona_setting: str | None = None,
+    ) -> list[tuple[Any, ...]]: ...
+
     def browser_binding(
         self,
         *,

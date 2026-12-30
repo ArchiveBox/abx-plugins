@@ -516,7 +516,7 @@ Semantics:
 Rules:
 
 - `on_CrawlSetup__*` hooks should communicate only through side effects such as files, sockets, long-lived processes, or the background readiness record
-- `on_Snapshot__*` hooks should not emit `Machine`, `Process`, or `Binary` records
+- `on_Snapshot__*` hooks can emit `Process` with `status: "ready"` for background readiness. Leave `Machine` and `Binary` records to the runner
 
 ### Base plugin utilities
 
@@ -581,7 +581,7 @@ from abx_plugins.plugins.base.testing import (
   - status `skipped` only if config prevented execution (e.g. `YTDLP_ENABLED=False`)
   - status `failed` if any hard dependencies are missing/invalid (e.g. chrome), if the process exited non-0 / raised an unexpected exception, or for navigation, missing-control and invalid-content errors
   - return a short, meaningful `output_str` e.g. the page title, mimetype, return status code, or the relative path of the primary output file produced like `output.pdf` or `0 modals closed` or `The Page Title Verbatim` or `favicon.io` or `Not a git URL`
-  - define execution order solely using lexicographic sort order of hook filenames
+  - declare prerequisites with `after` and saved files with `inputs`. The runner orders ready hooks by number and then by name
   - use bg hooks for either short-lived tasks that can run in parallel, or long-lived tasks that run for the whole duration of the snapshot and get killed for cleanup/final output at the end
   - treat `bg` vs `fg` as the only programmatic hook distinction; words like `daemon` and `finite` in hook filenames are human hints only
   - background hooks emit the readiness record when the next hook can launch. Write startup diagnostics to stderr.
