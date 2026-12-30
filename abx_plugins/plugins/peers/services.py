@@ -14,9 +14,16 @@ def get_services(host, config):
     module = __name__.rsplit(".", 1)[0] + ".app.discovery"
 
     def prepare():
+        # With subdomain routing the base site can be a separate website.
+        # Discovery clients contact the advertised API origin without redirects.
+        urls = str(base)
+        if urls:
+            api = host.route_urls(None)["api"].removesuffix("/api/")
+            if api.startswith("https://"):
+                urls = ",".join(dict.fromkeys([api, *urls.split(",")]))
         return {
             "name": "worker_peers",
-            "command": shlex.join([sys.executable, "-m", module, str(bind), str(base)]),
+            "command": shlex.join([sys.executable, "-m", module, str(bind), urls]),
             "environment": f'DJANGO_SETTINGS_MODULE="{os.environ["DJANGO_SETTINGS_MODULE"]}"',
             "autostart": "true",
             "autorestart": "true",
