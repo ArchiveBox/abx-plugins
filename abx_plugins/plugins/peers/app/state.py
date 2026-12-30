@@ -7,6 +7,7 @@ from importlib.metadata import PackageNotFoundError, version
 from typing import Any
 
 from django.apps import apps
+from django.conf import settings
 from django.core.cache import caches
 
 try:
@@ -26,11 +27,12 @@ def hostname(name):
 
 
 def identity() -> dict[str, Any]:
-    # Keep the pseudonym stable without disclosing the machine's GUID.
+    # Every node behind the same API origin must answer with the key
+    # published by the advertising node. The toggles still belong to each machine.
     machine = apps.get_model("machine.Machine").current_readonly(
         fields=["id", "config"],
     )
-    key, config = machine.pk.hex, machine.config or {}
+    key, config = settings.ARCHIVEBOX_COLLECTION_ID, machine.config or {}
     rng = random.Random(key)
     adjective = rng.choice(
         "quiet bright silver amber soft blue coral snowy small calm green sunny swift misty rosy hazel".split(),
