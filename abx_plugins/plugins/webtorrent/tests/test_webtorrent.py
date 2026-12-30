@@ -50,13 +50,16 @@ def test_webtorrent_enabled():
             "python",
             "-c",
             textwrap.dedent("""
+                from pathlib import Path
                 import django
                 from django.conf import settings
                 from abx_plugins.plugins.peers.app.bittorrent import tracker_plugins
                 from abx_plugins.plugins.webtorrent import tracker
+                from abx_plugins.plugins.webtorrent.apps import AppConfig
 
                 settings.configure(INSTALLED_APPS=["abx_plugins.plugins.webtorrent.apps.AppConfig"])
                 django.setup()
+                assert Path(AppConfig.path) == Path(tracker.__file__).parent
                 assert tracker_plugins({"WEBTORRENT_ENABLED": False}) == {}
                 assert tracker_plugins({"WEBTORRENT_ENABLED": True}) == {"webtorrent": tracker}
             """),
