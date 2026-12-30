@@ -42,7 +42,8 @@ _PARSER_API_SCRIPT = r"""
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import {Defuddle} from 'defuddle/node';
-const {parseHTML} = createRequire(import.meta.resolve('defuddle/node'))('linkedom');
+// Use the hook's NODE_PATH for the declared package. ESM import ignores it.
+const {parseHTML} = createRequire(import.meta.url)('linkedom');
 const {document} = parseHTML(fs.readFileSync(process.argv[1], 'utf8'));
 // Saved linkedom documents have no URL. Give the parser the original address
 // so its own resolver preserves relative links, base elements and fragments.
