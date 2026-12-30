@@ -175,7 +175,7 @@ def routes(data, peer):
                 yield url
 
 
-def notify(peer, data, action):
+def notify(peer, data, body=None):
     for url in routes(data, peer):
         try:
             # A callback address in an invitation is untrusted until the
@@ -190,22 +190,20 @@ def notify(peer, data, action):
             start = time.monotonic()
             reply = fetch(
                 credential_url(url, data) + PATH + "/" + data["key"],
-                message(data, peer) if action == "update" else None,
-                method="PATCH" if action == "update" else "DELETE",
+                body,
+                method="PATCH" if body else "DELETE",
                 token=peer.api_key,
                 loopback=data.get("local", False),
             )
             if identify(reply)["key"] != peer.pk.hex:
                 raise ValueError("Server identity changed.")
-            ms = max(1, round(1000 * (time.monotonic() - start)))
-            if action == "update":
-                update(peer, reply, used=url)
+            if body:
+                ms = max(1, round(1000 * (time.monotonic() - start)))
                 caches["progress"].set("latency:" + peer.pk.hex, {url: ms}, 60)
-            return
+            return reply, url
         except ERRORS:
             continue
-    if action == "update":
-        raise ValueError("Could not reach the other server.")
+    return None
 
 
 def count(scope, query):
@@ -246,17 +244,36 @@ def change(request, data, peer):
     if expected[action] != (peer and peer.status):
         raise ValueError("This connection has changed. Refresh the page.")
     if peer and action in ("remove", "cancel", "decline"):
-        notify(peer, data, "remove")
+        notify(peer, data)
         peer.revoke()
         return
     choice = offer(args["share"], args.get("query", ""), "", 0)
     query = QUERIES.get(choice["share"], choice["query"])
-    if peer:
+    if action == "save":
+        # Existing grants are local decisions. Revocation must take effect
+        # even when the other server is offline.
         with transaction.atomic():
-            peer.status = "connected"
             peer.grant(query, request.user)
-        # The other server calls back with its offer. Commit before calling it.
-        notify(peer, data, "update")
+        if response := notify(peer, data, message(data, peer)):
+            update(peer, response[0], used=response[1])
+        else:
+            caches["progress"].set("latency:" + peer.pk.hex, {}, 60)
+        return
+
+    if query:
+        Folder(rules={"query": query}, name="Shares").clean()
+    choice["count"] = count(choice["share"], choice["query"])
+    if action == "accept":
+        # PATCH returns the other offer directly. Send our proposed share
+        # before opening a transaction so a slow peer cannot block writers.
+        body = dict(**profile(data), state="connected", offer=choice)
+        body["addresses"] = [url for _, url in data["addresses"]]
+        response = notify(peer, data, body)
+        if not response:
+            raise ValueError("Could not reach the other server.")
+        with transaction.atomic():
+            update(peer, response[0], used=response[1])
+            peer.grant(query, request.user)
         return
 
     target = data["discovered"].get(key, {})
@@ -269,8 +286,6 @@ def change(request, data, peer):
     if remote["key"] != key or key == data["key"]:
         raise ValueError("Server identity changed.")
     url = credential_url(remote["url"], data)
-    if query:
-        Folder(rules={"query": query}, name="Shares").clean()
     # Send only one callback address until both admins have approved.
     reply_url = data.get("localhostUrl") if local else data.get("lanUrl")
     if not local:
@@ -282,7 +297,6 @@ def change(request, data, peer):
     if not reply_url:
         raise ValueError("Set a reachable server URL before connecting.")
     token = secrets.token_hex(16)
-    choice["count"] = count(choice["share"], choice["query"])
     body = dict(**profile(data), token=token, offer=choice, reply=reply_url)
     reply = fetch(url + PATH, body, loopback=local)
     if reply["state"] != "incoming" or reply["key"] != key:
