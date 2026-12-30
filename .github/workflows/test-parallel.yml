@@ -42,6 +42,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      id-token: write
     outputs:
       run_tests: ${{ steps.gate.outputs.run_tests }}
       platform: ${{ steps.gate.outputs.platform }}
@@ -50,6 +51,21 @@ jobs:
       runner: ${{ steps.runner.outputs.use-runner || '["ubuntu-26.04"]' }}
     runs-on: ubuntu-26.04
     steps:
+      # Checkout and release preparation fetch Git data and uv before matrix
+      # discovery. Each hosted job needs its own trusted proxy session.
+      - &proxy
+        name: Set up archivebox-proxy
+        if: >-
+          github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@af6984c7984eb7befa4cae05bc7c0517c2dff362
+        with:
+          proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
@@ -131,8 +147,12 @@ jobs:
     if: needs.prepare.outputs.run_tests == 'true' && needs.prepare.outputs.platform == 'linux'
     name: Pre-commit checks
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
+      - *proxy
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -165,7 +185,11 @@ jobs:
     if: needs.prepare.outputs.run_tests == 'true'
     name: Build package artifacts
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
     steps:
+      - *proxy
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -681,6 +705,16 @@ jobs:
             ln -sT "$UV_PROJECT_ENVIRONMENT" .venv
           fi
 
+
+      # The runner's internal Node only executes Actions. Bare node commands
+      # and env shebangs otherwise get the distro Node, which rejects the
+      # proxy warning flag and doesn't honor NODE_USE_ENV_PROXY. Expose only
+      # the managed Node bin directory so tests still resolve their own modules.
+      - name: Set up Node for self-hosted tests
+        if: runner.environment == 'self-hosted'
+        run: |
+          uv run --no-cache --no-sync --no-sources abxpkg --binproviders=node --install \
+            run node --print 'require("node:path").dirname(process.execPath)' >> "$GITHUB_PATH"
 
       # Ubuntu restricts unprivileged user namespaces. Use the sandbox
       # distributed with the test browser, as in the provider workflow.

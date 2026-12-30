@@ -39,10 +39,24 @@ jobs:
   prepare:
     if: github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      id-token: write
     outputs:
       provider-matrix: ${{ steps.providers.outputs.matrix || steps.matrix.outputs.provider-matrix }}
       public-provider-matrix: ${{ steps.matrix.outputs.public-provider-matrix }}
     steps:
+      # Discovery fetches the repository before any provider job starts.
+      # This hosted job uses the main branch identity outside provider-capture.
+      - name: Set up archivebox-proxy
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@b911790c201a760dba449b29e9c89f6ec2a35397
+        with:
+          proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
@@ -254,10 +268,26 @@ jobs:
       matrix:
         test: ${{ fromJSON(needs.prepare.outputs.public-provider-matrix) }}
     steps:
+      # The shared action excludes the live TLSNotary verifier from caching.
+      # Dependency installs still use the same proxy as other public jobs.
+      - name: Set up archivebox-proxy
+        if: >-
+          github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
+          (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@b911790c201a760dba449b29e9c89f6ec2a35397
+        with:
+          proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
+          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
+          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
+          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
+          browser: 'true'
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.sha }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        id: python
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
@@ -270,27 +300,18 @@ jobs:
             echo "ABXPKG_LIB_DIR=$RUNNER_TEMP/provider-runtime"
             echo "PERSONAS_DIR=$RUNNER_TEMP/provider-personas"
           } >> "$GITHUB_ENV"
-      - name: Install locked test dependencies
-        run: uv sync --locked --dev --no-sources --no-cache
-
-      # Fetch locked wheels directly from PyPI on hosted runners. Sending
-      # 15 copies of Playwright and the dev tools through the browser proxy
-      # can stall downloads and page loads for other jobs by several minutes.
-      # The verifier WebSocket carries a live two-way proof. The extra
-      # proxy hop took it past Lemon's 120s limit and cannot cache the proof.
-      - name: Set up archivebox-proxy
-        if: >-
-          matrix.test.path != 'abx_plugins/plugins/tlsnotary/tests/test_tlsnotary_public.py' &&
-          github.repository == 'ArchiveBox/abx-plugins' && github.ref == 'refs/heads/main' &&
-          (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@b911790c201a760dba449b29e9c89f6ec2a35397
+      # Parallel Tests already saves this exact locked wheel set. Restore
+      # it here so provider browsers do not each stream the same large
+      # dependencies through Lime. Only Parallel Tests writes this cache.
+      - name: Restore Python wheels
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          proxy: ${{ vars[runner.environment == 'self-hosted' && 'ARCHIVEBOX_PROXY_LAN_URL' || 'ARCHIVEBOX_PROXY_TAILNET_URL'] }}
-          ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
-          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
-          tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
-          tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
-          browser: 'true'
+          path: ${{ runner.temp }}/uv-cache
+          key: uv-sync-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('uv.lock') }}
+      - name: Install locked test dependencies
+        env:
+          UV_CACHE_DIR: ${{ runner.temp }}/uv-cache
+        run: uv sync --locked --dev --no-sources
 
       # All public jobs install the same Chrome JS dependencies. Keep one clean
       # install and reuse only pnpm tools, never profiles or provider outputs.

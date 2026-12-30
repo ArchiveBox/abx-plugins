@@ -678,7 +678,7 @@ def test_claude_authentication_errors_do_not_skip_live_tests():
 
 
 @pytest.fixture(scope="session")
-def installed_claude_code_prereqs(tmp_path_factory):
+def installed_claude_code_prereqs(request):
     """Install Claude Code once without changing the pytest process environment."""
     # Check for credentials before installing the CLI. A configured CLI must
     # actually run to distinguish a rejected credential from exhausted credits.
@@ -688,6 +688,11 @@ def installed_claude_code_prereqs(tmp_path_factory):
     ):
         pytest.skip("Claude Code requires ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN")
 
+    return request.getfixturevalue("installed_claude_code_cli")
+
+
+@pytest.fixture(scope="session")
+def installed_claude_code_cli(tmp_path_factory):
     from abxpkg import BinProvider
     from abx_plugins.plugins.base.utils import load_required_binary_from_config
 
@@ -731,7 +736,8 @@ def installed_claude_code_prereqs(tmp_path_factory):
     )
     exec_env["CLAUDECODE_BINARY"] = claude_bin
 
-    # Smoke-test the exact environment that dependent tests will receive.
+    # The provider's environment belongs to the CLI subprocess. The Claude
+    # hook also builds it on invocation, after the other fixtures have run.
     result = subprocess.run(
         [claude_bin, "--version"],
         capture_output=True,
@@ -744,7 +750,34 @@ def installed_claude_code_prereqs(tmp_path_factory):
             f"'claude --version' failed (rc={result.returncode}): {result.stderr}",
         )
 
-    return claude_bin, exec_env
+    # A session-wide copy of PATH and NODE_PATH replaces Chrome's Puppeteer
+    # installation when Claude was installed first. Replaying HOME and CRAWL_DIR
+    # also undoes per-test isolation. Share only the Claude settings.
+    return claude_bin, {
+        "CLAUDECODE_BINARY": claude_bin,
+        "CLAUDECODE_ENABLED": env["CLAUDECODE_ENABLED"],
+    }
+
+
+def test_claude_code_keeps_chrome_module_paths(
+    installed_claude_code_cli,
+    ensure_chrome_test_prereqs,
+    isolated_test_env,
+):
+    # Cleanup installs Claude before Chrome and invokes both in the same test.
+    # Checking the CLI and loading Puppeteer need no paid API call.
+    claude_bin, overrides = installed_claude_code_cli
+    env = {**os.environ, **overrides}
+    subprocess.run([claude_bin, "--version"], check=True, env=env)
+    subprocess.run(
+        [env["NODE_BINARY"], "-p", "require.resolve('puppeteer')"],
+        check=True,
+        env=env,
+    )
+    for key in ("PATH", "NODE_PATH", "NODE_MODULES_DIR", "PNPM_HOME"):
+        assert env[key] == os.environ[key]
+    assert Path(env["HOME"]) == isolated_test_env["home"]
+    assert Path(env["CRAWL_DIR"]) == isolated_test_env["crawl"]
 
 
 @pytest.fixture
