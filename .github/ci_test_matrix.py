@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import sys
 from collections import Counter
 from itertools import cycle
 from pathlib import Path
@@ -146,6 +147,10 @@ if __name__ == "__main__":
     # spend testing. Share setup for more files there, including files still
     # awaiting a duration measurement.
     batch_file_seconds = 90 if platform == "macos" else 60
+    # Each file runs in its own pytest process, so the times add up. Two
+    # Linux waves must fit alongside discovery and browser setup. macOS
+    # has fewer slots and pays much more for a fresh runner per batch.
+    batch_limit = 180 if platform == "macos" else 90
 
     for test_path in all_tests:
         paid_captcha = environments.get(str(test_path)) == "provider-paid-manual"
@@ -215,7 +220,7 @@ if __name__ == "__main__":
         batch_seconds = 0
         for path in paths:
             duration = durations.get(path, 60)
-            if batch and (len(batch) == 8 or batch_seconds + duration > 180):
+            if batch and (len(batch) == 8 or batch_seconds + duration > batch_limit):
                 test_matrix.append(
                     {
                         "path": f"batch/{batch[0]}",
@@ -302,6 +307,14 @@ if __name__ == "__main__":
     ):
         raise SystemExit("Every test must use one supported OS/Python cell")
 
+    # stdout is consumed by GITHUB_OUTPUT. Report the actual assignment
+    # separately so a hosted-only run is visible in the discovery logs.
+    print(
+        f"Discovered {sum(len(item['paths']) for item in test_matrix)} ordinary test files "
+        f"across {len(test_matrix)} jobs. {sum(item['local'] for item in test_matrix)} "
+        "selected for the local runner pool.",
+        file=sys.stderr,
+    )
     print(f"test-matrix={json.dumps(test_matrix)}")
     print(f"provider-matrix={json.dumps(provider_matrix)}")
     print(f"public-provider-matrix={json.dumps(public_provider_matrix)}")

@@ -4,7 +4,7 @@ import hashlib
 import re
 import shutil
 import signal
-import time
+import threading
 import subprocess
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -1737,20 +1737,49 @@ const utils = require(process.argv[1]);
 def test_wacz_export_does_not_wait_for_another_singlefile_capture(
     archivewebpage_crawl,
     tmp_path,
-    httpserver,
+    request,
 ):
     """A real pending SingleFile must not serialize another tab's WACZ export.
 
     WHY: Cabbage's two independent captures shared a browser download-policy
     lock. One timed-out SingleFile held the other snapshot's export for 87 seconds.
-    Use SingleFile's own processing delay to keep genuine capture work active,
-    then require the other real extension to publish before that work finishes.
+    Hold the stylesheet that SingleFile is embedding until the other extension
+    publishes. This proves overlap without imposing an arbitrary capture delay.
     Both artifacts must retain their own page content, not merely exit cleanly.
     """
+    from pytest_httpserver import HTTPServer
+    from werkzeug.wrappers import Response
+
     env, _crawl_chrome_dir, tab_processes = archivewebpage_crawl
+    # The held request must leave the other tab's favicon and WACZ traffic free.
+    httpserver = HTTPServer(host="127.0.0.1", threaded=True)
+    httpserver.start()
+    request.addfinalizer(httpserver.stop)
+    capturing = threading.Event()
+    requested = threading.Event()
+    release = threading.Event()
+
+    def stylesheet(_request):
+        # Chrome loads the stylesheet at navigation. SingleFile needs the bytes
+        # again for its inline copy, so only that second request blocks.
+        if capturing.is_set():
+            requested.set()
+            release.wait()
+        return Response(
+            "h1{letter-spacing:3.45px}",
+            content_type="text/css",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    httpserver.expect_request("/singlefile.css").respond_with_handler(stylesheet)
     for name in ("singlefile", "wacz"):
+        link = (
+            '<link rel="stylesheet" href="/singlefile.css">'
+            if name == "singlefile"
+            else ""
+        )
         httpserver.expect_request(f"/{name}").respond_with_data(
-            f"<!doctype html><title>{name}</title><h1>Exact {name} capture</h1>",
+            f"<!doctype html><title>{name}</title>{link}<h1>Exact {name} capture</h1>",
             content_type="text/html",
         )
     httpserver.expect_request("/favicon.ico").respond_with_data(b"", status=204)
@@ -1765,41 +1794,11 @@ def test_wacz_export_does_not_wait_for_another_singlefile_capture(
         for name in ("singlefile", "wacz")
     ]
     snapshot, singlefile_env = runs[0]
-    script = r"""
-const utils = require(process.argv[1]);
-(async () => {
-  const {browser, page, extensions} = await utils.connectToPage({
-    chromeSessionDir: process.argv[2], requireTargetId: true,
-    waitForNavigationComplete: true,
-  });
-  const extension = utils.findExtensionMetadataByName(extensions, 'singlefile');
-  const helper = await utils.openExtensionPage(browser,
-    `chrome-extension://${extension.id}/src/ui/pages/offscreen-document.html`);
-  try {
-    const tabId = await helper.evaluate(async url =>
-      (await chrome.tabs.query({})).find(tab => tab.url === url).id, await page.url());
-    await helper.evaluate(async tabId => {
-      const [result] = await chrome.scripting.executeScript({target: {tabId},
-        func: () => chrome.runtime.sendMessage({method: 'bootstrap.init'})});
-      await chrome.runtime.sendMessage({method: 'config.updateProfile',
-        profileName: result.result.options.profileName,
-        profile: {delayBeforeProcessing: 30}});
-    }, tabId);
-  } finally { await helper.close(); await browser.disconnect(); }
-})().catch(error => {console.error(error); process.exitCode = 1;});
-"""
-    configured = subprocess.run(
-        [env["NODE_BINARY"], "-e", script, str(CHROME_UTILS), str(snapshot / "chrome")],
-        env=singlefile_env,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert configured.returncode == 0, configured.stderr
     output = snapshot / "singlefile"
     output.mkdir()
     log = tmp_path / "singlefile.stderr.log"
     hook_path = CHROME_UTILS.parent.parent / "singlefile/on_Snapshot__50_singlefile.py"
+    capturing.set()
     with (
         log.open("w") as stderr,
         subprocess.Popen(
@@ -1812,12 +1811,7 @@ const utils = require(process.argv[1]);
         ) as hook,
     ):
         try:
-            deadline = time.monotonic() + 15
-            while (
-                "phase=capture started" not in log.read_text() and hook.poll() is None
-            ):
-                assert time.monotonic() < deadline, log.read_text()
-                time.sleep(0.05)
+            assert requested.wait(timeout=15), log.read_text()
             assert "phase=capture started" in log.read_text(), log.read_text()
             stopped = _run_stop_hook(
                 runs[1][0],
@@ -1825,9 +1819,11 @@ const utils = require(process.argv[1]);
                 httpserver.url_for("/wacz"),
             )
             exported_while_singlefile_running = hook.poll() is None
+            release.set()
             (tmp_path / "wacz.stderr.log").write_text(stopped.stderr)
             stdout, _ = hook.communicate(timeout=60)
         finally:
+            release.set()
             if hook.poll() is None:
                 hook.terminate()
                 hook.wait(timeout=10)
@@ -1841,7 +1837,9 @@ const utils = require(process.argv[1]);
     assert wacz_result is not None and wacz_result["status"] == "succeeded", (
         stopped.stdout
     )
-    assert "Exact singlefile capture" in (output / "singlefile.html").read_text()
+    saved = (output / "singlefile.html").read_text()
+    assert "Exact singlefile capture" in saved
+    assert "3.45px" in saved
     with zipfile.ZipFile(runs[1][0] / "archivewebpage/archivewebpage.wacz") as archive:
         assert archive.testzip() is None
         warcs = [name for name in archive.namelist() if name.endswith(".warc.gz")]
@@ -2138,6 +2136,23 @@ def test_empty_recordings_are_classified_from_awp_collection_counts(
         output = snapshot_dir / "archivewebpage" / "archivewebpage.wacz"
         assert output.is_file() and output.stat().st_size > 0
         assert result["output_size"] == output.stat().st_size
+        if snapshot_id == "attachment-only":
+            # A download never commits a new document. Verify the response
+            # was stored without fabricating a page to satisfy the recorder.
+            assert result["num_pages"] == 0, result
+            with zipfile.ZipFile(output) as wacz:
+                records = [
+                    json.loads(line.split(" ", 2)[2])
+                    for line in wacz.read("indexes/index.cdx").decode().splitlines()
+                ]
+                assert any(
+                    entry["url"] == url
+                    and entry["status"] == 200
+                    and entry["mime"] == "image/png"
+                    for entry in records
+                ), records
+                with gzip.open(wacz.open("archive/data.warc.gz")) as warc:
+                    assert b"\x89PNG\r\n\x1a\n" in warc.read()
 
 
 MINIMAL_PDF = (

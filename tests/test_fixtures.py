@@ -225,6 +225,13 @@ def test_ci_batches_preserve_every_file_platform_and_runner_assignment(
     assert len(assignments) == len({path for path, _, _ in assignments})
     assert len(matrix) < len(expected)
     assert all(1 <= len(item["paths"]) <= 8 for item in matrix)
+    if platform == "linux":
+        durations = json.loads((REPO_ROOT / ".github/test-durations.json").read_text())[
+            "seconds"
+        ]
+        for item in matrix:
+            if len(item["paths"]) > 1:
+                assert sum(durations[path] for path in item["paths"]) <= 90
     assert all(item["workers"] in (0, 2) for item in matrix)
     assert all(
         item["workers"] == 0

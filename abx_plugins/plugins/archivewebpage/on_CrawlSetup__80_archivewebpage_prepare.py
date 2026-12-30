@@ -35,7 +35,7 @@ source = manifest_path.parent
 version = json.loads(manifest_path.read_text())["version"]
 if version != "0.17.5":
     raise RuntimeError("ArchiveWeb.page service-worker patch requires release 0.17.5")
-destination = personas / ".archivewebpage" / f"{version}-service-workers15"
+destination = personas / ".archivewebpage" / f"{version}-service-workers16"
 # The provider pins the release ZIP. Check its original worker and the
 # exact patched output so a warm crawl can verify both files without
 # rebuilding the multi-megabyte script. Keep the full patch checks for
@@ -154,11 +154,15 @@ def prepare_extension() -> str:
         # An inherited recorder can retain "about:blank" as its openUrl on
         # reassignment. Replaying that navigation races the navigation hook.
         # Keep real child navigations and interactive popup reloads intact.
+        # Downloads and redirect responses can arrive before Page.frameNavigated.
+        # AWP's toDBRecord drops them without a page ID. Reserve just the ID,
+        # so a download can be recorded without indexing a blank page.
         (
             "yield this.start(),this.failureMsg=null,this.openUrl?",
             """this.abxBeforeNavigation = (!this.openUrl || this.openUrl === "about:blank") &&
                 this.port?.sender?.url === chrome.runtime.getURL("helper.html") &&
                 (yield chrome.tabs.get(this.tabId)).url === "about:blank";
+            if (this.abxBeforeNavigation && !this.pageInfo.id) this.pageInfo.id = this.newPageId();
             yield this.start();
             this.failureMsg = null;
             if (this.abxBeforeNavigation) return;
@@ -309,7 +313,7 @@ if pinned:
         prepare_extension()
     with (destination / "bg.js").open("rb") as worker:
         matches = hashlib.file_digest(worker, "sha256").hexdigest() == (
-            "dba6f3667eec62846c0fd2970e51cf0cfe70a61bc1bb6ee5908e97339bd41da6"
+            "091be30633c4b519f3d8517c0e666177bde2839a6754b5823a0d6394f5dcf2b7"
         )
 else:
     expected = prepare_extension()
