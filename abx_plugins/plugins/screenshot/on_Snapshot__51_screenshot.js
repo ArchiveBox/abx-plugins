@@ -52,14 +52,17 @@ function tempPathFor(filePath) {
   return path.join(dir, `.${base}.${process.pid}.tmp`);
 }
 
-function getScreenshotViewport() {
+function getScreenshotViewport(current) {
   const resolutionSource = Object.prototype.hasOwnProperty.call(
     process.env,
     "SCREENSHOT_RESOLUTION"
   )
     ? process.env.SCREENSHOT_RESOLUTION
     : hookConfig.SCREENSHOT_RESOLUTION;
-  const match = String(resolutionSource ?? "1440,2000").match(
+  // A second default resolution can silently change responsive layouts
+  // after navigation. Only an explicit screenshot size requests a resize.
+  if (!resolutionSource) return { ...current, deviceScaleFactor: 0 };
+  const match = String(resolutionSource).match(
     /^\s*(\d+)\s*,\s*(\d+)\s*$/
   );
   if (!match) {
@@ -71,7 +74,9 @@ function getScreenshotViewport() {
   if (width <= 0 || height <= 0) {
     throw new Error(`Invalid SCREENSHOT_RESOLUTION=${resolutionSource}`);
   }
-  return { width, height, deviceScaleFactor: 1 };
+  // CDP's zero preserves the browser's launch scale. Switching to 1x here
+  // resizes cross-site frames for the capture and again on disconnect.
+  return { width, height, deviceScaleFactor: 0 };
 }
 
 async function waitForTextInPageFrames(page, expectedText, frameUrlPart, timeoutMs) {
@@ -238,7 +243,11 @@ async function takeScreenshot(url) {
   let captureError;
   try {
     const captureTimeoutMs = Math.max(timeoutMs, 10000);
-    const viewport = getScreenshotViewport();
+    const current = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    const viewport = getScreenshotViewport(current);
+    // The capturing CDP session must know the tab's dimensions even when
+    // another session already set them. Otherwise headed Chrome captures
+    // the outer window's layout and a clip just crops its right edge.
     console.error(`[screenshot] setting viewport (${Date.now() - captureStartedAt}ms)`);
     await page.setViewport(viewport);
     // Keep image decoding active even while another snapshot selects its tab.

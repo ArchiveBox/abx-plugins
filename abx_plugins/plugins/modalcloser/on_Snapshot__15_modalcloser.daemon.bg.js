@@ -326,17 +326,20 @@ async function closeModals(page) {
       } catch (e) {}
     });
 
-    // Remove body scroll lock (common pattern when modals are open)
+    // This observer polls throughout navigation. Clearing layout styles on
+    // every pass moves positioned children and breaks scroll containers even
+    // on pages that never opened a modal. Only release locks after dismissal.
+    if (!closed) return 0;
     try {
-      document.body.style.overflow = "";
-      document.body.style.position = "";
+      if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+      if (document.body.style.position === "fixed") document.body.style.position = "";
       document.body.classList.remove(
         "modal-open",
         "overflow-hidden",
         "no-scroll",
         "scroll-locked"
       );
-      document.documentElement.style.overflow = "";
+      if (document.documentElement.style.overflow === "hidden") document.documentElement.style.overflow = "";
       document.documentElement.classList.remove("overflow-hidden", "no-scroll");
     } catch (e) {}
 

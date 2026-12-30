@@ -49,10 +49,9 @@
     },
     "SCREENSHOT_RESOLUTION": {
       "type": "string",
-      "default": "1440,2000",
-      "pattern": "^\\d+,\\d+$",
-      "x-fallback": "RESOLUTION",
-      "description": "Screenshot resolution (width,height)"
+      "default": "",
+      "pattern": "^(\\d+,\\d+)?$",
+      "description": "Screenshot viewport (width,height). Leave blank to use the current browser viewport."
     }
   },
   "category": "main",

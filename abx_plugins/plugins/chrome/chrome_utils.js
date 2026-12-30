@@ -1443,7 +1443,11 @@ async function launchChromium(options = {}) {
     // Docker-specific workarounds
     "--disable-dev-shm-usage",
 
-    // Window size
+    // Set the scale once for the entire browser (1:1 by default). Changing
+    // it per tab can double the CSS viewport of a cross-site iframe on a
+    // Retina display, clipping its contents inside the original rectangle.
+    ...([...baseArgs, ...extraArgs].some(arg => arg.startsWith("--force-device-scale-factor="))
+      ? [] : [`--force-device-scale-factor=${options.BROWSER_DEVICE_SCALE_FACTOR ?? 1}`]),
     `--window-size=${width},${height}`,
 
     // User data directory (for persistent sessions with persona)
@@ -5188,13 +5192,20 @@ function loadInstalledExtensionsFromCache(extensionsDir = getExtensionsDir()) {
   // Setup hooks may prepare a private copy of an installed extension without
   // mutating the shared package cache. Only replace extensions selected above:
   // a preparation file must never enable an otherwise disabled plugin.
-  for (const extension of installedExtensions) {
-    if (!/^[a-z0-9_]+$/.test(extension.name || "")) continue;
+  const selected = installedExtensions.filter((extension) => {
+    if (!/^[a-z0-9_]+$/.test(extension.name || "")) return true;
     const preparedPath = path.join(
       getCrawlDir(), "chrome", "extensions", `${extension.name}.extension.json`
     );
-    if (!fs.existsSync(preparedPath)) continue;
+    if (!fs.existsSync(preparedPath)) return true;
     const prepared = JSON.parse(fs.readFileSync(preparedPath, "utf-8"));
+    // Only the owning plugin knows whether its prerequisites are present.
+    // Exclude its opt-out from browser.json too, so later hooks don't treat
+    // an extension in the package cache as active in this browser.
+    if (prepared.name === extension.name && prepared.version === extension.version &&
+        prepared.enabled === false) {
+      return false;
+    }
     if (prepared.name !== extension.name || prepared.version !== extension.version ||
         typeof prepared.unpacked_path !== "string" ||
         !fs.existsSync(path.join(prepared.unpacked_path, "manifest.json"))) {
@@ -5208,8 +5219,9 @@ function loadInstalledExtensionsFromCache(extensionsDir = getExtensionsDir()) {
     }
     extension.prepared = true;
     extension.unpacked_path = prepared.unpacked_path;
-  }
-  return { installedExtensions };
+    return true;
+  });
+  return { installedExtensions: selected };
 }
 
 function parseCookiesTxt(contents) {
@@ -5802,17 +5814,17 @@ async function startPersonaHydration(puppeteer, cdpUrl, config, { importStorage 
   let startup = true;
   let failure = null;
   async function hydrate(session, { type: targetType, url: targetUrl }) {
-    const { width, height } = parseResolution(config.CHROME_RESOLUTION || config.RESOLUTION || "1440,2000");
-    const metrics = {
-      width, height, deviceScaleFactor: Number(config.BROWSER_DEVICE_SCALE_FACTOR || 1), mobile: false,
-    };
-    // Tabs keep the size Chrome reverts to when emulation ends: read it while
-    // this target is still paused, before any client has emulated a size.
-    const unemulated = targetType === "page"
-      ? (await session.send("Page.getLayoutMetrics")).cssLayoutViewport
-      : null;
-    await session.send("Emulation.setDeviceMetricsOverride", metrics);
-    if (unemulated) {
+    if (targetType === "page") {
+      // The tab owns the viewport. Leave child renderers sized by the
+      // embedding element. CDP's zero keeps the browser's launch scale,
+      // including when attaching to an externally managed browser.
+      const { width, height } = parseResolution(config.CHROME_RESOLUTION || config.RESOLUTION || "1440,2000");
+      const metrics = {
+        width, height, deviceScaleFactor: 0, mobile: false,
+      };
+      // Read the size Chrome will revert to before any client emulates a size.
+      const unemulated = (await session.send("Page.getLayoutMetrics")).cssLayoutViewport;
+      await session.send("Emulation.setDeviceMetricsOverride", metrics);
       const webContent = !/^(chrome|chrome-extension|chrome-untrusted|devtools):/.test(targetUrl);
       await holdBaselineEmulation(session, metrics, unemulated, webContent);
     }
@@ -6138,6 +6150,7 @@ async function ensureChromeSession(options = {}) {
       binary: resolvedBinary,
       outputDir,
       ...chromeLaunchOptions,
+      BROWSER_DEVICE_SCALE_FACTOR: personaConfig?.BROWSER_DEVICE_SCALE_FACTOR,
       // Hydration applies UA + metadata together before capture tabs run. The
       // command-line UA flag discards high-entropy hints before we can read them.
       CHROME_USER_AGENT: personaConfig ? "" : chromeLaunchOptions.CHROME_USER_AGENT,

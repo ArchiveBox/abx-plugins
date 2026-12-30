@@ -120,7 +120,7 @@ def _plain_page_url(httpserver, *, hidden_dialogs=False) -> str:
   <meta charset="utf-8">
   <title>Plain Fixture</title>
 </head>
-<body>
+<body class="overflow-hidden" style="overflow: hidden; position: relative;">
   <div class="pb-[max(0px,calc(var(--x-cookie-banner-clearance)-var(--safe-area-bottom)))]">
     <button class="bottom-[var(--cookie-banner-height)]">Back to top</button>
     <main><h1>Plain Fixture</h1><p>No modal elements are present here.</p></main>
@@ -181,6 +181,8 @@ const chromeSessionDir = process.argv[2];
         container: visible('.cky-consent-container'),
         overlay: visible('.cky-overlay'),
         bodyOverflow: window.getComputedStyle(document.body).overflow,
+        bodyPosition: document.body.style.position,
+        bodyOverflowClass: document.body.classList.contains('overflow-hidden'),
         bodyHasModalClass: document.body.classList.contains('modal-open'),
       };
     });
@@ -434,6 +436,12 @@ def test_background_script_reports_noresults_when_nothing_closed(
                 # Observe multiple real default polling cycles: a hidden dialog
                 # must not be counted repeatedly as a successful dismissal.
                 time.sleep(1.2)
+                # Full-window layouts use these even without a dialog. A zero
+                # count must also mean the observer left the layout alone.
+                state = _inspect_cookieyes_state(snapshot_chrome_dir, env)
+                assert state["bodyOverflow"] == "hidden", state
+                assert state["bodyPosition"] == "relative", state
+                assert state["bodyOverflowClass"] is True, state
                 stdout, stderr = terminate_hook_process(modalcloser_process)
                 returncode = modalcloser_process.returncode
                 modalcloser_process = None
