@@ -204,5 +204,10 @@ def migrate_exclusions(apps, schema_editor, exclusions, *, reverse=False):
             ),
         )
         migrate_rule(
-            apps, schema_editor, pk=pk, name=name, defaults=fields, reverse=reverse
+            apps,
+            schema_editor,
+            pk=pk,
+            name=name,
+            defaults=fields,
+            reverse=reverse,
         )
