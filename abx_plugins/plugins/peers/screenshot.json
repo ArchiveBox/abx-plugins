@@ -23,7 +23,7 @@
       {
         "name": "BitTorrent peer configuration",
         "path": "/admin/peers/",
-        "wait_for_selector": "#modal[open] #trackerFields:not([hidden]) #trackerUrl"
+        "wait_for_selector": "#modal[open] #trackerFields:not([hidden]) #catalogChoice"
       },
       {
         "name": "Kiwix peer configuration",
@@ -86,14 +86,24 @@
         "wait_for_selector": "body:has(tr[data-external-server='tracker.openzim.org'] .field-title_str a[href*='https://browse.library.kiwix.org/content/'])"
       },
       {
-        "name": "BitTorrent info hash lookup",
+        "name": "BitTorrent catalog search",
         "path": "/admin/core/snapshot/",
-        "wait_for_selector": "body:has(tr[data-external-server='bt1.archive.org'] .field-title_str a[href*='/admin/peers/'])"
+        "wait_for_selector": "tr[data-external-server='bt1.archive.org']:has(.external-stats):has(.external-type) .field-title_str a[href*='archive.org/details/stackexchange']"
       },
       {
         "name": "kiwix.archivebox.io search",
         "path": "/admin/core/snapshot/",
         "wait_for_selector": "body:has(tr[data-external-server='kiwix.archivebox.io'] .field-title_str a[href*='/content/stackoverflow.com_en_all_'])"
+      },
+      {
+        "name": "Academic Torrents search",
+        "path": "/admin/core/snapshot/",
+        "wait_for_selector": "tr[data-external-server='academictorrents.com']:has(.external-stats) .field-title_str a[href*='academictorrents.com/details/']"
+      },
+      {
+        "name": "Torznab configuration",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #customCatalog:not([hidden]) #catalogKey"
       }
     ]
   }

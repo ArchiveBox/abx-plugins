@@ -91,8 +91,25 @@ def removable(peer, defaults):
     ) or bittorrent.custom(peer)
 
 
+def peer_type(peer, trackers):
+    """Use the same short label in the Library and the Peers list."""
+    from . import kiwix
+
+    if tracker := trackers.get(peer.adapter):
+        return tracker.title
+    if peer.adapter == "kiwix" and peer.addresses[0] == kiwix.IIAB:
+        return "Internet-in-a-Box"
+    return {
+        "archivebox": "ArchiveBox",
+        "bittorrent": "BitTorrent",
+        "browsertrix": "Browsertrix",
+        "kiwix": "Kiwix",
+        "linkwarden": "Linkwarden",
+    }.get(peer.adapter, "Web archive")
+
+
 def listing(data, trackers, defaults):
-    from . import adapters, kiwix
+    from . import adapters, bittorrent, kiwix
     from .archivebox import message
     from .discovery import reachable
     from .models import Peer
@@ -106,19 +123,17 @@ def listing(data, trackers, defaults):
     for peer in chain(defaults.values(), saved):
         key = peer.pk.hex
         if peer.adapter != "archivebox":
-            title = "Web archive"
+            title = peer_type(peer, trackers)
             if peer.adapter == "bittorrent":
-                title = "BitTorrent / BitTorrent v2"
+                title += " / BitTorrent v2"
             elif peer.adapter == "kiwix":
-                title = (
-                    "Internet-in-a-Box · Wikipedia"
+                title += " · " + (
+                    "Wikipedia"
                     if peer.addresses[0] == kiwix.IIAB
-                    else "Kiwix · " + peer.addresses[0].partition("/content/")[0]
+                    else peer.addresses[0].partition("/content/")[0]
                 )
             elif peer.adapter == "browsertrix":
-                title = "Browsertrix · " + urlsplit(peer.addresses[0]).netloc
-            elif peer.adapter == "linkwarden":
-                title = "Linkwarden"
+                title += " · " + urlsplit(peer.addresses[0]).netloc
             # Describe what can be queried without exposing catalog URLs or keys.
             access = {
                 "archiveorg": "Catalog search",
@@ -129,10 +144,11 @@ def listing(data, trackers, defaults):
                 "browsertrix": "Page and URL search",
                 "linkwarden": "Bookmark search",
             }.get(peer.adapter, "Info hash lookup")
-            if peer.adapter == "bittorrent" and peer.catalog_url:
+            if peer.adapter in trackers or (
+                peer.adapter == "bittorrent"
+                and (peer.catalog_url or peer.addresses[0] == bittorrent.TRACKER)
+            ):
                 access = "Catalog search and info hash lookup"
-            if tracker := trackers.get(peer.adapter):
-                title = tracker.title
             rows[key] = dict(
                 key=key,
                 id=peer.name,
@@ -141,6 +157,11 @@ def listing(data, trackers, defaults):
                 removable=removable(peer, defaults),
                 title=title,
                 access=access,
+                # Only expose the publisher's public link. User-configured
+                # feed URLs can contain private indexer paths.
+                catalog=trackers[peer.adapter].catalog_url
+                if peer.adapter in trackers
+                else "",
             )
             continue
         source = rows.get(key, {}).get("source", 2)

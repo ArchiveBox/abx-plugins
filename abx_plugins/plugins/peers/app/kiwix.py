@@ -165,12 +165,13 @@ def search(peer, query, *, data, stop_event, **options):
             # Kiwix wraps search matches in <b>. Reading just .text often
             # returns only the leading ellipsis. Keep the words as plain text.
             snippet = item.find("description")
+            description = "".join(snippet.itertext()) if snippet is not None else ""
             result = public_result(
                 url,
                 title,
                 url,
                 tags=[label],
                 stats=count_label(item.findtext("wordCount"), "word"),
-                description="".join(snippet.itertext()) if snippet is not None else "",
+                description=description.lstrip(".… \t\r\n"),
             )
             yield dict(result, favicon_url=collection_icon(base, url))

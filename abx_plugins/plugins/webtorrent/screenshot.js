@@ -16,7 +16,7 @@ exports['WebTorrent peer configuration'] = async (page) => {
 }
 
 // Big Buck Bunny is the published WebTorrent demo torrent.
-const hash = 'dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c'
+const title = 'Big Buck Bunny'
 const { lookup } = require('../peers/screenshot.js')
-exports['tracker.openwebtorrent.com lookup'] = page => lookup(page, 'webtorrent', 'tracker.openwebtorrent.com', hash)
-exports['tracker.webtorrent.dev lookup'] = page => lookup(page, 'webtorrent', 'tracker.webtorrent.dev', hash)
+exports['tracker.openwebtorrent.com lookup'] = page => lookup(page, 'webtorrent', 'tracker.openwebtorrent.com', title)
+exports['tracker.webtorrent.dev lookup'] = page => lookup(page, 'webtorrent', 'tracker.webtorrent.dev', title)

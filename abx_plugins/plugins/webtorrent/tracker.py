@@ -1,14 +1,45 @@
 """Read-only WebTorrent tracker lookups over secure WebSockets."""
 
 import json
+import re
+from html import unescape
+from urllib.parse import parse_qs, urlsplit
 
 title = "WebTorrent"
+catalog_url = "https://webtorrent.io/free-torrents"
 icon = "webtorrent/webtorrent.png"
 # WebTorrent's create-torrent defaults that also appear in trackers_all_ws.
 urls = (
     "wss://tracker.openwebtorrent.com",
     "wss://tracker.webtorrent.dev",
 )
+
+
+def catalog(read, query, digest):
+    # Trackers know swarm counts, not titles. Match the publisher's public
+    # list locally so search terms and pasted magnets never leave ArchiveBox.
+    page = read(catalog_url, public=True).decode()
+    terms = re.findall(r'"([^"]+)"|([^\s"]+)', query.casefold())
+    for href in re.findall(r'href="(magnet:\?[^"]+)"', page):
+        values = parse_qs(urlsplit(unescape(href)).query)
+        name = values.get("dn", [""])[0]
+        url = values.get("xs", [""])[0]
+        topic = values.get("xt", [""])[0]
+        if not name or not re.fullmatch(
+            r"https://webtorrent\.io/torrents/[\w.-]+\.torrent", url
+        ):
+            continue
+        if not re.fullmatch(r"urn:btih:[0-9a-f]{40}", topic):
+            continue
+        key = topic.removeprefix("urn:btih:")
+        if digest:
+            if digest != key:
+                continue
+        elif not terms or not all(
+            (phrase or word) in name.casefold() for phrase, word in terms
+        ):
+            continue
+        yield key, name, url
 
 
 def scrape_request(digest):
@@ -61,8 +92,11 @@ def scrape(url, digest):
     }
     if not any(counts.values()):
         return ""
+    # Keep the count and icon together in the narrow Details column.
     return " · ".join(
-        f"{value:,} {label}{'' if value == 1 else 's'}"
+        f"{value:,}\u00a0📥"
+        if label == "download"
+        else f"{value:,} {label}{'' if value == 1 else 's'}"
         for label, value in counts.items()
         if value or label != "download"
     )

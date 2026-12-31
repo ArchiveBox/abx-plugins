@@ -29,6 +29,7 @@ def read(
     method=None,
     tracker=False,
     response_timeout=None,
+    limit=2 * 1024 * 1024,
 ):
     # Resolve once and connect to that exact address. No redirects, proxy
     # credentials or cookies can cross the boundary to a discovered server.
@@ -95,7 +96,7 @@ def read(
         if reply.status not in (200, 202):
             raise ValueError("Server unavailable.")
         # Bound a page of snapshot metadata before decoding JSON.
-        return reply.read(2 * 1024 * 1024)
+        return reply.read(limit)
     finally:
         conn.close()
 
