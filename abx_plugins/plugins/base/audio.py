@@ -23,11 +23,11 @@ INPUT = [
 ]
 
 
-def media_metadata(root):
+def media_metadata(root, *, exclude=None):
     """Index local JSON-LD by media path. Never fetch a context or content URL."""
     records: dict = {}
     for source in sorted(root.glob("*/*.jsonld")):
-        if source.name not in {
+        if source == exclude or source.name not in {
             "AudioObject.jsonld",
             "MusicRecording.jsonld",
             "VideoObject.jsonld",

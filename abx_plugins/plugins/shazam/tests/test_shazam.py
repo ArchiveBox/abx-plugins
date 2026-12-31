@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import sys
 from collections import deque
 from pathlib import Path
 
@@ -187,3 +188,32 @@ def test_disabled_hook(tmp_path):
     assert code == 0, errors
     assert json.loads(output)["status"] == "skipped"
     assert not (tmp_path / "shazam" / "shazam.json").exists()
+
+
+def test_failed_rescan_preserves_matches(tmp_path):
+    output = tmp_path / "shazam" / "shazam.json"
+    output.parent.mkdir()
+    saved = json.loads((PLUGIN_DIR / "tests/fixtures/liberty-bell.json").read_text())
+    report = json.dumps({"files": [saved]})
+    output.write_text(report)
+
+    # A missing decoder on the new machine must not erase a previous capture.
+    hook = next(PLUGIN_DIR.glob("on_Snapshot*.py"))
+    url = json.loads((PLUGIN_DIR / "screenshot.json").read_text())["url"]
+    # Run the script with this interpreter so dependency installation can't
+    # replace the missing binary before the hook observes the failure.
+    result = subprocess.run(
+        [sys.executable, str(hook), f"--url={url}"],
+        cwd=tmp_path,
+        env=dict(
+            os.environ,
+            SNAP_DIR=str(tmp_path),
+            SHAZAM_ENABLED="true",
+            FFMPEG_BINARY=str(tmp_path / "ffmpeg"),
+        ),
+        text=True,
+        capture_output=True,
+    )
+    assert result.returncode == 1, result.stderr
+    assert json.loads(result.stdout)["status"] == "failed"
+    assert output.read_text() == report
