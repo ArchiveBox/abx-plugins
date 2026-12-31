@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 from .limits import SCOPES, TRANSFER_SCOPES, get_transfer_limits
 
 ROOT = Path(__file__).parent
+POLL_MS = 2000
 RANGES = {
     "30m": ("Last 30 minutes", 1800),
     "1h": ("Last 1 hour", 3600),
@@ -63,7 +64,7 @@ def view(request, *, host, data=False, asset=None):
             for domain, *values in zip(domains, *columns, strict=True):
                 if not domain or domain in limits:
                     raise ValueError
-                prior = config["DOMAIN_RATE_LIMITS"].get(domain, {})
+                prior = config["BANDWIDTH_PER_DOMAIN"].get(domain, {})
                 if domain not in ("*", storage) and not prior:
                     validate_domain_name(domain)
                 # Keep disconnected destinations when editing request limits.
@@ -96,7 +97,7 @@ def view(request, *, host, data=False, asset=None):
         # Observed domains stay visible in the editor without persisting
         # thousands of empty overrides when a single limit is changed.
         limits = {key: value for key, value in limits.items() if value or key == "*"}
-        host.save_plugin_config(request, "bandwidth", {"DOMAIN_RATE_LIMITS": limits})
+        host.save_plugin_config(request, "bandwidth", {"BANDWIDTH_PER_DOMAIN": limits})
         return HttpResponseRedirect(
             "?tab=limits&saved=1&"
             + urlencode({"range": request.GET.get("range", "24h")}),
@@ -105,7 +106,6 @@ def view(request, *, host, data=False, asset=None):
         if asset not in {"bandwidth.mjs", "bandwidth.css"}:
             raise Http404
         return serve(request, asset, document_root=str(ROOT / "static"))
-    interval = max(1000, min(10000, int(config.get("BANDWIDTH_POLL_MS", 2000))))
     period = request.GET.get("range", "24h")
     if period not in RANGES:
         return JsonResponse({}, status=400)
@@ -116,7 +116,7 @@ def view(request, *, host, data=False, asset=None):
         else None
     )
     if not data:
-        limits = {"*": {}, **config["DOMAIN_RATE_LIMITS"]}
+        limits = {"*": {}, **config["BANDWIDTH_PER_DOMAIN"]}
         editing = request.GET.get("tab") == "limits"
         selected = request.GET.get("domain", "") if editing else ""
         if storage:
@@ -133,7 +133,7 @@ def view(request, *, host, data=False, asset=None):
 
         context = {
             **host.admin_context(request),
-            "poll_ms": interval,
+            "poll_ms": POLL_MS,
             "limits": [(domain, fields(domain, SCOPES)) for domain in limits]
             if editing
             else [],
@@ -176,13 +176,12 @@ def view(request, *, host, data=False, asset=None):
     # Reuse a single recent page across viewers. Live polls must never page
     # through the collection or repeat the more expensive historical joins.
     live = source == "downloads"
-    limit = int(config["BANDWIDTH_MAX_PROCESSES"])
-    key = f"live-network:{config['DATA_DIR']}:{source}:{period}:{limit}"
+    key = f"live-network:{config['DATA_DIR']}:{source}:{period}"
     result = None if before else cache.get(key)
     if result is None:
         try:
             if live:
-                result = sample(host.process_records(request, limit=limit))
+                result = sample(host.process_records(request))
             elif source == "starts":
                 result = host.hook_start_history(request, before=before, since=since)
             else:
@@ -195,7 +194,7 @@ def view(request, *, host, data=False, asset=None):
         except ValueError:
             return JsonResponse({}, status=400)
         if not before:
-            cache.set(key, result, timeout=interval / 1000 if live else 30)
+            cache.set(key, result, timeout=POLL_MS / 1000 if live else 30)
     if live and transfers:
         result["storage"] = transfers.sample()
     return JsonResponse(result, headers={"Cache-Control": "private, no-store"})

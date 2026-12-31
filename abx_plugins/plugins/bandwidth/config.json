@@ -9,7 +9,8 @@
       "type": "boolean",
       "default": true
     },
-    "DOMAIN_RATE_LIMITS": {
+    "BANDWIDTH_PER_DOMAIN": {
+      "x-aliases": ["DOMAIN_RATE_LIMITS"],
       "title": "Domain Rate Limits",
       "description": "Rate limit in requests per minute per domain and public IP, estimated from hook starts. Use min or day with iface__ip_public for each public IP or global for all nodes. Set upload:machine and download:machine in KiB/s for the storage domain. Use * for defaults and 0 for unlimited.",
       "type": "object",
@@ -20,18 +21,6 @@
       "default": {"*": {"min:iface__ip_public": 2000}},
       "examples": ["{\"*\": {\"min:iface__ip_public\": 2000}}"],
       "x-scope": "crawl_execution"
-    },
-    "BANDWIDTH_POLL_MS": {
-      "type": "integer",
-      "default": 2000,
-      "minimum": 1000,
-      "maximum": 10000
-    },
-    "BANDWIDTH_MAX_PROCESSES": {
-      "type": "integer",
-      "default": 128,
-      "minimum": 16,
-      "maximum": 128
     }
   }
 }

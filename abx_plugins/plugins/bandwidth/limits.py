@@ -62,7 +62,7 @@ def _rules(limits, domain):
 def get_snapshot_admission(host, config, ip_public):
     if not config.get("BANDWIDTH_ENABLED", True):
         return None
-    limits = config["DOMAIN_RATE_LIMITS"]
+    limits = config["BANDWIDTH_PER_DOMAIN"]
     enabled = {
         k.split(":")[0]
         for rule in limits.values()
@@ -136,7 +136,7 @@ class TransferLimits:
         from pathlib import Path
 
         self.domain = domain
-        self.rules = _rules(config["DOMAIN_RATE_LIMITS"], domain)
+        self.rules = _rules(config["BANDWIDTH_PER_DOMAIN"], domain)
         # The machine's scratch directory is shared by web, CLI and storage
         # workers. A collection may override it with the same path as a peer.
         key = sha256(f"{config['DATA_DIR']}:{domain}".encode()).hexdigest()
