@@ -62,6 +62,7 @@ def change(request, host, data, defaults):
         "browsertrix": browsertrix,
         "linkwarden": linkwarden,
         "kiwix": kiwix,
+        "tracker": bittorrent,
     }.get(action):
         # PostgreSQL enforces the column limit on the *encrypted* value.
         # Reject an oversized token before making any authenticated request.
@@ -77,8 +78,6 @@ def change(request, host, data, defaults):
                     "This token is too long to store. Choose a public collection or use a shorter token.",
                 )
         return adapter.add(args, data)
-    if action == "tracker":
-        return bittorrent.add(args)
     if peer and peer.adapter != "archivebox":
         # Public peers never exchange tokens or receive a local grant, even
         # when an admin submits an ArchiveBox-only action by hand.

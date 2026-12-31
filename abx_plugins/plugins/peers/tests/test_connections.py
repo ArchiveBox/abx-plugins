@@ -179,3 +179,21 @@ def test_kiwix_word_count():
 
     assert count_label("1,508", "word") == "1,508 words"
     assert count_label("1,50", "word") == ""
+
+
+def test_torznab_feed():
+    from abx_plugins.plugins.peers.app.bittorrent import torznab_url
+
+    url = "http://127.0.0.1:19719/api/v2.0/indexers/internetarchive/results/torznab/"
+    assert torznab_url(url, local=True) == url
+    with pytest.raises(ValueError):
+        torznab_url(url, local=False)
+    for invalid in (
+        "http://archive.org/",
+        "http://192.168.1.43:30118/",
+        url + "?t=search",
+        url + "#api",
+        url.replace("127.0.0.1", "127.0.0.1@archive.org"),
+    ):
+        with pytest.raises(ValueError):
+            torznab_url(invalid, local=True)
