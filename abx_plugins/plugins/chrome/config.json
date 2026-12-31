@@ -172,6 +172,7 @@
     "CHROME_SANDBOX": {
       "type": "boolean",
       "default": true,
+      "x-default-if": {"IN_DOCKER": false},
       "description": "Enable Chrome sandbox (disable in Docker with --no-sandbox)"
     },
     "CHROME_RESOLUTION": {
