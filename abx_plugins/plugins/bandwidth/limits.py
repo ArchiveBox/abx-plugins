@@ -15,24 +15,18 @@ _reader = ThreadPoolExecutor(max_workers=1)
 _pending, _checked, _counts = {}, {}, {}
 
 
-def _read(host, window, personas=None):
+def _read(host, window):
     # Fold subdomains and Personas sharing a public IP into a single count.
     # Global counts use the same rows, including nodes without a known IP.
     counts = {}
-    setting = "DOMAIN_RATE_LIMITS" if personas is not None else None
-    for ip, domain, n, first, retry, *details in host.recent_hook_starts(
+    for ip, domain, n, first, retry, authority in host.recent_hook_starts(
         WINDOWS[window],
-        persona_setting=setting,
     ):
-        if personas is not None:
-            persona, overrides, *details = details
-            personas[ip, domain, persona] = overrides or {}
         for network in {ip, None}:
             total, oldest, deadlines = counts.get((domain, network), (0, first, {}))
             # Quotas cover the whole site, but Retry-After comes from one
             # server. A sibling host need not share its maintenance window.
             if retry and network:
-                authority = details[0] if details else domain
                 deadlines[authority] = max(deadlines.get(authority, 0), retry)
             counts[domain, network] = [total + n, min(first, oldest), deadlines]
     return counts
@@ -45,7 +39,14 @@ def _refresh(host, window, now):
     if future and future.done() and now != _checked[window]:
         # A failed sample must leave the next admission free to schedule a new one.
         _pending.pop(window)
-        _counts[window] = future.result()
+        counts = future.result()
+        # A newly admitted site may not have started any hooks when the
+        # query ran. Keep its reservation through this refresh so the next
+        # scheduler pass cannot immediately admit a second URL past the cap.
+        for key, bucket in _counts.get(window, {}).items():
+            if bucket[0] and bucket[1] >= _checked[window]:
+                counts.setdefault(key, bucket)
+        _counts[window] = counts
     if window not in _pending and now - _checked.get(window, 0) >= (
         2 if window == "min" else 60
     ):
@@ -54,31 +55,8 @@ def _refresh(host, window, now):
     return _counts.setdefault(window, {})
 
 
-def _rules(limits, domain, overrides=None):
-    overrides = overrides or {}
-    return {
-        **limits.get("*", {}),
-        **overrides.get("*", {}),
-        **limits.get(domain, {}),
-        **overrides.get(domain, {}),
-    }
-
-
-def _usage(rules, ip, domain, windows, now, authority=None):
-    for scope, limit in rules.items():
-        if scope not in SCOPES:
-            continue
-        window, group = scope.split(":")
-        key = domain, None if group == "global" else ip
-        bucket = windows[window].setdefault(key, [0, now, {}])
-        count, first, deadlines = bucket
-        retry = (
-            deadlines.get(authority, 0)
-            if authority
-            else max(deadlines.values(), default=0)
-        )
-        due = first + WINDOWS[window] if limit and count >= limit else 0
-        yield scope, limit, bucket, max(retry, due)
+def _rules(limits, domain):
+    return {**limits.get("*", {}), **limits.get(domain, {})}
 
 
 def get_snapshot_admission(host, config, ip_public):
@@ -110,51 +88,34 @@ def get_snapshot_admission(host, config, ip_public):
                 windows[window] = (
                     _refresh(host, window, now) if window in enabled else {}
                 )
-        usage = list(
-            _usage(
-                _rules(limits, domain),
-                ip_public or "",
-                domain,
-                windows,
-                now,
-                authority,
-            ),
-        )
-        due = max((row[3] for row in usage), default=0)
+        reservations = []
+        due = 0
+        for scope, limit in _rules(limits, domain).items():
+            if scope not in SCOPES:
+                continue
+            window, group = scope.split(":")
+            network = None if group == "global" else ip_public or ""
+            bucket = windows[window].setdefault((domain, network), [0, now, {}])
+            count, first, deadlines = bucket
+            if deadlines:
+                retry = (
+                    deadlines.get(authority, 0)
+                    if authority
+                    else max(deadlines.values())
+                )
+                due = max(due, retry)
+            if limit:
+                reservations.append(bucket)
+                if count >= limit:
+                    due = max(due, first + WINDOWS[window])
         if due > now:
             return due
-        # Reserve one start until the next sample replaces the estimate. A
-        # rejected URL must not consume a slot in any other window.
-        for _, limit, bucket, _ in usage:
-            if limit:
-                bucket[0] += 1
+        # A rejected candidate must not consume a slot in another scope.
+        for bucket in reservations:
+            bucket[0] += 1
         return None
 
     return admit
-
-
-def site_limits(host, config):
-    now, personas, rows = time.time(), {}, []
-    windows = {"min": _read(host, "min", personas)}
-    for (ip, domain, persona), overrides in personas.items():
-        rules = _rules(config["DOMAIN_RATE_LIMITS"], domain, overrides)
-        if any(key.startswith("day:") and value for key, value in rules.items()):
-            windows["day"] = _refresh(host, "day", now)
-        windows.setdefault("day", {})
-        usage = [
-            {"scope": scope, "limit": limit, "count": bucket[0], "retry": due}
-            for scope, limit, bucket, due in _usage(
-                rules,
-                ip or "",
-                domain,
-                windows,
-                now,
-            )
-            if limit or due > now
-        ]
-        if usage:
-            rows.append(dict(ip=ip, domain=domain, persona=persona, usage=usage))
-    return rows
 
 
 _STATE = Struct("dQQQQ")

@@ -4,7 +4,7 @@
 {% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="assets/bandwidth.css?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}">{% endblock %}
 {% block content_title %}{% endblock %}
 {% block content %}
-<div id="bandwidth-ui" data-starts-enabled="{{ starts_enabled|yesno:'true,false' }}" data-poll-ms="{{ poll_ms }}" data-monitor-key="{{ monitor_key }}" data-history-enabled="{{ history_enabled|yesno:'true,false' }}" data-hit-history-enabled="{{ hit_history_enabled|yesno:'true,false' }}" data-disk-history-enabled="{{ disk_history_enabled|yesno:'true,false' }}" data-group-history-enabled="{{ group_history_enabled|yesno:'true,false' }}" data-range="{{ selected_range }}" data-range-seconds="{{ range_seconds }}" data-range-label="{{ range_label }}">
+<div id="bandwidth-ui" data-poll-ms="{{ poll_ms }}" data-range="{{ selected_range }}" data-range-seconds="{{ range_seconds }}" data-range-label="{{ range_label }}">
 <nav class="bandwidth-tabs" aria-label="Bandwidth">
 <a href="?range={{ selected_range }}"{% if not editing %} aria-current="page"{% endif %}><i data-icon="pulse"></i>Bandwidth</a>
 <a id="limits-tab" href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}><i data-icon="sliders"></i>Domain Rate Limits</a>
@@ -68,7 +68,7 @@
             <button type="button" class="remove-rule bare" aria-label="Remove domain">×</button>
           </div>
         </template>
-        <p class="note"><b>Peak</b> estimates requests from hook starts over a rolling minute or 24 hours. Only domains with observations show a peak.<br>Gray limits inherit the default. Leave a field blank to inherit or enter 0 for unlimited (∞). Global limits cover all machines.</p>
+        <p class="note"><b>Peak</b> estimates requests from hook starts over a rolling minute or 24 hours. Gray limits inherit the default. Leave a field blank to inherit or enter 0 for unlimited (∞). Global limits cover all machines.</p>
       </section>
       {% if storage %}
       <section class="panel storage">
@@ -113,8 +113,8 @@
 <div class="summary">
   <section class="panel">
     <div id="metrics">
-      <button data-metric="bytes" aria-pressed="true"><i data-icon="receive"></i>Transferred<output id="total-bytes"></output></button>
-      <button data-metric="disk" aria-pressed="false"><i data-icon="disk"></i>Disk<output id="total-disk"></output></button>
+      <button data-metric="bytes" aria-pressed="false"><i data-icon="receive"></i>Transferred<output id="total-bytes"></output></button>
+      <button data-metric="disk" aria-pressed="true"><i data-icon="disk"></i>Disk<output id="total-disk"></output></button>
       <button data-metric="hits" aria-pressed="false"><i data-icon="pulse"></i>Requests<output id="total-hits"></output></button>
       <button data-metric="snapshots" aria-pressed="false"><i data-icon="snapshots"></i>Snapshots<output id="total-snapshots"></output></button>
     </div>
@@ -122,7 +122,7 @@
   </section>
   <section class="panel network">
     <div class="panel-head"><h2><i data-icon="interfaces"></i>Interfaces <output id="interfaces-count"></output></h2><span><output id="process-count"></output> running</span></div>
-    <div class="rates"><span>↓ Download <output id="total-rate"></output></span>{% if storage %}<span>↑ Storage upload <output id="upload-rate">—</output></span>{% endif %}</div>
+    <div class="rates"><span>↓ Interface download <output id="total-rate"></output></span>{% if storage %}<span>↑ Storage upload <output id="upload-rate">—</output></span>{% endif %}</div>
     <div id="interfaces"></div>
   </section>
 </div>
@@ -148,7 +148,7 @@
   </section>
   {% endfor %}
 </div>
-<p class="note">Select a row for details. A dash means no measurement. CPU reflects foreground samples observed while this page is open.</p>
+<p class="note">Select a row for details. CPU shows current hook usage. Transfer totals come from reported downloads.</p>
 <dialog id="detail"><div class="panel-head"><h2></h2><button aria-label="Close" class="bare">×</button></div><div id="details"></div></dialog>
 {% endif %}
 </div>

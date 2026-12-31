@@ -27,31 +27,22 @@ class Host(Protocol):
 
     def process_log_tails(self, request: Any, ids: list[str]) -> dict[str, str]: ...
 
-    def process_history_records(
+    def archive_result_sizes(
         self,
         request: Any,
         *,
         before: str | None = None,
         since: datetime | None = None,
-        limit: int = 128,
+        limit: int = 2048,
     ) -> dict[str, Any]: ...
 
-    def process_artifact_history_records(
+    def hook_start_history(
         self,
         request: Any,
         *,
-        plugin: str,
         before: str | None = None,
         since: datetime | None = None,
-        limit: int = 32,
-    ) -> dict[str, Any]: ...
-
-    def bandwidth_groups(
-        self,
-        request: Any,
-        *,
-        before: str | None = None,
-        limit: int = 256,
+        limit: int = 2048,
     ) -> dict[str, Any]: ...
 
     def storage_domain(self, request: Any) -> str: ...
@@ -112,14 +103,7 @@ class Host(Protocol):
         urls: list[str],
     ) -> dict[str, str]: ...
 
-    def process_records(
-        self,
-        request: Any,
-        *,
-        after: str | None = None,
-        ids: tuple[str, ...] = (),
-        limit: int = 128,
-    ) -> dict[str, Any]: ...
+    def process_records(self, request: Any, *, limit: int = 128) -> list[tuple]: ...
 
     def request_config(self, request: Any = None) -> dict[str, Any]: ...
 

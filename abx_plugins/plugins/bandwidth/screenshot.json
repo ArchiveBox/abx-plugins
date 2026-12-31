@@ -3,12 +3,12 @@
   "app_page": {
     "path": "/admin/bandwidth/",
     "source": "templates/index.html",
-    "wait_for_selector": "#crawls article [title=Disk][data-value]",
+    "wait_for_selector": "#bandwidth-ui:has(#connection[aria-label=Connected]) #crawls article [title=Disk][data-value]",
     "outputs": [
       {
         "name": "Domain Rate Limits",
         "path": "/admin/bandwidth/?tab=limits",
-        "wait_for_selector": "#domain-limits:has(#rules .request-pair .peak) #usage[aria-busy=false]"
+        "wait_for_selector": "#domain-limits:has(#rules .request-pair .peak.measured) #usage[aria-busy=false]"
       }
     ]
   }

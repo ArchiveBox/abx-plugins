@@ -78,24 +78,14 @@
   & .rates {padding:10px 14px;color:var(--muted);justify-content:space-between;font-size:12px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
   & .rates output {font-weight:650;color:var(--ink)}
   & #interfaces {max-height:140px;overflow:auto}
-  & #interfaces article {cursor:pointer}
-  & #interfaces article:hover {background:var(--wash)}
+  & #interfaces .pair {padding:8px 14px}
   & .bandwidth-card {display:grid;padding:10px 14px;gap:6px}
-  & .bandwidth-card header,& .traffic-strip,& .traffic-values,& .window-strip,& .detail-strip,& .site-stats,& .window-tiles {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   & .bandwidth-card header {font-size:14px;font-weight:600;overflow-wrap:anywhere}
-  & .metric {display:flex;gap:5px;align-items:baseline}
-  & .metric dt {font-size:11px;color:var(--muted);font-weight:500}
-  & .metric dd {font-weight:650}
-  & .metric-chip,& .rate-badge,& .status-badge {display:inline-flex;align-items:center;gap:4px;font-size:12px;overflow-wrap:anywhere}
-  & .metric-chip svg,& .window-strip svg {color:var(--accent)}
-  & .rate-badge,& .status-badge {background:var(--wash);padding:2px 5px;border-radius:4px}
-  & .rate-badge b {font-weight:500;color:var(--muted)}
-  & .sparkline {width:68px;height:22px;fill:var(--accent)}
   & #dashboard {grid-template-columns:1.12fr .96fr 1.12fr}
   & .column.expanded {grid-column:1/-1}
   & .column.expanded .cards {max-height:none}
   & .line {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 19% 19%;gap:6px;padding:0 13px}
-  & .sites .line {grid-template-columns:minmax(0,1fr) 13% 10% 19% 22px}
+  & .sites .line {grid-template-columns:minmax(0,1fr) 12% 12% 19% 22px}
   & .headings {background:var(--wash);color:var(--muted);font-size:11.5px;font-weight:600;min-height:32px;border-bottom:1px solid var(--rule)}
   & .headings .bare {justify-self:end;padding:3px 0}
   & .headings .bare:first-child {justify-self:start}
@@ -109,16 +99,12 @@
   & .row-name :is(a,strong,small),& .limit-rule strong {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
   & .row-name small {font-weight:450;font-size:11px;margin-top:1px}
   & .card-icon {display:grid;place-items:center;flex:none;width:23px;height:23px;border-radius:5px;background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--accent)}
-  & .card-icon img {width:16px;height:16px;object-fit:contain}
   & .value {text-align:right;white-space:nowrap;position:relative}
   & .ranked {font-weight:650;isolation:isolate}
   & .ranked::before {position:absolute;content:"";height:24px;top:50%;transform:translateY(-50%);width:var(--share);background:color-mix(in srgb,var(--accent) 13%,transparent);right:-5px;z-index:-1;border-radius:3px}
   & .edit-limit {color:var(--muted);justify-self:end}
-  & .day-chart {height:32px;fill:var(--teal)}
-  & .day-chart svg {display:block;width:100%;height:100%}
-  & .row-name .day-chart {height:11px;max-width:150px}
   & #details a {overflow-wrap:anywhere;color:var(--teal)}
-  & #more-domains {margin:10px 14px}
+  & #more-domains,& .cards > button {margin:10px 14px}
   & dialog {width:min(490px,94%);padding:0;max-height:80vh;overflow:auto}
   & dialog::backdrop {background:#12223a59}
   & .storage,& aside .panel + .panel {margin-top:14px}
@@ -179,8 +165,8 @@
   & .usage .track {margin:5px 0}
   & .pair {gap:6px;margin:6px 0}
   & .pair b:last-child {white-space:nowrap;flex:none}
-  & .track {display:block;height:5px;background:var(--rule);border-radius:4px;overflow:hidden;margin:7px 0}
-  & .track span {display:block;height:100%;background:var(--accent)}
+  & .track {display:block;height:5px;background:linear-gradient(to right,var(--accent) var(--share),var(--rule) var(--share));border-radius:4px;overflow:hidden;margin:7px 0}
+
   & .request-pair:has(.exceeded),& .exceeded {--accent:light-dark(#ae4a09,#ffaf6b)}
   & .exceeded :is(small,b:last-child) {color:var(--accent)}
   & #effective .pair {font-size:12px;color:var(--muted);margin:12px 0}
@@ -230,7 +216,7 @@
     & .row-name {gap:4px}
     & .card-icon {width:17px}
     & .value {font-size:11.5px}
-    & .sites .line {grid-template-columns:minmax(0,1fr) 13% 9% 21% 18px}
+    & .sites .line {grid-template-columns:minmax(0,1fr) 11% 12% 21% 18px}
     & #domain-search {width:100%}
     & aside {grid-template-columns:1fr}
     & .limit-rule {grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
