@@ -18,6 +18,7 @@ from .network import sample_sockets
 
 ROOT = Path(__file__).parent
 RANGES = {
+    "30m": ("Last 30 minutes", 1800),
     "1h": ("Last 1 hour", 3600),
     "24h": ("Last 24 hours", 86400),
     "1w": ("Last 1 week", 7 * 86400),
@@ -64,9 +65,18 @@ def view(request, *, host, data=False, asset=None):
 
         limits = {}
         try:
-            columns = [request.POST.getlist(scope) for scope in scopes]
+            domains = request.POST.getlist("domain")
+            columns = []
+            for scope in scopes:
+                values = request.POST.getlist(scope)
+                # Transfer controls belong only to the default and destination.
+                # Match by identity so filtering or inserting rules cannot shift them.
+                if scope in TRANSFER_SCOPES and len(values) == 2:
+                    transfer = dict(zip(("*", storage), values))
+                    values = [transfer.get(domain, "") for domain in domains]
+                columns.append(values)
             for domain, *values in zip(
-                request.POST.getlist("domain"),
+                domains,
                 *columns,
                 strict=True,
             ):
@@ -105,6 +115,9 @@ def view(request, *, host, data=False, asset=None):
                 "Enter unique domains and nonnegative whole numbers.",
                 status=400,
             )
+        # Observed domains stay visible in the editor without persisting
+        # thousands of empty overrides when a single limit is changed.
+        limits = {key: value for key, value in limits.items() if value or key == "*"}
         host.save_plugin_config(request, "bandwidth", {"DOMAIN_RATE_LIMITS": limits})
         return HttpResponseRedirect(
             "?tab=limits&saved=1&"
@@ -117,7 +130,9 @@ def view(request, *, host, data=False, asset=None):
     interval = max(1000, min(10000, int(config.get("BANDWIDTH_POLL_MS", 2000))))
     history_records = getattr(host, "process_history_records", None)
     artifact_history = getattr(host, "process_artifact_history_records", None)
-    group_history = getattr(host, "bandwidth_groups", None)
+    group_history = getattr(host, "process_groups", None)
+    result_sizes = getattr(host, "archive_result_sizes", None)
+    hook_starts = getattr(host, "hook_start_history", None)
     period = request.GET.get("range", "24h")
     if period not in RANGES:
         return JsonResponse({}, status=400)
@@ -134,37 +149,44 @@ def view(request, *, host, data=False, asset=None):
         if storage:
             limits.setdefault(storage, {})
         if selected:
-            limits.setdefault(
-                selected,
-                {k: v for k, v in limits["*"].items() if k in SCOPES},
-            )
+            # Opening a site must not freeze inherited values into overrides.
+            limits.setdefault(selected, {})
         context = {
             **host.admin_context(request),
             "poll_ms": interval,
             "limits": [
                 (
                     domain,
-                    [
-                        (
-                            scope,
-                            label,
-                            rules.get(scope, ""),
-                            scope in SCOPES or domain in ("*", storage),
-                        )
-                        for scope, label in scopes.items()
-                    ],
+                    [(key, label, rules.get(key, "")) for key, label in SCOPES.items()],
                 )
                 for domain, rules in limits.items()
             ],
-            "scopes": scopes,
+            "transfers": [
+                (
+                    domain,
+                    [
+                        (key, label, limits[domain].get(key, ""))
+                        for key, label in TRANSFER_SCOPES.items()
+                    ],
+                )
+                for domain in ("*", storage)
+                if storage
+            ],
+            "scopes": SCOPES,
             "storage": storage,
-            "transfer_scopes": TRANSFER_SCOPES,
             "editing": editing,
             "selected_domain": selected,
             "saved": request.GET.get("saved") == "1",
             "history_enabled": history_records is not None,
             "hit_history_enabled": artifact_history is not None,
             "group_history_enabled": group_history is not None,
+            "starts_enabled": hook_starts is not None,
+            "columns": (
+                ("crawls", "Crawls"),
+                ("plugins", "Plugins"),
+                ("sites", "Sites"),
+            ),
+            "disk_history_enabled": result_sizes is not None,
             "ranges": RANGES,
             "selected_range": period,
             "range_label": range_label,
@@ -186,7 +208,7 @@ def view(request, *, host, data=False, asset=None):
             transfers.sample() if transfers else {},
             headers={"Cache-Control": "private, no-store"},
         )
-    if source not in {"downloads", "hits", "groups"} or (
+    if source not in {"downloads", "hits", "groups", "disk", "starts"} or (
         source != "downloads" and before is None
     ):
         return JsonResponse({}, status=400)
@@ -206,7 +228,15 @@ def view(request, *, host, data=False, asset=None):
     result = cache.get(key)
     if result is None:
         try:
-            if source == "groups":
+            if source == "starts":
+                if hook_starts is None:
+                    raise Http404
+                page = hook_starts(request, before=before, since=since)
+            elif source == "disk":
+                if result_sizes is None:
+                    raise Http404
+                page = result_sizes(request, before=before, since=since)
+            elif source == "groups":
                 if group_history is None:
                     raise Http404
                 page = group_history(request, before=before)
@@ -228,7 +258,7 @@ def view(request, *, host, data=False, asset=None):
         except ValueError:
             return JsonResponse({}, status=400)
         domains_url = reverse("domains:index")
-        if source == "groups":
+        if source in {"groups", "disk", "starts"}:
             result = page
         elif source == "hits":
             result = {
@@ -274,6 +304,10 @@ def process_record(row):
         "crawl": str(row["archiveresult__snapshot__crawl_id"] or ""),
         "crawl_label": row["archiveresult__snapshot__crawl__label"] or "",
         "hook": row["archiveresult__hook_name"] or hook.name,
+        "result": str(row.get("archiveresult__id") or ""),
+        "result_start": row["archiveresult__start_ts"].timestamp()
+        if row.get("archiveresult__start_ts")
+        else None,
         "disk": row["archiveresult__output_size"] or 0,
         "interface": row["iface__iface"] or "",
         "local_ip": row["iface__ip_local"] or "",
