@@ -94,7 +94,7 @@
     "USER_AGENT": {
       "type": "string",
       "default": "",
-      "description": "HTTP and browser user agent override; empty uses the saved Chrome identity automatically"
+      "description": "HTTP and browser user agent override. Leave empty to use the saved browser identity."
     },
     "PATH": {
       "type": "string",

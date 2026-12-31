@@ -31,12 +31,14 @@ const {
   parseArgs,
   writeFileAtomic,
   loadConfig,
+} = require("../base/utils.js");
+const {
   isAutomaticUserAgent,
   chromeRuntimeRoot,
   getChromeUserAgentCachePath,
   parseChromiumUserAgentVersion,
   replaceChromeUserAgentVersion,
-} = require("../base/utils.js");
+} = require("./user_agent.js");
 
 ensureNodeModuleResolution(module);
 
