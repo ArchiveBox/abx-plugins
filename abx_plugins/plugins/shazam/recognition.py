@@ -246,7 +246,9 @@ async def scan(root, ffmpeg, ffprobe, timeout):
     HTTPClient = import_module("shazamio.client").HTTPClient
 
     api = PublicAPI(root / "shazam", timeout)
-    metadata = media_metadata(root)
+    # A previous match is an output of this scan, not a downloader's tag.
+    # Leave it readable until we have a completed replacement.
+    metadata = media_metadata(root, exclude=root / "shazam" / "MusicRecording.jsonld")
     files = []
     # One hook invocation covers the whole snapshot. A new file or another
     # audio stream must not restart the request count or the pacing delay.
