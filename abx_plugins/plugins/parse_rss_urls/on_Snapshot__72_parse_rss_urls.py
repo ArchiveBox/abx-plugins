@@ -21,9 +21,8 @@ import os
 import re
 from importlib import import_module
 from pathlib import Path
-from datetime import datetime, timezone
+from io import BytesIO
 from html import unescape
-from calendar import timegm
 from urllib.parse import urljoin
 from typing import Any
 
@@ -35,6 +34,7 @@ from abx_plugins.plugins.base.utils import (
     load_config,
     write_text_atomic,
 )
+from abx_plugins.plugins.parse_rss_urls.bookmarks import entry_metadata
 from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 
 import rich_click as click
@@ -145,14 +145,15 @@ def main(
         emit_result("failed", str(error))
         sys.exit(1)
 
-    # Parse the feed
-    feed = feedparser.parse(content)
+    # A string or bytes argument makes feedparser try a URL or local path
+    # before parsing. This input is already the downloaded document (#1000).
+    feed = feedparser.parse(BytesIO(content.encode("utf-8")))
 
     urls_found = []
     all_tags = set()
 
     for item in feed.entries:
-        item_url = item["link"] if "link" in item else None
+        item_url, bookmarked_at, tags = entry_metadata(item, feed.feed)
         if not item_url:
             continue
         item_url = sanitize_extracted_url(urljoin(url, item_url))
@@ -160,32 +161,6 @@ def main(
             continue
 
         title = item["title"] if "title" in item else None
-
-        # Get bookmarked_at (published/updated date as ISO 8601)
-        bookmarked_at = None
-        if "published_parsed" in item and item.published_parsed:
-            bookmarked_at = datetime.fromtimestamp(
-                timegm(item.published_parsed),
-                tz=timezone.utc,
-            ).isoformat()
-        elif "updated_parsed" in item and item.updated_parsed:
-            bookmarked_at = datetime.fromtimestamp(
-                timegm(item.updated_parsed),
-                tz=timezone.utc,
-            ).isoformat()
-
-        # Get tags
-        tags = ""
-        if "tags" in item and item.tags:
-            try:
-                tags = ",".join(tag["term"] for tag in item.tags if "term" in tag)
-                # Collect unique tags
-                for tag in tags.split(","):
-                    tag = tag.strip()
-                    if tag:
-                        all_tags.add(tag)
-            except (AttributeError, TypeError):
-                pass
 
         entry = {
             "type": "Snapshot",
@@ -198,7 +173,8 @@ def main(
         if bookmarked_at:
             entry["bookmarked_at"] = bookmarked_at
         if tags:
-            entry["tags"] = tags
+            entry["tags"] = ",".join(tags)
+            all_tags.update(tags)
         urls_found.append(entry)
 
     # Emit Tag records first (to stdout as JSONL)

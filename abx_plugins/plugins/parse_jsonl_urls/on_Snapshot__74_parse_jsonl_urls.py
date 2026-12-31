@@ -26,8 +26,7 @@ import os
 from pathlib import Path
 
 from abx_plugins.plugins.parse_jsonl_urls.bookmarks import (
-    iter_json_records,
-    json_object_to_entry,
+    iter_bookmarks,
 )
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
@@ -107,23 +106,16 @@ def main(
     urls_found = []
     all_tags = set()
 
-    for link in iter_json_records(content):
-        if not isinstance(link, dict):
-            continue
-        entry = json_object_to_entry(link)
-        if entry:
-            # Add crawl tracking metadata
-            entry["depth"] = depth + 1
-
-            # Collect tags
-            if entry.get("tags"):
-                for tag in entry["tags"].split(","):
-                    tag = tag.strip()
-                    if tag:
-                        all_tags.add(tag)
-
-            urls_found.append(entry)
-
+    for entry in iter_bookmarks(content):
+        # Add crawl tracking metadata
+        entry["depth"] = depth + 1
+        # Collect tags
+        if entry.get("tags"):
+            for tag in entry["tags"].split(","):
+                tag = tag.strip()
+                if tag:
+                    all_tags.add(tag)
+        urls_found.append(entry)
     # Emit Tag records first (to stdout as JSONL)
     for tag_name in sorted(all_tags):
         emit_tag_record(tag_name)

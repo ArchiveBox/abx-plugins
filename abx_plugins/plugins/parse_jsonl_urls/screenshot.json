@@ -1,4 +1,4 @@
 {
-  "url": "https://raw.githubusercontent.com/noho/dayu-agent/f4343e490dd096e81a2f4e715c5592a10e126a26/utils/web_ci_urls.jsonl",
+  "url": "https://raw.githubusercontent.com/wallabag/wallabag/861b9f66424bfa11b69f469a68807c679bf0c6de/tests/fixtures/Import/wallabag-v2.json",
   "public_lane": "parsers"
 }

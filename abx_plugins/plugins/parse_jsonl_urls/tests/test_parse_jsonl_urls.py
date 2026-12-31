@@ -82,6 +82,63 @@ class TestParseJsonlUrls:
                 expected_tags.split(","),
             )
 
+    def test_wallabag_json(self, tmp_path):
+        # From Wallabag's tests/fixtures/Import/wallabag-v2.json.
+        source = tmp_path / "wallabag-v2.json"
+        source.write_text(r"""[{
+            "title": "Site d'information français d'actualités indépendant et participatif en ligne | Mediapart",
+            "url": "https:\/\/www.mediapart.fr\/",
+            "is_archived": false,
+            "is_starred": true,
+            "tags": ["mediapart", "blog"],
+            "created_at": "2016-09-08T11:55:58+0200"
+        }]""")
+        result = subprocess.run(
+            [str(SCRIPT_PATH), "--url", source.as_uri()],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        records = [
+            json.loads(line)
+            for line in result.stdout.splitlines()
+            if line.startswith("{")
+        ]
+        [item] = [record for record in records if record["type"] == "Snapshot"]
+        assert item["url"] == "https://www.mediapart.fr/"
+        assert item["title"] == json.loads(source.read_text())[0]["title"]
+        assert item["bookmarked_at"] == "2016-09-08T11:55:58+02:00"
+        assert item["tags"] == "mediapart,blog,⭐️"
+
+    @pytest.mark.parametrize("parser", ["parse_jsonl_urls", "parse_txt_urls"])
+    def test_wallabag_csv(self, tmp_path, parser):
+        source = tmp_path / "stdin.txt"
+        source.write_text("""Title;URL;Content;Tags;"MIME Type";Language;"Creation date"
+"End-to-End Encryption is not the End of the Story";https://media.ccc.de/v/40c3-2718-end-to-end-encryption-is-not-the-end-of-the-story-security-and-privacy-issues-in-signal-whatsapp-co;;"security & privacy";"text/html; charset=utf-8";en;"31/12/2026 11:20:19"
+""")
+        script = next((PLUGIN_DIR.parent / parser).glob("on_Snapshot__*"))
+        result = subprocess.run(
+            [str(script), "--url", source.as_uri()],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        records = [
+            json.loads(line)
+            for line in result.stdout.splitlines()
+            if line.startswith("{")
+        ]
+        [item] = [record for record in records if record["type"] == "Snapshot"]
+        assert (
+            item["url"]
+            == "https://media.ccc.de/v/40c3-2718-end-to-end-encryption-is-not-the-end-of-the-story-security-and-privacy-issues-in-signal-whatsapp-co"
+        )
+        assert item["title"] == "End-to-End Encryption is not the End of the Story"
+        assert item["tags"] == "security & privacy"
+        assert item["bookmarked_at"] == "2026-12-31T11:20:19+00:00"
+
     @pytest.mark.parametrize("format", ["csv", "jsonl", "json"])
     @pytest.mark.parametrize("parser", ["parse_jsonl_urls", "parse_txt_urls"])
     @pytest.mark.parametrize("tags", ["research,reading list", "reading list"])

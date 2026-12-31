@@ -6,6 +6,7 @@ import subprocess
 import sys
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib import import_module
 from threading import Thread
 
 import pytest
@@ -61,3 +62,40 @@ def test_categories_are_always_imported_as_tags(tmp_path, kind, enabled):
         server.shutdown()
         server.server_close()
         thread.join()
+
+
+def test_wallabag_atom(capsys):
+    import_feed = import_module(
+        "abx_plugins.plugins.importer_rss.commands.import",
+    ).import_feed
+    # Wallabag's reader and the original article are both alternate links.
+    article = "https://www.brendangregg.com/blog//2026-12-29/performance-prompts.html"
+    feed = f"""<feed xmlns="http://www.w3.org/2005/Atom">
+    <generator uri="https://wallabag.org" version="2.6.19">wallabag</generator>
+    <entry>
+        <title><![CDATA[Performance Prompts]]></title>
+        <link href="{article}"/>
+        <link rel="alternate" type="text/html" href="http://127.0.0.1:18756/view/1"/>
+        <link rel="via" href="{article}"/>
+        <id>wallabag:127.0.0.1:18756:wallabag:entry:1</id>
+        <updated>2026-12-31T23:20:32+00:00</updated>
+        <published>2026-12-31T23:20:17+00:00</published>
+        <category term="t:performance-engineering" label="performance engineering"/>
+        <category term="t:ai-tools" label="ai &amp; tools"/>
+    </entry></feed>"""
+    source = "http://127.0.0.1:18756/"
+    request = {
+        "version": 1,
+        "action": "import",
+        "feed": "feed",
+        "limit": 10,
+        "checkpoint": {},
+        "settings": {"IMPORTER_RSS_URL": source},
+    }
+    import_feed(request, feed.encode(), source)
+    item, result = read_records(capsys.readouterr().out.splitlines(), request)
+    assert result["status"] == "succeeded"
+    assert item["url"] == article
+    assert item["title"] == "Performance Prompts"
+    assert item["metadata"]["tags"] == ["performance engineering", "ai & tools"]
+    assert item["metadata"]["bookmarked_at"] == "2026-12-31T23:20:17+00:00"
