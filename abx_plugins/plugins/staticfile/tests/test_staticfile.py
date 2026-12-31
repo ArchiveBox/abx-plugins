@@ -33,7 +33,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_NAVIGATE_HOOK,
     chrome_session,
 )
-from abx_plugins.plugins.staticfile.utils import iter_staticfile_text_inputs
+from abx_plugins.plugins.parse_txt_urls.tests.test_saved_documents import run_parser
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
@@ -183,16 +183,53 @@ def run_staticfile_capture(
 class TestStaticfilePlugin:
     """Test the staticfile plugin."""
 
-    def test_imported_text_uses_declared_stdin_path(self, tmp_path):
+    def test_imported_text_uses_declared_stdin_path(self, tmp_path, httpserver):
         manifest = json.loads((PLUGIN_DIR / "config.json").read_text())
         (stdin,) = [
             node for node in manifest["canonical_outputs"] if node["name"] == "stdin"
         ]
-        source = tmp_path / manifest["name"] / stdin["contentUrl"]
-        assert source == tmp_path / "staticfile" / "stdin.txt"
-        source.parent.mkdir()
-        source.write_text("https://news.ycombinator.com/\n")
-        assert iter_staticfile_text_inputs(tmp_path) == (source,)
+        urls = ["https://archivebox.io/", "https://news.ycombinator.com/"]
+        text = "\n".join(urls) + "\n"
+        # Exercise the file handoff through both executables. The plugin
+        # suite can save the import without depending on a particular runner.
+        httpserver.expect_request("/stdin.txt").respond_with_data(
+            text,
+            content_type="application/octet-stream",
+            headers={"Content-Disposition": "attachment; filename=stdin.txt"},
+        )
+        url = httpserver.url_for("/stdin.txt")
+        snapshot_id = "test-staticfile-stdin"
+        with chrome_session(
+            tmp_path,
+            crawl_id="test-staticfile-stdin-crawl",
+            snapshot_id=snapshot_id,
+            test_url=url,
+            navigate=False,
+            timeout=CHROME_STARTUP_TIMEOUT_SECONDS,
+        ) as (_, _, chrome_dir, env):
+            root = chrome_dir.parent
+            output = root / manifest["name"]
+            output.mkdir(exist_ok=True)
+            code, stdout, stderr, navigation, result, *_ = run_staticfile_capture(
+                output,
+                chrome_dir,
+                env,
+                url,
+                snapshot_id,
+                start_responses=False,
+            )
+        assert navigation.returncode == 1 and "ERR_ABORTED" in navigation.stderr
+        assert code == 0, stderr
+        assert result and result["status"] == "succeeded", stdout
+        source = output / stdin["contentUrl"]
+        assert root / result["output_str"] == source
+        assert source.read_text() == text
+        _, records = run_parser(root, source.as_uri())
+        assert [row["url"] for row in records] == urls
+        saved = root / "parse_txt_urls" / "urls.jsonl"
+        assert [
+            json.loads(line)["url"] for line in saved.read_text().splitlines()
+        ] == urls
 
     def test_staticfile_hook_exists(self):
         """Staticfile hook script should exist."""
