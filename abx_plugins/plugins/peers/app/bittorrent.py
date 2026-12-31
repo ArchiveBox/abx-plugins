@@ -481,7 +481,8 @@ def search(peer, query, *, tracker=None, display_name="", **options):
         # Jackett links to the public Internet Archive item on another host.
         # Never forward an arbitrary cross-origin URL from a private feed.
         archive_item = re.fullmatch(
-            r"https://archive\.org/details/([\w-][\w.-]*)", page
+            r"https://archive\.org/details/([\w-][\w.-]*)",
+            page,
         )
         if not archive_item and (
             parts.scheme != "https"
