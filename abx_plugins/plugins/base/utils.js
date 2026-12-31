@@ -381,8 +381,7 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
   const explicitConfigKeys = new Set();
   // A long-lived hook can change settings without changing persona or files.
   // Include absent keys too: adding one can override an alias or fallback.
-  // Chrome and the default personas path also depend on non-schema inputs.
-  const envKeys = new Set(["IN_DOCKER", "HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"]);
+  const envKeys = new Set(["HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"]);
   // Only templates and fallback chains depend on previous passes. Resolve
   // environment aliases and parse JSON (including ABX_INSTALL_CACHE) once.
   const inputs = Object.entries(properties).map(([name, prop]) => {
@@ -392,10 +391,14 @@ function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = tru
     for (const choice of choices) envKeys.add(choice);
     const key = choices.find((choice) => Object.hasOwn(process.env, choice));
     const raw = key === undefined ? undefined : process.env[key];
-    // The static schema default would otherwise look like an explicit true
-    // to direct Chrome hooks. A headless host can still use the sandbox.
-    if (name === "CHROME_SANDBOX" && raw === undefined) {
-      return [name, !parseConfigValue(process.env.IN_DOCKER, { type: "boolean" }), false];
+    if (raw === undefined && prop["x-default-if"]) {
+      // Include each tested flag in the cache key even when it is absent.
+      for (const [flag, value] of Object.entries(prop["x-default-if"])) {
+        envKeys.add(flag);
+        if (parseConfigValue(process.env[flag], { type: "boolean" })) {
+          return [name, value, fallback];
+        }
+      }
     }
     if (raw !== undefined) explicitConfigKeys.add(name);
     return [name, parseConfigValue(raw, prop), raw === undefined && fallback];

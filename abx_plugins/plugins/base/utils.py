@@ -353,6 +353,18 @@ class _ResolvedConfigView(Mapping[str, Any]):
 _NOT_FOUND = object()
 
 
+def resolve_config_default(
+    prop: Mapping[str, Any],
+    environ: Mapping[str, str] | None = None,
+) -> Any:
+    """Use the first true environment flag's default without treating it as an override."""
+    env = os.environ if environ is None else environ
+    for flag, value in prop.get("x-default-if", {}).items():
+        if str(env.get(flag, "")).strip().lower() in {"1", "true", "yes", "on"}:
+            return value
+    return prop["default"]
+
+
 def _resolve_schema_payload(
     properties: dict[str, Any],
     *,
@@ -375,6 +387,9 @@ def _resolve_schema_payload(
     # up and coerce it (often a json.loads) once instead of on every pass.
     inputs: list[tuple[str, Any, Any, Any]] = []
     for key, prop in properties.items():
+        # The merged schema is cached across calls with different environments.
+        if "x-default-if" in prop:
+            prop = {**prop, "default": resolve_config_default(prop, environ)}
         alias_values = prop["x-aliases"] if "x-aliases" in prop else []
         raw_value, found, persisted = _lookup_raw_value(
             [key, *(str(alias) for alias in alias_values)],
