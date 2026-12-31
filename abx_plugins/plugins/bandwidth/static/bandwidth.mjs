@@ -458,6 +458,7 @@ function ingest(data) {
   }
 }
 const icons = {
+  calendar: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M3 10h18M8 3v4m8-4v4",
   sliders: "M3 7h3m4 0h11M3 17h10m4 0h4 M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   expand: "M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6",
   pencil: "M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4",
@@ -1246,13 +1247,27 @@ function limitsEditor(form) {
       const n = row.classList.contains("default") ? 0 : Number(inherited(input));
       input.placeholder = n ? n.toLocaleString() : "∞";
       if (row.dataset.destination) continue;
-      const output = input.previousElementSibling;
+      const pair = input.parentElement;
+      const output = pair.querySelector(".peak");
       const peak = values?.[i];
       const limit = input.value === "" ? n : Number(input.value);
       output.textContent = peak?.toLocaleString() ?? "—";
       output.classList.toggle("measured", peak != null);
       output.classList.toggle("exceeded", limit > 0 && peak > limit);
       output.ariaLabel = "Peak " + labels[i] + " for " + id;
+      const ratio = peak != null && limit > 0 ? peak / limit : null;
+      // Unlimited and unmeasured cells have no meaningful percentage.
+      pair.classList.toggle("metered", ratio !== null);
+      if (ratio === null) {
+        pair.style.removeProperty("--used");
+        pair.title = peak == null ? "No peak observed" : "Unlimited";
+      } else {
+        pair.style.setProperty("--used", Math.min(100, 100 * ratio) + "%");
+        pair.title =
+          ratio > 1
+            ? (peak - limit).toLocaleString() + " over limit"
+            : Math.round(100 * ratio) + "% of limit";
+      }
     }
     const button = row.querySelector(".remove-rule");
     if (button) {
@@ -1265,6 +1280,8 @@ function limitsEditor(form) {
   function showEffective() {
     const id = name(selected);
     for (const row of rules.children) row.classList.toggle("selected", row === selected);
+    for (const button of $("usage").children)
+      button.setAttribute("aria-pressed", button.dataset.domain === id);
     const box = $("effective");
     box.replaceChildren(el("strong", id === "*" ? "Default (*)" : id || "New domain"));
     const fields = inputs(selected);
@@ -1330,6 +1347,8 @@ function limitsEditor(form) {
       const limit = Number(inputs(byName.get(id) || defaults)[0].value || base);
       const button = el("button", null, "usage");
       button.type = "button";
+      button.dataset.domain = id;
+      button.setAttribute("aria-pressed", name(selected) === id);
       const line = el("span", null, "pair");
       line.append(el("b", id), el("b", count.toLocaleString() + " / " + (limit ? display(limit) : "∞")));
       const track = el("span", null, "track"),
@@ -1338,13 +1357,13 @@ function limitsEditor(form) {
       track.append(bar);
       const over = limit && count > limit;
       button.classList.toggle("exceeded", !!over);
+      button.append(line);
+      if (limit) button.append(track);
       button.append(
-        line,
-        track,
         el(
           "small",
           over
-            ? (count - limit).toLocaleString() + " above limit"
+            ? (count - limit).toLocaleString() + " over limit"
             : limit
             ? ((100 * count) / limit).toFixed(1) + "% of limit"
             : "Unlimited"
