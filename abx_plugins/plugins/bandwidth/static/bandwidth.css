@@ -124,7 +124,15 @@
   & .storage,& aside .panel + .panel {margin-top:14px}
   & .limit-rule {display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(4,minmax(75px,1fr)) 26px;gap:8px;align-items:center;padding:4px 14px;min-height:39px;border-bottom:1px solid var(--rule)}
   & .limit-rule.headings {min-height:48px}
-  & .limit-rule.headings span:not(:first-child) {text-align:right;padding-right:8px}
+  & .storage .headings span:not(:first-child) {text-align:right;padding-right:8px}
+  & .request-heading {text-align:center;padding:3px 0}
+  & .request-heading strong {font-weight:600;white-space:normal}
+  & .request-pair {display:grid;grid-template-columns:42% 1fr;align-items:center;text-align:right;gap:6px}
+  & .request-heading .request-pair {margin-top:2px;font-size:11px}
+  & .request-heading .request-pair span:last-child {padding-right:8px}
+  & .request-heading .request-pair span:first-child,& .peak.measured {color:var(--teal)}
+  & .peak {font-size:12px;font-weight:550;color:var(--muted)}
+  & .peak.exceeded {font-weight:700;color:var(--accent)}
   & .limit-rule small {font-size:11px}
   & .limit-rule input:not([type=hidden]) {width:100%;padding:4px 7px;height:29px;font-weight:600}
   & .limit-rule input[type=number] {appearance:textfield;text-align:right}
@@ -173,6 +181,13 @@
     & .segments :is(a,button) {padding:5px 7px}
     & .panel-head {flex-wrap:wrap}
   }
+  @media(max-width:850px){
+    & .request-pair {grid-template-columns:1fr;gap:0}
+    & .request-pair .peak {grid-row:2;padding-right:6px;font-size:11px}
+    & .request-pair .peak.measured::before {content:"Peak ";font-weight:450}
+    & .request-heading .request-pair {display:none}
+    & .request-heading {font-size:11px}
+  }
   @media(max-width:650px){
     padding:0;
     & .page-bar {gap:8px}
@@ -196,7 +211,7 @@
     & .limit-rule.headings span:first-child {display:none}
     & .limit-rule.headings span:not(:first-child) {padding:0}
     & .limit-rule > :first-child:not(span) {grid-column:1/4}
-    & .limit-rule > input:nth-child(2) {grid-column:1}
+    & .limit-rule > .request-pair:nth-child(2) {grid-column:1}
     & .limit-rule .bare {grid-column:4;grid-row:1;justify-self:end}
     & .limit-rule input:not([type=hidden]) {font-size:12px;padding:4px}
     & .storage .limit-rule {grid-template-columns:1fr 1fr}

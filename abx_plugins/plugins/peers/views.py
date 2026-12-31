@@ -155,6 +155,7 @@ def admin(request):
         admin_url=host.route_urls(request)["admin"],
         initial=result,
         peer_icons=icons(trackers),
+        catalogs=bittorrent.CATALOGS,
         browsertrix_url=browsertrix.CLOUD_URL,
         peer_types={
             "archivebox": ("ArchiveBox", "nativeFields"),

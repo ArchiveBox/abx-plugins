@@ -431,6 +431,27 @@
     if (action === 'connect') {
       panel('Connect by URL', $('urlForm').innerHTML, 'next', 'Continue')
       const next = modal.querySelector('[data-action=next]')
+      const catalog = $('catalogChoice')
+      catalog.onchange = () => {
+        const preset = catalog.selectedOptions[0]
+        const tracker = $('trackerUrl')
+        tracker.value = preset.value
+        tracker.readOnly = !!tracker.value
+        $('catalogHint').hidden = !tracker.value
+        $('customCatalog').hidden = !!tracker.value
+        $('catalogSite').href = preset.dataset.site || ''
+        $('catalogSite').textContent = 'Browse ' + preset.text
+        $('catalogUrl').value = preset.dataset.feed || ''
+        $('catalogKey').value = ''
+        $('requestError').textContent = ''
+        // Use the saved connection when a preset is already listed. Adding
+        // another copy could overwrite an existing catalog's credentials.
+        const saved = tracker.value && peers.peers.find(p => p.adapter === 'bittorrent' && p.id === new URL(tracker.value).hostname)
+        catalog.dataset.key = saved?.key || ''
+        next.disabled = saved?.state === 'connected'
+        next.textContent = next.disabled ? 'Connected' : saved ? 'Enable' : 'Add tracker'
+      }
+      $('catalogUrl').oninput = () => { $('catalogKey').value = '' }
       for (const type of ['kiwix', 'browsertrix', 'linkwarden']) {
         const token = $(type + 'Token')
         $(type + 'Fields').oninput = (event) => {
@@ -471,6 +492,7 @@
         $('requestError').textContent = ''
         next.textContent = preset ? 'Enable' : type === 'bittorrent' ? 'Add tracker' : 'Continue'
         next.disabled = false
+        if (type === 'bittorrent') return catalog.onchange()
         if (type === 'linkwarden') next.textContent = 'Add peer'
         if (type === 'kiwix' || type === 'browsertrix') {
           $(type + 'Results').hidden = true
@@ -496,9 +518,12 @@
             const option = options[choice.selectedIndex]
             next.disabled = !option || option.state === 'connected'
             hint.hidden = !option
-            if (option)
-              hint.textContent =
-                'Search the Library with peer:' + option.id + ' followed by an info hash or magnet link.'
+            if (option) {
+              const link = $('trackerCatalog')
+              link.href = option.catalog
+              link.textContent = 'Browse ' + option.title + ' free torrents'
+              hint.textContent = 'Search by title, magnet link or info hash. Try Big Buck Bunny peer:' + option.id
+            }
           }
           choice.onchange()
         }
@@ -574,6 +599,10 @@
         return modal.close()
       }
       if (action === 'next' && type === 'bittorrent') {
+        if ($('catalogChoice').dataset.key) {
+          await api({ action: 'enable', key: $('catalogChoice').dataset.key })
+          return modal.close()
+        }
         if (!$('trackerUrl').reportValidity() || !$('catalogUrl').reportValidity()) return
         await api({
           action: 'tracker',

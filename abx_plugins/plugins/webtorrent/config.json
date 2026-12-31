@@ -1,7 +1,7 @@
 {
   "name": "webtorrent",
   "title": "WebTorrent",
-  "description": "Look up info hashes and magnet links on WebTorrent trackers in Peers.",
+  "description": "Search WebTorrent’s free torrents by name and check live tracker counts for magnet links.",
   "category": "utilities",
   "display_order": 1091,
   "required_plugins": ["peers"],

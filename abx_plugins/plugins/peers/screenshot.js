@@ -72,6 +72,10 @@ async function selectWikipedia(page, url) {
 
 exports['ArchiveBox peer configuration'] = page => connect(page, 'archivebox')
 exports['BitTorrent peer configuration'] = page => connect(page, 'bittorrent')
+exports['Torznab configuration'] = async page => {
+  await connect(page, 'bittorrent')
+  await page.select('#catalogChoice', '')
+}
 exports['Kiwix peer configuration'] = (page, dir) => wikipedia(dir, async url => {
   await selectWikipedia(page, url)
 })
@@ -91,7 +95,7 @@ async function linkwarden(page) {
 }
 exports['Linkwarden peer configuration'] = linkwarden
 
-async function search(page, adapter, name, query, configure, links) {
+async function search(page, adapter, name, query, configure, links, minimum = 2) {
   // Leave existing peer choices intact when a local gallery reuses a collection.
   // Keep the Peers tab open for cleanup even if the Library search fails.
   const peers = await page.browserContext().newPage()
@@ -139,12 +143,12 @@ async function search(page, adapter, name, query, configure, links) {
     for (const link of links) {
       await page.waitForSelector(rows + ' .field-title_str > a[href*="' + link + '"]', { visible: true })
     }
-    // An exact info hash identifies one torrent. A catalog search needs
+    // A specific release can match a single torrent. A catalog search needs
     // multiple distinct rows so an isolated link cannot pass for a result list.
     await page.waitForFunction((selector, count) => {
       const titles = [...document.querySelectorAll(selector + ' .field-title_str > a')]
       return new Set(titles.filter(a => a.innerText.trim()).map(a => a.href)).size >= count
-    }, {}, rows, /^[a-f0-9]{40}$/.test(query) ? 1 : 2)
+    }, {}, rows, minimum)
     // Keep the temporary Kiwix server alive until its actual ZIM icon loads.
     if (adapter === 'kiwix') {
       await page.waitForFunction(selector => {
@@ -173,9 +177,13 @@ async function search(page, adapter, name, query, configure, links) {
   }
 }
 
-exports['Kiwix Wikipedia search'] = (page, dir) => wikipedia(dir, url =>
-  search(page, 'kiwix', null, 'water security', peers => selectWikipedia(peers, url),
-    ['/Water_security', '/Water_security_in_Australia']))
+exports['Kiwix Wikipedia search'] = (page, dir) => wikipedia(dir, async url => {
+  await search(page, 'kiwix', null, 'water security', peers => selectWikipedia(peers, url),
+    ['/Water_security', '/Water_security_in_Australia'])
+  // Kiwix puts the matched words in child elements after the leading dots.
+  const excerpt = await page.$eval('.field-title_str > a[href$="/Water_security"] + .external-description', el => el.textContent)
+  if (!/water|security/i.test(excerpt) || /^[.…]/.test(excerpt)) throw Error('Missing Wikipedia search excerpt')
+})
 
 exports['Internet-in-a-Box search'] = page => search(page, 'kiwix', 'iiab.live', 'kiwix',
   null, ['/A/Kiwix', '/A/ZIM_(file_format)'])
@@ -223,36 +231,22 @@ exports['Raspberry Pi Stack Exchange search'] = page => collection(page, 'Raspbe
 exports['OpenZIM catalog search'] = page => search(page, 'bittorrent', 'tracker.openzim.org', 'wikipedia',
   async peers => {
     await connect(peers, 'bittorrent')
-    await peers.type('#trackerUrl', 'https://tracker.openzim.org/announce')
-    await peers.type('#catalogUrl', 'https://opds.library.kiwix.org/catalog/v2/entries')
+    await peers.select('#catalogChoice', 'https://tracker.openzim.org/announce')
     return 'tracker.openzim.org'
   }, ['https://browse.library.kiwix.org/content/'])
 
-// Check a torrent published by the selected tracker’s community. WebTorrent’s
-// demo swarm can be absent from the Internet Archive tracker.
-exports.lookup = (page, adapter, name, hash) =>
-  search(page, adapter, name, hash, null, [new URL('/admin/peers/', page.url()).href, '/' + hash + '/'])
+exports['Academic Torrents search'] = page => search(page, 'bittorrent', 'academictorrents.com', 'Wikipedia',
+  async peers => {
+    await connect(peers, 'bittorrent')
+    await peers.select('#catalogChoice', 'https://academictorrents.com/announce.php')
+    return 'academictorrents.com'
+  }, ['https://academictorrents.com/details/'])
 
-exports['BitTorrent info hash lookup'] = async page => {
-  // A torrent can lose its last seeder between gallery runs. Ask the tracker
-  // for active releases in one scrape, then look one up through the Library.
-  const releases = [
-    '724e45856e9435999bada455c2bc10abec1921e0', // stackexchange
-    '9132fa0997b430e863d3e053509a263c54ce12f3', // stackexchange_20241231
-    '5301d943b64fa79bc6e1ab36fae18dec67995bfb', // Sintel
-    '3199b4b18580a8ff930bc0902af8cbd64c36fce3', // ubuntu-20.04-desktop-amd64_202505
-    '5c377a10f291bfbdd1cd5474ce09a2d710aefe12', // ubuntu-25.04-desktop-amd64
-  ]
-  const query = releases.map(hash => 'info_hash=' + hash.replace(/../g, '%$&')).join('&')
-  const response = await fetch('http://bt1.archive.org:6969/scrape?' + query)
-  if (!response.ok) throw Error('Internet Archive tracker returned ' + response.status)
-  // The keys are raw 20-byte hashes, so decoding the response as UTF-8 would
-  // corrupt them. Only a hash from the list above can become a search term.
-  const files = Buffer.from(await response.arrayBuffer()).toString('latin1')
-  const hash = releases.find(id => {
-    const key = '20:' + Buffer.from(id, 'hex').toString('latin1') + 'd8:completei'
-    return /^[1-9]/.test(files.split(key)[1] || '')
-  })
-  if (!hash) throw Error('No seeded Internet Archive release found')
-  await exports.lookup(page, 'bittorrent', 'bt1.archive.org', hash)
+exports.lookup = async (page, adapter, name, query) => {
+  await search(page, adapter, name, query, null, [new URL('/admin/peers/', page.url()).href], 1)
+  const title = await page.$eval('tr[data-external-server] .field-title_str > a', el => el.textContent)
+  if (title !== query) throw Error('Missing torrent title')
 }
+
+exports['BitTorrent catalog search'] = page =>
+  search(page, 'bittorrent', 'bt1.archive.org', '"Stack Exchange Data Dump"', null, ['https://archive.org/details/stackexchange'])

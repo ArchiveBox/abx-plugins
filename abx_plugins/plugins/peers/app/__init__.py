@@ -1,6 +1,7 @@
 """Yield results as each adapter finds them, including slow individual lookups."""
 
 import logging
+from urllib.parse import parse_qs, urlsplit
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
 from queue import Empty, SimpleQueue
@@ -79,18 +80,23 @@ def stream_external_snapshots(
 
     from . import bittorrent
     from .models import Peer
-    from .state import state
+    from .state import peer_type, state
 
     if not config.get("PEERS_ENABLED", True) or not user.is_staff:
         return
     searches = adapters()
-    trackers = {}
+    trackers = bittorrent.tracker_plugins(config)
+    searches.update(dict.fromkeys(trackers, bittorrent.search))
     # A magnet can carry private tracker passkeys. Only dispatch the digest,
     # and never send a magnet or hash to unrelated web archives.
     digest = bittorrent.info_hash(query)
+    display_name = ""
     if digest:
+        if query.strip('" ').lower().startswith("magnet:?"):
+            display_name = parse_qs(urlsplit(query.strip('" ')).query).get("dn", [""])[
+                0
+            ][:240]
         query = digest
-        trackers = bittorrent.tracker_plugins(config)
         searches = dict.fromkeys(["bittorrent", *trackers], bittorrent.search)
     elif "magnet:" in query.lower():
         return
@@ -116,14 +122,19 @@ def stream_external_snapshots(
             )
             if search is bittorrent.search:
                 options["tracker"] = trackers.get(peer.adapter)
+                options["display_name"] = display_name
                 # The authenticated magnet redirect lives on the admin host.
                 # On a split deployment the public site returns 404 for it.
                 admin = settings.ARCHIVEBOX_HOST.route_urls(None)["admin"]
                 options["origin"] = admin.removesuffix("/admin")
+            # The configured adapter identifies the source even when the
+            # collection name has no relationship to its server or software.
+            source_type = peer_type(peer, trackers)
             items = search(peer, query, **options)
             for item in islice(items, 50):
                 if stop_event.is_set():
                     break
+                item["metadata"]["source_type"] = source_type
                 results.put(dict(item, external_server=peer.name))
         except Exception as exc:
             # Provider exceptions can include a query or an authenticated URL.

@@ -15,6 +15,9 @@
 .snapshot-library [data-external-server="archive.org"] .screenshot-thumbnail,
 .snapshot-library [data-external-server="tracker.openzim.org"] .screenshot-thumbnail {
   object-fit: contain !important;
+  /* Cover the fallback logo around narrow covers and short audio waveforms.
+     The Library makes failed images transparent, revealing the logo again. */
+  background-color: var(--body-bg);
 }
 .snapshot-library #result_list [data-external-server="tracker.openzim.org"] .field-title_str > a {
   white-space: normal !important;

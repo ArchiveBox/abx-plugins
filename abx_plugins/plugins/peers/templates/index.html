@@ -87,15 +87,26 @@
   </div>
   <div id="trackerChoices" role="tabpanel" hidden>
     <label class="field">Tracker<select id="trackerChoice" required></select></label>
+    <p><a id="trackerCatalog" rel="noreferrer" target="_blank"></a></p>
     <p id="trackerHint"></p>
   </div>
   <div id="nativeFields" role="tabpanel" aria-labelledby="peer-archivebox"><p>Enter the address of the ArchiveBox server you want to connect to.</p>
   <label class="field">Server URL<input type="url" id="serverUrl" placeholder="https://demo.archivebox.io" required>
     <small>Use the full URL, including the port if needed.</small></label></div>
   <div id="trackerFields" role="tabpanel" aria-labelledby="peer-bittorrent" hidden>
+    <label class="field">Catalog<select id="catalogChoice">
+      {% for label, tracker, feed, site in catalogs %}
+        <option value="{{ tracker }}" data-feed="{{ feed }}" data-site="{{ site }}">{{ label }}</option>
+      {% endfor %}
+      <option value="">Custom tracker or Torznab feed</option>
+    </select></label>
+    <p id="catalogHint"><a id="catalogSite" target="_blank" rel="noreferrer"></a> · Search by title, magnet link or info hash.</p>
     <label class="field">Tracker announce URL<input type="url" id="trackerUrl" placeholder="http://bt1.archive.org:6969/announce" required></label>
-    <label class="field">Catalog URL (Torznab or Kiwix, optional)<input type="url" id="catalogUrl" placeholder="https://"></label>
-    <label class="field">Torznab API key (optional)<input type="password" id="catalogKey" autocomplete="off"></label>
+    <div id="customCatalog" hidden>
+      <label class="field">Torznab feed URL (optional)<input type="url" id="catalogUrl" placeholder="https://"></label>
+      <label class="field">Torznab API key (optional)<input type="password" id="catalogKey" autocomplete="off"></label>
+      <p>Use the announce URL from a torrent’s tracker list. For title search, choose <b>Copy Torznab Feed</b> in <a href="https://github.com/Jackett/Jackett" target="_blank" rel="noreferrer">Jackett</a> and paste the HTTPS feed URL and API key separately.</p>
+    </div>
   </div>
 </template>
 <dialog closedby="any" id="modal" aria-labelledby="modal-title"></dialog><div role="status" id="toast"></div>

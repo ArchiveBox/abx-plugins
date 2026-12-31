@@ -1220,9 +1220,9 @@ function limitsEditor(form) {
   const name = (row) => row.querySelector("[name=domain]").value.trim().toLowerCase().replace(/\.$/, "");
   const inputs = (row) => [...row.querySelectorAll("input[type=number]")];
   const hasValues = (row) => inputs(row).some((i) => i.value !== "");
-  const storage = form.dataset.storage,
-    peaks = new Map(),
+  const peaks = new Map(),
     seen = new Set();
+  let ranked = [];
   const transfer = [...form.querySelectorAll(".storage .limit-rule:not(.headings)")];
   const labels = [
     "Per minute per IP",
@@ -1240,9 +1240,19 @@ function limitsEditor(form) {
     return form.querySelector('.default input[name="' + input.name + '"]').value;
   }
   function update(row) {
-    for (const input of inputs(row)) {
+    const id = row.dataset.destination || name(row);
+    const values = peaks.get(id);
+    for (const [i, input] of inputs(row).entries()) {
       const n = row.classList.contains("default") ? 0 : Number(inherited(input));
       input.placeholder = n ? n.toLocaleString() : "∞";
+      if (row.dataset.destination) continue;
+      const output = input.previousElementSibling;
+      const peak = values?.[i];
+      const limit = input.value === "" ? n : Number(input.value);
+      output.textContent = peak?.toLocaleString() ?? "—";
+      output.classList.toggle("measured", peak != null);
+      output.classList.toggle("exceeded", limit > 0 && peak > limit);
+      output.ariaLabel = "Peak " + labels[i] + " for " + id;
     }
     const button = row.querySelector(".remove-rule");
     if (button) {
@@ -1315,7 +1325,6 @@ function limitsEditor(form) {
     const box = $("usage");
     const byName = new Map([...rules.children].map((row) => [name(row), row]));
     const base = inputs(defaults)[0].value;
-    const ranked = [...peaks].sort((a, b) => b[1] - a[1]).slice(0, 10);
     box.replaceChildren();
     for (const [id, count] of ranked) {
       const limit = Number(inputs(byName.get(id) || defaults)[0].value || base);
@@ -1344,44 +1353,53 @@ function limitsEditor(form) {
       button.onclick = () => focus(id);
       box.append(button);
     }
-    if (!ranked.length) box.textContent = "No hook starts in this period.";
+    if (!ranked.length) box.textContent = "No hook starts with a known public IP in this period.";
   }
   async function readStarts() {
     if (root.dataset.startsEnabled !== "true") {
       $("usage").textContent = "Hook history unavailable.";
       return;
     }
-    // Pages arrive newest first. Carry the trailing 60 seconds across page
-    // boundaries so a burst spanning two pages is counted once at its peak.
-    const windows = new Map();
-    let before = "";
+    // Use only the newest page, even for All time. A single sample feeds
+    // every row and the sidebar without a query per domain or per scope.
     $("usage").textContent = "Loading history…";
     try {
-      do {
-        const r = await fetch("data/?" + new URLSearchParams({ source: "starts", range, history: before }));
-        if (!r.ok) throw new Error(String(r.status));
-        const page = await r.json();
-        for (const [time, ip, id] of page.starts) {
-          seen.add(id);
-          const key = ip + "/" + id;
-          let q = windows.get(key);
-          if (!q) windows.set(key, (q = { times: [], head: 0 }));
-          while (q.head < q.times.length && q.times[q.head] >= time + 60) q.head++;
-          if (q.head >= 256) {
-            q.times = q.times.slice(q.head);
-            q.head = 0;
-          }
-          q.times.push(time);
-          peaks.set(id, Math.max(peaks.get(id) || 0, q.times.length - q.head));
-        }
-        if (!before || page.cursor === null) {
-          filter();
-          usage();
-        }
-        $("peak-status").textContent = page.cursor === null ? "" : "Loading history…";
-        before = page.cursor;
-      } while (before !== null);
+      const r = await fetch("data/?" + new URLSearchParams({ source: "starts", range, history: "" }));
+      if (!r.ok) throw new Error(String(r.status));
+      const { starts, cursor } = await r.json();
+      const windows = new Map();
+      // Starts arrive newest first. Advance one index per window so each
+      // event enters and leaves each rolling count at most once.
+      function record(key, time, counts, offset) {
+        let w = windows.get(key);
+        if (!w) windows.set(key, (w = { times: [], minute: 0, day: 0 }));
+        w.times.push(time);
+        while (w.times[w.minute] >= time + 60) w.minute++;
+        while (w.times[w.day] >= time + 86400) w.day++;
+        counts[offset] = Math.max(counts[offset] ?? 0, w.times.length - w.minute);
+        counts[offset + 2] = Math.max(counts[offset + 2] ?? 0, w.times.length - w.day);
+      }
+      for (const [time, ip, id] of starts) {
+        seen.add(id);
+        if (!peaks.has(id)) peaks.set(id, []);
+        const counts = peaks.get(id);
+        if (ip) record(ip + "/" + id, time, counts, 0);
+        record(id, time, counts, 1);
+      }
+      ranked = [...peaks]
+        .filter(([, counts]) => counts[0])
+        .map(([id, counts]) => [id, counts[0]])
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10);
+      $("peak-status").hidden = !cursor;
+      $("peak-status").textContent = cursor
+        ? "Partial history · latest " + starts.length.toLocaleString() + " hook starts."
+        : "";
+      for (const row of rules.children) update(row);
+      filter();
+      usage();
     } catch (error) {
+      $("peak-status").hidden = false;
       $("peak-status").textContent = "History incomplete.";
       usage();
       console.error(error);
@@ -1479,7 +1497,7 @@ function limitsEditor(form) {
   for (const id of sites.keys()) if (id) seen.add(id);
   filter();
   showEffective();
-  readStarts();
+  readStarts().finally(() => $("usage").setAttribute("aria-busy", "false"));
   form.querySelector("[autofocus]")?.select();
   const outputs = form.querySelectorAll("output[data-direction]");
   async function pollStorage() {

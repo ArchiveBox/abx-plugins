@@ -8,7 +8,7 @@
       {
         "name": "Domain Rate Limits",
         "path": "/admin/bandwidth/?tab=limits",
-        "wait_for_selector": "#domain-limits:has(#effective .pair) button[type=submit]"
+        "wait_for_selector": "#domain-limits:has(#rules .peak) #usage[aria-busy=false]"
       }
     ]
   }

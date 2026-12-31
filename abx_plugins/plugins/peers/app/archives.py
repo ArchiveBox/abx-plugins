@@ -1,9 +1,11 @@
 """Read-only public catalogs. Never send an ArchiveBox credential to a catalog."""
 
 import re
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from html import unescape
+from typing import Any
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from .transport import fetch, read
@@ -47,7 +49,7 @@ def public_result(
     size=None,
     stats="",
     description="",
-):
+) -> dict[str, Any]:
     # Remote labels are display-only. Keep them short, preserve source order
     # and never create local tags or links to local filters.
     labels = {}
@@ -99,10 +101,16 @@ def timestamp(digits):
 
 
 def internet_archive(peer, query, **options):
+    for _, result in archive_items(query):
+        yield result
+
+
+def archive_items(query, *, torrents=False):
     term = query.strip() or "*:*"
     params = urlencode(
         {
-            "q": term,
+            "q": f"({term}) AND btih:[* TO *]" if torrents else term,
+            **({"sort[]": "downloads desc"} if torrents else {}),
             "fl[]": [
                 "identifier",
                 "title",
@@ -111,6 +119,7 @@ def internet_archive(peer, query, **options):
                 "subject",
                 "item_size",
                 "files_count",
+                *(["btih"] if torrents else []),
             ],
             "rows": 12,
             "output": "json",
@@ -125,15 +134,29 @@ def internet_archive(peer, query, **options):
         subjects = item.get("subject") or []
         if isinstance(subjects, str):
             subjects = subjects.split(";")
-        yield public_result(
-            url,
-            title,
-            url,
-            "https://archive.org/services/img/" + key,
-            item.get("publicdate", ""),
-            tags=[item.get("mediatype"), *subjects],
-            size=item.get("item_size"),
-            stats=count_label(item.get("files_count"), "file"),
+        yield (
+            item.get("btih"),
+            public_result(
+                url,
+                title,
+                url,
+                # Data dumps often have a blank generated JPEG. Use the
+                # collection icon for datasets, keeping real media covers.
+                ""
+                if item.get("mediatype") == "data"
+                else "https://archive.org/services/img/" + key,
+                item.get("publicdate", ""),
+                tags=[
+                    item.get("mediatype"),
+                    *(
+                        s
+                        for s in subjects
+                        if isinstance(s, str) and s.casefold() not in title.casefold()
+                    ),
+                ],
+                size=item.get("item_size"),
+                stats=count_label(item.get("files_count"), "file"),
+            ),
         )
 
 
@@ -207,7 +230,7 @@ def ghostarchive(peer, query, *, stop_event, **options):
         )
 
 
-def capture_history(stamps):
+def capture_history(stamps) -> Iterator[dict[str, Any]]:
     """Plot the capture times from one TimeMap, without opening every replay."""
     if not stamps:
         return

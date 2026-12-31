@@ -10,7 +10,7 @@
 <a id="limits-tab" href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}><i data-icon="sliders"></i>Domain Rate Limits</a>
 </nav>
 {% if editing %}
-<form id="domain-limits" method="post" data-storage="{{ storage }}" data-selected="{{ selected_domain }}">{% csrf_token %}
+<form id="domain-limits" method="post" data-selected="{{ selected_domain }}">{% csrf_token %}
   <div class="page-bar">
     <h1>Domain Rate Limits</h1>
     <div class="controls">
@@ -27,9 +27,14 @@
           <h2><i data-icon="sites"></i>Requests per domain <output id="domain-count"></output></h2>
           <div class="segments"><button type="button" id="all-domains" aria-pressed="true">All domains</button><button type="button" id="overrides" aria-pressed="false">Overrides</button></div>
         </div>
+        <p class="note" role="status" id="peak-status" hidden></p>
         <div class="limit-rule headings"><span>Domain</span>
-          <span>Per minute<small>Per public IP</small></span><span>Per minute<small>Global</small></span>
-          <span>Per day<small>Per public IP</small></span><span>Per day<small>Global</small></span>
+          {% for scope in scopes %}
+          <div class="request-heading">
+            <strong>{% if "min:" in scope %}Per minute{% else %}Per day{% endif %} · {% if "global" in scope %}Global{% else %}Per public IP{% endif %}</strong>
+            <div class="request-pair"><span>Peak</span><span>Limit</span></div>
+          </div>
+          {% endfor %}
         </div>
         <div id="rules">
         {% for domain, values in limits %}
@@ -40,7 +45,10 @@
             <input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">
             {% endif %}
             {% for scope, label, value in values %}
-            <input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}"{% if domain == selected_domain and domain != storage and forloop.first %} autofocus{% endif %}>
+            <div class="request-pair">
+              <output class="peak">—</output>
+              <input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}"{% if domain == selected_domain and domain != storage and forloop.first %} autofocus{% endif %}>
+            </div>
             {% endfor %}
             {% if domain != "*" and domain != storage %}<button type="button" class="remove-rule bare" aria-label="Remove {{ domain }}">×</button>{% endif %}
           </div>
@@ -50,11 +58,16 @@
         <template id="new-rule">
           <div class="limit-rule">
             <input type="text" name="domain" required placeholder="Domain" aria-label="Domain">
-            {% for scope, label in scopes.items %}<input name="{{ scope }}" type="number" min="0" aria-label="{{ label }}">{% endfor %}
+            {% for scope, label in scopes.items %}
+            <div class="request-pair">
+              <output class="peak">—</output>
+              <input name="{{ scope }}" type="number" min="0" aria-label="{{ label }}">
+            </div>
+            {% endfor %}
             <button type="button" class="remove-rule bare" aria-label="Remove domain">×</button>
           </div>
         </template>
-        <p class="note">Blank cells inherit the default shown in gray. Enter 0 for unlimited (∞). Global limits apply across all machines.</p>
+        <p class="note">Peaks estimate requests from hook starts over rolling minutes and days. A dash means no observations.<br>Blank cells inherit the default shown in gray. Enter 0 for unlimited (∞). Global limits apply across all machines.</p>
       </section>
       {% if storage %}
       <section class="panel storage">
@@ -75,8 +88,8 @@
     <aside>
       <section class="panel">
         <div class="panel-head"><h2><i data-icon="pulse"></i>Peak requests per minute</h2></div>
-        <p class="note">{{ range_label }} · Estimated from hook starts per public IP. Limits shown reflect your edits. <span role="status" id="peak-status"></span></p>
-        <div id="usage"></div>
+        <p class="note">{{ range_label }} · Estimated from hook starts per public IP. Limits shown reflect your edits.</p>
+        <div id="usage" aria-busy="true"></div>
       </section>
       <section class="panel">
         <div class="panel-head"><h2><i data-icon="sliders"></i>Effective limits</h2></div>

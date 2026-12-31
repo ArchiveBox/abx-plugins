@@ -6,7 +6,9 @@ import secrets
 import socket
 import struct
 from email.utils import parsedate_to_datetime
+from html import unescape
 from ipaddress import ip_address
+from itertools import islice
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 from xml.etree import ElementTree
@@ -14,11 +16,23 @@ from xml.etree import ElementTree
 from django.apps import apps
 from django.urls import reverse
 
-from .archives import count_label, public_result
+from .archives import archive_items, count_label, public_result
 from .transport import read
 
 TRACKER = "http://bt1.archive.org:6969/announce"
 KIWIX = "https://opds.library.kiwix.org/catalog/v2/entries"
+ACADEMIC = "https://academictorrents.com/database.xml"
+ACADEMIC_TRACKER = "https://academictorrents.com/announce.php"
+CATALOGS = (
+    ("Internet Archive", TRACKER, "", "https://archive.org/advancedsearch.php"),
+    ("Academic Torrents", ACADEMIC_TRACKER, ACADEMIC, "https://academictorrents.com/"),
+    (
+        "Kiwix",
+        "https://tracker.openzim.org/announce",
+        KIWIX,
+        "https://library.kiwix.org/",
+    ),
+)
 ZIM = "https://lb.download.kiwix.org/zim/"
 BROWSE = "https://browse.library.kiwix.org/content/"
 
@@ -97,10 +111,9 @@ def add(args):
             raise ValueError(
                 "Enter an HTTPS catalog URL without credentials or query parameters.",
             )
-    if catalog == KIWIX and (key or tracker != "https://tracker.openzim.org/announce"):
-        raise ValueError(
-            "Use https://tracker.openzim.org/announce with Kiwix and leave the API key blank.",
-        )
+    for label, address, feed, _ in CATALOGS:
+        if feed and catalog == feed and (key or tracker != address):
+            raise ValueError(f"Use {address} with {label} and leave the API key blank.")
     _, created = Peer.objects.get_or_create(
         pk=uuid5(NAMESPACE_URL, tracker),
         defaults=dict(
@@ -202,12 +215,14 @@ def scrape(url, digest):
 def scrape_activity(data, key):
     # Some trackers echo unknown hashes with all counters set to zero.
     # Read only the requested hash's integer fields in the files dictionary.
-    prefix = b"d5:filesd20:" + key + b"d"
-    if not data.startswith(prefix):
+    if not data.startswith(b"d5:filesd"):
         return ""
+    # A batch scrape can return the keys in any order. Locate the requested
+    # binary key before reading the counters in its own dictionary.
+    _, _, counters = data.partition(b"20:" + key + b"d")
     fields = re.match(
         rb"8:completei(\d{1,20})e(?:10:downloadedi\d+e)?10:incompletei(\d{1,20})e",
-        data[len(prefix) :],
+        counters,
     )
     return activity(int(fields[1]), int(fields[2])) if fields else ""
 
@@ -287,8 +302,108 @@ def openzim(peer, query, *, stop_event, **options):
         yield result
 
 
-def search(peer, query, *, tracker=None, **options):
+def academic_torrents(query, digest):
+    # The complete public feed is about 3.5 MB. Match locally without
+    # persisting the catalog or sending search terms to Academic Torrents.
+    terms = re.findall(r'"([^"]+)"|([^\s"]+)', query.casefold())
+    feed = read(ACADEMIC, public=True, limit=8 * 1024 * 1024)
+    for item in ElementTree.fromstring(feed).iterfind("channel/item"):
+        key = item.findtext("infohash", "")
+        title = item.findtext("title", "")
+        category = item.findtext("category", "")
+        if not re.fullmatch("[a-f0-9]{40}", key) or not title:
+            continue
+        text = f"{title} {category}".casefold()
+        if digest and digest != key:
+            continue
+        if not digest and not all((phrase or word) in text for phrase, word in terms):
+            continue
+        url = "https://academictorrents.com/details/" + key
+        yield (
+            key,
+            public_result(
+                url,
+                title,
+                url,
+                tags=[category],
+                size=item.findtext("size"),
+                description=unescape(item.findtext("description", "")),
+            ),
+        )
+
+
+def catalog_torrents(address, query, digest, stop_event):
+    # Ask the publisher's tracker about the whole result page in one
+    # request, keeping inactive torrents out and avoiding one call per row.
+    entries = (
+        academic_torrents(query, digest)
+        if address == ACADEMIC_TRACKER
+        else archive_items("btih:" + digest if digest else query, torrents=True)
+    )
+    items = {
+        key: result
+        for key, result in islice(entries, 12)
+        if isinstance(key, str)
+        and re.fullmatch("[0-9a-f]{40}", key)
+        and (not digest or key == digest)
+    }
+    if not items or stop_event.is_set():
+        return
+    params = urlencode(
+        [("info_hash", bytes.fromhex(key)) for key in items],
+        quote_via=quote,
+    )
+    data = read(
+        address.replace("/announce", "/scrape") + "?" + params,
+        public=True,
+        tracker=True,
+    )
+    for key, result in items.items():
+        if stats := scrape_activity(data, bytes.fromhex(key)):
+            result["metadata"]["stats"] = stats.replace(" · ", "\n")
+            result["plugin_data"] = {"magnet": magnet(address, key)}
+            yield result
+
+
+def search(peer, query, *, tracker=None, display_name="", **options):
     digest = info_hash(query)
+    if not query.strip():
+        return
+    address = peer.addresses[0]
+    stop_event = options["stop_event"]
+    if tracker or address == TRACKER or peer.catalog_url == ACADEMIC:
+        # A catalog outage must not disable a direct tracker lookup. Never
+        # send the user's magnet or any private tracker URL to the catalog.
+        try:
+            if tracker:
+                for key, name, url in tracker.catalog(read, query, digest):
+                    if stop_event.is_set():
+                        return
+                    stats = tracker.scrape(address, key)
+                    if stats:
+                        target = options["origin"] + reverse(
+                            "peers-torrent",
+                            args=(peer.pk, key),
+                        )
+                        yield public_result(
+                            url,
+                            name,
+                            target,
+                            tags=["BitTorrent"],
+                            stats=stats.replace(" · ", "\n"),
+                        )
+                    if digest:
+                        return
+            else:
+                for result in catalog_torrents(address, query, digest, stop_event):
+                    yield result
+                    if digest:
+                        return
+        except (OSError, ValueError):
+            if not digest:
+                raise
+        if not digest or stop_event.is_set():
+            return
     if digest:
         lookup = tracker.scrape if tracker else scrape
         if stats := lookup(peer.addresses[0], digest):
@@ -296,13 +411,13 @@ def search(peer, query, *, tracker=None, **options):
             url = options["origin"] + reverse("peers-torrent", args=(peer.pk, digest))
             yield public_result(
                 url,
-                title + " · " + digest,
+                display_name or f"{title} · {digest[:8]}…{digest[-6:]}",
                 url,
                 tags=["SHA-256" if len(digest) == 64 else "SHA-1"],
                 stats=stats.replace(" · ", "\n"),
             )
         return
-    if not query.strip() or not peer.catalog_url:
+    if not peer.catalog_url:
         return
     if peer.catalog_url == KIWIX:
         yield from openzim(peer, query, **options)
