@@ -154,7 +154,8 @@ const utils = require(process.argv[1]);
 
 @pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 def test_refresh_cookies_only_updates_the_local_enabled_browser(
-    tmp_path, chrome_test_url
+    tmp_path,
+    chrome_test_url,
 ):
     from abx_plugins.plugins.chrome.app import refresh_cookies
     from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (

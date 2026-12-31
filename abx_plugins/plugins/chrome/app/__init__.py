@@ -33,7 +33,8 @@ def refresh_cookies(directory, root, env, timeout, config):
     # browser started for this crawl may receive the updated cookie jar.
     session = directory / "chrome"
     if not config.get("CHROME_ENABLED", True) or not config.get(
-        "CHROME_IS_LOCAL", True
+        "CHROME_IS_LOCAL",
+        True,
     ):
         return
     if (
