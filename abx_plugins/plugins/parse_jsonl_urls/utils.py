@@ -1,4 +1,4 @@
-"""Bookmark records shared by import hooks and upload previews."""
+"""Snapshot records shared by the JSON and text parser hooks."""
 
 import csv
 import io
@@ -63,7 +63,7 @@ def parse_bookmarked_at(
 
 
 def json_object_to_entry(link: dict) -> dict | None:
-    """Convert a JSON bookmark object to a URL entry."""
+    """Convert a JSON object to a Snapshot record."""
     # Parse URL (try various field names)
     url = (
         link.get("href") or link.get("url") or link.get("URL") or link.get("given_url")
@@ -142,15 +142,9 @@ def json_object_to_entry(link: dict) -> dict | None:
     return entry
 
 
-def iter_bookmarks(content: str):
-    for record in iter_json_records(content):
-        if isinstance(record, dict) and (entry := json_object_to_entry(record)):
-            yield entry
-
-
 def iter_json_records(content: str):
-    """Accept a JSON document or one bookmark object per JSONL line."""
-    if bookmark_input_format(content) == "csv":
+    """Accept a JSON document or one object per JSONL line."""
+    if structured_input_format(content) == "csv":
         text = content.lstrip("\ufeff")
         if text.startswith(("Title;URL;", '"Title";"URL";')):
             # A whole article occupies one quoted field. Sniffing a sample
@@ -183,34 +177,16 @@ def iter_json_records(content: str):
         yield from document if isinstance(document, list) else [document]
 
 
-def bookmark_input_format(content: str, *, strict: bool = False) -> str | None:
-    """Recognize structured bookmark inputs without scanning URL text as CSV."""
+def structured_input_format(content: str) -> str | None:
+    """Recognize structured inputs without scanning URL text as CSV."""
     text = content.lstrip("\ufeff \t\r\n")
     if text.startswith(("{", "[")):
-        # A complete bookmark export owns its URL fields. Ambiguous text
-        # (including Markdown links and loose JSON lines) still needs the
-        # other parsers when ArchiveBox auto-selects the input format.
-        if strict:
-            try:
-                doc = json.loads(text)
-            except json.JSONDecodeError:
-                return None
-            if isinstance(doc, dict) and isinstance(doc.get("_embedded"), dict):
-                doc = doc["_embedded"].get("items")
-            records = doc if isinstance(doc, list) else [doc]
-            if not any(
-                isinstance(row, dict) and ("is_archived" in row or "is_fav" in row)
-                for row in records
-            ):
-                return None
         return "json"
     if (
         text.startswith(("Title;URL;", '"Title";"URL";'))
         and "Creation date" in text.partition("\n")[0]
     ):
         return "csv"
-    if strict:
-        return None
     header = next(csv.reader(io.StringIO(text[:8192])), [])
     if "url" in header and any(
         field in header for field in ("title", "bookmarked_at", "tags")

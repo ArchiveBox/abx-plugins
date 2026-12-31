@@ -34,7 +34,7 @@ from abx_plugins.plugins.base.utils import (
     load_config,
     write_text_atomic,
 )
-from abx_plugins.plugins.parse_rss_urls.bookmarks import entry_metadata
+from abx_plugins.plugins.parse_rss_urls.utils import entry_metadata
 from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 
 import rich_click as click

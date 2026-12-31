@@ -10,7 +10,7 @@ from io import BytesIO
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 import feedparser
-from abx_plugins.plugins.parse_rss_urls.bookmarks import entry_metadata
+from abx_plugins.plugins.parse_rss_urls.utils import entry_metadata
 from abx_plugins.plugins.base.importers import emit_collection, fetch, item_id, run
 
 

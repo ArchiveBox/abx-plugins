@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # ///
 """
-Parse JSON/JSONL bookmark files and extract URLs.
+Parse JSON, JSONL and CSV files and emit Snapshot records.
 
 This is a standalone extractor that can run without ArchiveBox.
 It reads captured staticfile text, imported .txt files, or an HTTP URL.
@@ -16,8 +16,8 @@ Expected JSONL format (one object per line):
     {"href": "https://other.com", "description": "Other Site"}
 
 Supports various field names for URL, title, timestamp, and tags.
-Also accepts a JSON object or array of bookmark objects, including pretty-printed JSON.
-ArchiveBox CSV exports use the same bookmark fields, read with csv.DictReader.
+Also accepts a JSON object or array of objects, including pretty-printed JSON.
+ArchiveBox CSV exports use the same Snapshot fields, read with csv.DictReader.
 """
 
 import sys
@@ -25,8 +25,9 @@ import json
 import os
 from pathlib import Path
 
-from abx_plugins.plugins.parse_jsonl_urls.bookmarks import (
-    iter_bookmarks,
+from abx_plugins.plugins.parse_jsonl_urls.utils import (
+    iter_json_records,
+    json_object_to_entry,
 )
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
@@ -79,7 +80,7 @@ def main(
     url: str,
     depth: int = 0,
 ):
-    """Parse JSON/JSONL bookmarks and extract explicit URL fields."""
+    """Parse JSON/JSONL and extract explicit URL fields."""
     if not CONFIG.PARSE_JSONL_URLS_ENABLED:
         emit_archive_result_record("skipped", "PARSE_JSONL_URLS_ENABLED=False")
         return
@@ -106,7 +107,9 @@ def main(
     urls_found = []
     all_tags = set()
 
-    for entry in iter_bookmarks(content):
+    for record in iter_json_records(content):
+        if not isinstance(record, dict) or not (entry := json_object_to_entry(record)):
+            continue
         # Add crawl tracking metadata
         entry["depth"] = depth + 1
         # Collect tags
