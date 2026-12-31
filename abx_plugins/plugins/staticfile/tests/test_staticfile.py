@@ -33,6 +33,7 @@ from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     CHROME_NAVIGATE_HOOK,
     chrome_session,
 )
+from abx_plugins.plugins.staticfile.utils import iter_staticfile_text_inputs
 
 pytestmark = pytest.mark.usefixtures("ensure_chrome_test_prereqs")
 
@@ -181,6 +182,17 @@ def run_staticfile_capture(
 
 class TestStaticfilePlugin:
     """Test the staticfile plugin."""
+
+    def test_imported_text_uses_declared_stdin_path(self, tmp_path):
+        manifest = json.loads((PLUGIN_DIR / "config.json").read_text())
+        (stdin,) = [
+            node for node in manifest["canonical_outputs"] if node["name"] == "stdin"
+        ]
+        source = tmp_path / manifest["name"] / stdin["contentUrl"]
+        assert source == tmp_path / "staticfile" / "stdin.txt"
+        source.parent.mkdir()
+        source.write_text("https://news.ycombinator.com/\n")
+        assert iter_staticfile_text_inputs(tmp_path) == (source,)
 
     def test_staticfile_hook_exists(self):
         """Staticfile hook script should exist."""
