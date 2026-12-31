@@ -147,6 +147,8 @@ async function search(page, adapter, name, query, configure, links, minimum = 2)
     const stream = await response.text()
     // Once the final batch has arrived, an empty result is definitive.
     // Only wait for the browser to render rows actually in the response.
+    const failure = stream.match(/^error (.+)$/m)
+    if (failure) throw Error(name + ': ' + failure[1])
     if (!stream.includes('data-external-server')) throw Error('No search results from ' + name)
     // Both compact and wide layouts have a hidden copy of the peer link.
     // Require the visible article titles from the intended collection.
