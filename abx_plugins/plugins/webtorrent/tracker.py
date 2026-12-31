@@ -26,7 +26,8 @@ def catalog(read, query, digest):
         url = values.get("xs", [""])[0]
         topic = values.get("xt", [""])[0]
         if not name or not re.fullmatch(
-            r"https://webtorrent\.io/torrents/[\w.-]+\.torrent", url
+            r"https://webtorrent\.io/torrents/[\w.-]+\.torrent",
+            url,
         ):
             continue
         if not re.fullmatch(r"urn:btih:[0-9a-f]{40}", topic):

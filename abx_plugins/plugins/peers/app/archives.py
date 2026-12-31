@@ -1,9 +1,11 @@
 """Read-only public catalogs. Never send an ArchiveBox credential to a catalog."""
 
 import re
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from html import unescape
+from typing import Any
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
 from .transport import fetch, read
@@ -47,7 +49,7 @@ def public_result(
     size=None,
     stats="",
     description="",
-):
+) -> dict[str, Any]:
     # Remote labels are display-only. Keep them short, preserve source order
     # and never create local tags or links to local filters.
     labels = {}
@@ -228,7 +230,7 @@ def ghostarchive(peer, query, *, stop_event, **options):
         )
 
 
-def capture_history(stamps):
+def capture_history(stamps) -> Iterator[dict[str, Any]]:
     """Plot the capture times from one TimeMap, without opening every replay."""
     if not stamps:
         return

@@ -350,7 +350,8 @@ def catalog_torrents(address, query, digest, stop_event):
     if not items or stop_event.is_set():
         return
     params = urlencode(
-        [("info_hash", bytes.fromhex(key)) for key in items], quote_via=quote
+        [("info_hash", bytes.fromhex(key)) for key in items],
+        quote_via=quote,
     )
     data = read(
         address.replace("/announce", "/scrape") + "?" + params,
@@ -381,7 +382,8 @@ def search(peer, query, *, tracker=None, display_name="", **options):
                     stats = tracker.scrape(address, key)
                     if stats:
                         target = options["origin"] + reverse(
-                            "peers-torrent", args=(peer.pk, key)
+                            "peers-torrent",
+                            args=(peer.pk, key),
                         )
                         yield public_result(
                             url,
