@@ -5,7 +5,10 @@ const chrome = require("./chrome_utils.js");
 async function refresh() {
     // Require the running crawl's local PID marker, never an archived endpoint alone.
     const {state, stale} = await chrome.inspectChromeSessionArtifacts(session, {processIsLocal: true});
-    if (stale || !state.pid || !state.ready || new URL(state.cdpUrl).hostname !== "127.0.0.1") {
+    // waitForDebugPort can publish any of its loopback hosts in cdp_url.txt.
+    // URL.hostname keeps the brackets on an IPv6 address.
+    if (stale || !state.pid || !state.ready ||
+        !["127.0.0.1", "[::1]", "localhost"].includes(new URL(state.cdpUrl).hostname)) {
         throw new Error("Expected a local crawl browser");
     }
     await chrome.withConnectedBrowser({puppeteer: chrome.resolvePuppeteerModule(), cdpUrl: state.cdpUrl},
