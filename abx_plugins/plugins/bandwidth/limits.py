@@ -35,23 +35,24 @@ def _read(host, window):
 def _refresh(host, window, now):
     # Never block admission. Swap in completed reads between batches and
     # sample the larger 24h window at most once a minute, only when enabled.
-    future = _pending.get(window)
+    future, reserved = _pending.get(window, (None, None))
     if future and future.done() and now != _checked[window]:
         # A failed sample must leave the next admission free to schedule a new one.
         _pending.pop(window)
         counts = future.result()
-        # A newly admitted site may not have started any hooks when the
-        # query ran. Keep its reservation through this refresh so the next
-        # scheduler pass cannot immediately admit a second URL past the cap.
-        for key, bucket in _counts.get(window, {}).items():
-            if bucket[0] and bucket[1] >= _checked[window]:
-                counts.setdefault(key, bucket)
+        # The query may predate starts admitted while it ran. Keep those
+        # reservations until a newer sample, without counting a start twice
+        # if the query already saw it. Retry-After still comes from the query.
+        for key, bucket in reserved.items():
+            current = counts.setdefault(key, [0, bucket[1], {}])
+            current[0] = max(current[0], bucket[0])
+            current[1] = min(current[1], bucket[1])
         _counts[window] = counts
     if window not in _pending and now - _checked.get(window, 0) >= (
         2 if window == "min" else 60
     ):
         _checked[window] = now
-        _pending[window] = _reader.submit(_read, host, window)
+        _pending[window] = _reader.submit(_read, host, window), {}
     return _counts.setdefault(window, {})
 
 
@@ -105,14 +106,16 @@ def get_snapshot_admission(host, config, ip_public):
                 )
                 due = max(due, retry)
             if limit:
-                reservations.append(bucket)
+                reservations.append((window, (domain, network), bucket))
                 if count >= limit:
                     due = max(due, first + WINDOWS[window])
         if due > now:
             return due
         # A rejected candidate must not consume a slot in another scope.
-        for bucket in reservations:
+        for window, key, bucket in reservations:
             bucket[0] += 1
+            if pending := _pending.get(window):
+                pending[1][key] = bucket
         return None
 
     return admit

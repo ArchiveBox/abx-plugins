@@ -9,12 +9,12 @@ const { connectToPage } = require("../chrome/chrome_utils.js");
 
 async function main() {
   const config = loadConfig(null, { hydrateUserAgent: false });
-  if (!config.JSONLD_ENABLED) return emitArchiveResultRecord("skipped", "JSONLD_ENABLED=False");
+  if (!config.JSONLD_ENABLED) return {status: "skipped", output: "JSONLD_ENABLED=False"};
   const root = path.resolve(config.SNAP_DIR || ".");
   const file = path.join(root, "jsonld/graph.jsonld");
   if (hasStaticFileOutput(path.join(root, "staticfile")) || isNonHtmlDocument(path.join(root, "chrome/navigation.json"))) {
     fs.rmSync(file, {force: true});
-    return emitArchiveResultRecord("noresults", "Not an HTML page");
+    return {status: "noresults", output: "Not an HTML page"};
   }
   const { browser, page } = await connectToPage({
     chromeSessionDir: path.join(root, "chrome"),
@@ -42,17 +42,18 @@ async function main() {
     if (!blocks.length) {
       // Retire stale data only after the current page was read successfully.
       fs.rmSync(file, {force: true});
-      return emitArchiveResultRecord("noresults", "No JSON-LD");
+      return {status: "noresults", output: "No JSON-LD"};
     }
     fs.mkdirSync(path.dirname(file), {recursive: true});
     writeFileAtomic(file, JSON.stringify(blocks));
   } finally {
     await browser.disconnect();
   }
-  emitArchiveResultRecord("succeeded", "jsonld/graph.jsonld");
+  return {status: "succeeded", output: "jsonld/graph.jsonld"};
 }
 
-main().catch(error => {
+// A failed disconnect must replace the pending result, never emit a second one.
+main().then(({status, output}) => emitArchiveResultRecord(status, output)).catch(error => {
   emitArchiveResultRecord("failed", error.message);
   process.exitCode = 1;
 });

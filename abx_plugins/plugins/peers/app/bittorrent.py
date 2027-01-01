@@ -5,6 +5,7 @@ import re
 import secrets
 import socket
 import struct
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from html import unescape
 from ipaddress import ip_address
@@ -72,7 +73,30 @@ def custom(peer):
     return peer.adapter == "bittorrent" and peer.pk != uuid5(NAMESPACE_URL, TRACKER)
 
 
-def add(args):
+def torznab_url(url, *, local):
+    # Jackett copies its loopback URL into the clipboard. Recheck the bind
+    # address on every search because a collection can move to a public host.
+    from .archivebox import credential_url
+
+    parts = urlsplit(url)
+    if (
+        not parts.hostname
+        or parts.username is not None
+        or parts.query
+        or parts.fragment
+        or len(url) > 2048
+        or not url.isascii()
+        or "\\" in url
+        or any(c.isspace() for c in url)
+    ):
+        raise ValueError("Enter a Torznab feed URL with the API key in its own field.")
+    base = credential_url(parts._replace(path="").geturl(), {"local": local})
+    if parts.scheme == "http" and parts.hostname == "localhost":
+        base = base.replace("localhost", "127.0.0.1", 1)
+    return base + parts.path
+
+
+def add(args, data):
     from .models import Peer
     from .state import hostname
 
@@ -98,19 +122,11 @@ def add(args):
     if ":" not in parts.hostname:
         hostname(parts.hostname)
     if catalog or key:
-        api = urlsplit(catalog)
-        if (
-            api.scheme != "https"
-            or not api.hostname
-            or api.username is not None
-            or api.query
-            or api.fragment
-            or len(catalog) > 2048
-            or len(key) > 128
-        ):
-            raise ValueError(
-                "Enter an HTTPS catalog URL without credentials or query parameters.",
-            )
+        catalog = torznab_url(catalog, local=data.get("local", False))
+        if len(key) > 128:
+            raise ValueError("Enter a Torznab API key of up to 128 characters.")
+    if tracker == TRACKER and catalog:
+        raise ValueError("Choose Internet Archive to use this tracker.")
     for label, address, feed, _ in CATALOGS:
         if feed and catalog == feed and (key or tracker != address):
             raise ValueError(f"Use {address} with {label} and leave the API key blank.")
@@ -255,12 +271,13 @@ def openzim(peer, query, *, stop_event, **options):
     params = urlencode({"q": query, "count": 10})
     catalog = read(KIWIX + "?" + params, public=True)
     tracker = peer.addresses[0]
-    for entry in ElementTree.fromstring(catalog).iterfind("{*}entry"):
+
+    def lookup(entry):
         if stop_event.is_set():
             return
         archive = entry.find('{*}link[@type="application/x-zim"]')
         if archive is None or not archive.get("href", "").startswith(ZIM):
-            continue
+            return
         path = archive.attrib["href"][len(ZIM) :]
         try:
             link = zim_magnet(path, tracker)
@@ -270,10 +287,10 @@ def openzim(peer, query, *, stop_event, **options):
                 or stop_event.is_set()
                 or not (stats := scrape(tracker, digest))
             ):
-                continue
+                return
         except (OSError, ValueError):
             # A missing magnet for one edition mustn't discard later matches.
-            continue
+            return
         book = path.split("/")[-1].removesuffix(".zim")
         icon = entry.find('{*}link[@rel="http://opds-spec.org/image/thumbnail"]')
         result = public_result(
@@ -299,7 +316,21 @@ def openzim(peer, query, *, stop_event, **options):
             ),
         )
         result["plugin_data"] = {"magnet": link}
-        yield result
+        return result
+
+    # Each edition needs both a magnet and a tracker lookup. Overlap a few
+    # requests, preserving OPDS relevance order and bounding work even when
+    # the server ignores count. Cancel pending lookups on navigation away.
+    entries = ElementTree.fromstring(catalog).iterfind("{*}entry")
+    pool = ThreadPoolExecutor(max_workers=3)
+    try:
+        for result in pool.map(lookup, islice(entries, 10)):
+            if stop_event.is_set():
+                return
+            if result:
+                yield result
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def academic_torrents(query, digest):
@@ -422,41 +453,69 @@ def search(peer, query, *, tracker=None, display_name="", **options):
     if peer.catalog_url == KIWIX:
         yield from openzim(peer, query, **options)
         return
+    if peer.api_key and not options["user"].is_superuser:
+        return
+    catalog = torznab_url(peer.catalog_url, local=options["data"].get("local", False))
+    # Only a validated, local-only HTTP feed can opt out of public IP checks.
+    # Use the literal address so DNS cannot change where the API key goes.
+    loopback = catalog.startswith("http://")
     params = {"t": "search", "q": query, "limit": 20}
     if peer.api_key:
         params["apikey"] = peer.api_key
-    xml = read(peer.catalog_url + "?" + urlencode(params), public=True)
+    xml = read(
+        catalog + "?" + urlencode(params),
+        public=not loopback,
+        loopback=loopback,
+    )
     for item in ElementTree.fromstring(xml).iterfind("channel/item"):
         # Download links often contain a private passkey. Prefer a public
         # details page or the validated info hash, never the enclosure URL.
         attrs = {a.get("name"): a.get("value", "") for a in item.findall("{*}attr")}
+        digest = info_hash(
+            attrs.get("infohash")
+            or attrs.get("magneturl")
+            or item.findtext("link", ""),
+        )
         page = item.findtext("comments", "").strip()
         parts = urlsplit(page)
-        if (
+        # Jackett links to the public Internet Archive item on another host.
+        # Never forward an arbitrary cross-origin URL from a private feed.
+        archive_item = re.fullmatch(
+            r"https://archive\.org/details/([\w-][\w.-]*)",
+            page,
+        )
+        if not archive_item and (
             parts.scheme != "https"
             or parts.netloc != urlsplit(peer.catalog_url).netloc
             or parts.query
+            or parts.fragment
         ):
             # Torznab catalogs without item pages can still supply an info
             # hash. Rebuild magnets locally to avoid leaking tracker passkeys.
-            digest = info_hash(
-                attrs.get("infohash")
-                or attrs.get("magneturl")
-                or item.findtext("link", ""),
-            )
             if not digest:
                 continue
             page = options["origin"] + reverse("peers-torrent", args=(peer.pk, digest))
         date = item.findtext("pubDate")
-        yield public_result(
+        result = public_result(
             page,
             item.findtext("title"),
             page,
+            thumbnail="https://archive.org/services/img/" + archive_item[1]
+            if archive_item
+            else "",
             date=parsedate_to_datetime(date).isoformat() if date else "",
-            tags=[
-                item.findtext("category"),
-                count_label(attrs.get("seeders"), "seeder"),
-            ],
+            tags=[item.findtext("jackettindexer") or item.findtext("category")],
             size=item.findtext("size") or attrs.get("size"),
-            stats=count_label(attrs.get("files"), "file"),
+            stats="\n".join(
+                label
+                for field, unit in (
+                    ("seeders", "seeder"),
+                    ("leechers", "leecher"),
+                    ("files", "file"),
+                )
+                if (label := count_label(attrs.get(field), unit))
+            ),
         )
+        if digest:
+            result["plugin_data"] = {"magnet": magnet(address, digest)}
+        yield result

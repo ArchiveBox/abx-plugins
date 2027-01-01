@@ -50,7 +50,7 @@ def view(request, *, host, data=False, asset=None):
     storage = host.storage_domain(request)
     if request.method == "POST":
         from django.core.exceptions import ValidationError
-        from django.core.validators import validate_domain_name
+        from django.core.validators import URLValidator
         from django.http import HttpResponseRedirect
 
         limits = {}
@@ -60,12 +60,16 @@ def view(request, *, host, data=False, asset=None):
             ]
             if "*" not in domains or (storage and storage not in domains):
                 raise ValueError
+            validate = URLValidator()
             for domain in domains:
                 if not domain or domain in limits:
                     raise ValueError
                 prior = config["BANDWIDTH_PER_DOMAIN"].get(domain, {})
                 if domain not in ("*", storage) and not prior:
-                    validate_domain_name(domain)
+                    # Site grouping retains non-default ports and IPv6 brackets.
+                    if any(char in domain for char in "/@?#"):
+                        raise ValueError
+                    validate("https://" + domain)
                 # Retain transfers for destinations no longer connected.
                 limits[domain] = {k: prior[k] for k in TRANSFER_SCOPES if k in prior}
             for scope in (*SCOPES, *TRANSFER_SCOPES):

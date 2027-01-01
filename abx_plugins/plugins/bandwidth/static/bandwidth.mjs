@@ -705,7 +705,7 @@ function limitsEditor(form, field) {
       const id = name(row);
       if (observed(row)) continue;
       const domain = row.querySelector("[data-scope=domain]");
-      if (!id || names.has(id) || (domain.type === "text" && /[\s/:?#]/.test(id))) {
+      if (!id || names.has(id) || (domain.type === "text" && /[\s/@?#]/.test(id))) {
         e.preventDefault();
         unfilter();
         // Either duplicate can be corrected or removed. A persistent error

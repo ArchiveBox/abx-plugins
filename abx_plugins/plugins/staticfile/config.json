@@ -9,6 +9,14 @@
     "chrome"
   ],
   "snapshot_output_group": "html",
+  "canonical_outputs": [
+    {
+      "@type": "DataDownload",
+      "name": "stdin",
+      "position": 0,
+      "contentUrl": "stdin.txt"
+    }
+  ],
   "output_mimetypes": [
     "application/pdf",
     "application/msword",

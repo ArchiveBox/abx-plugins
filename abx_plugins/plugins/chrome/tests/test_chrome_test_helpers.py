@@ -17,6 +17,7 @@ from abx_plugins.plugins.base.testing import (
     get_hook_script,
     get_plugin_dir,
     parse_jsonl_output,
+    parse_jsonl_records,
 )
 from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
     chrome_runtime_dir,
@@ -456,18 +457,19 @@ def test_get_hook_script_returns_none_for_missing():
     assert hook is None
 
 
-def test_parse_jsonl_output_valid():
-    """Test parse_jsonl_output() parses valid JSONL."""
+def test_parse_jsonl_output_rejects_duplicate_results():
+    """A stream can cover multiple hooks, but one hook cannot finish twice."""
     jsonl_output = """{"type": "ArchiveResult", "status": "succeeded", "output": "test1"}
 {"type": "ArchiveResult", "status": "failed", "error": "test2"}
 """
 
-    # Returns first match only
-    result = parse_jsonl_output(jsonl_output)
-    assert result is not None
-    assert result["type"] == "ArchiveResult"
-    assert result["status"] == "succeeded"
-    assert result["output"] == "test1"
+    first, second = parse_jsonl_records(jsonl_output)
+    assert first["type"] == "ArchiveResult"
+    assert first["status"] == "succeeded"
+    assert first["output"] == "test1"
+    assert second["status"] == "failed"
+    with pytest.raises(AssertionError, match="ArchiveResult"):
+        parse_jsonl_output(jsonl_output)
 
 
 def test_parse_jsonl_output_with_non_json_lines():
@@ -490,14 +492,12 @@ def test_parse_jsonl_output_filters_by_type():
     """Test parse_jsonl_output() can filter by record type."""
     jsonl_output = """{"type": "LogEntry", "data": "log1"}
 {"type": "ArchiveResult", "data": "result1"}
-{"type": "ArchiveResult", "data": "result2"}
 """
 
-    # Should return first ArchiveResult, not LogEntry
     result = parse_jsonl_output(jsonl_output, record_type="ArchiveResult")
     assert result is not None
     assert result["type"] == "ArchiveResult"
-    assert result["data"] == "result1"  # First ArchiveResult
+    assert result["data"] == "result1"
 
 
 def test_parse_jsonl_output_filters_custom_type():

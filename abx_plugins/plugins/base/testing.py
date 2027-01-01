@@ -237,7 +237,7 @@ def parse_jsonl_output(
     stdout: str,
     record_type: str = "ArchiveResult",
 ) -> dict[str, Any] | None:
-    """Parse JSONL output from hook stdout and return the first matching record.
+    """Parse one hook's stdout. Use parse_jsonl_records for combined streams.
 
     Usage:
         result = parse_jsonl_output(stdout)
@@ -246,19 +246,21 @@ def parse_jsonl_output(
 
     Args:
         stdout: The stdout from a hook execution
-        record_type: The 'type' field to look for (default: 'ArchiveResult')
+        record_type: The record type to find (default: 'ArchiveResult')
 
     Returns:
         The parsed JSON dict or None if not found
     """
-    return next(
-        (
-            record
-            for record in parse_jsonl_records(stdout)
-            if record.get("type") == record_type
-        ),
-        None,
-    )
+    matches = [
+        record
+        for record in parse_jsonl_records(stdout)
+        if record.get("type") == record_type
+    ]
+    # The runner supplies a missing result. A second explicit result can hide
+    # a cleanup failure behind an earlier success.
+    if record_type == "ArchiveResult":
+        assert len(matches) <= 1, f"Multiple ArchiveResult records: {matches}"
+    return matches[0] if matches else None
 
 
 def parse_jsonl_records(stdout: str) -> list[dict[str, Any]]:

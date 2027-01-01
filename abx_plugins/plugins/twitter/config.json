@@ -6,7 +6,7 @@
     "https://*.x.com/*",
     "https://*.twitter.com/*"
   ],
-  "hooks": {"twitter": {"run": "all"}},
+  "hooks": {"twitter": {"run": "all", "inputs": ["responses/index.jsonl"]}},
   "required_plugins": [
     "dom"
   ],

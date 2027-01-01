@@ -150,3 +150,49 @@ const utils = require(process.argv[1]);
             timeout=60,
         )
         assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.usefixtures("ensure_chrome_test_prereqs")
+def test_refresh_cookies_only_updates_the_local_enabled_browser(
+    tmp_path,
+    chrome_test_url,
+):
+    from abx_plugins.plugins.chrome.app import refresh_cookies
+    from abx_plugins.plugins.chrome.tests.chrome_test_helpers import (
+        get_cookies_via_cdp,
+        port_from_cdp_url,
+    )
+
+    with chrome_session(tmp_path, test_url=chrome_test_url, navigate=False) as (
+        _,
+        _,
+        session,
+        env,
+    ):
+        directory = Path(env["CRAWL_DIR"])
+        root = tmp_path / "personas" / "Default"
+        endpoint = (session / "cdp_url.txt").read_text().strip()
+        port = port_from_cdp_url(endpoint)
+        (root / "cookies.txt").write_text(
+            "# Netscape HTTP Cookie File\nhttpbingo.org\tFALSE\t/\tTRUE\t0\tcolor\tblue\n",
+        )
+
+        def colors():
+            return [
+                cookie["value"]
+                for cookie in get_cookies_via_cdp(port, env)
+                if cookie["domain"] == "httpbingo.org" and cookie["name"] == "color"
+            ]
+
+        # A valid local marker may outlive a configuration change.
+        jar = {"COOKIES_FILE": root / "cookies.txt"}
+        for config in (
+            {"CHROME_ENABLED": False},
+            {"CHROME_CDP_URL": endpoint},
+            {"CHROME_IS_LOCAL": False},
+            {"COOKIES_FILE": ""},
+        ):
+            refresh_cookies(directory, root, env, 30, {**jar, **config})
+            assert colors() == []
+        refresh_cookies(directory, root, env, 30, jar)
+        assert colors() == ["blue"]

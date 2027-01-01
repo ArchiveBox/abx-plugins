@@ -13,7 +13,7 @@ abxpkg = "2100-01-01T00:00:00Z"
 
 [[package]]
 name = "abx-plugins"
-version = "1.14.557"
+version = "1.14.573"
 source = { editable = "." }
 dependencies = [
     { name = "abxbus" },
@@ -69,7 +69,7 @@ typecheck = [
 [package.metadata]
 requires-dist = [
     { name = "abxbus", specifier = "==2.5.117" },
-    { name = "abxpkg", specifier = "==1.13.262" },
+    { name = "abxpkg", specifier = "==1.13.263" },
     { name = "certifi", specifier = ">=2026.10.19" },
     { name = "dnspython", specifier = ">=2.6" },
     { name = "httpx", marker = "extra == 'opencode'", specifier = ">=0.28.1" },
@@ -131,7 +131,7 @@ wheels = [
 
 [[package]]
 name = "abxpkg"
-version = "1.13.262"
+version = "1.13.263"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -141,9 +141,9 @@ dependencies = [
     { name = "rich-click" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/17/2a/c31cf6e80888adb1198b84629652cb367e1872cadd3705af432ef8a4d1a3/abxpkg-1.13.262.tar.gz", hash = "sha256:553353019e5008aadcb855106272ec254154c5fe14c68a3531e3e54e96e13dd4", size = 287971, upload-time = "2026-12-30T13:46:44.775Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/94/245045fa6b8a3602d9e12dc7265c3624cce68c677d73a058eaa0ce141c92/abxpkg-1.13.263.tar.gz", hash = "sha256:7a0235d721b909ce4599a3c333cc68a6fd01640f94c259cc1974264d6a0321d9", size = 288061, upload-time = "2026-12-31T02:26:54.455Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6a/e4/1ae4b9025130286595670c7e53fc0cb46e4d8559f6390220a9a73de45362/abxpkg-1.13.262-py3-none-any.whl", hash = "sha256:ae48f2b746c28d30aedf821195135b495c9cdfb21168093ed2b4ea60bf56cfb7", size = 302100, upload-time = "2026-12-30T13:46:43.037Z" },
+    { url = "https://files.pythonhosted.org/packages/52/f6/cc36c3950359dd5980fc9015b3cadd6a86a5abefb0e25eb6b14d3a99a389/abxpkg-1.13.263-py3-none-any.whl", hash = "sha256:fc4c471a50d84e8d3ef5b0bd45161e2b61c6296daee0914f32af1fbe36cc773e", size = 302188, upload-time = "2026-12-31T02:26:52.807Z" },
 ]
 
 [[package]]

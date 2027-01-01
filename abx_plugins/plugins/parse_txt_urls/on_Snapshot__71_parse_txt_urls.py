@@ -17,6 +17,7 @@ Examples:
 """
 
 import sys
+import os
 import json
 import re
 import io
@@ -43,16 +44,17 @@ from abx_plugins.plugins.base.utils import (
     read_file_url_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.parse_rss_urls.utils import looks_like_feed
 from abx_plugins.plugins.parse_txt_urls.document_sources import (
     OFFICE_EXTENSIONS,
     iter_delimited_content,
     iter_document_content,
     iter_document_sources,
 )
-from abx_plugins.plugins.parse_jsonl_urls.bookmarks import (
-    bookmark_input_format,
+from abx_plugins.plugins.parse_jsonl_urls.utils import (
     iter_json_records,
     json_object_to_entry,
+    structured_input_format,
 )
 
 import rich_click as click
@@ -219,7 +221,10 @@ def main(
 
     urls_file = get_output_file()
     urls_found = set()
-    bookmarks = {}
+    snapshots = {}
+    limit = (
+        int(os.environ.get("CRAWL_MAX_URLS") or 0) if url.startswith("file://") else 0
+    )
     source_paths = tuple(iter_document_sources(urls_file.parent.parent))
     input_path = (
         Path(unquote(urlparse(url).path)).resolve()
@@ -272,14 +277,17 @@ def main(
             input_format = parser
             if input_format not in {"csv", "tsv"}:
                 input_format = input_path.suffix.lower().lstrip(".")
-            structured_format = bookmark_input_format(file_content)
+            structured_format = structured_input_format(file_content)
             if structured_format:
                 for record in iter_json_records(file_content):
+                    if limit and len(snapshots) >= limit:
+                        break
                     if not isinstance(record, dict) or not (
                         entry := json_object_to_entry(record)
                     ):
                         continue
-                    bookmarks[entry["url"]] = entry
+                    entry["format"] = structured_format
+                    snapshots[entry["url"]] = entry
                     if (
                         structured_format == "json"
                         and parser in {"auto", "txt"}
@@ -292,14 +300,18 @@ def main(
                         )
                     ):
                         # Pasted loose URL records still support wrapper links.
-                        # Scan only the URL field, never bookmark metadata.
+                        # Scan only the URL field, never Snapshot metadata.
                         extract_urls_from_reader(
                             io.StringIO(entry["url"]),
                             source_url=url,
                             urls_found=urls_found,
                         )
-            if structured_format == "csv" or bookmarks:
-                urls_found.update(bookmarks)
+            if structured_format == "csv" or snapshots:
+                urls_found.update(snapshots)
+                readers = []
+            elif looks_like_feed(file_content):
+                # Reader links, private feed URLs and article content are
+                # part of the feed, not a pasted list of URLs.
                 readers = []
             elif input_format in {"csv", "tsv"}:
                 extract_urls_from_document(
@@ -351,18 +363,20 @@ def main(
     # Emit Snapshot records to stdout (JSONL)
     records = []
     for found_url in sorted(urls_found):
+        if limit and len(records) >= limit:
+            break
         record = {
             "type": "Snapshot",
             "url": found_url,
             "plugin": PLUGIN_NAME,
             "depth": depth + 1,
         }
-        if found_url in bookmarks:
+        if found_url in snapshots:
             record.update(
                 {
                     key: value
-                    for key, value in bookmarks[found_url].items()
-                    if key in {"title", "tags", "bookmarked_at"}
+                    for key, value in snapshots[found_url].items()
+                    if key in {"title", "tags", "bookmarked_at", "format"}
                 },
             )
         records.append(record)

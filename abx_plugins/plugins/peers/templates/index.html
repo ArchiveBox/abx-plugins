@@ -101,11 +101,11 @@
       <option value="">Custom tracker or Torznab feed</option>
     </select></label>
     <p id="catalogHint"><a id="catalogSite" target="_blank" rel="noreferrer"></a> · Search by title, magnet link or info hash.</p>
-    <label class="field">Tracker announce URL<input type="url" id="trackerUrl" placeholder="http://bt1.archive.org:6969/announce" required></label>
+    <label class="field">Tracker announce URL<input type="url" id="trackerUrl" placeholder="udp://tracker.opentrackr.org:1337/announce" required></label>
     <div id="customCatalog" hidden>
       <label class="field">Torznab feed URL (optional)<input type="url" id="catalogUrl" placeholder="https://"></label>
       <label class="field">Torznab API key (optional)<input type="password" id="catalogKey" autocomplete="off"></label>
-      <p>Use the announce URL from a torrent’s tracker list. For title search, choose <b>Copy Torznab Feed</b> in <a href="https://github.com/Jackett/Jackett" target="_blank" rel="noreferrer">Jackett</a> and paste the HTTPS feed URL and API key separately.</p>
+      <p>Use the announce URL from a torrent’s tracker list. For title search, choose <b>Copy Torznab Feed</b> in <a href="https://github.com/Jackett/Jackett" target="_blank" rel="noreferrer">Jackett</a> and paste the feed URL and API key separately. Use HTTPS or run both servers on localhost.</p>
     </div>
   </div>
 </template>

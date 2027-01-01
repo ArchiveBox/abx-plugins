@@ -202,6 +202,48 @@ class TestParseRssUrls:
         assert "https://atom.example.com/entry/1" in urls
         assert "https://atom.example.com/entry/2" in urls
 
+    def test_wallabag_atom(self, tmp_path):
+        # Wallabag 2.6.19 emits both the original article and its reader page.
+        source = tmp_path / "feed.atom"
+        source.write_text("""<feed xmlns="http://www.w3.org/2005/Atom">
+<generator uri="https://wallabag.org" version="2.6.19">wallabag</generator>
+<entry>
+<title><![CDATA[End-to-End Encryption is not the End of the Story]]></title>
+<link href="https://media.ccc.de/v/40c3-2718-end-to-end-encryption-is-not-the-end-of-the-story-security-and-privacy-issues-in-signal-whatsapp-co"/>
+<link rel="alternate" type="text/html"
+      href="http://127.0.0.1:18756/view/2"/>
+<link rel="via"
+      href="https://media.ccc.de/v/40c3-2718-end-to-end-encryption-is-not-the-end-of-the-story-security-and-privacy-issues-in-signal-whatsapp-co"/>
+<id>wallabag:127.0.0.1:18756:wallabag:entry:2</id>
+<updated>2026-12-31T23:20:32+00:00</updated>
+<published>2026-12-31T23:20:19+00:00</published>
+            <category term="t:security-privacy" label="security &amp; privacy" />
+</entry>
+</feed>""")
+        result = run_parse_rss_urls(
+            [str(SCRIPT_PATH), "--url", source.as_uri()],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        records = [
+            json.loads(line)
+            for line in result.stdout.splitlines()
+            if line.startswith("{")
+        ]
+        [item] = [record for record in records if record["type"] == "Snapshot"]
+        assert (
+            item["url"]
+            == "https://media.ccc.de/v/40c3-2718-end-to-end-encryption-is-not-the-end-of-the-story-security-and-privacy-issues-in-signal-whatsapp-co"
+        )
+        assert item["title"] == "End-to-End Encryption is not the End of the Story"
+        assert item["bookmarked_at"] == "2026-12-31T23:20:19+00:00"
+        assert item["tags"] == "security & privacy"
+        assert [row["name"] for row in records if row["type"] == "Tag"] == [
+            "security & privacy",
+        ]
+
     def test_noresults_when_no_entries(self, tmp_path):
         """Test that script succeeds without output when feed has no entries."""
         input_file = tmp_path / "empty.rss"

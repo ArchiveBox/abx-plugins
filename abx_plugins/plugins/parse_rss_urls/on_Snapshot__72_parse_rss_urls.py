@@ -18,12 +18,10 @@ Examples:
 import sys
 import json
 import os
-import re
 from importlib import import_module
 from pathlib import Path
-from datetime import datetime, timezone
+from io import BytesIO
 from html import unescape
-from calendar import timegm
 from urllib.parse import urljoin
 from typing import Any
 
@@ -35,6 +33,7 @@ from abx_plugins.plugins.base.utils import (
     load_config,
     write_text_atomic,
 )
+from abx_plugins.plugins.parse_rss_urls.utils import entry_metadata, looks_like_feed
 from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 
 import rich_click as click
@@ -128,31 +127,32 @@ def main(
         emit_result("failed", f"Failed to fetch {url}: {e}")
         sys.exit(1)
 
+    # Plain text and article exports can contain HTML or XML fragments.
+    # Only a feed should reach feedparser, even for a local input file.
+    if not looks_like_feed(content):
+        emit_result(*persist_records([]))
+        return
+
     try:
         reject_xml_file_loading_features(content)
     except ValueError as error:
-        # Many ordinary pages declare an HTML doctype. Only distinguish
-        # feeds here, after rejection, so no rejected input reaches feedparser.
-        # A feed may start with a BOM, processing instructions or a DTD.
-        if url.startswith(("http://", "https://")) and not re.search(
-            r"<(?:[\w.-]+:)?(?:rss|feed|rdf)(?=[\s/>])",
-            content,
-            re.IGNORECASE,
-        ):
-            status, output_str = persist_records([])
-            emit_result(status, output_str)
-            sys.exit(0)
         emit_result("failed", str(error))
         sys.exit(1)
 
-    # Parse the feed
-    feed = feedparser.parse(content)
+    # A string or bytes argument makes feedparser try a URL or local path
+    # before parsing. This input is already the downloaded document (#1000).
+    feed = feedparser.parse(BytesIO(content.encode("utf-8")))
 
     urls_found = []
     all_tags = set()
 
+    limit = (
+        int(os.environ.get("CRAWL_MAX_URLS") or 0) if url.startswith("file://") else 0
+    )
     for item in feed.entries:
-        item_url = item["link"] if "link" in item else None
+        if limit and len(urls_found) >= limit:
+            break
+        item_url, bookmarked_at, tags = entry_metadata(item, feed.feed)
         if not item_url:
             continue
         item_url = sanitize_extracted_url(urljoin(url, item_url))
@@ -161,34 +161,9 @@ def main(
 
         title = item["title"] if "title" in item else None
 
-        # Get bookmarked_at (published/updated date as ISO 8601)
-        bookmarked_at = None
-        if "published_parsed" in item and item.published_parsed:
-            bookmarked_at = datetime.fromtimestamp(
-                timegm(item.published_parsed),
-                tz=timezone.utc,
-            ).isoformat()
-        elif "updated_parsed" in item and item.updated_parsed:
-            bookmarked_at = datetime.fromtimestamp(
-                timegm(item.updated_parsed),
-                tz=timezone.utc,
-            ).isoformat()
-
-        # Get tags
-        tags = ""
-        if "tags" in item and item.tags:
-            try:
-                tags = ",".join(tag["term"] for tag in item.tags if "term" in tag)
-                # Collect unique tags
-                for tag in tags.split(","):
-                    tag = tag.strip()
-                    if tag:
-                        all_tags.add(tag)
-            except (AttributeError, TypeError):
-                pass
-
         entry = {
             "type": "Snapshot",
+            "format": "atom" if feed.version.startswith("atom") else "rss",
             "url": item_url,
             "plugin": PLUGIN_NAME,
             "depth": depth + 1,
@@ -198,7 +173,8 @@ def main(
         if bookmarked_at:
             entry["bookmarked_at"] = bookmarked_at
         if tags:
-            entry["tags"] = tags
+            entry["tags"] = ",".join(tags)
+            all_tags.update(tags)
         urls_found.append(entry)
 
     # Emit Tag records first (to stdout as JSONL)

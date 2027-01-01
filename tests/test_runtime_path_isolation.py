@@ -227,6 +227,30 @@ def test_plugin_config_values_reach_plugins_resolved_before_their_source() -> No
     [
         ("figma", {}, {"TIMEOUT": 60, "FIGMA_TIMEOUT": 120}),
         ("title", {}, {"TIMEOUT": 60, "TITLE_TIMEOUT": 30}),
+        ("chrome", {}, {"CHROME_SANDBOX": True}),
+        *[
+            ("chrome", {"IN_DOCKER": value}, {"CHROME_SANDBOX": sandbox})
+            for sandbox, values in (
+                (False, ("1", "true", "YES", "on")),
+                (True, ("0", "false", "NO", "off")),
+            )
+            for value in values
+        ],
+        (
+            "title",
+            {"IN_DOCKER": "true", "CHROME_SANDBOX": "true"},
+            {"CHROME_SANDBOX": True},
+        ),
+        (
+            "chrome",
+            {"IN_DOCKER": "false", "CHROME_SANDBOX": "false"},
+            {"CHROME_SANDBOX": False},
+        ),
+        (
+            "wget",
+            {"COOKIES_FILE": "cookies.txt"},
+            {"COOKIES_FILE": "cookies.txt", "WGET_COOKIES_FILE": "cookies.txt"},
+        ),
         ("figma", {"TIMEOUT": "90"}, {"TIMEOUT": 90, "FIGMA_TIMEOUT": 90}),
         ("figma", {"FIGMA_TIMEOUT": "45"}, {"TIMEOUT": 60, "FIGMA_TIMEOUT": 45}),
         (
@@ -250,7 +274,7 @@ def test_js_config_fallbacks_match_python_explicit_override_contract(
     tmp_path: Path,
     plugin: str,
     overrides: dict[str, str],
-    expected: dict[str, int],
+    expected: dict[str, int | str],
 ) -> None:
     config_path = CHROME_CONFIG.parent.parent / plugin / "config.json"
     node = install_required_binary_from_config(
@@ -263,7 +287,13 @@ def test_js_config_fallbacks_match_python_explicit_override_contract(
         key: value
         for key, value in os.environ.items()
         if key
-        not in {"TIMEOUT", "CHROME_TIMEOUT", "CHROME_PAGELOAD_TIMEOUT", *expected}
+        not in {
+            "TIMEOUT",
+            "CHROME_TIMEOUT",
+            "CHROME_PAGELOAD_TIMEOUT",
+            "IN_DOCKER",
+            *expected,
+        }
     }
     env.update(overrides)
     result = subprocess.run(

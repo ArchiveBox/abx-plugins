@@ -61,12 +61,20 @@ async function connect(page, type) {
   await page.click('#peer-' + type)
 }
 
+async function waitForCollection(page, selector) {
+  // A rejected catalog request leaves the dialog open. Surface its actual
+  // error immediately instead of timing out waiting for a missing option.
+  await page.waitForSelector(selector + ', #requestError:not(:empty)')
+  const error = await page.$eval('#requestError', el => el.textContent)
+  if (error) throw Error(error)
+}
+
 async function selectWikipedia(page, url) {
   await connect(page, 'kiwix')
   await page.type('#kiwixUrl', url)
   await page.type('#kiwixQuery', 'Wikipedia')
   await page.click('#modal [data-action=next]')
-  await page.waitForSelector('#kiwixBook option:checked[value^="wikipedia_en_climate-change_mini_"]')
+  await waitForCollection(page, '#kiwixBook option:checked[value^="wikipedia_en_climate-change_mini_"]')
   return page.$eval('#kiwixBook', select => select.value)
 }
 
@@ -136,7 +144,12 @@ async function search(page, adapter, name, query, configure, links, minimum = 2)
       page.waitForResponse(res => new URL(res.url()).pathname.endsWith('/search-stream/')),
       page.keyboard.press('Enter'),
     ])
-    await response.buffer()
+    const stream = await response.text()
+    // Once the final batch has arrived, an empty result is definitive.
+    // Only wait for the browser to render rows actually in the response.
+    const failure = stream.match(/^error (.+)$/m)
+    if (failure) throw Error(name + ': ' + failure[1])
+    if (!stream.includes('data-external-server')) throw Error('No search results from ' + name)
     // Both compact and wide layouts have a hidden copy of the peer link.
     // Require the visible article titles from the intended collection.
     const rows = 'tr[data-external-server="' + name + '"]'
@@ -218,7 +231,7 @@ function collection(page, term, book, query, path) {
     await peers.type('#kiwixUrl', 'https://iiab.live/kiwix')
     await peers.type('#kiwixQuery', term)
     await peers.click('#modal [data-action=next]')
-    await peers.waitForSelector('#kiwixBook option[value="' + book + '"]')
+    await waitForCollection(peers, '#kiwixBook option[value="' + book + '"]')
     await peers.select('#kiwixBook', book)
     return book
   }, ['/kiwix/content/' + book + path])

@@ -110,6 +110,7 @@ def stream_external_snapshots(
     results = SimpleQueue()
 
     def run(peer):
+        succeeded = False
         try:
             # Each provider yields the host's existing external row shape. A
             # slow title lookup must never delay another provider's first row.
@@ -136,6 +137,7 @@ def stream_external_snapshots(
                     break
                 item["metadata"]["source_type"] = source_type
                 results.put(dict(item, external_server=peer.name))
+            succeeded = True
         except Exception as exc:
             # Provider exceptions can include a query or an authenticated URL.
             logging.getLogger(__name__).warning(
@@ -144,21 +146,27 @@ def stream_external_snapshots(
                 type(exc).__name__,
             )
         finally:
-            results.put(None)
+            results.put(succeeded)
             connections.close_all()
 
     pool = ThreadPoolExecutor(max_workers=8)
     try:
         jobs = [pool.submit(run, peer) for peer in peers]
         remaining = len(jobs)
+        failed = False
         while remaining and not stop_event.is_set():
             try:
                 item = results.get(timeout=0.2)
             except Empty:
                 continue
-            if item is None:
+            if isinstance(item, bool):
                 remaining -= 1
+                failed |= not item
             else:
                 yield item
+        # An empty search is conclusive only if every selected peer replied.
+        # Never forward the exception itself, which may contain credentials.
+        if failed and not stop_event.is_set():
+            raise ConnectionError("Peer search incomplete.")
     finally:
         pool.shutdown(wait=False, cancel_futures=True)

@@ -43,8 +43,7 @@ console.error(`[mobilesize] configuration loaded (${Date.now() - startedAt}ms)`)
 
 async function main() {
   if (!getEnvBool("MOBILESIZE_ENABLED", true)) {
-    emitArchiveResultRecord("skipped", "MOBILESIZE_ENABLED=False");
-    return;
+    return {status: "skipped", output: "MOBILESIZE_ENABLED=False"};
   }
   const {url} = parseArgs();
   if (!url) throw new Error("Usage: on_Snapshot__60_mobilesize.js --url=<url>");
@@ -54,8 +53,7 @@ async function main() {
   // into an empty plugin directory on either success or skip paths.
   if (hasStaticFileOutput(path.join(snapDir, "staticfile")) ||
       isNonHtmlDocument(path.join(chromeSessionDir, "navigation.json"))) {
-    emitArchiveResultRecord("noresults", "Browser document is not HTML or staticfile already handled");
-    return;
+    return {status: "noresults", output: "Browser document is not HTML or staticfile already handled"};
   }
   let width = getEnvInt("MOBILESIZE_WIDTH", 390);
   const height = getEnvInt("MOBILESIZE_HEIGHT", 844);
@@ -103,8 +101,7 @@ async function main() {
     // Never widen an already narrow tab, but still visit height breakpoints.
     width = Math.min(width, original.width);
     if (original.width === width && original.height === height) {
-      emitArchiveResultRecord("noresults", "Viewport already has the requested dimensions");
-      return;
+      return {status: "noresults", output: "Viewport already has the requested dimensions"};
     }
     // Focus must have its own session: explicit Target.detachFromTarget after
     // setting device metrics can reset dimensions on Linux, including a prior
@@ -151,10 +148,11 @@ async function main() {
     await browser.disconnect();
     console.error(`[mobilesize] disconnected (${Date.now() - startedAt}ms)`);
   }
-  emitArchiveResultRecord("succeeded", `resized to ${width}x${height}, restored desktop viewport`);
+  return {status: "succeeded", output: `resized to ${width}x${height}, restored desktop viewport`};
 }
 
-main().catch(error => {
+// A failed disconnect must replace the pending result, never emit a second one.
+main().then(({status, output}) => emitArchiveResultRecord(status, output)).catch(error => {
   console.error(`ERROR: ${error.name}: ${error.message}`);
   emitArchiveResultRecord("failed", error.message);
   process.exitCode = 1;

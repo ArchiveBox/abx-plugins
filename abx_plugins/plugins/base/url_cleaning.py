@@ -61,7 +61,7 @@ def sanitize_extracted_url(url: str) -> str:
         return cleaned
 
     # Subscription schemes identify calendar feeds, not browser protocols.
-    # Normalize before Chrome or other capture hooks receive the URL.
+    # Normalize before capture hooks receive the URL.
     cleaned = re.sub(r"^webcals?://", "https://", cleaned, flags=re.IGNORECASE)
 
     # Decode after matching boundaries: &#39; inside a single-quoted HTML

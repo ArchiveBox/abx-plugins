@@ -537,6 +537,19 @@ class TestSqliteSearchWithRealData:
         results = search("archivebox")
         assert "snap-001" in results
 
+    def test_search_command_reports_locked_index(self):
+        command = [str(SEARCH_SCRIPT), "search", "--query=archivebox"]
+        with closing(sqlite3.connect(self.db_path)) as writer:
+            writer.execute("BEGIN EXCLUSIVE")
+            locked = subprocess.run(command, text=True, capture_output=True, timeout=30)
+        assert locked.returncode == 1, locked.stderr
+        assert locked.stdout == ""
+        assert "database is locked" in locked.stderr
+
+        result = subprocess.run(command, text=True, capture_output=True, timeout=30)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines() == ["snap-001"]
+
     def test_search_programming(self):
         """Search for 'programming' should find Python and JS docs."""
         results = search("programming")

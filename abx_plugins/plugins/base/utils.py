@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import base64
 import errno
-import hashlib
 import html
 import json
 import mmap
@@ -26,6 +25,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import threading
 import time
 from types import GenericAlias
 from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
@@ -353,6 +353,18 @@ class _ResolvedConfigView(Mapping[str, Any]):
 _NOT_FOUND = object()
 
 
+def resolve_config_default(
+    prop: Mapping[str, Any],
+    environ: Mapping[str, str] | None = None,
+) -> Any:
+    """Use the first true environment flag's default without treating it as an override."""
+    env = os.environ if environ is None else environ
+    for flag, value in prop.get("x-default-if", {}).items():
+        if str(env.get(flag, "")).strip().lower() in {"1", "true", "yes", "on"}:
+            return value
+    return prop["default"]
+
+
 def _resolve_schema_payload(
     properties: dict[str, Any],
     *,
@@ -375,6 +387,9 @@ def _resolve_schema_payload(
     # up and coerce it (often a json.loads) once instead of on every pass.
     inputs: list[tuple[str, Any, Any, Any]] = []
     for key, prop in properties.items():
+        # The merged schema is cached across calls with different environments.
+        if "x-default-if" in prop:
+            prop = {**prop, "default": resolve_config_default(prop, environ)}
         alias_values = prop["x-aliases"] if "x-aliases" in prop else []
         raw_value, found, persisted = _lookup_raw_value(
             [key, *(str(alias) for alias in alias_values)],
@@ -795,7 +810,7 @@ def _hydrate_config_payload(
             continue
         try:
             # Provider validation compares the caller's environment. Injecting
-            # schema defaults like GIT_BINARY=git invalidates a prepared request.
+            # schema defaults here invalidates a prepared request.
             resolved = dict(env)
             resolved.update(
                 {
@@ -1233,103 +1248,19 @@ def load_required_binary_from_config(
     )
 
 
-_AUTOMATIC_USER_AGENTS = {
-    "",
-    "Mozilla/5.0 (compatible; ArchiveBox/1.0)",
-    "Mozilla/5.0 (compatible; abx-dl/1.0; +https://github.com/ArchiveBox/abx-dl)",
-}
+@lru_cache(maxsize=1)
+def _user_agent_command() -> tuple[Path, dict[str, Any]] | None:
+    for directory in sorted(PLUGINS_DIR.iterdir()):
+        command = directory / "commands/resolve-user-agent.py"
+        if command.is_file() and os.access(command, os.X_OK):
+            return command, _schema_properties(_load_schema(directory / "config.json"))
+    return None
 
 
-def _is_automatic_user_agent(value: str) -> bool:
-    return value in _AUTOMATIC_USER_AGENTS or bool(
-        re.fullmatch(
-            re.escape(
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 ArchiveBox/",
-            )
-            + r"[0-9A-Za-z.+-]+"
-            + re.escape(" (+https://github.com/ArchiveBox/ArchiveBox/)"),
-            value,
-        ),
-    )
-
-
-def _user_agent_metadata_paths(
-    config: Mapping[str, Any],
-    *,
-    user_config: Mapping[str, str] | None,
-    environ: Mapping[str, str],
-) -> Iterator[Path]:
-    for key in ("SNAP_DIR", "CRAWL_DIR"):
-        if config.get(key):
-            yield Path(str(config[key])).expanduser() / "chrome" / "browser.json"
-    candidate = (
-        environ.get("CHROME_BINARY")
-        or (user_config or {}).get(
-            "CHROME_BINARY",
-        )
-        or config.get("CHROME_BINARY")
-    )
-    if not candidate or not Path(str(candidate)).is_absolute():
-        return
-    keys = (
-        "CHROME_BINARY",
-        "CHROME_CDP_URL",
-        "CHROME_IS_LOCAL",
-        "CHROME_HEADLESS",
-        "CHROME_ARGS",
-        "CHROME_ARGS_EXTRA",
-    )
-    schema = _schema_properties(_load_schema(PLUGINS_DIR / "chrome/config.json"))
-    chrome = _resolve_schema_payload(
-        {key: schema[key] for key in keys},
-        resolved_config=config,
-        user_config=user_config,
-        environ=environ,
-    )
-    # Environment booleans are still strings here, before Pydantic validation.
-    # Match JS parsing (both of these Chrome settings default to true).
-    false_values = {"false", "0", "no", "off"}
-    binary_path = Path(chrome["CHROME_BINARY"])
-    if (
-        not binary_path.is_absolute()
-        or chrome["CHROME_CDP_URL"].strip()
-        or str(chrome["CHROME_IS_LOCAL"]).strip().lower() in false_values
-    ):
-        return
-    try:
-        binary = binary_path.resolve(strict=True)
-    except (OSError, ValueError, RuntimeError):
-        return
-    # Match base/utils.js's ordered, compact UTF-8 JSON before hashing.
-    identity = [
-        str(binary),
-        str(chrome["CHROME_HEADLESS"]).strip().lower() not in false_values,
-        chrome["CHROME_ARGS"],
-        chrome["CHROME_ARGS_EXTRA"],
-    ]
-    key = hashlib.sha256(
-        json.dumps(identity, ensure_ascii=False, separators=(",", ":")).encode(),
-    ).hexdigest()
-    # Match chromeRuntimeRoot in utils.js. Never trust another user's cache
-    # or a symlink under a shared system temp directory.
-    uid = os.getuid() if hasattr(os, "getuid") else "user"
-    # The hook's HOME and TMPDIR can differ from the orchestrator's.
-    tmp = str(
-        config.get("TMP_DIR")
-        or environ.get("TMPDIR")
-        or environ.get("TMP")
-        or environ.get("TEMP")
-        or tempfile.gettempdir(),
-    )
-    if tmp == "~" or tmp.startswith("~/"):
-        tmp = str(Path(environ.get("HOME") or Path.home()) / tmp[2:])
-    root = Path(tmp) / f"abx-chrome-{uid}"
-    try:
-        if root.is_symlink() or (uid != "user" and root.stat().st_uid != uid):
-            return
-    except OSError:
-        return
-    yield root / f"chrome-user-agent-{key}.json"
+# Hosts interleave snapshots and hooks with different overrides. A single
+# entry would force another command on nearly every switch between them.
+_user_agent_cache: dict[str, dict[str, Any]] = {}
+_user_agent_cache_lock = threading.Lock()
 
 
 def resolve_user_agent(
@@ -1338,46 +1269,9 @@ def resolve_user_agent(
     user_config: Mapping[str, str] | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> str:
-    """Resolve HTTP identity from saved Chrome state, without launching it.
-
-    Snapshot/crawl metadata retains the active persona identity; the shared cache
-    contains only the matching local launch's native identity. A browserless
-    install stays supported.
-    """
-    configured = str(config.get("USER_AGENT") or "")
-    automatic = _is_automatic_user_agent(configured)
-    if not automatic and not re.search(r"(?:Headless)?Chrome/", configured):
-        return configured
-    for path in _user_agent_metadata_paths(
-        config,
-        user_config=user_config,
-        environ=config if environ is None else environ,
-    ):
-        try:
-            metadata = json.loads(path.read_text())
-            if not isinstance(metadata, dict):
-                continue
-            identity = metadata.get("userAgentOverride", metadata)
-            value = identity.get("userAgent") if isinstance(identity, dict) else None
-            if (
-                isinstance(value, str)
-                and value.strip()
-                and not any(char in value for char in "\r\n")
-            ):
-                if automatic:
-                    return value
-                version = re.search(r"(?:Headless)?Chrome/(\d+)\.", value)
-                if version:
-                    # Match Chrome's reduced-version emulation, retaining the
-                    # configured persona's platform and custom product tokens.
-                    return re.sub(
-                        r"(Chrome|HeadlessChrome)/(?:\{)?\d+\.\d+\.\d+(?:\.\d+)?(?:\})?",
-                        rf"\g<1>/{version[1]}.0.0.0",
-                        configured,
-                    )
-        except (OSError, ValueError):
-            continue
-    return "" if automatic else configured
+    payload = dict(config)
+    _hydrate_user_agent(payload, {}, user_config=user_config, environ=environ)
+    return str(payload.get("USER_AGENT") or "")
 
 
 def _hydrate_user_agent(
@@ -1386,19 +1280,85 @@ def _hydrate_user_agent(
     *,
     user_config: Mapping[str, str] | None,
     environ: Mapping[str, str] | None,
+    global_config: Mapping[str, Any] | None = None,
 ) -> None:
-    original = payload.get("USER_AGENT", "")
-    payload["USER_AGENT"] = resolve_user_agent(
-        payload,
+    import subprocess
+
+    # Empty per-hook overrides inherit the shared value even without a reader.
+    fallbacks = {}
+    for key, prop in properties.items():
+        if prop.get("x-fallback") == "USER_AGENT":
+            payload[key] = payload.get(key) or payload["USER_AGENT"]
+            fallbacks[key] = payload[key]
+    provider = _user_agent_command()
+    if not provider:
+        return
+    command, schema = provider
+    name = command.parent.parent.name
+    env = payload if environ is None else environ
+    flag = f"{name.upper()}_ENABLED"
+    enabled = _resolve_schema_payload(
+        {flag: schema[flag]},
+        resolved_config=global_config or payload,
         user_config=user_config,
-        environ=os.environ if environ is None else environ,
+        environ=env,
+    )[flag]
+    if str(enabled).lower() in {"false", "0", "no", "off"}:
+        return
+    binary = f"{name.upper()}_BINARY"
+    executable = (
+        env.get(binary) or (user_config or {}).get(binary) or payload.get(binary)
     )
-    for name, prop in properties.items():
-        if prop.get("x-fallback") == "USER_AGENT" and (
-            payload.get(name, "") == original
-            or _is_automatic_user_agent(payload.get(name, ""))
-        ):
-            payload[name] = payload["USER_AGENT"]
+    if not Path(str(executable or "")).is_absolute() and not any(
+        payload.get(key) and (Path(payload[key]).expanduser() / name).is_dir()
+        for key in ("SNAP_DIR", "CRAWL_DIR")
+    ):
+        return
+    keys = set(schema) | {
+        "SNAP_DIR",
+        "CRAWL_DIR",
+        "TMP_DIR",
+        "USER_AGENT",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "HOME",
+    }
+    for prop in schema.values():
+        keys.update(prop.get("x-aliases", ()))
+    request = json.dumps(
+        {
+            "config": {k: payload[k] for k in keys if k in payload},
+            "user_config": {k: v for k, v in (user_config or {}).items() if k in keys},
+            "environ": {k: env[k] for k in keys if k in env},
+            "fallbacks": fallbacks,
+        },
+        default=str,
+    )
+    with _user_agent_cache_lock:
+        cached = _user_agent_cache.get(request)
+    if cached:
+        try:
+            if str(Path(cached["source"]).stat().st_mtime_ns) == cached["mtime"]:
+                payload.update(cached["values"])
+                return
+        except OSError:
+            pass
+    result = json.loads(
+        subprocess.check_output(
+            [sys.executable, str(command)],
+            input=request,
+            text=True,
+        ),
+    )
+    # Only primary inputs have a freshness check. Missing and fallback
+    # results must be resolved again when the next hook runs.
+    if "source" in result:
+        with _user_agent_cache_lock:
+            _user_agent_cache[request] = result
+            if len(_user_agent_cache) > 32:
+                _user_agent_cache.pop(next(iter(_user_agent_cache)))
+    payload.update(result["values"])
 
 
 def load_config(
@@ -1440,8 +1400,9 @@ def load_config(
         _hydrate_user_agent(
             payload,
             properties,
+            global_config=global_config,
             user_config=user_config,
-            environ=environ,
+            environ=os.environ if environ is None else environ,
         )
     model = build_config_model(title, properties)
     return model.model_validate(payload)

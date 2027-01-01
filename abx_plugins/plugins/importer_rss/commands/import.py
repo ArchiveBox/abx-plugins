@@ -6,9 +6,11 @@
 
 import re
 from html import unescape
+from io import BytesIO
 from urllib.parse import parse_qs, urljoin, urlsplit
 
 import feedparser
+from abx_plugins.plugins.parse_rss_urls.utils import entry_metadata
 from abx_plugins.plugins.base.importers import emit_collection, fetch, item_id, run
 
 
@@ -61,7 +63,8 @@ def main(request):
 
 
 def import_feed(request, content, source_url):
-    feed = feedparser.parse(content)
+    # feedparser also accepts filesystem paths. Pass the response as a stream.
+    feed = feedparser.parse(BytesIO(content))
     if not feed.version:
         raise ValueError(
             "The response is not an RSS or Atom feed. Check the feed URL and access.",
@@ -75,9 +78,10 @@ def import_feed(request, content, source_url):
     )
     records = []
     for entry in feed.entries:
-        url = urljoin(source_url, entry.get("link", ""))
+        link, bookmarked_at, tags = entry_metadata(entry, feed.feed)
+        url = urljoin(source_url, link)
         parsed = urlsplit(url)
-        if not entry.get("link") or parsed.scheme not in {"http", "https"}:
+        if not link or parsed.scheme not in {"http", "https"}:
             continue
         if (
             google_alerts
@@ -90,14 +94,6 @@ def import_feed(request, content, source_url):
             url = _google_alerts_publisher(parsed)
             if url is None:
                 continue
-        tags = list(
-            dict.fromkeys(
-                tag
-                for category in entry.get("tags", [])
-                if isinstance(category.get("term"), str)
-                and (tag := unescape(category["term"]).strip())
-            ),
-        )
         records.append(
             {
                 "id": item_id(entry.get("id") or url),
@@ -107,6 +103,7 @@ def import_feed(request, content, source_url):
                     "feed_title": feed.feed.get("title", ""),
                     "published": entry.get("published", ""),
                     "relationship": "feed entry",
+                    **({"bookmarked_at": bookmarked_at} if bookmarked_at else {}),
                     **({"tags": tags} if tags else {}),
                 },
             },

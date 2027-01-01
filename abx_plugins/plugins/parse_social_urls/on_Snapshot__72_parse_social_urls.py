@@ -42,6 +42,7 @@ from abx_plugins.plugins.base.utils import (
     read_file_url_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.parse_txt_urls.document_sources import is_structured_input
 from abx_plugins.plugins.staticfile.utils import iter_staticfile_text_inputs
 
 import rich_click as click
@@ -378,6 +379,8 @@ def extract_urls_from_reader(
     # Reuse the first bounded read for the document base. A live response
     # can be arbitrarily large and cannot be rewound after inspecting its head.
     chunk = reader.read(READ_CHUNK_SIZE)
+    if is_structured_input(chunk):
+        return
     base_url = resolve_base_url(base_href or find_base_href(chunk[:65536]), root_url)
     parser = HrefParser(root_url=root_url, base_url=base_url, urls_found=urls_found)
     while chunk:

@@ -164,9 +164,16 @@ def search_content_ids(
                 if checkpoint():
                     return
                 yield row[0]
-    except sqlite3.OperationalError:
-        # SQLite also raises this after the progress handler interrupts a read.
-        pass
+    except sqlite3.OperationalError as error:
+        # A locked index cannot establish an empty result. SQLite keeps the
+        # primary code in the low byte even for extended lock errors.
+        code = error.sqlite_errorcode & 0xFF
+        if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            if checkpoint():
+                return
+            # In-process search callers handle provider failures without
+            # importing the provider's database driver.
+            raise RuntimeError(f"SQLite content search: {error}") from error
     checkpoint()
 
 

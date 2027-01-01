@@ -89,12 +89,18 @@
       "type": "integer",
       "default": 536870912,
       "minimum": 0,
-      "description": "Best-effort host RAM reserve in bytes; stop owned hook trees using at least 256 MiB RSS when available host RAM falls below this threshold, including uncapped Chrome; 0 disables this reserve"
+      "description": "Best-effort host RAM reserve in bytes; stop owned hook trees using at least 256 MiB RSS when available host RAM falls below this threshold; 0 disables this reserve"
+    },
+    "COOKIES_FILE": {
+      "type": "string",
+      "default": "",
+      "x-scope": "crawl_execution",
+      "description": "Path to a Netscape cookies.txt file for browser navigation and authenticated downloads"
     },
     "USER_AGENT": {
       "type": "string",
       "default": "",
-      "description": "HTTP and browser user agent override; empty uses the saved Chrome identity automatically"
+      "description": "HTTP and browser user agent override. Leave empty to use the saved browser identity."
     },
     "PATH": {
       "type": "string",

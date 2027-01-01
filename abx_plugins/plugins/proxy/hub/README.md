@@ -23,7 +23,7 @@ does not specify a stricter cache policy.
 flowchart LR
     A["ArchiveBox<br/>network_mode: service:wireguard"] --> W["WireGuard sidecar"]
     W -->|Encrypted UDP 5787| H["Proxy plugin<br/>archivebox-proxy --wireguard"]
-    H -->|HTTPS + shared cache| S["Upstream websites"]
+    H -->|HTTPS + WireGuard cache| S["Upstream websites"]
 ```
 
 ### 1. Start the hub

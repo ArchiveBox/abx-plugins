@@ -7,6 +7,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from abx_plugins.plugins.base.utils import walk_output_dir
+from abx_plugins.plugins.parse_jsonl_urls.utils import structured_input_format
+from abx_plugins.plugins.parse_rss_urls.utils import looks_like_feed
 
 TEXT_EXTENSIONS = {".txt", ".md", ".markdown", ".csv", ".tsv"}
 OFFICE_EXTENSIONS = {
@@ -30,6 +32,12 @@ T = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
 XLINK = "{http://www.w3.org/1999/xlink}href"
 HYPERLINK = re.compile(r'\bHYPERLINK\s*\(\s*"((?:[^"]|"")*)"', re.IGNORECASE)
 WORD_HYPERLINK = re.compile(r'\bHYPERLINK\s+"([^"]+)"', re.IGNORECASE)
+
+
+def is_structured_input(content: str) -> bool:
+    # Articles in feeds and exports can contain entire HTML pages. Their
+    # embedded links do not describe the document being imported.
+    return bool(structured_input_format(content) or looks_like_feed(content))
 
 
 def skip_directory(name: str) -> bool:
