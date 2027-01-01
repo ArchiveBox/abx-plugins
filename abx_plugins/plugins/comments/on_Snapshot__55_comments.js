@@ -135,8 +135,10 @@ async function extract(page, url, entries, seo) {
     giscus: !!document.querySelector(
       'script[src^="https://giscus.app/client.js"]',
     ),
+    // Utterances removes its script as soon as it inserts the iframe,
+    // while the frame URL can still be about:blank.
     utterances: !!document.querySelector(
-      'script[src^="https://utteranc.es/client.js"]',
+      'script[src^="https://utteranc.es/client.js"], iframe[src^="https://utteranc.es/utterances.html?"]',
     ),
   }));
   const frames = {
