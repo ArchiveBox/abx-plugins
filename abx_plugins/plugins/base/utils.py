@@ -1346,7 +1346,9 @@ def _hydrate_user_agent(
             pass
     result = json.loads(
         subprocess.check_output(
-            [sys.executable, str(command)], input=request, text=True
+            [sys.executable, str(command)],
+            input=request,
+            text=True,
         ),
     )
     # Only primary inputs have a freshness check. Missing and fallback

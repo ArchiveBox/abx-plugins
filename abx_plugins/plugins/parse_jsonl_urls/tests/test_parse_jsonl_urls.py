@@ -398,7 +398,7 @@ class TestParseJsonlUrls:
                     "URL": urls[0],
                     "Creation date": "31/12/2026 11:20:19",
                     "Tags": ["mediapart"],
-                }
+                },
             )
             + "\n"
             + json.dumps({"url": urls[1], "tags": ["news"]}),

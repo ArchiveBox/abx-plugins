@@ -185,9 +185,9 @@ class TestStaticfilePlugin:
 
     def test_imported_text_uses_declared_stdin_path(self, tmp_path, httpserver):
         manifest = json.loads((PLUGIN_DIR / "config.json").read_text())
-        (stdin,) = [
+        (stdin,) = (
             node for node in manifest["canonical_outputs"] if node["name"] == "stdin"
-        ]
+        )
         urls = ["https://archivebox.io/", "https://news.ycombinator.com/"]
         text = "\n".join(urls) + "\n"
         # Exercise the file handoff through both executables. The plugin
