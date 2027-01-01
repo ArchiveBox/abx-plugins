@@ -25,6 +25,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import threading
 import time
 from types import GenericAlias
 from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
@@ -1256,9 +1257,10 @@ def _user_agent_command() -> tuple[Path, dict[str, Any]] | None:
     return None
 
 
-# Host processes resolve several hooks for the same active snapshot. Reuse
-# only an unchanged primary input, never a missing file or fallback result.
-_user_agent_cache: tuple[str, dict[str, Any]] | None = None
+# Hosts interleave snapshots and hooks with different overrides. A single
+# entry would force another command on nearly every switch between them.
+_user_agent_cache: dict[str, dict[str, Any]] = {}
+_user_agent_cache_lock = threading.Lock()
 
 
 def resolve_user_agent(
@@ -1282,7 +1284,6 @@ def _hydrate_user_agent(
 ) -> None:
     import subprocess
 
-    global _user_agent_cache
     # Empty per-hook overrides inherit the shared value even without a reader.
     fallbacks = {}
     for key, prop in properties.items():
@@ -1334,11 +1335,12 @@ def _hydrate_user_agent(
         },
         default=str,
     )
-    cached = _user_agent_cache
-    if cached and cached[0] == request:
+    with _user_agent_cache_lock:
+        cached = _user_agent_cache.get(request)
+    if cached:
         try:
-            if str(Path(cached[1]["source"]).stat().st_mtime_ns) == cached[1]["mtime"]:
-                payload.update(cached[1]["values"])
+            if str(Path(cached["source"]).stat().st_mtime_ns) == cached["mtime"]:
+                payload.update(cached["values"])
                 return
         except OSError:
             pass
@@ -1347,8 +1349,13 @@ def _hydrate_user_agent(
             [sys.executable, str(command)], input=request, text=True
         ),
     )
+    # Only primary inputs have a freshness check. Missing and fallback
+    # results must be resolved again when the next hook runs.
     if "source" in result:
-        _user_agent_cache = request, result
+        with _user_agent_cache_lock:
+            _user_agent_cache[request] = result
+            if len(_user_agent_cache) > 32:
+                _user_agent_cache.pop(next(iter(_user_agent_cache)))
     payload.update(result["values"])
 
 
