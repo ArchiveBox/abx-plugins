@@ -68,7 +68,7 @@ const ranks = {
 };
 const labels = { disk: "Disk", time: "Time", cpu: "CPU", snapshots: "Snaps", bandwidth: "Transfer", hits: "Req." };
 let chartKey = root.dataset.metric || "bytes", previous;
-const events = new Map();
+let events;
 
 function group(kind, id) {
   const map = columns[kind];
@@ -202,16 +202,20 @@ function render(kind) {
 }
 
 function chart() {
+  if (!events) {
+    for (const out of $("metrics").querySelectorAll("output")) out.textContent = "—";
+    return;
+  }
   const now = Date.now() / 1000;
-  const start = rangeSeconds ? now - rangeSeconds : Array.from(events.keys()).reduce((min, t) => t ? Math.min(min, t) : min, now - 60);
+  const start = rangeSeconds ? now - rangeSeconds : events.reduce((min, { stamp }) => stamp ? Math.min(min, stamp) : min, now - 60);
   // Align with the UTC buckets produced by the history query.
   const width = Math.max(60, (now - start) / 96);
   const first = Math.floor(start / width);
   const bins = Array(Math.floor(now / width) - first + 1).fill(0);
   const totals = { bytes: 0, disk: 0, hits: 0, snapshots: 0 };
-  for (const event of events.values()) {
-    for (const key in totals) totals[key] += event[key];
-    if (event.stamp) bins[Math.min(bins.length - 1, Math.max(0, Math.floor(event.stamp / width) - first))] += event[chartKey];
+  for (const event of events) {
+    for (const key in totals) totals[key] += event[key] || 0;
+    if (event.stamp) bins[Math.min(bins.length - 1, Math.max(0, Math.floor(event.stamp / width) - first))] += event[chartKey] || 0;
   }
   const panel = $("traffic-chart"),
     max = Math.max(3, ...bins);
@@ -302,16 +306,13 @@ async function historyForRange() {
   $("history-status").textContent = "Loading history…";
   chart();
   try {
-    // Each request returns grouped totals. Render them independently so
-    // disk and hook counts are usable while transfer history is loading.
-    await Promise.all(["disk", "plugins", "transfers"].map(async source => {
+    // Disk and transfer share one snapshot scan. Plugin totals can render
+    // independently while the database groups per-host files.
+    await Promise.all(["plugins", "transfers"].map(async source => {
       const result = await data(source);
       for (const [kind, rows] of Object.entries(result)) {
         if (kind === "events") {
-          for (const [time, row] of Object.entries(rows)) {
-            const stamp = Number(time);
-            events.set(stamp, { stamp, hits: 0, disk: 0, snapshots: 0, bytes: 0, ...events.get(stamp), ...row });
-          }
+          events = Object.entries(rows).map(([time, row]) => ({ stamp: Number(time), ...row }));
           chart();
         } else {
           for (const [id, row] of Object.entries(rows)) Object.assign(group(kind, id), row);

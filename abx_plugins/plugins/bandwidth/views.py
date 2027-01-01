@@ -142,11 +142,11 @@ def history(host, request, source, period):
     kind, key = request.GET.get("kind"), request.GET.get("id")
     group = source
     if source == "links":
-        group = "transfers" if request.GET.get("metric") == "bytes" else "disk"
-        if group == "disk" and kind == "plugins" and key:
+        group = "transfers"
+        if request.GET.get("metric") != "bytes" and kind == "plugins" and key:
             return dict(host.archive_result_sizes(request, since, source, (key,)))
     # Cache the rendered groups briefly so changing tabs can reuse the query.
-    cache_key = f"bandwidth:{group}:{period}"
+    cache_key = f"bandwidth:{group}:{period}:2"
     cache = caches["progress"]
 
     if (result := cache.get(cache_key)) is None:
@@ -169,7 +169,10 @@ def history(host, request, source, period):
         result = summarize(group, chain(prior, current), width)
         cache.set(cache_key, result, 30 if 0 < seconds <= 86400 else 300)
     if source == "links":
-        return result["links"].get((kind, key), {})
+        return result["links"].get(
+            (kind, key, request.GET.get("metric") == "bytes"),
+            {},
+        )
     return result[source] if group != "plugins" else result
 
 
@@ -200,14 +203,25 @@ def summarize(group, rows, width) -> dict:
 
     def add(kind, key, **stats):
         tables[kind][key].update(stats)
-        if len(links[kind, key]) < 20:
-            links[kind, key][pk] = url
+        # A third-party response may be the only connection to a site.
+        # Keep the detail links tied to the metric that opened the row.
+        targets = links[kind, key, "bandwidth" in stats]
+        if len(targets) < 20:
+            targets[pk] = url
 
     for pk, crawl, domain, url, label, stamp, *values in rows:
         event = tables["events"][int(stamp // width) * width]
         tables["crawls"][crawl].setdefault("name", label or url)
-        if group == "transfers":
-            sizes = values[0]
+        size, hits, elapsed = values[:3]
+        if elapsed:
+            tables["crawls"][crawl]["time"] += elapsed.total_seconds()
+        stats = dict(disk=size, hits=hits, snapshots=1)
+        event.update(stats)
+        add("crawls", crawl, **stats)
+        if hits and domain:
+            add("sites", domain, **stats)
+        if group == "transfers" and values[3]:
+            sizes = values[3]
             # Wget keeps a duplicate in warc/. For the same browser load,
             # prefer individual responses over the whole web archive.
             sizes.get("wget", {}).pop("warc", None)
@@ -223,15 +237,6 @@ def summarize(group, rows, width) -> dict:
                     add("sites", site, bandwidth=size)
             event["bytes"] += total
             add("crawls", crawl, bandwidth=total)
-        else:
-            size, hits, elapsed = values
-            if elapsed:
-                tables["crawls"][crawl]["time"] += elapsed.total_seconds()
-            stats = dict(disk=size, hits=hits, snapshots=1)
-            event.update(stats)
-            add("crawls", crawl, **stats)
-            if hits and domain:
-                add("sites", domain, **stats)
     return {group: tables, "links": links}
 
 
