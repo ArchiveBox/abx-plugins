@@ -460,11 +460,23 @@ async function main() {
       ? false
       : getEnvBool("CHROME_IS_LOCAL", true);
     const timeoutSeconds = hookConfig.CHROME_TIMEOUT;
+    const timeoutMs = timeoutSeconds * 1000;
+    const probeTimeoutMs = processIsLocal
+      ? Math.min(timeoutMs, 1000)
+      : Math.min(timeoutMs, Math.max(Math.floor(timeoutMs / 4), 1000), 10000);
     const existingSnapshotSession = await inspectChromeSessionArtifacts(
       OUTPUT_DIR,
       {
         requireTargetId: true,
         processIsLocal,
+        ...(processIsLocal
+          ? {}
+          : {
+              probeTimeoutMs: Math.min(
+                timeoutMs,
+                Math.max(probeTimeoutMs, 1500)
+              ),
+            }),
       }
     );
     const existingTargetId = existingSnapshotSession.state?.targetId;
@@ -486,7 +498,7 @@ async function main() {
           // published target. If it is already dead, this same hook
           // invocation is responsible for replacing it, so do not
           // tolerate any stale-target grace period here.
-          timeoutMs: Math.min(timeoutSeconds * 1000, 1000),
+          timeoutMs: probeTimeoutMs,
           missingTargetGraceMs: 0,
           requireTargetId: true,
           puppeteer,
@@ -556,10 +568,10 @@ async function main() {
 
     if (isolation === "snapshot") {
       const snapshotSession = await waitForChromeSessionState(OUTPUT_DIR, {
-        timeoutMs: timeoutSeconds * 1000,
+        timeoutMs,
         requireBrowserReady: true,
         requireConnectable: true,
-        probeTimeoutMs: 1000,
+        probeTimeoutMs,
         puppeteer,
       });
       if (!snapshotSession?.cdpUrl) {
@@ -616,10 +628,10 @@ async function main() {
     } else {
       const crawlChromeDir = path.join(CRAWL_DIR, "chrome");
       const crawlSession = await waitForChromeSessionState(crawlChromeDir, {
-        timeoutMs: timeoutSeconds * 1000,
+        timeoutMs,
         requireBrowserReady: true,
         requireConnectable: true,
-        probeTimeoutMs: 1000,
+        probeTimeoutMs,
         puppeteer,
       });
       if (!crawlSession?.cdpUrl) {
