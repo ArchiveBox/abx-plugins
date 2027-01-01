@@ -272,6 +272,12 @@ jobs:
       matrix:
         test: ${{ fromJSON(needs.prepare.outputs.public-provider-matrix) }}
     steps:
+      # The cache opens a tunnel to Kuaishou but returns no document. The
+      # proxy action builds Chrome's bypass list from NO_PROXY during setup.
+      - name: Load Kuaishou directly
+        if: matrix.test.path == 'abx_plugins/plugins/discussions/tests/test_posts_public.py'
+        run: echo "NO_PROXY=${NO_PROXY:+$NO_PROXY,}www.kuaishou.com" >> "$GITHUB_ENV"
+
       # The shared action excludes the live TLSNotary verifier from caching.
       # Dependency installs still use the same proxy as other public jobs.
       - name: Set up archivebox-proxy

@@ -27,7 +27,11 @@ def capture_post(name, tmp_path):
         timeout=60,
         env_overrides=recipe.get("config_overrides"),
     ) as (_, _, chrome, env):
-        for producer in ("seo", "jsonld", "dom", name):
+        # Some galleries require a page interaction before the DOM contains replies.
+        producers = ["seo", "jsonld", "dom", name]
+        if recipe.get("config_overrides", {}).get("PUPPETEER_SCRIPT"):
+            producers.insert(0, "puppeteer")
+        for producer in producers:
             hook = get_hook_script(PLUGINS / producer, f"on_Snapshot__*_{producer}.*")
             assert hook
             target = chrome.parent / producer
@@ -78,10 +82,11 @@ def test_saved_post(name, tmp_path, ensure_chrome_test_prereqs):
 def test_kuaishou_replies(tmp_path, ensure_chrome_test_prereqs):
     # The comments load separately from the video, so check their actual
     # authors, parent links and votes even on a comments-only page.
-    post, _, final_url = capture_post("kuaishou", tmp_path)
+    post, recipe, final_url = capture_post("kuaishou", tmp_path)
     assert post["@type"] == "SocialMediaPosting"
     assert post["url"] == final_url
     reply = next(c for c in post["comment"] if c["text"] == "你不搞美国，美国搞你")
+    assert recipe["wait_for_text"] == reply["text"]
     assert reply["author"]["name"] == "有缘人"
     assert reply["parentItem"]["@id"] == final_url
     assert reply["interactionStatistic"][0]["interactionType"].endswith("/LikeAction")
