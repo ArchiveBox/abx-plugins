@@ -17,7 +17,18 @@ const pageLink = (method) => method === "parse_dom_outlinks" || method === "pars
 const domLink = (u) => pageLink(u[5]);
 const scanned = new Set(),
   linkCounts = [];
+// Keep the inputs outside #points. Replacing that layer with each layout
+// would drop the caret while typing or receiving another batch of links.
+const linkFields = { in: document.getElementById("inlinks"), out: document.getElementById("outlinks") };
+function filterLinks() {
+  if (branch) branch.offset = 0;
+  draw();
+}
 function resetLinks() {
+  for (const field of Object.values(linkFields)) {
+    field.value = "";
+    field.hidden = true;
+  }
   branch = null;
   cachedLinks = null;
   relation = "links";
@@ -126,20 +137,52 @@ function linkRow(p, e) {
   b.classList.add(e.status);
   b.title = e.text + " · " + (e.u?.[5] || "Crawl");
 }
+function inspectEdge(v, edge) {
+  // A summary arrow is a list of real ordered pairs. Drill into the
+  // scoped source domain only on demand, never scan the archive on hover.
+  const { a, b } = edge;
+  if (edge.items) {
+    const e = edge.items[0];
+    // A later hop belongs to its own source, outside the two direct
+    // counts. Open that neighborhood before filtering its references.
+    if (a !== v.root && b !== v.root) return page(e.dir === "out" ? e.s : e.t);
+    const field = linkFields[e.dir];
+    field.value = v.pages ? e.text : hosts[e.d];
+    filterLinks();
+    field.focus();
+    field.select();
+    return;
+  }
+  if (a.host != null && b.host != null) {
+    const pairs = edge.pairs || [edge];
+    const label = (e) => hosts[e.a.host] + " → " + hosts[e.b.host];
+    browse(pairs.length > 1 ? num(pairs.length) + " domain pairs" : "Connection", pairs.length > 1 ? "Search domains" : "", pairs,
+      (box, e) => result(box, label(e), e.crawl ? "Crawl" : "Page links", num(e.sources) + (e.sources === 1 ? " page" : " pages"), () => {
+        dialog.close();
+        navigate(domainRoute(e.a.host) + "?" + new URLSearchParams({ dir: "out", host: hosts[e.b.host] }));
+      }, e.a.host), label);
+    return;
+  }
+  const source = edge.s ?? a.i;
+  if (source == null || source < 0) return;
+  const links = directLinks(source, false).filter(e =>
+    b.host != null ? e.d === b.host : (e.t >= 0 ? family(e.t) : e.u?.[6]) === b.key
+  );
+  if (links.length) linkList(links, name(source));
+}
+function linkText(e) {
+  // An incoming connection is searched by its source. Searching every
+  // destination variant would match the focused URL on every inlink.
+  const variants = e.dir === "out" && e.variants ? e.variants.map((u) => u[1] + u[2]) : [];
+  return [e.text, hosts[e.d], e.other >= 0 ? name(e.other) : "", e.u?.[5] || "Crawl", ...variants].join(" ");
+}
 function linkList(list, title) {
   browse(
     title + " · " + num(list.length),
     "Find a URL, title or extraction method",
     list,
     linkRow,
-    (e) =>
-      e.text +
-      " " +
-      (e.variants || []).map((u) => u[1] + u[2]).join(" ") +
-      " " +
-      (e.other >= 0 ? name(e.other) : "") +
-      " " +
-      (e.u?.[5] || "Crawl")
+    linkText
   );
 }
 let targetDepth = 3,
@@ -177,7 +220,7 @@ let discovery;
 // Build the induced neighborhood. The selected root touches everything,
 // so including it in Leiden would drown out links between neighbors.
 // Use the same worker, evidence weights and packing as the collection.
-async function linkMap(scene, lanes, max, previous) {
+async function linkMap(scene, lanes, max, previous, matchingPages) {
   const { w, h } = scene;
   const nodes = new Map(),
     links = [],
@@ -186,7 +229,7 @@ async function linkMap(scene, lanes, max, previous) {
   // Changing from URLs to domains mid-stream replaces every hit target.
   // Only expand small, direct neighborhoods automatically. A later hop
   // must point at the referring page, even when its domain has many URLs.
-  const pages = previous?.pages ?? (branch?.d != null || (aggregate == null && lanes.every((l) => l.size <= 8)));
+  const pages = matchingPages ?? previous?.pages ?? (branch?.d != null || (aggregate == null && lanes.every((l) => l.size <= 8)));
   const root = { key: "root", r: 22, degree: 0, arcs: [] };
   const connect = (a, b, crawl, n = 1, weight = 1) => {
     if (!a || !b || a === b) return;
@@ -197,6 +240,7 @@ async function linkMap(scene, lanes, max, previous) {
       links.push(edge);
       observations.push([index.get(a), index.get(b), weight, n, crawl ? n : 0, crawl ? 0 : n]);
     }
+    return edge;
   };
   const contexts = new Map(),
     via = new Map([["root", root]]);
@@ -205,9 +249,9 @@ async function linkMap(scene, lanes, max, previous) {
     for (const g of lane.values()) {
       for (const e of g.items) {
         const key = pages ? (e.other >= 0 ? family(e.other) : e.u[6]) : g.d;
-        if (!endpoints.has(key)) endpoints.set(key, { key, g, e, count: 0, crawl: true, captures: new Set() });
+        if (!endpoints.has(key)) endpoints.set(key, { key, g, e, items: [], crawl: true, captures: new Set() });
         const endpoint = endpoints.get(key);
-        endpoint.count++;
+        endpoint.items.push(e);
         if (e.other >= 0) endpoint.captures.add(e.other);
         if (e.kind !== "crawl") endpoint.crawl = false;
         if (endpoint.e.other < 0 && e.other >= 0) endpoint.e = e;
@@ -218,11 +262,12 @@ async function linkMap(scene, lanes, max, previous) {
         a.g.level - b.g.level ||
         Number(previous?.nodes.has(b.key)) - Number(previous?.nodes.has(a.key)) ||
         Number(b.e.other >= 0) - Number(a.e.other >= 0) ||
-        b.count - a.count
+        b.items.length - a.items.length
     );
     const offset = branch?.offset || 0;
     if (branch && ranked.length > max) branch.total = ranked.length;
-    for (const { key, g, e, count, crawl, captures } of ranked.slice(offset, offset + max)) {
+    for (const { key, g, e, items, crawl, captures } of ranked.slice(offset, offset + max)) {
+      const count = items.length;
       const parent = pages && g.level > 1 ? nodes.get(family(side ? e.s : e.t)) : via.get(g.via);
       if (!parent) continue;
       let p = nodes.get(key);
@@ -247,7 +292,8 @@ async function linkMap(scene, lanes, max, previous) {
       p.list.push(...captures);
       p[side ? "out" : "in"] = count;
       via.set((side ? "o" : "i") + g.d, p);
-      connect(side ? parent : p, side ? p : parent, crawl, count);
+      const edge = connect(side ? parent : p, side ? p : parent, crawl, count);
+      if (edge) edge.items = items;
       // Shared source or target pages are evidence for grouping, not
       // arrows between the domains. Bound the projection at large hubs.
       if (aggregate != null && g.level === 1) {
@@ -264,8 +310,9 @@ async function linkMap(scene, lanes, max, previous) {
     distinguishPages(points.filter((p) => p.i >= 0));
     // Keep the full URL in the hover details. Repeating the same hostname
     // in every label cuts off the path that distinguishes adjacent links.
+    const oneDomain = branch?.d != null || (matchingPages && new Set(points.map((p) => p.entry.d)).size === 1);
     for (const p of points)
-      if (p.path && (branch?.d != null || p.entry.d === focusDomain())) p.caption = p.entry.u[2] || "/";
+      if (p.path && (oneDomain || p.entry.d === focusDomain())) p.caption = p.entry.u[2] || "/";
     for (const p of points)
       if (p.i >= 0)
         for (const u of rowsFor(p.i)) if (domLink(u) && !background(u)) connect(p, nodes.get(u[7] ?? u[6]), false);
@@ -396,6 +443,7 @@ async function linkMap(scene, lanes, max, previous) {
   scene.graph = Object.assign(previous || {}, {
     d: focusDomain(),
     detail: true,
+    searching: matchingPages != null,
     pages,
     nodes,
     tree,
@@ -427,7 +475,21 @@ function detailGraph(previous) {
   const matches = (e) => e.kind === relation || (e.kind === "crawl" && e.dir === "in");
   const valid = (e) => (matches(e) ? showAux || !e.u || !background(e.u) : showAux && e.kind !== "crawl");
   const direct = cachedLinks.filter((e) => e.kind !== "crawl" || matches(e));
-  const visible = direct.filter(valid);
+  const query = {
+    in: branch?.dir === "out" ? "" : linkFields.in.value.trim().toLowerCase(),
+    out: branch?.dir === "in" ? "" : linkFields.out.value.trim().toLowerCase(),
+  };
+  const searching = query.in || query.out;
+  // Filter the underlying references before grouping. A matching path
+  // inside a large domain must remain discoverable beyond the node cap.
+  const visible = direct.filter((e) => {
+    if (!valid(e)) return false;
+    const q = query[e.dir];
+    // An arrow represents an exact domain. Substring matching here
+    // would also include unrelated domains with a common prefix.
+    if (q && hostIndex.has(q)) return hosts[e.d] === q;
+    return !q || linkText(e).toLowerCase().includes(q);
+  });
   const filtered = visible.filter((e) => linkFilter === "all" || e.status === linkFilter);
   const redirects = filtered.filter((e) => e.dir === "in" && redirected(e));
   const items = branch
@@ -484,7 +546,7 @@ function detailGraph(previous) {
   const visited = new Set(aggregate == null ? [focus] : scope.byHost.get(aggregate));
   let frontier = items,
     examined = 0;
-  for (let lev = 2; !branch && lev <= targetDepth; lev++) {
+  for (let lev = 2; !branch && !searching && lev <= targetDepth; lev++) {
     // Alternate directions so a large inbound lane cannot exhaust the
     // whole budget before the first outgoing page has been considered.
     const ins = frontier.filter((e) => e.dir === "in"),
@@ -526,7 +588,10 @@ function detailGraph(previous) {
   }
   const max = Math.min(105, Math.max(12, Math.floor((w * h) / 28000)));
   for (const side of lanes.keys()) {
-    if (branch?.dir && branch.dir !== (side ? "out" : "in")) continue;
+    const dir = side ? "out" : "in";
+    const field = linkFields[dir];
+    field.hidden = !!branch?.dir && branch.dir !== dir;
+    if (field.hidden) continue;
     const list = side ? outgoing : incoming;
     const direction = side ? "Outgoing" : "Incoming";
     // Match the active filters and count each referring URL once, even
@@ -536,7 +601,7 @@ function detailGraph(previous) {
     const target = side ? "" : aggregate == null ? " to this URL" : " to this domain";
     let count = num(n) + " " + noun + (n === 1 ? "" : "s") + target + " found";
     if (relation === "crawl" && !showAux) count += " via crawl";
-    if (!n && relation === "links" && !branch && linkFilter === "all") {
+    if (!n && !query[dir] && relation === "links" && !branch && linkFilter === "all") {
       if (!side && !discovery?.done && !paused) count = "Checking inlinks…";
       if (side && aggregate == null && linkCounts[focus] == null) count = "Outlinks unavailable";
     }
@@ -553,7 +618,15 @@ function detailGraph(previous) {
     title.style.left = (side ? 0.77 : 0.23) * w + "px";
     if (small) title.style.cssText += ";width:max-content;max-width:45%;white-space:normal";
   }
-  layout.ready = linkMap(layout, lanes, max, previous);
+  // Show the matching URLs themselves when they fit. Restore domain
+  // grouping when clearing the query, without moving the camera.
+  const pages = searching ? Math.max(incoming.length, outgoing.length) <= max : null;
+  if (previous && (previous.searching !== !!searching || (searching && pages !== previous.pages))) {
+    previous = null;
+    sprites.clear();
+    $("detail").replaceChildren();
+  }
+  layout.ready = linkMap(layout, lanes, max, previous, pages);
   if (!items.length) {
     blank(
       cachedLinks.length
@@ -562,7 +635,12 @@ function detailGraph(previous) {
         ? "Checking backlinks…"
         : "No indexed connections"
     );
-    if (visible.length && linkFilter !== "all")
+    if (searching)
+      btn($("empty"), "Clear filter", () => {
+        linkFields.in.value = linkFields.out.value = "";
+        filterLinks();
+      });
+    else if (visible.length && linkFilter !== "all")
       btn($("empty"), "Clear filter", () => {
         linkFilter = "all";
         rebuild();

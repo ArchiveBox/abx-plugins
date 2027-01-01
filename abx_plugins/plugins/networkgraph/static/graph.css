@@ -2,6 +2,9 @@
   cursor: grab;
   user-select: none;
 }
+#plot.inspect {
+  cursor: pointer;
+}
 #plot:active {
   cursor: grabbing;
 }
@@ -102,6 +105,19 @@
   border: 2px solid var(--color);
   border-radius: 50%;
   box-shadow: 0 2px 5px #142c4c18;
+}
+#plot .site[data-domains]::after {
+  content: attr(data-domains);
+  position: absolute;
+  left: 64%;
+  bottom: 70%;
+  padding: 1px 5px;
+  border-radius: 12px;
+  color: white;
+  background: var(--color);
+  border: 1px solid var(--panel);
+  font: 700 11px/17px system-ui;
+  white-space: nowrap;
 }
 .site.outside {
   border-style: dashed;
@@ -557,8 +573,11 @@ nav {
   font-weight: 600;
 }
 #empty {
+  /* The canvas still fills the plot when no links match. Keep the
+     clear action above it and below the zoom controls. */
   position: absolute;
-  top: 61%;
+  z-index: 3;
+  top: calc(50% + 56px);
   left: 5%;
   right: 5%;
   text-align: center;
@@ -746,15 +765,9 @@ dialog input {
     overflow: hidden;
   }
 }
-#empty {
-  top: 69%;
-}
 #empty button {
   display: block;
   margin: 10px auto;
-}
-#empty {
-  top: 60%;
 }
 
 .favicon {
@@ -860,9 +873,6 @@ dialog input {
     letter-spacing: 0;
   }
 }
-#empty {
-  top: 72%;
-}
 .laneTitle {
   white-space: nowrap;
 }
@@ -944,7 +954,7 @@ dialog input {
 #explorer #plot {
   background-color: light-dark(#f8fafd, #181818);
 }
-footer, footer label, #pages {
+footer, #pages {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -956,7 +966,20 @@ footer {
   background: var(--panel);
   font-size: 13px;
 }
-footer label, #openFocus {
+#mode {
+  height: 32px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--panel);
+  padding: 0 5px;
+  font: inherit;
+  cursor: pointer;
+}
+#plot :is(.site,.pageNode).matched {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+#mode, #openFocus {
   font-weight: 600;
   color: var(--blue);
 }
@@ -1003,7 +1026,7 @@ footer label, #openFocus {
   #query { flex-basis: 150px; }
 }
 @media (max-width: 860px) {
-  #query { flex-basis: calc(100% - 100px); }
+  #query { flex-basis: calc(100% - 120px); }
   #caption { max-width: calc(100% - 20px); bottom: 40px; }
 }
 #menu #direct {
@@ -1020,6 +1043,25 @@ footer label, #openFocus {
   opacity: 0.68;
 }
 
+#explorer .linkSearch {
+  position: absolute;
+  z-index: 4;
+  top: 9px;
+  left: 23%;
+  transform: translateX(-50%);
+  width: min(228px, 43%);
+  height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+#explorer #outlinks {
+  left: 77%;
+}
 #explorer .laneTitle {
   color: light-dark(#1c496e, #9fc6ee);
   font-size: 14px;
@@ -1029,7 +1071,7 @@ footer label, #openFocus {
   padding: 4px 11px;
   background: var(--panel);
   border: 1px solid #dce5ef;
-  top: 10px;
+  top: 46px;
   font-weight: 630;
   border-radius: 15px;
   box-shadow: 0 1px 3px #23456508;

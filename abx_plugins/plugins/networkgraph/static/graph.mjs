@@ -21,6 +21,10 @@ const listParams = new URL(searchUrl || document.baseURI, document.baseURI).sear
 const queryField = $("query");
 let pendingFilter, filterTimer, filterKey, matched, viewport;
 queryField.oninput = () => paint();
+$("mode").onchange = () => {
+  paint();
+  queryField.focus();
+};
 
 // Use the same viewport for search and the list link. Indexed URLs without
 // a record have no admin row. The fixed root stays on the map for context.
@@ -74,15 +78,27 @@ function filterViewport(v, visible, w, h, cx, cy) {
         }
       }, 300);
   }
+  // Highlight keeps the same hit targets and geometry. The list action
+  // still opens exactly the matching snapshots in either mode.
+  const highlight = $("mode").value === "highlight";
+  v.matches = matched && highlight ? new Set() : null;
   if (matched) {
     for (const [p, values] of keys) {
-      if (!values.some((key) => matched.has(key))) visible.delete(p);
+      if (values.some((key) => matched.has(key))) v.matches?.add(p);
+      else if (!highlight) visible.delete(p);
     }
-    v.visible = v.visible.filter((p) => visible.has(p));
+    if (!highlight) v.visible = v.visible.filter((p) => visible.has(p));
     for (const key of selection) {
       if (!matched.has(key)) selection.delete(key);
     }
   }
+  const listButton = $("visibleList");
+  if (matched) {
+    const unit = domains ? "domain" : "snapshot";
+    $("matches").textContent = selection.size ? num(selection.size) + " " + unit + (selection.size === 1 ? "" : "s") : "No matches";
+  }
+  const label = q ? "View matches" : "View visible snapshots";
+  if (listButton.lastChild.textContent !== label) listButton.lastChild.textContent = label;
   viewport = { domains, selection, q };
   $("visibleList").disabled = !selection.size || (!!q && !matched);
 }
@@ -291,7 +307,8 @@ function indexCatalog() {
   for (const i of scanned) indexLinks(i);
   if (scope) scope.dirty = true;
 }
-let finished = false,
+let scanCollection = false,
+  finished = false,
   resumeScan,
   catalogDone = false;
 const requests = new Map(),
@@ -364,8 +381,9 @@ async function loadRoot(id) {
   scope = scopeOf();
 }
 async function openSnapshot(i) {
-  await loadRoot(rows[i][0]);
-  await loadLinks(i);
+  // Both requests are scoped to the same capture and independently
+  // update the index. A cold URL should pay one round trip for them.
+  await Promise.all([loadRoot(rows[i][0]), loadLinks(i)]);
 }
 // Search once per focused domain. The same reverse index serves its pages,
 // so switching between the map and a snapshot needs no second lookup.
@@ -391,8 +409,10 @@ async function loadIncoming(d) {
     indexCatalog();
     scope = scopeOf();
     const batch = page.records.map((r) => byID.get(r.id)).filter((i) => !scanned.has(i) && !requests.has(i));
-    for (let n = 0; n < batch.length; n += summaryData.batch) {
-      await readSources(batch.slice(n, n + summaryData.batch));
+    await overviewReady;
+    const size = summaryData.batch;
+    for (let n = 0; n < batch.length; n += size) {
+      await readSources(batch.slice(n, n + size));
       if (paused || (domainView?.d !== d && (!inDetail() || focusDomain() !== d))) {
         incomingSearches.delete(d);
         return;
@@ -489,6 +509,7 @@ function refreshGraph(refit = false) {
       graph.records = records;
       graph.changed = true;
       connectDomains(graph.nodes, domainEdges(records));
+      graph.summary = null;
       graph.pairs = records.size;
       paintGraph(graph, true);
     } else if (scope.total) {
@@ -504,7 +525,7 @@ async function continueScan() {
   // manifest reads for the overview and small, fully loaded selections.
   while (
     paused ||
-    (searchAvailable && !catalogDone && (inDetail() || options().has("zoom") || options().has("domain")))
+    (searchAvailable && !catalogDone && (!scanCollection || inDetail() || options().has("zoom") || options().has("domain")))
   )
     await new Promise((resolve) => {
       resumeScan = resolve;
@@ -519,7 +540,7 @@ async function continueScan() {
 const counts = new Map(),
   domainCursors = new Map(),
   loadingDomains = new Map();
-let summaryData, cursor, catalogRequest;
+let summaryData, overviewReady, cursor, catalogRequest;
 function morePages() {
   if (catalogDone) return;
   if (!catalogRequest)
@@ -581,6 +602,11 @@ function domainPage(d, more = false) {
 async function expandDomain(d, ticket, selected) {
   const active = () => ticket === requestNumber && domainView?.d === d;
   if (!summaryData || !active()) return;
+  if (!catalogDone && !domainCursors.has(d)) {
+    await domainPage(d);
+    if (!active()) return;
+    await refreshDomain(domainView);
+  }
   // Paint the first catalog window immediately. Only an explicit request
   // for all URLs should keep reading the site's indexed pages on its own.
   if (showAux && domainCursors.get(d)) {
@@ -693,28 +719,29 @@ async function load() {
     await render();
     started = true;
   };
-  if (graphRoute().startsWith("#collection/snapshot/")) await show();
-  summaryData = await readGraph("overview");
-  for (const node of summaryData.nodes) counts.set(hostId(node.id), node);
-  if (summaryData.sampled <= 1024) await morePages();
-  else if (scope) scope.dirty = true;
+  // The first zoom out needs domain counts even if the snapshot is
+  // already visible. Fetch both independently so neither waits for the other.
+  const direct = graphRoute().startsWith("#collection/snapshot/");
+  overviewReady = readGraph("overview").then((data) => {
+    summaryData = data;
+    for (const node of data.nodes) counts.set(hostId(node.id), node);
+    if (scope) scope.dirty = true;
+  });
+  await Promise.all([overviewReady, direct && show()]);
+  // The overview already covers every domain and crawl edge. Don't
+  // stream an entire large library of manifests into every open tab.
+  // Focused pages still read their own incoming and outgoing links.
+  scanCollection = summaryData.sampled <= 1024;
+  if (summaryData.sampled <= 128) await morePages();
   if (!started) await show();
   else refreshGraph();
-  // Start with recorded crawl edges. Only indexed source pages need
-  // background reads to add DOM links or verify a backlink.
-  let after,
-    lastPaint = performance.now();
+  // Reuse the primary-key cursor. Asking for indexed pages across the
+  // entire collection scans the file inventory before returning one page.
+  // Each bounded result already identifies pages with saved URL data.
+  let lastPaint = performance.now();
   do {
     await continueScan();
-    if (!catalogDone) {
-      const page = await readGraph("catalog", { indexed: 1, after });
-      addRecords(page.records);
-      after = page.cursor;
-      if (page.records.length) {
-        indexCatalog();
-        scope = scopeOf();
-      }
-    } else after = null;
+    if (!catalogDone) await morePages();
     if (catalogDone && all.length <= 32) for (const i of all) if (!scanned.has(i)) pendingSources.add(i);
     const sources = [...pendingSources].reverse();
     for (let start = 0; start < sources.length; start += summaryData.batch) {
@@ -726,7 +753,7 @@ async function load() {
         lastPaint = performance.now();
       }
     }
-  } while (after);
+  } while (!catalogDone);
   finished = true;
   refreshGraph();
 }

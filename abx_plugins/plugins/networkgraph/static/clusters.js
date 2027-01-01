@@ -3,6 +3,18 @@
 const workerURL = new URL("assets/layout.mjs", document.baseURI);
 const physics = import(new URL("vendor/layout.min.mjs", workerURL));
 const geometry = new Map();
+// The worker runs each solve synchronously in message order. Reuse its
+// loaded modules across partition, layout and subsequent zoom levels.
+const pending = [];
+const worker = new Worker(workerURL, { type: "module" });
+worker.onmessage = ({ data }) => {
+  const { resolve, reject } = pending.shift();
+  if (data.error) reject(Error(data.error + " " + data.trace));
+  else resolve(data.points);
+};
+worker.onerror = (e) => {
+  for (const job of pending.splice(0)) job.reject(Error(e.message));
+};
 function solve(input) {
   // Memoize small layouts across resize events. Avoid a second serialized
   // copy of large selections on the main thread.
@@ -10,17 +22,8 @@ function solve(input) {
     (input.nodes?.length ?? input.count ?? 0) < 10000 && input.edges?.length < 30000 ? JSON.stringify(input) : null;
   if (geometry.has(key)) return geometry.get(key);
   const result = new Promise((resolve, reject) => {
-    const worker = new Worker(workerURL, { type: "module" });
-    worker.onmessage = ({ data }) => {
-      worker.terminate();
-      if (data.error) reject(Error(data.error + " " + data.trace));
-      else resolve(data.points);
-    };
-    worker.onerror = (e) => {
-      worker.terminate();
-      reject(Error(e.message));
-    };
     worker.postMessage(input);
+    pending.push({ resolve, reject });
   });
   if (key) {
     if (geometry.size >= 8) geometry.delete(geometry.keys().next().value);
@@ -142,6 +145,46 @@ function connectDomains(nodes, edges) {
   return links;
 }
 
+// Collapse is a projection of the existing partition. Keep both directions
+// and every contributing domain pair. Adding source counts would double
+// count a page linking to several domains in the same cluster.
+function clusterLinks(v) {
+  const outgoing = new Map();
+  for (const p of v.nodes.values()) {
+    const a = v.collapsed.get(p.community) || p;
+    if (!outgoing.has(a)) outgoing.set(a, new Map());
+    const targets = outgoing.get(a);
+    for (const edge of p.arcs) {
+      if (edge.a !== p) continue;
+      const b = v.collapsed.get(edge.b.community) || edge.b;
+      if (a === b) continue;
+      if (!targets.has(b)) targets.set(b, { a, b, pairs: [], weight: 0, crawl: true });
+      const link = targets.get(b);
+      link.weight += edge.weight;
+      link.crawl &&= edge.crawl;
+      link.pairs.push(edge);
+    }
+  }
+  return new Map([...outgoing].map(([p, targets]) => [p, [...targets.values()]]));
+}
+
+function collapseClusters(v, k) {
+  // A hidden member must never keep the hover or capture the next zoom.
+  v.hot = null;
+  const expand = k == null ? v.collapsed.size : v.collapsed.has(k);
+  for (const [group, members] of v.clusters) {
+    if (k != null && k !== group) continue;
+    if (expand) v.collapsed.delete(group);
+    else {
+      const lead = members.find(p => p.core);
+      if (lead && members.length > 1) v.collapsed.set(group, lead);
+    }
+  }
+  if (v.focused && v.collapsed.has(v.focused.community)) v.focused = v.collapsed.get(v.focused.community);
+  v.summary = null;
+  paint();
+}
+
 async function mapDomains(groups, edges, partition, refresh, records) {
   const scene = layout;
   const part = new Map();
@@ -253,5 +296,12 @@ async function mapDomains(groups, edges, partition, refresh, records) {
     records,
     hierarchy: all.some((g) => g.sub != null),
   };
+  if (partition && clusterIndex == null) {
+    const v = scene.graph;
+    v.clusters = new Map();
+    v.collapsed = new Map();
+    for (const p of nodes.values()) push(v.clusters, p.community, p);
+    for (const members of v.clusters.values()) members.sort((a, b) => b.priority - a.priority);
+  }
   prepareZoom();
 }
