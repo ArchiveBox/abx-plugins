@@ -95,7 +95,8 @@ def json_object_to_entry(link: dict) -> dict | None:
         entry["title"] = title if archivebox_record else unescape(title)
 
     pocket_timestamp = None
-    tags = link.get("tags") or ""
+    wallabag_csv = "Creation date" in link and "URL" in link
+    tags = link.get("Tags" if wallabag_csv else "tags") or ""
     if isinstance(link.get("savedId"), str) and "isFavorite" in link:
         pocket_timestamp = link.get("_createdAt")
         tag_names = []
@@ -116,10 +117,10 @@ def json_object_to_entry(link: dict) -> dict | None:
     ):
         pocket_timestamp = link.get("time_added")
         tags = tags.replace("|", ",")
-    elif "Creation date" in link and "URL" in link:
+    elif wallabag_csv and isinstance(tags, str):
         # Wallabag separates columns with semicolons and tags with commas.
         # Spaces inside a single label are part of the tag.
-        tags = ",".join(t.strip() for t in (link.get("Tags") or "").split(","))
+        tags = ",".join(t.strip() for t in tags.split(","))
     elif isinstance(tags, list) or "is_fav" in link or "is_starred" in link:
         # Exports have string labels, while API entries carry tag objects.
         labels = []
