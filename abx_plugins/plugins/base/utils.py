@@ -1833,10 +1833,6 @@ def emit_archive_result_record(
                     "@context": "https://schema.org",
                     "@graph": graph,
                 }
-    # Downloads accompany the generated graph. Passing a replacement
-    # output_json would suppress the hook's canonical output metadata.
-    if downloads := record.pop("downloads", None):
-        record.setdefault("output_json", {})["downloads"] = downloads
     print_and_flush(sys.stdout, json.dumps(merge_EXTRA_CONTEXT(record)))
 
 

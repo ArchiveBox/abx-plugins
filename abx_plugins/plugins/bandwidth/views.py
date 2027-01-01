@@ -18,7 +18,22 @@ from .limits import SCOPES, TRANSFER_SCOPES, get_transfer_limits
 ROOT = Path(__file__).parent
 RANGES = {"30m": 1800, "1h": 3600, "24h": 86400, "1w": 604800}
 RANGES.update({"1mo": 2592000, "3mo": 7776000, "1y": 31536000, "all": 0})
-METRICS = dict(bytes="Transferred", disk="Disk", hits="Requests", snapshots="Snapshots")
+DOWNLOADERS = (
+    "wget",
+    "archivewebpage",
+    "responses",
+    "ytdlp",
+    "gallerydl",
+    "git",
+    "papersdl",
+    "forumdl",
+)
+METRICS = dict(
+    bytes="Estimated transfer",
+    disk="Disk",
+    hits="Requests",
+    snapshots="Snapshots",
+)
 
 
 def save(post, prior, storage):
@@ -104,7 +119,11 @@ def view(request, *, host, data=False, asset=None):
     metric = query.get("metric", "bytes")
     if metric not in METRICS:
         return http.HttpResponseBadRequest()
-    ctx.update(metric=metric, metrics=METRICS, title=METRICS[metric])
+    ctx.update(
+        metric=metric,
+        metrics=METRICS,
+        title="Bytes" if metric == "bytes" else METRICS[metric],
+    )
     ctx["columns"] = ("crawls", "plugins", "sites")
     if query.get("tab") == "limits":
         embedded = query.get("embedded") == "1"
@@ -138,17 +157,18 @@ def history(host, request, source, period):
     seconds = RANGES[period]
     since = now() - timedelta(seconds=seconds) if seconds else None
     kind, key = request.GET.get("kind"), request.GET.get("id")
-    group = source if source in ("transfers", "plugins") else "disk"
+    group = "disk" if source == "links" else source
     if source == "links" and request.GET.get("metric") == "bytes":
         group = "transfers"
     elif source == "links" and kind == "plugins" and key:
-        return dict(host.archive_result_sizes(request, since, source, key))
-    # Dashboard and editor share counts. Only a detail click needs URLs.
+        return dict(host.archive_result_sizes(request, since, source, (key,)))
+    # Cache the rendered groups briefly so changing tabs can reuse the query.
     cache_key = f"bandwidth:{group}:{period}"
     cache = caches["progress"]
 
     if (result := cache.get(cache_key)) is None:
-        rows = host.archive_result_sizes(request, since, group)
+        plugins = DOWNLOADERS if group == "transfers" else ()
+        rows = host.archive_result_sizes(request, since, group, plugins)
         width = max(60, seconds // 96) if seconds else 3600
         result = summarize(group, rows, width)
         cache.set(cache_key, result, 30 if 0 < seconds <= 86400 else 300)
@@ -160,46 +180,50 @@ def history(host, request, source, period):
 def summarize(group, rows, width) -> dict:
     if group == "plugins":
         return {"plugins": {k: dict(disk=b, snapshots=n) for k, b, n in rows}}
+    if group == "starts":
+        counts = Counter()
+        peaks = defaultdict(lambda: [None, 0, None, 0])
+        for _, _, domain, _, _, stamp, hits, ip in rows:
+            # The editor estimates peaks in fixed UTC minutes and days. Only
+            # admission needs a rolling window, so no per-site timeline is kept.
+            if domain:
+                peak = peaks[domain]
+                for i, network in enumerate((ip, None)):
+                    if not i and not ip:
+                        continue
+                    for j, span in ((i, 60), (i + 2, 86400)):
+                        bucket = domain, network, span, stamp // span
+                        counts[bucket] += hits
+                        peak[j] = max(peak[j] or 0, counts[bucket])
+        return dict(starts=dict(peaks))
     links = defaultdict(dict)
     if group == "transfers":
-        groups = defaultdict(lambda: defaultdict(Counter))
-        for stamp, crawl, label, pk, url, plugin, domain, size in rows:
-            groups["crawls"][crawl]["name"] = label or url
-            groups["events"][int(stamp // width) * width]["bytes"] += size
-            # A CDN can serve many sites. Link to the actual downloads,
-            # even when the snapshot's own domain differs from the server.
-            keys = (("crawls", crawl), ("plugins", plugin), ("sites", domain))
-            for kind, key in keys:
-                groups[kind][key]["bandwidth"] += size
+        tables = ("crawls", "sites", "plugins", "events")
+        totals = {k: defaultdict(Counter) for k in tables}
+        for pk, crawl, domain, url, label, stamp, sizes in rows:
+            # Both record the same browser load. Prefer the response bodies
+            # and use the web archive only when no responses were saved.
+            if sizes["responses"]:
+                del sizes["archivewebpage"]
+            size = sum(n for n in sizes.values() if n)
+            totals["events"][int(stamp // width) * width]["bytes"] += size
+            totals["crawls"][crawl].setdefault("name", label or url)
+            entries = [("crawls", crawl, size), ("sites", domain, size)]
+            entries.extend(("plugins", k, n) for k, n in sizes.items() if n)
+            for kind, key, amount in entries:
+                totals[kind][key]["bandwidth"] += amount
                 if len(links[kind, key]) < 20:
                     links[kind, key][pk] = url
-        totals = {k: groups[k] for k in ("crawls", "plugins", "sites", "events")}
         return dict(transfers=totals, links=links)
     events, sites, crawls = (defaultdict(Counter) for _ in range(3))
-    counts, seen = Counter(), set()
-    peaks = defaultdict(lambda: [None, 0, None, 0])
-    for pk, crawl, domain, url, label, stamp, size, hits, ip in rows:
+    for pk, crawl, domain, url, label, stamp, size, hits in rows:
         event = events[int(stamp // width) * width]
-        event.update(disk=size, hits=hits, snapshots=int(("crawls", pk) not in seen))
+        event.update(disk=size, hits=hits, snapshots=1)
         crawls[crawl].setdefault("name", label or url)
         for kind, key, table in (("crawls", crawl, crawls), ("sites", domain, sites)):
             if kind == "sites" and not (hits and domain):
                 continue
-            new = int((kind, pk) not in seen)
-            table[key].update(disk=size, hits=hits, snapshots=new)
-            seen.add((kind, pk))
+            table[key].update(disk=size, hits=hits, snapshots=1)
             if len(links[kind, key]) < 20:
                 links[kind, key][pk] = url
-        # The editor estimates peaks in fixed UTC minutes and days. Only
-        # admission needs a rolling window, so no per-site timeline is kept.
-        if hits and domain:
-            peak = peaks[domain]
-            for i, network in enumerate((ip, None)):
-                if not i and not ip:
-                    continue
-                for j, span in ((i, 60), (i + 2, 86400)):
-                    bucket = domain, network, span, stamp // span
-                    counts[bucket] += hits
-                    peak[j] = max(peak[j] or 0, counts[bucket])
-    disk = dict(events=events, crawls=crawls, sites=sites)
-    return dict(disk=disk, starts=dict(peaks), links=links)
+    return dict(disk=dict(events=events, crawls=crawls, sites=sites), links=links)

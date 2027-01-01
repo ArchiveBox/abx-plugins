@@ -24,7 +24,7 @@ class Host(Protocol):
         request: Any,
         since: datetime | None,
         source: str,
-        plugin: str = "",
+        plugins: tuple[str, ...] = (),
     ) -> Iterator[tuple]: ...
 
     def storage_domain(self, request: Any) -> str: ...

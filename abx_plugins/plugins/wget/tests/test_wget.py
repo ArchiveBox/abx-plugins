@@ -19,7 +19,6 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import psutil
 import pytest
@@ -269,14 +268,11 @@ def test_config_save_warc(local_example_url, key, enabled):
         assert result.returncode == 0, result.stderr
         result_json = parse_jsonl_output(result.stdout)
         assert result_json is not None, result.stdout
-        saved = (tmpdir / result_json["output_str"]).stat().st_size
-        assert saved > 0
         assert result_json == {
             "type": "ArchiveResult",
             "status": "succeeded",
             "output_str": result_json["output_str"],
             "output_json": {
-                "downloads": {urlsplit(local_example_url).hostname: saved},
                 "@context": "https://schema.org",
                 "@graph": [
                     {
