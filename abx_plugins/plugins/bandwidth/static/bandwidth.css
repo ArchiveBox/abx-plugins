@@ -1,4 +1,9 @@
-#bandwidth-ui {
+/* Match the width of the settings panel, including its sidebar. */
+.plugin-config-field:has(#bandwidth-ui) {grid-column:1/-1;display:block!important}
+.plugin-config-field:has(#bandwidth-ui) > :is(label,.plugin-config-help) {display:none}
+.plugin-config-control:has(#bandwidth-ui) {width:100%!important;max-width:none!important}
+:is(#machine_form #plugin-settings #bandwidth-ui, #bandwidth-ui) {
+  container-type:inline-size;
   --ink: light-dark(#1c2637,#e1e6ef);
   --muted: light-dark(#5d6a7f,#afbbcd);
   --border: light-dark(#dae0ea,#404959);
@@ -42,6 +47,8 @@
   & .bandwidth-tabs {gap:24px;border-bottom:1px solid var(--border)}
   & .bandwidth-tabs a {display:flex;align-items:center;gap:7px;color:var(--muted);font-size:14px;font-weight:600;padding:10px 0;border-bottom:3px solid transparent}
   & .bandwidth-tabs [aria-current] {color:var(--brand);border-color:currentColor}
+  & #add-domain {flex:none;width:auto}
+  & .controls #domain-search {width:165px}
   & .page-bar {min-height:60px;padding:10px 0;flex-wrap:wrap}
   & .segments {border-radius:7px;padding:2px;gap:2px;background:var(--paper);border:1px solid var(--border)}
   & .segments :is(a,button) {padding:5px 11px;color:var(--muted);font-size:12px;font-weight:600;border:0;border-radius:4px;white-space:nowrap;text-align:center}
@@ -132,8 +139,8 @@
   & .peak.exceeded {font-weight:700;color:var(--accent)}
   & .peak.exceeded::before {content:"↑ ";font-weight:700}
   & .requests .limit-rule .request-pair input {text-align:center;max-width:84px;padding:2px 3px;height:26px}
-  & .requests .limit-rule > input[name=domain] {width:calc(100% - 12px);padding-left:0;border-color:transparent;background:transparent}
-  & .requests .limit-rule > input[name=domain]:not([readonly]):is(:hover,:focus,:placeholder-shown) {background:var(--paper);border-color:var(--border);padding-left:6px}
+  & .requests .limit-rule > input[data-scope=domain] {width:calc(100% - 12px);padding-left:0;border-color:transparent;background:transparent}
+  & .requests .limit-rule > input[data-scope=domain]:not([readonly]):is(:hover,:focus,:placeholder-shown) {background:var(--paper);border-color:var(--border);padding-left:6px}
   & .requests .limit-rule .remove-rule {justify-self:end}
   & .requests .limit-rule .remove-rule:hover {color:var(--brand)}
   & .requests .limit-rule.default {background:color-mix(in srgb,var(--brand) 5%,var(--paper))}
@@ -174,20 +181,20 @@
   & #effective strong {display:block;margin:10px 0;color:var(--teal)}
   & #effective .pair b.inherited {font-weight:450}
   & aside .note {border-top:1px solid var(--rule)}
-  @media(max-width:1250px){
+  @container(max-width:1250px){
     & .line {padding:0 8px;gap:4px}
     & .cards article {font-size:12px}
     & .limit-rule {gap:4px;padding-inline:8px}
     & #metrics button {padding:10px 8px}
   }
-  @media(max-width:1130px){
+  @container(max-width:1130px){
     & #dashboard {grid-template-columns:1fr 1fr}
     & .sites {grid-column:1/-1}
     & .limit-grid {grid-template-columns:1fr}
     & aside {display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
     & aside .panel + .panel {margin:0}
   }
-  @media(max-width:880px){
+  @container(max-width:880px){
     & .summary,& #dashboard {grid-template-columns:1fr}
     & .controls {flex-wrap:wrap}
     & .cards {max-height:405px}
@@ -200,8 +207,7 @@
     & .request-pair .peak.exceeded::before {content:"↑ Peak ";font-weight:600}
     & .scope {font-size:11px}
   }
-  @media(max-width:650px){
-    padding:0;
+  @container(max-width:580px){
     & .page-bar {gap:8px}
     & .bandwidth-tabs {gap:16px}
     & .bandwidth-tabs a {font-size:13px}
@@ -217,7 +223,7 @@
     & .card-icon {width:17px}
     & .value {font-size:11.5px}
     & .sites .line {grid-template-columns:minmax(0,1fr) 11% 12% 21% 18px}
-    & #domain-search {width:100%}
+    & .controls #domain-search {width:100%}
     & aside {grid-template-columns:1fr}
     & .limit-rule {grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
     & .requests .limit-rule {grid-template-columns:repeat(4,minmax(0,1fr));padding:0}
@@ -226,9 +232,8 @@
     & .requests .limit-rule > :first-child:not(span) {grid-column:1/4;margin-left:9px}
     & .requests .limit-rule > .request-pair:nth-child(2) {grid-column:1}
     & .requests .limit-rule .bare {margin-right:7px}
-    & .requests .panel-head {gap:5px}
     & .requests .peak-key {order:3;width:100%;border:none;padding-left:0;margin:0;font-size:11px}
-    & .requests .panel-head {display:grid;grid-template-columns:1fr auto}
+    & .requests .panel-head {gap:5px;display:grid;grid-template-columns:1fr auto}
     & .requests .panel-head h2 {font-size:13px}
     & .requests .panel-head h2 svg {display:none}
     & .requests .segments {margin:0;grid-column:2;grid-row:1/3}

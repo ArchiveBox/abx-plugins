@@ -2,6 +2,7 @@ from functools import partial
 
 from django.conf import settings
 from django.urls import path
+from django.views.decorators.gzip import gzip_page
 
 from .views import view
 
@@ -13,7 +14,7 @@ urlpatterns = [
     ),
     path(
         "admin/bandwidth/data/",
-        partial(view, host=settings.ARCHIVEBOX_HOST, data=True),
+        gzip_page(partial(view, host=settings.ARCHIVEBOX_HOST, data=True)),
         name="bandwidth-data",
     ),
     path(

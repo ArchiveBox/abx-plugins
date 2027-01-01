@@ -33,7 +33,7 @@ class Host(Protocol):
         *,
         before: str | None = None,
         since: datetime | None = None,
-        limit: int = 2048,
+        limit: int = 16384,
     ) -> dict[str, Any]: ...
 
     def hook_start_history(
@@ -42,7 +42,7 @@ class Host(Protocol):
         *,
         before: str | None = None,
         since: datetime | None = None,
-        limit: int = 2048,
+        limit: int = 16384,
     ) -> dict[str, Any]: ...
 
     def storage_domain(self, request: Any) -> str: ...

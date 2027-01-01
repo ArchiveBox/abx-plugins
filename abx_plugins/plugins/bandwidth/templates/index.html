@@ -4,102 +4,13 @@
 {% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="assets/bandwidth.css?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}">{% endblock %}
 {% block content_title %}{% endblock %}
 {% block content %}
-<div id="bandwidth-ui" data-poll-ms="{{ poll_ms }}" data-range="{{ selected_range }}" data-range-seconds="{{ range_seconds }}" data-range-label="{{ range_label }}">
+<div id="bandwidth-ui" data-range="{{ selected_range }}" data-range-seconds="{{ range_seconds }}" data-range-label="{{ range_label }}">
 <nav class="bandwidth-tabs" aria-label="Bandwidth">
 <a href="?range={{ selected_range }}"{% if not editing %} aria-current="page"{% endif %}><i data-icon="pulse"></i>Bandwidth</a>
 <a id="limits-tab" href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}><i data-icon="sliders"></i>Domain Rate Limits</a>
 </nav>
 {% if editing %}
-<form id="domain-limits" method="post" data-selected="{{ selected_domain }}">{% csrf_token %}
-  <div class="page-bar">
-    <h1>Domain Rate Limits</h1>
-    <div class="controls">
-      <span role="status" id="save-status">{% if saved %}Limits saved{% endif %}</span>
-      <input type="search" id="domain-search" placeholder="Filter domains" aria-label="Filter domains">
-      <button type="button" id="add-domain">＋ Add domain</button>
-      <button type="submit" class="primary">Save limits</button>
-    </div>
-  </div>
-  <div class="limit-grid">
-    <div>
-      <section class="panel requests">
-        <div class="panel-head">
-          <h2><i data-icon="sites"></i>Requests per domain <output id="domain-count"></output></h2>
-          <div class="peak-key"><b>Peak</b> / Limit <span>· {{ range_label }}</span></div>
-          <div class="segments"><button type="button" id="all-domains" aria-pressed="true">All domains</button><button type="button" id="overrides" aria-pressed="false">Overrides</button></div>
-        </div>
-        <p class="note" role="status" id="peak-status" hidden></p>
-        <div class="limit-rule headings">
-          <span class="domain-heading">Domain</span>
-          <span class="period"><i data-icon="clock"></i> Per minute</span>
-          <span class="period"><i data-icon="calendar"></i> Per day</span>
-          {% for scope in scopes %}
-          <span class="scope">{% if "global" in scope %}Global{% else %}Per public IP{% endif %}</span>
-          {% endfor %}
-        </div>
-        <div id="rules">
-        {% for domain, values in limits %}
-          <div class="limit-rule{% if domain == '*' %} default{% endif %}">
-            {% if domain == "*" or domain == storage %}
-            <strong><input type="hidden" name="domain" value="{{ domain }}">{% if domain == "*" %}Default (*){% else %}{{ domain }}<small>django-storages</small>{% endif %}</strong>
-            {% else %}
-            <input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">
-            {% endif %}
-            {% for scope, label, value in values %}
-            <div class="request-pair">
-              <output class="peak">—</output><span aria-hidden="true">/</span>
-              <input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}"{% if domain == selected_domain and domain != storage and forloop.first %} autofocus{% endif %}>
-            </div>
-            {% endfor %}
-            {% if domain != "*" and domain != storage %}<button type="button" class="remove-rule bare" aria-label="Remove {{ domain }}">×</button>{% endif %}
-          </div>
-        {% endfor %}
-        </div>
-        <button id="more-domains" hidden type="button">Show more domains</button>
-        <template id="new-rule">
-          <div class="limit-rule">
-            <input type="text" name="domain" required placeholder="Domain" aria-label="Domain">
-            {% for scope, label in scopes.items %}
-            <div class="request-pair">
-              <output class="peak">—</output><span aria-hidden="true">/</span>
-              <input name="{{ scope }}" type="number" min="0" aria-label="{{ label }}">
-            </div>
-            {% endfor %}
-            <button type="button" class="remove-rule bare" aria-label="Remove domain">×</button>
-          </div>
-        </template>
-        <p class="note"><b>Peak</b> estimates requests from hook starts over a rolling minute or 24 hours. Gray limits inherit the default. Leave a field blank to inherit or enter 0 for unlimited (∞). Global limits cover all machines.</p>
-      </section>
-      {% if storage %}
-      <section class="panel storage">
-        <div class="panel-head"><h2><i data-icon="disk"></i>Storage transfers</h2><small>Per machine · KiB/s</small></div>
-        <div class="limit-rule headings"><span>Destination</span><span>Download</span><span>Upload</span></div>
-        {% for domain, values in transfers %}
-        <div class="limit-rule{% if domain == '*' %} default{% endif %}" data-destination="{{ domain }}">
-          <strong>{% if domain == '*' %}Default (*){% else %}{{ domain }}<small>django-storages</small>{% endif %}</strong>
-          {% for scope, label, value in values %}
-          <label><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}"{% if domain == selected_domain and forloop.first %} autofocus{% endif %}>
-          {% if domain == storage %}<output data-direction="{{ scope|cut:':machine' }}"></output>{% endif %}</label>
-          {% endfor %}
-        </div>
-        {% endfor %}
-      </section>
-      {% endif %}
-    </div>
-    <aside>
-      <section class="panel">
-        <div class="panel-head"><h2><i data-icon="pulse"></i>Peak requests per minute</h2></div>
-        <p class="note">Per public IP · {{ range_label }}</p>
-        <div id="usage" aria-busy="true"></div>
-      </section>
-      <section class="panel">
-        <div class="panel-head"><h2><i data-icon="sliders"></i>Effective limits</h2></div>
-        <div id="effective"></div>
-        <p class="note">Gray values come from the default. Persona and crawl overrides can change these limits.</p>
-      </section>
-    </aside>
-  </div>
-</form>
+{{ editor }}
 {% else %}
 <div class="page-bar">
   <h1>Bandwidth <span id="connection" role="status" aria-label="Connecting">●</span></h1>
@@ -113,12 +24,15 @@
 <div class="summary">
   <section class="panel">
     <div id="metrics">
-      <button data-metric="bytes" aria-pressed="false"><i data-icon="receive"></i>Transferred<output id="total-bytes"></output></button>
-      <button data-metric="disk" aria-pressed="true"><i data-icon="disk"></i>Disk<output id="total-disk"></output></button>
+      <button data-metric="bytes" aria-pressed="true"><i data-icon="receive"></i>Transferred<output id="total-bytes"></output></button>
+      <button data-metric="disk" aria-pressed="false"><i data-icon="disk"></i>Disk<output id="total-disk"></output></button>
       <button data-metric="hits" aria-pressed="false"><i data-icon="pulse"></i>Requests<output id="total-hits"></output></button>
       <button data-metric="snapshots" aria-pressed="false"><i data-icon="snapshots"></i>Snapshots<output id="total-snapshots"></output></button>
     </div>
-    <div id="traffic-chart"></div>
+    <div id="traffic-chart">
+      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img"><path fill="currentColor" fill-opacity=".13" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+      <span class="tip" hidden></span>
+    </div>
   </section>
   <section class="panel network">
     <div class="panel-head"><h2><i data-icon="interfaces"></i>Interfaces <output id="interfaces-count"></output></h2><span><output id="process-count"></output> running</span></div>
@@ -136,7 +50,7 @@
         <input type="search" id="site-search" placeholder="Filter sites" aria-label="Filter sites">
         {% else %}
         <select id="{{ kind }}-sort" aria-label="Rank {{ kind }}">
-          <option value="disk">Disk</option><option value="bandwidth">Bandwidth</option><option value="cpu">CPU</option>
+          <option value="bandwidth">Bandwidth</option><option value="disk">Disk</option><option value="cpu">CPU</option>
           <option value="time">Time</option><option value="snapshots">Snapshots</option><option value="name">Name</option>
         </select>
         {% endif %}

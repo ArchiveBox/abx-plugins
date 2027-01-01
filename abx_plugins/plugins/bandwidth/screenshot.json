@@ -3,7 +3,7 @@
   "app_page": {
     "path": "/admin/bandwidth/",
     "source": "templates/index.html",
-    "wait_for_selector": "#bandwidth-ui:has(#connection[aria-label=Connected]) #crawls article [title=Disk][data-value]",
+    "wait_for_selector": "#bandwidth-ui:has(#connection[aria-label=Connected]):has(#history-status:empty) #crawls article [title=Transfer][data-value]",
     "outputs": [
       {
         "name": "Domain Rate Limits",

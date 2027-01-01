@@ -64,12 +64,12 @@ let rangeSeconds = Number(root.dataset.rangeSeconds);
 let rangeLabel = root.dataset.rangeLabel;
 const columns = { crawls: new Map(), plugins: new Map(), sites: new Map() };
 const ranks = {
-  crawls: { key: "disk", direction: -1 },
-  plugins: { key: "disk", direction: -1 },
+  crawls: { key: "bandwidth", direction: -1 },
+  plugins: { key: "bandwidth", direction: -1 },
   sites: { key: "hits", direction: -1 },
 };
 const labels = { disk: "Disk", time: "Time", cpu: "CPU", snapshots: "Snaps", bandwidth: "Transfer", hits: "Req." };
-let chartKey = "disk", sample, previous;
+let chartKey = "bytes", sample, previous;
 
 function group(kind, id) {
   const map = columns[kind];
@@ -93,11 +93,22 @@ function fields(kind) {
   return ["name", key === "name" || key === "disk" ? secondary : key, "disk"];
 }
 
+// A cursor bounds one response, never the selected interval. Keep going
+// even when every row on a page was skipped or has no saved output.
+async function* historyPages(source, period, signal) {
+  const query = new URLSearchParams({ source, range: period });
+  let page;
+  do {
+    const response = await fetch((root.dataset.index || "") + "data/?" + query, { signal });
+    if (!response.ok) throw new Error(response.status);
+    page = await response.json();
+    yield page;
+    if (page.cursor) query.set("history", page.cursor);
+    if (page.since) query.set("since", page.since);
+  } while (page.cursor);
+}
+
 function ingest(page) {
-  // Replace the last sample as a unit. A result can finish between polls,
-  // so appending deltas would double count it or retain stale output sizes.
-  sample = { snapshots: page.snapshots, events: [], loaded: Date.now() };
-  for (const map of Object.values(columns)) map.clear();
   const downloads = new Map();
   for (const [pid, site, size] of page.downloads) {
     const g = group("sites", site);
@@ -105,7 +116,7 @@ function ingest(page) {
     downloads.set(pid, (downloads.get(pid) || 0) + size);
   }
   const sizes = new Map(page.sizes.map(([id, , , , size]) => [id, size]));
-  const snapshots = new Set();
+
   for (const [id, stamp, crawl, plugin, snapshot, time, pid] of page.activity) {
     const disk = sizes.get(id) || 0;
     const transfer = downloads.get(pid);
@@ -125,12 +136,17 @@ function ingest(page) {
       g.snapshots.add(snapshot);
       if (transfer != null) g.bandwidth = (g.bandwidth || 0) + transfer;
     }
-    sample.events.push({ stamp, disk, bytes: transfer || 0, hits: Number(!!pid), snapshots: Number(!snapshots.has(snapshot)) });
-    snapshots.add(snapshot);
+    // Fold rows into chart buckets as they arrive. Even All time needs
+    // only a time series, not an array of every result in the browser.
+    const bucket = stamp ? Math.floor(stamp / sample.width) * sample.width : 0;
+    const event = sample.events.get(bucket) || { stamp: bucket, disk: 0, bytes: 0, hits: 0, snapshots: 0 };
+    event.disk += disk;
+    event.bytes += transfer || 0;
+    if (pid) event.hits++;
+    if (!(snapshot in sample.snapshots)) event.snapshots++;
+    sample.snapshots[snapshot] = page.snapshots[snapshot];
+    sample.events.set(bucket, event);
   }
-  $("history-status").textContent = page.cursor ? "Recent sample · " + page.activity.length.toLocaleString() + " measurements" : "";
-  chart();
-  for (const kind of Object.keys(columns)) render(kind);
 }
 
 function details(kind, g) {
@@ -181,11 +197,11 @@ function render(kind) {
     return Number(x == null) - Number(y == null) ||
       rank.direction * (rank.key === "name" ? x.localeCompare(y) : x - y) || a.id.localeCompare(b.id);
   });
-  const max = rank.key === "name" ? 1 : Math.max(1, ...rows.map(g => value(g, rank.key) || 0));
+  const max = rank.key === "name" ? 1 : rows.reduce((m, g) => Math.max(m, value(g, rank.key) || 0), 1);
   $(kind + "-count").textContent = rows.length.toLocaleString();
   const list = $(kind);
   const fragment = document.createDocumentFragment();
-  // Sort the full sample, but only build DOM rows as users request them.
+  // Sort all loaded rows, but only build DOM rows as users request them.
   const limit = Number(list.dataset.limit || 100);
   for (const g of rows.slice(0, limit)) {
     const card = el("article", null, "line");
@@ -203,7 +219,7 @@ function render(kind) {
     if (kind === "crawls") info.push("#" + short(g.id));
     if (kind !== "sites") info.push(g.snapshots.size + (g.snapshots.size === 1 ? " snap" : " snaps"));
     if (kind === "crawls" && g.time) info.push(duration(g.time));
-    if (kind === "plugins" && g.bandwidth) info.push("↓ " + bytes(g.bandwidth));
+    if (kind === "plugins" && !keys.includes("bandwidth") && g.bandwidth) info.push("↓ " + bytes(g.bandwidth));
     if (info.length) text.append(el("small", info.join(" · ")));
     name.append(emblem, text);
     card.append(name);
@@ -235,43 +251,25 @@ function render(kind) {
 }
 
 function chart() {
-  if (!sample?.loaded) return;
   const now = Date.now() / 1000;
-  const start = rangeSeconds ? now - rangeSeconds : Math.min(now - 60, ...sample.events.map(e => e.stamp || now));
+  const start = rangeSeconds ? now - rangeSeconds : Array.from(sample.events.keys()).reduce((min, t) => t ? Math.min(min, t) : min, now - 60);
   const bins = Array(Math.min(96, Math.ceil((now - start) / 60))).fill(0);
   const width = (now - start) / bins.length;
   const totals = { bytes: 0, disk: 0, hits: 0, snapshots: 0 };
-  for (const event of sample.events) {
+  for (const event of sample.events.values()) {
     for (const key in totals) totals[key] += event[key];
     if (event.stamp) bins[Math.min(bins.length - 1, Math.max(0, Math.floor((event.stamp - start) / width)))] += event[chartKey];
   }
   const panel = $("traffic-chart"),
     max = Math.max(3, ...bins);
   const tick = n => format(chartKey, chartKey === "bytes" || chartKey === "disk" ? n : Math.round(n));
-  const date = (t) =>
-    new Date(t * 1000).toLocaleString(
-      undefined,
-      now - start > 86400
-        ? { month: "short", day: "numeric" }
-        : { hour: "2-digit", minute: "2-digit", hour12: false }
-    );
-  const graph = svg("svg");
-  graph.setAttribute("viewBox", "0 0 1000 100");
-  graph.setAttribute("preserveAspectRatio", "none");
-  graph.setAttribute("role", "img");
-  graph.setAttribute("aria-label", $("total-" + chartKey).parentNode.textContent + " · " + rangeLabel);
+  const dates = new Intl.DateTimeFormat(undefined, now - start > 86400
+    ? { month: "short", day: "numeric" }
+    : { hour: "2-digit", minute: "2-digit", hour12: false });
+  const graph = panel.querySelector("svg"), tip = panel.querySelector(".tip");
   const line = bins.map((n, i) => `L${(1000 * (i + 0.5)) / bins.length} ${100 - (96 * n) / max}`).join(" ");
-
-  const edge = svg("path");
-  edge.setAttribute("d", "M0 100 " + line + " L1000 100");
-  edge.setAttribute("fill", "currentColor");
-  edge.setAttribute("fill-opacity", ".13");
-  edge.setAttribute("stroke", "currentColor");
-  edge.setAttribute("stroke-width", "2");
-  edge.setAttribute("vector-effect", "non-scaling-stroke");
-  graph.append(edge);
+  graph.firstElementChild.setAttribute("d", "M0 100 " + line + " L1000 100");
   panel.dataset.metric = chartKey;
-  const tip = el("span", null, "tip");
   tip.hidden = true;
   panel.replaceChildren(graph, tip);
   for (let i = 0; i <= 3; i++) {
@@ -280,7 +278,7 @@ function chart() {
     panel.append(label);
   }
   for (let i = 0; i <= 6; i++) {
-    const label = el("span", date(start + ((now - start) * i) / 6), "tick");
+    const label = el("span", dates.format(1000 * (start + ((now - start) * i) / 6)), "tick");
     label.style.left = (i * 100) / 6 + "%";
     panel.append(label);
   }
@@ -301,6 +299,7 @@ function chart() {
     out.textContent = format(key, n);
     out.dataset.value = n;
   }
+  graph.setAttribute("aria-label", $("total-" + chartKey).parentNode.textContent + " · " + rangeLabel);
 }
 function live(data) {
   const devices = $("interfaces");
@@ -338,41 +337,57 @@ function poll(read) {
   // Schedule from completion so a slow server never builds a request backlog.
   async function tick() {
     try {
-      if (!document.hidden) await read();
+      if (!document.hidden && root.getClientRects().length) await read();
     } finally {
-      setTimeout(tick, Number(root.dataset.pollMs));
+      setTimeout(tick, 2000);
     }
   }
   tick();
 }
-async function refresh(changedRange = false) {
-  const period = range;
+let loading;
+async function historyForRange() {
+  loading?.abort();
+  const controller = loading = new AbortController();
+  $("history-status").textContent = "Loading history…";
+  // Start clean immediately so a failed fetch never labels old totals
+  // with the newly selected time range. Only live counters need polling.
+  sample = { snapshots: {}, events: new Map(), width: rangeSeconds ? Math.max(60, rangeSeconds / 96) : 3600 };
+  for (const map of Object.values(columns)) map.clear();
+  let nextPaint = 0;
+  function paint() {
+    chart();
+    for (const kind of Object.keys(columns)) render(kind);
+  }
+  paint();
+  try {
+    for await (const page of historyPages("disk", range, controller.signal)) {
+      if (controller.signal.aborted) return;
+      ingest(page);
+      // Avoid rebuilding and sorting the entire list on every page.
+      if (!page.cursor || performance.now() >= nextPaint) {
+        paint();
+        nextPaint = performance.now() + 1000;
+      }
+    }
+    $("history-status").textContent = "";
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    $("history-status").textContent = "History incomplete";
+    console.error(error);
+  }
+}
+async function refresh() {
   const connection = $("connection");
   try {
-    // A range click only replaces the historical sample. A slower response
-    // for the previous range must never overwrite the user's selection.
-    if (!sample || Date.now() - sample.loaded > 30000) {
-      const response = await fetch("data/?source=disk&range=" + period);
-      if (!response.ok) throw new Error(response.status);
-      const page = await response.json();
-      if (period !== range) return;
-      ingest(page);
-    }
-    if (!changedRange || !previous) {
-      const response = await fetch("data/");
-      if (!response.ok) throw new Error(response.status);
-      live(await response.json());
-    }
-    if (period === range) connection.ariaLabel = "Connected";
+    const response = await fetch("data/");
+    if (!response.ok) throw new Error(response.status);
+    live(await response.json());
+    connection.ariaLabel = "Connected";
   } catch (error) {
-    if (period === range) {
-      connection.ariaLabel = "Disconnected";
-      if (!sample?.loaded) $("history-status").textContent = "Unable to load activity";
-    }
+    connection.ariaLabel = "Disconnected";
     console.error(error);
-  } finally {
-    connection.classList.toggle("error", connection.ariaLabel === "Disconnected");
   }
+  connection.classList.toggle("error", connection.ariaLabel === "Disconnected");
 }
 function dashboard() {
   for (const link of root.querySelectorAll(".range-bar a")) link.onclick = e => {
@@ -386,10 +401,7 @@ function dashboard() {
     rangeLabel = link.title;
     history.replaceState(null, "", link.href);
     $("limits-tab").href = "?tab=limits&range=" + range;
-    $("connection").ariaLabel = "Connecting";
-    $("history-status").textContent = "Loading…";
-    if (sample) sample.loaded = 0;
-    refresh(true);
+    historyForRange();
   };
   for (const kind of Object.keys(columns)) {
     const select = $(kind + "-sort");
@@ -414,31 +426,35 @@ function dashboard() {
     for (const button of $("metrics").children) button.setAttribute("aria-pressed", button === b);
     chart();
   };
+  historyForRange();
   poll(refresh);
 }
-function limitsEditor(form) {
+function limitsEditor(form, field) {
+  const saved = field ? JSON.parse(field.value || field.placeholder || "{}") : {};
+  // The Machine form must submit just its schema field. Keep controls
+  // associated for native validation without posting one key per cell.
+  for (const container of [form, $("new-rule").content]) {
+    for (const input of container.querySelectorAll("input[name]")) {
+      input.dataset.scope = input.name;
+      if (field) input.removeAttribute("name");
+    }
+  }
   const rules = $("rules"),
     defaults = rules.querySelector(".default");
-  const name = (row) => row.querySelector("[name=domain]").value.trim().toLowerCase().replace(/\.$/, "");
+  const name = (row) => row.querySelector("[data-scope=domain]").value.trim().toLowerCase().replace(/\.$/, "");
   const inputs = (row) => [...row.querySelectorAll("input[type=number]")];
   const hasValues = (row) => inputs(row).some((i) => i.value !== "");
+  const observed = (row) => row.hasAttribute("data-observed") && !hasValues(row);
   const peaks = new Map();
   let ranked = [];
   const transfer = [...form.querySelectorAll(".storage .limit-rule:not(.headings)")];
-  const labels = [
-    "Per minute per IP",
-    "Per minute globally",
-    "Per day per IP",
-    "Per day globally",
-    "Download (KiB/s)",
-    "Upload (KiB/s)",
-  ];
+  const labels = ["Per minute per IP", "Per minute globally", "Per day per IP", "Per day globally", "Download (KiB/s)", "Upload (KiB/s)"];
   let selected = [...rules.children].find((row) => name(row) === form.dataset.selected) || defaults;
   let onlyOverrides = false,
     visibleLimit = 100;
   const display = (n) => (Number(n) ? Number(n).toLocaleString() : "Unlimited");
   function inherited(input) {
-    return form.querySelector('.default input[name="' + input.name + '"]').value;
+    return form.querySelector('.default input[data-scope="' + input.dataset.scope + '"]').value;
   }
   function update(row) {
     const id = row.dataset.destination || name(row);
@@ -471,7 +487,7 @@ function limitsEditor(form) {
     }
     const button = row.querySelector(".remove-rule");
     if (button) {
-      const edit = row.hasAttribute("data-observed") && !hasValues(row);
+      const edit = observed(row);
       button.title = (edit ? "Edit " : "Remove ") + name(row);
       button.ariaLabel = button.title;
       button.replaceChildren(edit ? icon("pencil") : "×");
@@ -495,13 +511,13 @@ function limitsEditor(form) {
       box.append(line);
     });
   }
-  function addRow(id) {
+  function addRow(id, readOnly = true) {
     const row = $("new-rule").content.firstElementChild.cloneNode(true);
-    const domain = row.querySelector("[name=domain]");
+    const domain = row.querySelector("[data-scope=domain]");
     domain.value = id;
     if (id) {
-      row.dataset.observed = "";
-      domain.readOnly = true;
+      if (readOnly) row.dataset.observed = "";
+      domain.readOnly = readOnly;
       for (const field of inputs(row)) field.ariaLabel += " for " + id;
       rules.append(row);
     } else defaults.after(row);
@@ -510,12 +526,12 @@ function limitsEditor(form) {
   }
   function filter() {
     // Keep edited rows across searches but drop unedited observations so
-    // typing through many prefixes cannot materialize the entire sample.
+    // typing through many prefixes cannot materialize the entire history.
     for (const row of rules.querySelectorAll("[data-observed]")) {
       if (row !== selected && !hasValues(row)) row.remove();
     }
     const query = $("domain-search").value.trim().toLowerCase();
-    const rows = new Map([...rules.children].map((row) => [name(row), row]));
+    const rows = new Set([...rules.children].map(name));
     // Only materialize visible observations. In a large collection rendering
     // thousands of empty number inputs makes even typing in the filter lag.
     let count = 0, hidden = 0;
@@ -568,13 +584,12 @@ function limitsEditor(form) {
     if (!ranked.length) box.textContent = "No hook starts with a known public IP in this period.";
   }
   async function readStarts() {
-    // Use only the newest page, even for All time. A single sample feeds
-    // every row and the sidebar without a query per domain or per scope.
-    $("usage").textContent = "Loading history…";
+    // Carry rolling windows across page boundaries. A minute may straddle
+    // two pages even when they have identical timestamps.
+    const status = $("peak-status");
+    status.hidden = false;
+    status.textContent = "Loading history…";
     try {
-      const r = await fetch("data/?" + new URLSearchParams({ source: "starts", range }));
-      if (!r.ok) throw new Error(String(r.status));
-      const { starts, cursor } = await r.json();
       const windows = new Map();
       // Starts arrive newest first. Advance one index per window so each
       // event enters and leaves each rolling count at most once.
@@ -584,35 +599,57 @@ function limitsEditor(form) {
         w.times.push(time);
         while (w.times[w.minute] >= time + 60) w.minute++;
         while (w.times[w.day] >= time + 86400) w.day++;
+        if (w.day > w.times.length / 2) {
+          w.times = w.times.slice(w.day);
+          w.minute -= w.day;
+          w.day = 0;
+        }
         counts[offset] = Math.max(counts[offset] ?? 0, w.times.length - w.minute);
         counts[offset + 2] = Math.max(counts[offset + 2] ?? 0, w.times.length - w.day);
       }
-      for (const [time, ip, id] of starts) {
-        if (!peaks.has(id)) peaks.set(id, []);
-        const counts = peaks.get(id);
-        if (ip) record(ip + "/" + id, time, counts, 0);
-        record(id, time, counts, 1);
+      for await (const page of historyPages("starts", range)) {
+        for (const [time, ip, id] of page.starts) {
+          if (!peaks.has(id)) peaks.set(id, []);
+          const counts = peaks.get(id);
+          if (ip) record(ip + "/" + id, time, counts, 0);
+          record(id, time, counts, 1);
+        }
+        // Show the first observations while the rest load. Rebuilding
+        // the form for every page would interrupt edits during long scans.
+        if (page.cursor && ranked.length) continue;
+        ranked = [...peaks].filter(([, counts]) => counts[0])
+          .map(([id, counts]) => [id, counts[0]]).sort((a, b) => b[1] - a[1]).slice(0, 10);
+        for (const row of rules.children) update(row);
+        filter();
+        usage();
       }
-      ranked = [...peaks]
-        .filter(([, counts]) => counts[0])
-        .map(([id, counts]) => [id, counts[0]])
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10);
-      $("peak-status").hidden = !cursor;
-      $("peak-status").textContent = cursor
-        ? "Latest sample · " + starts.length.toLocaleString() + " hook starts."
-        : "";
-      for (const row of rules.children) update(row);
-      filter();
-      usage();
+      status.hidden = true;
     } catch (error) {
-      $("peak-status").hidden = false;
-      $("peak-status").textContent = "History incomplete.";
-      usage();
+      status.textContent = "History incomplete.";
       console.error(error);
     }
   }
-  const dirty = () => { $("save-status").textContent = "Unsaved changes"; };
+  function dirty() {
+    $("save-status").textContent = "Unsaved changes";
+    if (!field) return;
+    const limits = Object.create(null);
+    for (const row of [...rules.children, ...transfer]) {
+      const domain = row.dataset.destination || name(row);
+      if (!domain) continue;
+      const rule = limits[domain] ||= {};
+      for (const input of inputs(row)) {
+        if (input.value !== "") rule[input.dataset.scope] = Number(input.value);
+      }
+      // Editing request limits must preserve disconnected storage destinations.
+      if (!transfer.some(r => r.dataset.destination === domain)) for (const scope of ["download:machine", "upload:machine"]) {
+        if (saved[domain]?.[scope] != null) rule[scope] = saved[domain][scope];
+      }
+      if (!Object.keys(rule).length && domain !== "*") delete limits[domain];
+    }
+    limits["*"][inputs(defaults)[0].dataset.scope] ??= 0;
+    field.value = JSON.stringify(limits);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   function unfilter() {
     onlyOverrides = false;
     $("domain-search").value = "";
@@ -629,22 +666,16 @@ function limitsEditor(form) {
     filter();
   };
   $("domain-search").oninput = filter;
-  $("domain-search").onkeydown = (e) => {
-    if (e.key === "Enter") e.preventDefault();
-  };
-  $("overrides").onclick = () => {
-    onlyOverrides = true;
-    filter();
-  };
-  $("all-domains").onclick = () => {
-    onlyOverrides = false;
+  $("domain-search").onkeydown = (e) => e.key !== "Enter";
+  $("overrides").onclick = $("all-domains").onclick = (e) => {
+    onlyOverrides = e.currentTarget === $("overrides");
     filter();
   };
   rules.onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     const row = b.closest(".limit-rule");
-    if (row.hasAttribute("data-observed") && !hasValues(row)) {
+    if (observed(row)) {
       inputs(row)[0].focus();
       return;
     }
@@ -669,31 +700,41 @@ function limitsEditor(form) {
     dirty();
     if (row.classList.contains("default")) [...rules.children, ...transfer].forEach(update);
     else update(row);
-    if (e.target.name === "domain") e.target.setCustomValidity("");
     usage();
     showEffective();
   });
   form.addEventListener("invalid", unfilter, true);
-  form.onsubmit = (e) => {
-    const names = new Set();
+  form.closest("form").addEventListener("submit", (e) => {
+    const names = new Map();
     for (const row of rules.children) {
       const id = name(row);
-      if (row.hasAttribute("data-observed") && !hasValues(row)) {
-        continue;
-      }
-      if (!id || names.has(id)) {
+      if (observed(row)) continue;
+      const domain = row.querySelector("[data-scope=domain]");
+      if (!id || names.has(id) || (domain.type === "text" && /[\s/:?#]/.test(id))) {
         e.preventDefault();
         unfilter();
-        const field = row.querySelector("[name=domain]");
-        field.setCustomValidity("Enter a unique domain.");
-        field.reportValidity();
+        // Either duplicate can be corrected or removed. A persistent error
+        // on the other input would prevent the next submit from reaching us.
+        const input = domain.readOnly || domain.type === "hidden" ? names.get(id) : domain;
+        input.setCustomValidity("Enter a unique domain.");
+        input.reportValidity();
+        input.setCustomValidity("");
         return;
       }
-      names.add(id);
+      names.set(id, domain);
     }
+    if (field) return;
     // Keep the payload proportional to edited rules even after Show more.
     for (const row of rules.querySelectorAll("[data-observed]")) if (!hasValues(row)) row.remove();
-  };
+  });
+  if (field) {
+    const known = new Set([...rules.children].map(name));
+    for (const id of Object.keys(saved)) if (!known.has(id)) addRow(id, false);
+    for (const row of [...rules.children, ...transfer]) {
+      const rule = saved[row.dataset.destination || name(row)];
+      for (const input of inputs(row)) input.value = rule?.[input.dataset.scope] ?? "";
+    }
+  }
   [...rules.children, ...transfer].forEach(update);
   filter();
   showEffective();
@@ -702,7 +743,7 @@ function limitsEditor(form) {
   const outputs = form.querySelectorAll("output[data-direction]");
   if (outputs.length) poll(async () => {
     try {
-      const response = await fetch("data/?source=storage", { signal: AbortSignal.timeout(10000) });
+      const response = await fetch((root.dataset.index || "") + "data/?source=storage", { signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error(String(response.status));
       const storage = await response.json();
       for (const output of outputs) {
@@ -714,7 +755,14 @@ function limitsEditor(form) {
     }
   });
 }
+const field = root.closest(".plugin-config-control")?.querySelector("textarea.plugin-config-input");
+if (field) {
+  // Only the fragment is fetched. Saving belongs to the parent Machine form.
+  const response = await fetch(root.dataset.index + "?tab=limits&embedded=1");
+  if (!response.ok || response.redirected) throw new Error(response.status);
+  root.innerHTML = await response.text();
+  field.hidden = true;
+}
 for (const node of root.querySelectorAll("[data-icon]")) node.replaceWith(icon(node.dataset.icon));
-if ($("dashboard")) {
-  dashboard();
-} else limitsEditor($("domain-limits"));
+if ($("dashboard")) dashboard();
+else limitsEditor($("domain-limits"), field);
