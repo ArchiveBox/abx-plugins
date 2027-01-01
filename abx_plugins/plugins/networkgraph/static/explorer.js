@@ -692,6 +692,13 @@ function summary() {
       : num(scope.total) + " snapshots grouped by domain";
     el(h, "div", "sub", line).title = line;
     btn(l, "Browse all domains", () => domainsMenu(scope.domains));
+    if (!scanCollection && !catalogDone && searchAvailable) {
+      const scan = btn(info, "Load page links", () => {
+        scanCollection = true;
+        scan.remove();
+        resumeScan?.();
+      });
+    }
   }
 }
 
@@ -811,7 +818,7 @@ async function overview(refresh = false) {
     target.weight += Math.log2(1 + l.strength);
   }
   // A domain without recorded edges still needs a landing point when returning from a page.
-  const center = hostIndex.get(options().get("center"));
+  const center = hostIndex.get(options().get("center") || options().get("zoom"));
   if (scope.byHost.has(center)) ensure(center);
   let partition = null;
   if (graphEdges.length) {
@@ -879,6 +886,7 @@ async function overview(refresh = false) {
   return mapDomains(groups, graphEdges, partition, refresh, records);
 }
 function bind() {
+  for (const field of Object.values(linkFields)) field.oninput = filterLinks;
   $("back").onclick = goBack;
   $("shuffle").onclick = () => step(0);
   $("prev").onclick = () => step(-1);

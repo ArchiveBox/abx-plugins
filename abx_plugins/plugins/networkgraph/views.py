@@ -154,12 +154,17 @@ def redirect_target(original, results):
     return None
 
 
-def catalog(host, request, *, indexed=False, **filters):
+def catalog(host, request, **filters):
+    # The host reads link and redirect metadata for every row. Keep the
+    # first site window small so broad domains become interactive promptly.
+    if filters.get("domain") is not None:
+        filters["limit"] = 256 if filters.get("after") else 64
+    elif "after" in filters and not filters.get("root"):
+        filters["limit"] = 128
     if filters.get("domain") == "(no domain)":
         filters["domain"] = ""
     page = host.collection_records(
         request,
-        indexed=indexed,
         url_plugins=("parse_dom_outlinks", "parse_txt_urls"),
         outputs=("redirects",),
         **filters,
@@ -171,7 +176,7 @@ def catalog(host, request, *, indexed=False, **filters):
             row["parent"] = None
         outputs = row.pop("outputs")
         row["final"] = redirect_target(row["url"], outputs.get("redirects", ()))
-        row["indexed"] = row.pop("has_urls") or indexed
+        row["indexed"] = row.pop("has_urls")
     return page
 
 
@@ -468,7 +473,6 @@ def graph_response(request, *, host, config, data, asset):
                 after=request.GET.get("after"),
                 root=request.GET.get("root"),
                 domain=request.GET.get("domain"),
-                indexed=request.GET.get("indexed") == "1",
                 connected=request.GET.get("connected") == "1",
             )
         elif scan == "references":

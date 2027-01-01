@@ -622,8 +622,10 @@ function layoutOverview({ nodes, edges, terms = [], viewport: [width, height], f
     .force(
       "link",
       forceLink(arcs)
-        .distance(1.12)
-        .strength((e) => (e.local ? 0.28 : 0.014))
+        // Saturate at the icon clearance. Strong mutual support can
+        // tighten a group without letting a single hub absorb its neighbors.
+        .distance((e) => (e.local ? 1.05 : 1.5) + 0.45 / (1 + e.w))
+        .strength((e) => (e.local ? 0.28 : 0.014) * (0.65 + 0.7 * e.w / (1 + e.w)))
     )
     .force("collide", forceCollide((p) => p.i === focus ? 1.05 : 0.52).iterations(5));
   sim.tick(focus != null ? 90 : 245);

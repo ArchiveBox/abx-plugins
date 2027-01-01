@@ -39,10 +39,13 @@
 <button id="how">Data &amp; coverage</button>
 </section>
 <section id="stage">
-<div id="plot"><div id="points"></div><div id="empty" hidden></div><div id="detail" hidden></div><div id="caption"></div><div id="zoom"><span id="pages"></span><button id="plus" title="Zoom in">+</button><button id="minus" title="Zoom out">−</button><button id="fit" title="Fit graph">Fit</button></div></div>
+<div id="plot">
+  <input type="search" id="inlinks" class="linkSearch" aria-label="Filter inlinks" placeholder="Filter inlinks" autocomplete="off" hidden>
+  <input type="search" id="outlinks" class="linkSearch" aria-label="Filter outlinks" placeholder="Filter outlinks" autocomplete="off" hidden>
+  <div id="points"></div><div id="empty" hidden></div><div id="detail" hidden></div><div id="caption"></div><div id="zoom"><span id="pages"></span><button id="plus" title="Zoom in">+</button><button id="minus" title="Zoom out">−</button><button id="fit" title="Fit graph">Fit</button></div></div>
 <footer>
-  <label for="query"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v5l-4 2v-7z"/></svg>Filter to</label>
-  <input id="query" type="search" autocomplete="off" spellcheck="false" placeholder="after:2026 plugin:ytdlp">
+  <select id="mode" aria-label="Search mode"><option value="highlight">Highlight</option><option value="filter">Filter to</option></select>
+  <input id="query" aria-label="Search visible snapshots" type="search" autocomplete="off" spellcheck="false" placeholder="after:2026 plugin:ytdlp">
   <span id="matches" role="status"></span>
   <button id="visibleList" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12"/></svg>View visible snapshots</button>
   <a hidden id="openFocus" target="_top"></a>
