@@ -11,6 +11,7 @@ Tests verify:
 7. Handles failures gracefully
 """
 
+import json
 import os
 import socket
 import subprocess
@@ -43,6 +44,12 @@ TEST_ICON_BYTES = bytes.fromhex(
 def test_hook_script_exists():
     """Verify hook script exists."""
     assert FAVICON_HOOK.exists(), f"Hook script not found: {FAVICON_HOOK}"
+
+
+def test_favicon_card_in_metadata():
+    manifest = json.loads((PLUGIN_DIR / "config.json").read_text())
+    assert manifest["snapshot_output_group"] == "metadata"
+    assert not manifest.get("card_hidden")
 
 
 def _run_favicon_hook(tmpdir: Path, url: str, env: dict[str, str]):
