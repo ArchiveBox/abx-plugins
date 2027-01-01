@@ -1,7 +1,8 @@
 {
   "library": {
     "homepage_config": {
-      "CHROME_TIMEOUT": 90
+      "CHROME_TIMEOUT": 90,
+      "CHROME_USER_AGENT": ""
     },
     "navigation_file": "navigation.json"
   },

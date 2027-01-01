@@ -81,6 +81,26 @@ def test_shared_config_reuses_actual_browser_user_agent(tmp_path, httpserver):
     )
     for overrides, global_ua, wget_ua in cases:
         assert_loaders({**env, **overrides}, chrome.parent, [global_ua, wget_ua])
+    # A disabled provider must not hydrate another plugin's configuration,
+    # even if a previous capture left perfectly usable state in place.
+    assert_loaders({**env, "CHROME_ENABLED": "false"}, chrome.parent, ["", ""])
+    assert_loaders(
+        {
+            **env,
+            "CHROME_ENABLED": "false",
+            "USER_AGENT": "ExplicitGlobal/1.0",
+            "WGET_USER_AGENT": "",
+        },
+        chrome.parent,
+        ["ExplicitGlobal/1.0"] * 2,
+    )
+    disabled = load_config(
+        PLUGINS / "wget/config.json",
+        global_config={"SNAP_DIR": str(chrome.parent), "CHROME_ENABLED": False},
+        environ={},
+        hydrate_binaries=False,
+    )
+    assert disabled.USER_AGENT == disabled.WGET_USER_AGENT == ""
     assert (chrome / "browser.json").read_bytes() == metadata
 
     # Actual hooks send the same identity even after Chrome has exited.
