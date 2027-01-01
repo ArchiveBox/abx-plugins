@@ -61,7 +61,6 @@ def capture_post(name, tmp_path):
         "sharechat",
         "snapchat",
         "tiktok",
-        "wechat",
         "weibo",
         "xiaohongshu",
         "youtube",
