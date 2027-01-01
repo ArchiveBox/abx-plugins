@@ -119,7 +119,7 @@ async function main() {
         throw new Error('COOKIES_OUTPUT_FILE or AUTH_STORAGE_OUTPUT_FILE is required');
     }
 
-    const { browser, cleanup, sourceDescription } = await openBrowser();
+    const { browser, cleanup, sourceDescription } = await openBrowser({reuseProfileSession: process.argv.includes('--managed-profile')});
 
     try {
         const session = await browser.target().createCDPSession();

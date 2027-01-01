@@ -84,6 +84,13 @@ def main():
         request = json.load(sys.stdin)
     if operation == "open" and not request.get("persona_dir"):
         raise ValueError("persona_dir is required")
+    # With no external browser or live endpoint, this is a staged Persona
+    # profile. It needs the same managed browser and keychain as browser-open.
+    managed_export = (
+        operation == "export-state"
+        and not request.get("browser_binary")
+        and not request.get("cdp_url")
+    )
     if operation == "export-state" and not (
         request.get("user_data_dir") or request.get("cdp_url")
     ):
@@ -269,7 +276,11 @@ def main():
     else:
         for dependency in json.loads(config_path.read_text())["required_binaries"]:
             name = dependency["name"]
-            if operation == "export-state" and name == "{CHROME_BINARY}":
+            if (
+                operation == "export-state"
+                and not managed_export
+                and name == "{CHROME_BINARY}"
+            ):
                 continue
             binaries[name] = load_required_binary(
                 dependency,
@@ -367,11 +378,10 @@ def main():
                 )
         env["COOKIES_OUTPUT_FILE"] = request.get("cookies_output_file", "")
         env["AUTH_STORAGE_OUTPUT_FILE"] = request.get("auth_output_file", "")
-        os.execvpe(
-            node,
-            [node, str(Path(__file__).with_name("export_browser_state.js"))],
-            env,
-        )
+        command = [node, str(Path(__file__).with_name("export_browser_state.js"))]
+        if managed_export:
+            command.append("--managed-profile")
+        os.execvpe(node, command, env)
 
 
 if __name__ == "__main__":

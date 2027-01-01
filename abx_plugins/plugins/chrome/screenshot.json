@@ -1,4 +1,5 @@
 {
+  "output_plugin": "screenshot",
   "library": {
     "homepage_config": {
       "CHROME_TIMEOUT": 90,
