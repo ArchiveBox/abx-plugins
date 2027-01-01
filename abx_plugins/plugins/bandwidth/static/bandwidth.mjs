@@ -450,8 +450,7 @@ function limitsEditor(form, field) {
   const transfer = [...form.querySelectorAll(".storage .limit-rule:not(.headings)")];
   const labels = ["Per minute per IP", "Per minute globally", "Per day per IP", "Per day globally", "Download (KiB/s)", "Upload (KiB/s)"];
   let selected = [...rules.children].find((row) => name(row) === form.dataset.selected) || defaults;
-  let onlyOverrides = false,
-    visibleLimit = 100;
+  let onlyOverrides = false;
   const display = (n) => (Number(n) ? Number(n).toLocaleString() : "Unlimited");
   function inherited(input) {
     return form.querySelector('.default input[data-scope="' + input.dataset.scope + '"]').value;
@@ -524,30 +523,30 @@ function limitsEditor(form, field) {
     update(row);
     return row;
   }
-  function filter() {
-    // Keep edited rows across searches but drop unedited observations so
-    // typing through many prefixes cannot materialize the entire history.
+  function filter(start = 0) {
+    // Keep edits in the form. Thousands of unedited domains would otherwise
+    // leave four live number inputs each, even after changing the filter.
     for (const row of rules.querySelectorAll("[data-observed]")) {
       if (row !== selected && !hasValues(row)) row.remove();
     }
     const query = $("domain-search").value.trim().toLowerCase();
-    const rows = new Set([...rules.children].map(name));
-    // Only materialize visible observations. In a large collection rendering
-    // thousands of empty number inputs makes even typing in the filter lag.
-    let count = 0, hidden = 0;
+    const pinned = new Set();
     for (const row of rules.children) {
       const id = name(row);
       row.hidden = row !== defaults && (!id.includes(query) || (onlyOverrides && !hasValues(row)));
-      if (!row.hidden && row !== defaults) count++;
+      if (!row.hidden && row !== defaults) pinned.add(id);
     }
-    for (const id of peaks.keys()) {
-      if (onlyOverrides || rows.has(id) || !id.includes(query)) continue;
-      if (count < visibleLimit) addRow(id);
-      else hidden++;
-      count++;
-    }
-    $("more-domains").hidden = !hidden;
-    $("domain-count").textContent = count.toLocaleString();
+    // Page by observation order so editing a limit cannot shift the next page.
+    const matches = onlyOverrides ? [] : [...peaks.keys()].filter(id => id.includes(query));
+    const page = matches.slice(start, start + 100);
+    for (const id of page) if (!pinned.has(id)) addRow(id);
+    $("domain-count").textContent = new Set([...pinned, ...matches]).size.toLocaleString();
+    $("domain-pages").hidden = matches.length <= 100;
+    $("domain-page").textContent = `${start + 1}–${start + page.length} of ${matches.length.toLocaleString()}`;
+    $("previous-domains").disabled = !start;
+    $("next-domains").disabled = start + page.length >= matches.length;
+    $("previous-domains").onclick = () => filter(start - 100);
+    $("next-domains").onclick = () => filter(start + 100);
     $("all-domains").setAttribute("aria-pressed", !onlyOverrides);
     $("overrides").setAttribute("aria-pressed", onlyOverrides);
   }
@@ -661,11 +660,7 @@ function limitsEditor(form, field) {
     row.querySelector("input").focus();
     dirty();
   };
-  $("more-domains").onclick = () => {
-    visibleLimit += 100;
-    filter();
-  };
-  $("domain-search").oninput = filter;
+  $("domain-search").oninput = () => filter();
   $("domain-search").onkeydown = (e) => e.key !== "Enter";
   $("overrides").onclick = $("all-domains").onclick = (e) => {
     onlyOverrides = e.currentTarget === $("overrides");

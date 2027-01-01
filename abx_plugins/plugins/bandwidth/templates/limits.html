@@ -43,7 +43,9 @@
           </div>
         {% endfor %}
         </div>
-        <button id="more-domains" hidden type="button">Show more domains</button>
+        <div class="controls" id="domain-pages" hidden>
+          <button id="previous-domains" type="button">Previous</button><output id="domain-page"></output><button id="next-domains" type="button">Next</button>
+        </div>
         <template id="new-rule">
           <div class="limit-rule">
             <input type="text" name="domain" required placeholder="Domain" aria-label="Domain">

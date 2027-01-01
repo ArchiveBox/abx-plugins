@@ -111,7 +111,8 @@
   & .ranked::before {position:absolute;content:"";height:24px;top:50%;transform:translateY(-50%);width:var(--share);background:color-mix(in srgb,var(--accent) 13%,transparent);right:-5px;z-index:-1;border-radius:3px}
   & .edit-limit {color:var(--muted);justify-self:end}
   & #details a {overflow-wrap:anywhere;color:var(--teal)}
-  & #more-domains,& .cards > button {margin:10px 14px}
+  & #domain-pages,& .cards > button {margin:10px 14px;justify-content:center}
+  & #domain-pages button:disabled {opacity:.5;cursor:default}
   & dialog {width:min(490px,94%);padding:0;max-height:80vh;overflow:auto}
   & dialog::backdrop {background:#12223a59}
   & .storage,& aside .panel + .panel {margin-top:14px}
