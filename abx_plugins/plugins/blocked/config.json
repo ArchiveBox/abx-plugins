@@ -1,0 +1,19 @@
+{
+  "name": "blocked",
+  "title": "Blocked",
+  "description": "Flag captures that saved an error, security check or sign-in page.",
+  "category": "metadata",
+  "display_order": 84,
+  "hooks": {"blocked": {"run": "all"}},
+  "output_mimetypes": ["application/json"],
+  "default_output_path": "blocked.json",
+  "snapshot_output_group": "metadata",
+  "snapshot_output_order": -1,
+  "properties": {
+    "BLOCKED_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Detect blocked pages and tag the affected snapshots."
+    }
+  }
+}

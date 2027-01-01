@@ -184,6 +184,15 @@ def migrate_rule(apps, schema_editor, *, pk, name, defaults, reverse=False):
         rules.create(pk=pk, name=name, **defaults)
 
 
+def migrate_rule_actions(apps, schema_editor, *, pk, defaults, previous):
+    """Update untouched defaults in collections that installed the original rule."""
+    rules = apps.get_model("api", "Rule").objects.using(schema_editor.connection.alias)
+    rules.filter(pk=pk, signal=defaults["signal"], **previous).update(
+        ref=defaults["ref"],
+        actions=defaults["actions"],
+    )
+
+
 def migrate_exclusions(apps, schema_editor, exclusions, *, reverse=False):
     """Use stable rule IDs to preserve renamed defaults and local edits."""
     for label, pattern in exclusions.items():

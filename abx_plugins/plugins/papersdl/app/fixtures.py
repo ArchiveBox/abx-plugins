@@ -11,7 +11,7 @@ DEFAULTS = {
     "actions": [
         {
             "type": "search",
-            "query": "plugin:papersdl status:succeeded end_ts__past_days:90",
+            "query": "archiveresult__papersdl__succeeded__end_ts__past_days:90",
         },
         {"type": "disable_plugins", "disable_plugins": ["papersdl"]},
     ],
