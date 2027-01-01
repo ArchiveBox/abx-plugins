@@ -11,7 +11,7 @@ DEFAULTS = {
     "actions": [
         {
             "type": "search",
-            "query": "plugin:citationgraph status:succeeded end_ts__past_days:90",
+            "query": "archiveresult__citationgraph__succeeded__end_ts__past_days:90",
         },
         {"type": "disable_plugins", "disable_plugins": ["citationgraph"]},
     ],

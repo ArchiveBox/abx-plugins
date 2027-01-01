@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Blocked</title>
+<style>
+:root{color-scheme:light dark;--ink:#222832;--muted:#646d77;--line:#dfe3e8;--paper:#fff;--ground:#f6f7f9;--accent:#ad2037;--tint:#fff1f1}
+@media(prefers-color-scheme:dark){:root{--ink:#f3f4f6;--muted:#b1b8c2;--line:#3b414a;--paper:#22252b;--ground:#191c20;--accent:#ffadb8;--tint:#46252d}}
+body{margin:0;padding:clamp(16px,7vw,80px) 16px;font:15px/1.5 system-ui,sans-serif;background:var(--ground);color:var(--ink)}
+main{max-width:560px;padding:clamp(18px,4vw,36px);margin:auto;border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 3px 10px #00000006}
+header{display:flex;align-items:center;gap:8px;font-weight:650;color:var(--accent)}
+svg{display:block;width:22px;height:22px}
+code{margin-left:auto;font:600 13px ui-monospace,monospace;padding:5px 9px;border-radius:6px;background:var(--tint)}
+h1{font-size:clamp(22px,5vw,32px);letter-spacing:-.025em;line-height:1.15;margin:20px 0 10px}
+p{margin:0;color:var(--muted)}
+dl{margin:24px 0 0;border-top:1px solid var(--line)}
+dt{font-size:13px;font-weight:600;margin-top:16px;color:var(--muted)}
+dd{margin:3px 0 0;overflow-wrap:anywhere}
+a{color:inherit;text-underline-offset:3px}
+</style></head>
+<body><main>
+{% with data=result.output_json %}
+<header>{{ plugin_icon|safe }} Blocked{% if data.status %}<code>HTTP {{ data.status }}</code>{% endif %}</header>
+<h1>{{ data.reason }}</h1>
+<p>{% if data.status == 403 %}The site refused access to this page.{% elif data.status == 429 %}The site received too many requests.{% elif data.status == 404 %}The site could not find this page.{% elif data.status %}The site returned an error instead of the requested page.{% else %}The capture stopped before reaching the requested content.{% endif %}</p>
+<dl>
+<dt>Requested URL</dt><dd>{{ snapshot.url }}</dd>
+{% if data.title %}<dt>Page title</dt><dd>{{ data.title }}</dd>{% endif %}
+<dt>Saved result</dt><dd><a href="{{ output_path }}" download>blocked.json</a></dd>
+</dl>
+{% endwith %}
+</main></body></html>

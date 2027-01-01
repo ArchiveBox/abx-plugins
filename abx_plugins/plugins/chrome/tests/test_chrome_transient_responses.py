@@ -666,5 +666,6 @@ def test_archivebox_queues_retry_after_without_waiting(tmp_path, httpserver, sta
         )
         assert result.returncode == 1 and record["status"] == "failed"
         assert navigation["attempts"] == 1
+        assert navigation["retry_at"] == record["output_json"]["retry_at"]
         retry = datetime.fromisoformat(record["output_json"]["retry_at"]).timestamp()
         assert start + (122 if status == 429 else 121) <= retry <= time.time() + 123

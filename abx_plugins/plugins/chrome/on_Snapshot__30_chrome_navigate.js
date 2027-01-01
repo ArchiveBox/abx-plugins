@@ -536,6 +536,8 @@ async function main() {
     status: result.status,
     content_type: result.contentType,
     attempts: result.attempts,
+    // The local delay can be a default. Only retryAt records a server cooldown.
+    ...(result.retryAt && [429, 503].includes(result.status) ? { retry_at: result.retryAt } : {}),
     ...(result.retryAfterMs !== null && Number.isFinite(result.retryAfterMs) ? { retry_after_ms: result.retryAfterMs } : {}),
     timestamp: new Date().toISOString(),
   };
@@ -558,7 +560,7 @@ async function main() {
       // Match the searchable, lower-case JSON keys used by headers and redirects.
       ...(result.finalUrl ? { final_url: result.finalUrl } : {}),
       ...(result.challenge ? { challenge: result.challenge } : {}),
-      ...(result.retryAt && [429, 503].includes(result.status) ? { retry_at: result.retryAt } : {}),
+      ...(navigationState.retry_at ? { retry_at: navigationState.retry_at } : {}),
     },
   });
 
