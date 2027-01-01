@@ -27,11 +27,11 @@ def capture_post(name, tmp_path):
         timeout=60,
         env_overrides=recipe.get("config_overrides"),
     ) as (_, _, chrome, env):
-        # Some galleries require a page interaction before the DOM contains replies.
-        producers = ["seo", "jsonld", "dom", name]
-        if recipe.get("config_overrides", {}).get("PUPPETEER_SCRIPT"):
-            producers.insert(0, "puppeteer")
-        for producer in producers:
+        script = recipe.get("config_overrides", {}).get("PUPPETEER_SCRIPT")
+        for producer in ("puppeteer", "seo", "jsonld", "dom", name):
+            # Only galleries with a script need page setup before saving the DOM.
+            if producer == "puppeteer" and not script:
+                continue
             hook = get_hook_script(PLUGINS / producer, f"on_Snapshot__*_{producer}.*")
             assert hook
             target = chrome.parent / producer
