@@ -179,7 +179,7 @@ def summarize(group, rows, width) -> dict:
             "plugins": {
                 k: dict(disk=b, snapshots=n, time=t.total_seconds() if t else 0)
                 for k, b, n, t in rows
-            }
+            },
         }
     if group == "starts":
         counts = Counter()
