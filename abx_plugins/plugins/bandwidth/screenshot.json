@@ -3,12 +3,12 @@
   "app_page": {
     "path": "/admin/bandwidth/",
     "source": "templates/index.html",
-    "wait_for_selector": "#bandwidth-ui:has(#connection[aria-label=Connected]):has(#history-status:empty) #crawls article [title=Transfer][data-value]",
+    "wait_for_selector": "#bandwidth-ui:has(#connection[aria-label=Connected]):has(#history-status:empty) #crawls tbody tr",
     "outputs": [
       {
         "name": "Domain Rate Limits",
         "path": "/admin/bandwidth/?tab=limits",
-        "wait_for_selector": "#rules[aria-busy=false] .peak.measured"
+        "wait_for_selector": "#rules[aria-busy=false] output:not(:empty)"
       }
     ]
   }

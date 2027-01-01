@@ -52,6 +52,7 @@ from abx_plugins.plugins.base.utils import (
     load_config,
 )
 from abx_plugins.plugins.staticfile.utils import has_staticfile_output
+from abx_plugins.plugins.wget.downloads import completed_downloads
 
 import rich_click as click
 
@@ -140,12 +141,13 @@ def has_response_trailers(url: str) -> bool:
     )
 
 
-def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
+def save_wget(url: str, downloads: dict[str, int]) -> tuple[bool, str | None, str]:
     """
     Archive URL using wget.
 
     Returns: (success, output_path, error_message)
     """
+    binary = CONFIG.WGET_BINARY
     timeout = CONFIG.WGET_TIMEOUT
     user_agent = CONFIG.WGET_USER_AGENT
     check_ssl = CONFIG.WGET_CHECK_SSL_VALIDITY
@@ -226,6 +228,9 @@ def save_wget(url: str, binary: str) -> tuple[bool, str | None, str]:
             log = (timed_out.stderr or b"").decode("utf-8", "replace")
             error = f"Timed out after {timeout} seconds"
         print(log, file=sys.stderr, end="")
+        # Count each saved response before stderr is truncated or discarded.
+        # Converted documents and WARC files have different on-disk sizes.
+        completed_downloads(log, downloads)
 
         # A nonzero exit or timeout alone is not a failed capture: exit 8 means
         # *any* fetched URL got an HTTP error, including a 404 favicon or
@@ -287,21 +292,15 @@ def main(url: str):
             emit_archive_result_record("noresults", "staticfile already handled")
             sys.exit(0)
 
-        # Get binary from environment
-        binary = CONFIG.WGET_BINARY
-
-        # Run extraction
-        success, output, error = save_wget(url, binary)
-
-        if success:
-            status = "noresults" if output == "No files downloaded" else "succeeded"
-            # Success - emit ArchiveResult
-            emit_archive_result_record(status, rel_output(output) or "")
-            sys.exit(0)
-        else:
+        downloads: dict[str, int] = {}
+        success, output, error = save_wget(url, downloads)
+        if not success:
             print(f"ERROR: {error}", file=sys.stderr)
-            emit_archive_result_record("failed", error or "")
+            emit_archive_result_record("failed", error, downloads=downloads)
             sys.exit(1)
+        status = "noresults" if output == "No files downloaded" else "succeeded"
+        path = rel_output(output) or ""
+        emit_archive_result_record(status, path, downloads=downloads)
 
     except Exception as e:
         error = f"{type(e).__name__}: {e}"

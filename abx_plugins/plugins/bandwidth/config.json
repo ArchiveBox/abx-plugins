@@ -5,10 +5,7 @@
   "category": "utilities",
   "x-auto-run": false,
   "properties": {
-    "BANDWIDTH_ENABLED": {
-      "type": "boolean",
-      "default": true
-    },
+    "BANDWIDTH_ENABLED": {"type": "boolean", "default": true},
     "BANDWIDTH_PER_DOMAIN": {
       "x-aliases": ["DOMAIN_RATE_LIMITS"],
       "title": "Domain Rate Limits",

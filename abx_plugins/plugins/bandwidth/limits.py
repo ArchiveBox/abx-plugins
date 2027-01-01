@@ -1,6 +1,7 @@
 """Domain Rate Limits use hook starts as a proxy for requests."""
 
 import time
+from functools import lru_cache
 from struct import Struct
 from concurrent.futures import ThreadPoolExecutor
 
@@ -19,9 +20,8 @@ def _read(host, window):
     # Fold subdomains and Personas sharing a public IP into a single count.
     # Global counts use the same rows, including nodes without a known IP.
     counts = {}
-    for ip, domain, n, first, retry, authority in host.recent_hook_starts(
-        WINDOWS[window],
-    ):
+    rows = host.recent_hook_starts(WINDOWS[window])
+    for ip, domain, n, first, retry, authority in rows:
         for network in {ip, None}:
             total, oldest, deadlines = counts.get((domain, network), (0, first, {}))
             # Quotas cover the whole site, but Retry-After comes from one
@@ -32,6 +32,9 @@ def _read(host, window):
     return counts
 
 
+# All candidates in a batch share one timestamp. Reuse the same two
+# windows so a background read cannot replace reservations mid-batch.
+@lru_cache(maxsize=2)
 def _refresh(host, window, now):
     # Never block admission. Swap in completed reads between batches and
     # sample the larger 24h window at most once a minute, only when enabled.
@@ -48,9 +51,8 @@ def _refresh(host, window, now):
             current[0] = max(current[0], bucket[0])
             current[1] = min(current[1], bucket[1])
         _counts[window] = counts
-    if window not in _pending and now - _checked.get(window, 0) >= (
-        2 if window == "min" else 60
-    ):
+    interval = 2 if window == "min" else 60
+    if window not in _pending and now - _checked.get(window, 0) >= interval:
         _checked[window] = now
         _pending[window] = _reader.submit(_read, host, window), {}
     return _counts.setdefault(window, {})
@@ -64,48 +66,30 @@ def get_snapshot_admission(host, config, ip_public):
     if not config.get("BANDWIDTH_ENABLED", True):
         return None
     limits = config["BANDWIDTH_PER_DOMAIN"]
-    enabled = {
-        k.split(":")[0]
-        for rule in limits.values()
-        for k, v in rule.items()
-        if k in SCOPES and v
-    }
+    active = {k for rule in limits.values() for k, v in rule.items() if v}
+    enabled = {k.split(":")[0] for k in active & SCOPES.keys()}
     if not enabled:
         return None
     if ip_public:
         for window in enabled:
             _refresh(host, window, time.time())
 
-    batch = None
-    windows = {}
-
     def admit(domain, now, *, authority=None):
-        nonlocal batch
-        # Every candidate in a batch shares a timestamp. A background read
-        # finishing mid-batch must not erase reservations for earlier URLs.
-        if batch != now:
-            batch = now
-            for window in WINDOWS:
-                windows[window] = (
-                    _refresh(host, window, now) if window in enabled else {}
-                )
         reservations = []
         due = 0
-        for scope, limit in _rules(limits, domain).items():
-            if scope not in SCOPES:
-                continue
+        rules = _rules(limits, domain)
+        for scope in rules.keys() & SCOPES.keys():
             window, group = scope.split(":")
+            if window not in enabled:
+                continue
             network = None if group == "global" else ip_public or ""
-            bucket = windows[window].setdefault((domain, network), [0, now, {}])
+            counts = _refresh(host, window, now)
+            bucket = counts.setdefault((domain, network), [0, now, {}])
             count, first, deadlines = bucket
             if deadlines:
-                retry = (
-                    deadlines.get(authority, 0)
-                    if authority
-                    else max(deadlines.values())
-                )
-                due = max(due, retry)
-            if limit:
+                retry = deadlines.get(authority, 0)
+                due = max(due, retry if authority else max(deadlines.values()))
+            if limit := rules[scope]:
                 reservations.append((window, (domain, network), bucket))
                 if count >= limit:
                     due = max(due, first + WINDOWS[window])
@@ -153,72 +137,47 @@ class TransferLimits:
         limit = self.limit(direction)
         return min(65536, limit * 1024 // 64) if limit else 65536
 
-    def record(self, direction, size):
-        # Scratch space is best effort. A missing or full cache must never
-        # abort an archive upload or prevent replay of an existing object.
+    def record(self, direction, size=0):
+        # Each direction shares one schedule across all SDK workers. A zero
+        # size reads its current rate without reserving or waiting for a slot.
         import fcntl
         import os
 
         path = self.directory / direction
         limit = self.limit(direction)
         try:
-            if not self.directory.exists():
+            if size and not self.directory.exists():
                 self.directory.mkdir(parents=True, exist_ok=True)
-            # Share the schedule across SDK threads and processes, but release
-            # the lock before sleeping so another reader can reserve its turn.
-            with open(
-                os.open(path, os.O_RDWR | os.O_CREAT, 0o600),
-                "r+b",
-                buffering=0,
-            ) as state:
-                fcntl.flock(state, fcntl.LOCK_EX)
+            flags = os.O_RDWR | os.O_CREAT if size else os.O_RDONLY
+            with open(os.open(path, flags, 0o600), "r+b" if size else "rb") as state:
+                fcntl.flock(state, fcntl.LOCK_EX if size else fcntl.LOCK_SH)
                 now = time.monotonic()
-                due, total, second, current, previous = _sample(state, now)
+                second = int(now)
+                raw = state.read(_STATE.size)
+                if len(raw) != _STATE.size:
+                    raw = bytes(_STATE.size)
+                due, total, last, current, previous = _STATE.unpack(raw)
+                if last != second:
+                    previous = current if last == second - 1 else 0
+                    current = 0
+                    if last > second:  # A reboot resets the monotonic clock.
+                        due = 0
+                if not size:
+                    return total, current + round(previous * (1 - now + second))
                 due = max(now, due) + size / (limit * 1024) if limit else now
                 state.seek(0)
-                state.write(
-                    _STATE.pack(due, total + size, second, current + size, previous),
-                )
+                raw = _STATE.pack(due, total + size, second, current + size, previous)
+                state.write(raw)
         except OSError:
-            return
+            # Missing scratch space must never break an archive transfer.
+            return 0, 0
         if (delay := due - time.monotonic()) > 0:
             time.sleep(delay)
 
     def sample(self):
-        import fcntl
-
         result = {"domain": self.domain}
         for direction in ("download", "upload"):
-            try:
-                with (self.directory / direction).open("rb") as state:
-                    fcntl.flock(state, fcntl.LOCK_SH)
-                    now = time.monotonic()
-                    _, total, second, current, previous = _sample(state, now)
-                    rate = current + round(previous * (1 - (now - second)))
-            except OSError:
-                total = rate = 0
-            result[direction] = dict(
-                bytes=total,
-                rate=rate,
-                limit=self.limit(direction),
-            )
+            total, rate = self.record(direction)
+            limit = self.limit(direction)
+            result[direction] = dict(bytes=total, rate=rate, limit=limit)
         return result
-
-
-def _sample(state, now):
-    # Keep only two seconds for an immediate rolling rate on first paint,
-    # plus a cumulative byte count for deltas between dashboard polls.
-    second = int(now)
-    raw = state.read(_STATE.size)
-    if len(raw) != _STATE.size:
-        return 0, 0, second, 0, 0
-    due, total, last, current, previous = _STATE.unpack(raw)
-    if last == second:
-        return due, total, last, current, previous
-    return (
-        due if last < second else 0,
-        total,
-        second,
-        0,
-        current if last == second - 1 else 0,
-    )

@@ -12,8 +12,7 @@ _SAVED_LINE = re.compile(
 # GNU Wget's verbose C-locale log records the actual size of each HTTP download.
 # Keep the hostname from the request marker so redirects and page requisites
 # are attributed to the server that sent the payload.
-def completed_downloads(stderr: str) -> list[tuple[str, int]]:
-    downloads = []
+def completed_downloads(stderr: str, downloads: dict[str, int]) -> None:
     hostname = None
     for line in stderr.splitlines():
         if request := _REQUEST_LINE.match(line):
@@ -22,6 +21,5 @@ def completed_downloads(stderr: str) -> list[tuple[str, int]]:
             except ValueError:
                 hostname = None
         elif hostname and (saved := _SAVED_LINE.match(line)):
-            downloads.append((hostname, int(saved[1])))
+            downloads[hostname] = downloads.get(hostname, 0) + int(saved[1])
             hostname = None
-    return downloads

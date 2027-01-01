@@ -1,70 +1,25 @@
 {% extends "admin/base.html" %}
-{% block title %}{% if editing %}Domain Rate Limits{% else %}Bandwidth{% endif %}{% endblock %}
-{% block breadcrumbs %}<div class="breadcrumbs"><a href="{{ admin_url }}">Home</a> &rsaquo; {% if editing %}Domain Rate Limits{% else %}Bandwidth{% endif %}</div>{% endblock %}
-{% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="assets/bandwidth.css?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}">{% endblock %}
+{% block title %}Bandwidth{% endblock %}
 {% block content_title %}{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; Bandwidth</div>{% endblock %}
 {% block content %}
-<div id="bandwidth-ui" data-range="{{ selected_range }}" data-range-seconds="{{ range_seconds }}" data-range-label="{{ range_label }}">
-<nav class="bandwidth-tabs" aria-label="Bandwidth">
-<a href="?range={{ selected_range }}"{% if not editing %} aria-current="page"{% endif %}><i data-icon="pulse"></i>Bandwidth</a>
-<a href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}><i data-icon="sliders"></i>Domain Rate Limits</a>
-</nav>
-{% if editing %}
-{{ editor }}
-{% else %}
-<div class="page-bar">
-  <h1>Bandwidth <span id="connection" role="status" aria-label="Connecting">●</span></h1>
-  <div class="controls">
-    <span id="history-status"></span>
-    <nav class="range-bar segments" aria-label="Time range">
-    {% for key, period in ranges.items %}<a href="?range={{ key }}" data-range="{{ key }}" title="{{ period.0 }}"{% if key == selected_range %} aria-current="true"{% endif %}>{% if key == "all" %}All time{% else %}{{ key }}{% endif %}</a>{% endfor %}
-    </nav>
+<link rel="stylesheet" href="assets/bandwidth.css">
+<section id="bandwidth-ui" data-range="{{ period }}" data-seconds="{{ seconds }}" data-metric="{{ metric }}">
+  <nav><a href="?range={{ period }}"{% if not editor %} aria-current="page"{% endif %}>Bandwidth</a>
+    <a href="?tab=limits&amp;range={{ period }}"{% if editor %} aria-current="page"{% endif %}>Domain Rate Limits</a>
+    <span>{% for k in ranges %}<a href="?range={{ k }}{% if editor %}&amp;tab=limits{% else %}&amp;metric={{ metric }}{% endif %}"{% if period == k %} aria-current="page"{% endif %}>{% if k == 'all' %}All time{% else %}{{ k }}{% endif %}</a>{% endfor %}</span>
+  </nav>
+  {% if editor %}{{ editor }}{% else %}
+  <header><h1>Bandwidth</h1><span id="history-status" role="status">Loading…</span><output id="connection"></output></header>
+  <nav id="metrics">{% for k,label in metrics.items %}<a href="?range={{ period }}&amp;metric={{ k }}"{% if k == metric %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}<strong></strong></nav>
+  <div id="chart"></div>
+  <div id="dashboard">{% for name in columns %}{% if metric != "hits" or name != "plugins" %}
+    <section><header><h2>{{ name|capfirst }} <small></small></h2><input type="search" placeholder="Filter {{ name }}" aria-label="Filter {{ name }}"></header>
+      <table id="{{ name }}"><thead><tr><th><button>Name</button></th><th><button>{{ title }}</button></th></tr></thead><tbody></tbody></table>
+      <button hidden>Show more</button></section>{% endif %}{% endfor %}
   </div>
-</div>
-<div class="summary">
-  <section class="panel">
-    <div id="metrics">
-      <button data-metric="bytes" aria-pressed="true"><i data-icon="receive"></i>Transferred<output id="total-bytes"></output></button>
-      <button data-metric="disk" aria-pressed="false"><i data-icon="disk"></i>Disk<output id="total-disk"></output></button>
-      <button data-metric="hits" aria-pressed="false"><i data-icon="pulse"></i>Requests<output id="total-hits"></output></button>
-      <button data-metric="snapshots" aria-pressed="false"><i data-icon="snapshots"></i>Snapshots<output id="total-snapshots"></output></button>
-    </div>
-    <div id="traffic-chart">
-      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img"><path fill="currentColor" fill-opacity=".13" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
-      <span class="tip" hidden></span>
-    </div>
-  </section>
-  <section class="panel network">
-    <div class="panel-head"><h2><i data-icon="interfaces"></i>Interfaces <output id="interfaces-count"></output></h2><span><output id="process-count"></output> running</span></div>
-    <div class="rates"><span>↓ Interface download <output id="total-rate"></output></span>{% if storage %}<span>↑ Storage upload <output id="upload-rate">—</output></span>{% endif %}</div>
-    <div id="interfaces"></div>
-  </section>
-</div>
-<div id="dashboard">
-  {% for kind, label in columns %}
-  <section class="panel column {{ kind }}" data-kind="{{ kind }}">
-    <div class="panel-head">
-      <h2><i data-icon="{{ kind }}"></i>{{ label }} <output id="{{ kind }}-count"></output></h2>
-      <div class="controls">
-        {% if kind == 'sites' %}
-        <input type="search" id="site-search" placeholder="Filter sites" aria-label="Filter sites">
-        {% else %}
-        <select id="{{ kind }}-sort" aria-label="Rank {{ kind }}">
-          <option value="bandwidth">Bandwidth</option><option value="disk">Disk</option><option value="cpu">CPU</option>
-          <option value="time">Time</option><option value="snapshots">Snapshots</option><option value="name">Name</option>
-        </select>
-        {% endif %}
-        <button class="bare expand" aria-label="Expand {{ kind }}" aria-pressed="false"><i data-icon="expand"></i></button>
-      </div>
-    </div>
-    <div class="headings line" id="{{ kind }}-head"></div>
-    <div id="{{ kind }}" class="cards"></div>
-  </section>
-  {% endfor %}
-</div>
-<p class="note">Select a row for details. CPU shows current hook usage. Transfer totals come from reported downloads.</p>
-<dialog id="detail"><div class="panel-head"><h2></h2><button aria-label="Close" class="bare">×</button></div><div id="details"></div></dialog>
-{% endif %}
-</div>
-<script type="module" src="assets/bandwidth.mjs?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>
+  <dialog><form method="dialog"><button>Close</button></form><h2></h2><div></div></dialog>
+  {% endif %}
+</section>
+<script type="module" src="assets/bandwidth.mjs"></script>
 {% endblock %}

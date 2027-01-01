@@ -23,15 +23,8 @@ class Host(Protocol):
         self,
         request: Any,
         since: datetime | None,
-        *,
-        plugins: bool = False,
-        plugin: str | None = None,
-    ) -> Any: ...
-
-    def completed_downloads(
-        self,
-        request: Any,
-        since: datetime | None,
+        source: str,
+        plugin: str = "",
     ) -> Iterator[tuple]: ...
 
     def storage_domain(self, request: Any) -> str: ...
@@ -90,7 +83,7 @@ class Host(Protocol):
         urls: list[str],
     ) -> dict[str, str]: ...
 
-    def process_records(self, request: Any, *, limit: int = 128) -> list[tuple]: ...
+    def process_records(self, request: Any) -> dict[str | None, int]: ...
 
     def request_config(self, request: Any = None) -> dict[str, Any]: ...
 
@@ -114,12 +107,7 @@ class Host(Protocol):
 
     def open_persona_browser(self, name: str) -> None: ...
 
-    def save_plugin_config(
-        self,
-        request: Any,
-        plugin: str,
-        values: dict[str, Any],
-    ) -> None: ...
+    def save_plugin_config(self, request: Any, plugin: str, values: dict) -> None: ...
 
     @staticmethod
     def recent_hook_starts(
