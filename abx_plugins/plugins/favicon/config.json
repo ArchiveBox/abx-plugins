@@ -37,7 +37,6 @@
   "display_order": 20,
   "snapshot_output_group": "metadata",
   "default_output_path": "favicon.ico",
-  "card_hidden": true,
   "canonical_outputs": [
     {"@type": "ImageObject", "name": "thumbnail", "position": 5},
     {"@type": "ImageObject", "name": "list_icon", "position": 0}
