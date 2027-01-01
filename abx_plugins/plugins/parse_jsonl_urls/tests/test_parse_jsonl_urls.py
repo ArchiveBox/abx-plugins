@@ -388,6 +388,37 @@ class TestParseJsonlUrls:
         content = result.stdout
         assert "tech" in content or "news" in content or "Tag" in content
 
+    @pytest.mark.parametrize("parser", ["parse_jsonl_urls", "parse_txt_urls"])
+    def test_wallabag_invalid_tags_preserve_urls(self, tmp_path, parser):
+        source = tmp_path / "bookmarks.jsonl"
+        urls = ["https://www.mediapart.fr/", "https://news.ycombinator.com/"]
+        source.write_text(
+            json.dumps(
+                {
+                    "URL": urls[0],
+                    "Creation date": "31/12/2026 11:20:19",
+                    "Tags": ["mediapart"],
+                }
+            )
+            + "\n"
+            + json.dumps({"url": urls[1], "tags": ["news"]}),
+        )
+        script = next((PLUGIN_DIR.parent / parser).glob("on_Snapshot__*"))
+        result = subprocess.run(
+            [str(script), "--url", source.as_uri()],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        records = [json.loads(line) for line in result.stdout.splitlines()]
+        items = [record for record in records if record["type"] == "Snapshot"]
+        # The text parser sorts its URLs, while the JSONL parser keeps file order.
+        assert sorted((item["url"], item["tags"]) for item in items) == [
+            (urls[1], "news"),
+            (urls[0], "mediapart"),
+        ]
+
     def test_skips_malformed_lines(self, tmp_path):
         """Test that malformed JSON lines are skipped."""
         input_file = tmp_path / "bookmarks.jsonl"
