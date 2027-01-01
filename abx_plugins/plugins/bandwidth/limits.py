@@ -41,16 +41,24 @@ def _read(host, window, personas=None):
 def _refresh(host, window, now):
     # Never block admission. Swap in completed reads between batches and
     # sample the larger 24h window at most once a minute, only when enabled.
-    future = _pending.get(window)
+    future, reserved = _pending.get(window, (None, None))
     if future and future.done() and now != _checked[window]:
         # A failed sample must leave the next admission free to schedule a new one.
         _pending.pop(window)
-        _counts[window] = future.result()
+        counts = future.result()
+        # The query may predate starts admitted while it ran. Keep those
+        # reservations until a newer sample, without counting a start twice
+        # if the query already saw it. Retry-After still comes from the query.
+        for key, bucket in reserved.items():
+            current = counts.setdefault(key, [0, bucket[1], {}])
+            current[0] = max(current[0], bucket[0])
+            current[1] = min(current[1], bucket[1])
+        _counts[window] = counts
     if window not in _pending and now - _checked.get(window, 0) >= (
         2 if window == "min" else 60
     ):
         _checked[window] = now
-        _pending[window] = _reader.submit(_read, host, window)
+        _pending[window] = _reader.submit(_read, host, window), {}
     return _counts.setdefault(window, {})
 
 
@@ -78,7 +86,7 @@ def _usage(rules, ip, domain, windows, now, authority=None):
             else max(deadlines.values(), default=0)
         )
         due = first + WINDOWS[window] if limit and count >= limit else 0
-        yield scope, limit, bucket, max(retry, due)
+        yield scope, limit, bucket, max(retry, due), key
 
 
 def get_snapshot_admission(host, config, ip_public):
@@ -125,9 +133,11 @@ def get_snapshot_admission(host, config, ip_public):
             return due
         # Reserve one start until the next sample replaces the estimate. A
         # rejected URL must not consume a slot in any other window.
-        for _, limit, bucket, _ in usage:
+        for scope, limit, bucket, _, key in usage:
             if limit:
                 bucket[0] += 1
+                if pending := _pending.get(scope.split(":")[0]):
+                    pending[1][key] = bucket
         return None
 
     return admit
@@ -143,7 +153,7 @@ def site_limits(host, config):
         windows.setdefault("day", {})
         usage = [
             {"scope": scope, "limit": limit, "count": bucket[0], "retry": due}
-            for scope, limit, bucket, due in _usage(
+            for scope, limit, bucket, due, _ in _usage(
                 rules,
                 ip or "",
                 domain,
