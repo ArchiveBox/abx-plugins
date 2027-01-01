@@ -5,16 +5,27 @@ const physics = import(new URL("vendor/layout.min.mjs", workerURL));
 const geometry = new Map();
 // The worker runs each solve synchronously in message order. Reuse its
 // loaded modules across partition, layout and subsequent zoom levels.
-const pending = [];
-const worker = new Worker(workerURL, { type: "module" });
-worker.onmessage = ({ data }) => {
-  const { resolve, reject } = pending.shift();
-  if (data.error) reject(Error(data.error + " " + data.trace));
-  else resolve(data.points);
-};
-worker.onerror = (e) => {
-  for (const job of pending.splice(0)) job.reject(Error(e.message));
-};
+let worker;
+function startWorker() {
+  const pending = [];
+  const thread = new Worker(workerURL, { type: "module" });
+  thread.onmessage = ({ data }) => {
+    const { resolve, reject } = pending.shift();
+    if (data.error) reject(Error(data.error + " " + data.trace));
+    else resolve(data.points);
+  };
+  thread.onerror = (e) => {
+    // A terminated worker can accept messages without ever replying.
+    // Keep its queue isolated and start fresh on the next user action.
+    thread.terminate();
+    worker = null;
+    for (const job of pending.splice(0)) job.reject(Error(e.message));
+  };
+  return (input, resolve, reject) => {
+    thread.postMessage(input);
+    pending.push({ resolve, reject });
+  };
+}
 function solve(input) {
   // Memoize small layouts across resize events. Avoid a second serialized
   // copy of large selections on the main thread.
@@ -22,12 +33,15 @@ function solve(input) {
     (input.nodes?.length ?? input.count ?? 0) < 10000 && input.edges?.length < 30000 ? JSON.stringify(input) : null;
   if (geometry.has(key)) return geometry.get(key);
   const result = new Promise((resolve, reject) => {
-    worker.postMessage(input);
-    pending.push({ resolve, reject });
+    worker ??= startWorker();
+    worker(input, resolve, reject);
   });
   if (key) {
     if (geometry.size >= 8) geometry.delete(geometry.keys().next().value);
     geometry.set(key, result);
+    result.catch(() => {
+      if (geometry.get(key) === result) geometry.delete(key);
+    });
   }
   return result;
 }
@@ -175,10 +189,7 @@ function collapseClusters(v, k) {
   for (const [group, members] of v.clusters) {
     if (k != null && k !== group) continue;
     if (expand) v.collapsed.delete(group);
-    else {
-      const lead = members.find(p => p.core);
-      if (lead && members.length > 1) v.collapsed.set(group, lead);
-    }
+    else v.collapsed.set(group, members.find(p => p.core));
   }
   if (v.focused && v.collapsed.has(v.focused.community)) v.focused = v.collapsed.get(v.focused.community);
   v.summary = null;
@@ -301,7 +312,12 @@ async function mapDomains(groups, edges, partition, refresh, records) {
     v.clusters = new Map();
     v.collapsed = new Map();
     for (const p of nodes.values()) push(v.clusters, p.community, p);
-    for (const members of v.clusters.values()) members.sort((a, b) => b.priority - a.priority);
+    // Both the toolbar and individual hulls need a visible representative
+    // and at least one other domain to hide. Check once per layout.
+    for (const [group, members] of v.clusters) {
+      if (members.length < 2 || !members.some(p => p.core)) v.clusters.delete(group);
+      else members.sort((a, b) => b.priority - a.priority);
+    }
   }
   prepareZoom();
 }

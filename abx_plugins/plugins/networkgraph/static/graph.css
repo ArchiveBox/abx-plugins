@@ -231,6 +231,7 @@
 }
 #explorer #plot {
   touch-action: none;
+  container-type: size;
 }
 #plot .site,
 #plot .pageNode {
@@ -577,7 +578,7 @@ nav {
      clear action above it and below the zoom controls. */
   position: absolute;
   z-index: 3;
-  top: calc(50% + 56px);
+  bottom: max(8px, calc(50% - 124px));
   left: 5%;
   right: 5%;
   text-align: center;
@@ -763,6 +764,19 @@ dialog input {
     max-width: 44%;
     text-overflow: ellipsis;
     overflow: hidden;
+  }
+}
+/* On short plots the centered snapshot and caption would cover the
+   only way to clear the filters. Keep both link counts in view. */
+#empty:not([hidden]) ~ #caption {
+  display: none;
+}
+@container (height < 300px) {
+  #empty:not([hidden]) ~ #detail .domainRoot {
+    display: none;
+  }
+  #empty {
+    bottom: max(18px, calc(50% - 48px));
   }
 }
 #empty button {
@@ -1340,6 +1354,7 @@ footer {
 #networkgraph-ui #scope .domainFocus {
   display: inline-flex;
   align-items: baseline;
+  max-width: none;
   gap: 8px;
   padding: 5px 10px;
   background: light-dark(#e7f2ff, #43232e);
@@ -1356,7 +1371,7 @@ footer {
 #plot[aria-busy="true"] button {
   cursor: progress;
 }
-@media (max-width: 740px) {
+@media (max-width: 1050px) {
   #networkgraph-ui #scope .domainFocus small {
     display: none;
   }

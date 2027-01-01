@@ -145,7 +145,7 @@ function inspectEdge(v, edge) {
     const e = edge.items[0];
     // A later hop belongs to its own source, outside the two direct
     // counts. Open that neighborhood before filtering its references.
-    if (a !== v.root && b !== v.root) return page(e.dir === "out" ? e.s : e.t);
+    if (a !== v.root && b !== v.root) return page(e.s);
     const field = linkFields[e.dir];
     field.value = v.pages ? e.text : hosts[e.d];
     filterLinks();

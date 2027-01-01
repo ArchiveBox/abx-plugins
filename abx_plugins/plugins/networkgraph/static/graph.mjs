@@ -711,30 +711,25 @@ function queueIcons() {
   }, 65);
 }
 async function load() {
-  let started = false;
-  const show = async () => {
-    $("loading").hidden = true;
-    main.hidden = false;
-    bind();
-    await render();
-    started = true;
-  };
-  // The first zoom out needs domain counts even if the snapshot is
-  // already visible. Fetch both independently so neither waits for the other.
+  // Fetch the snapshot and overview concurrently, but keep the plot
+  // hidden until the first domain click can use the overview counts.
   const direct = graphRoute().startsWith("#collection/snapshot/");
   overviewReady = readGraph("overview").then((data) => {
     summaryData = data;
     for (const node of data.nodes) counts.set(hostId(node.id), node);
     if (scope) scope.dirty = true;
   });
-  await Promise.all([overviewReady, direct && show()]);
+  bind();
+  await Promise.all([overviewReady, direct && render()]);
   // The overview already covers every domain and crawl edge. Don't
   // stream an entire large library of manifests into every open tab.
   // Focused pages still read their own incoming and outgoing links.
   scanCollection = summaryData.sampled <= 1024;
   if (summaryData.sampled <= 128) await morePages();
-  if (!started) await show();
-  else refreshGraph();
+  $("loading").hidden = true;
+  main.hidden = false;
+  if (direct) refreshGraph();
+  else await render();
   // Reuse the primary-key cursor. Asking for indexed pages across the
   // entire collection scans the file inventory before returning one page.
   // Each bounded result already identifies pages with saved URL data.

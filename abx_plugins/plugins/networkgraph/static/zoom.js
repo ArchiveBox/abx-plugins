@@ -546,13 +546,13 @@ function paintGraph(v, edgesOnly = false) {
   const group = (p) => (fine ? p.sub : p.community);
   // Deep zoom and search operate on real domains, including those inside
   // a folded cluster. Restore the same folds when returning to the overview.
-  const clusters = v.clusters && !fine && !queryField.value.trim() ? v.clusters : null;
+  const clusters = v.clusters?.size && !fine && !queryField.value.trim() ? v.clusters : null;
   const collapsed = clusters && v.collapsed.size ? v.collapsed : null;
   const folded = (p) => collapsed?.get(p.community) === p;
   const memberships = (p) => ((overview || v.detail) && !fine && !folded(p) && clusterIndex == null ? p.group?.mix : null);
   if (!v.onActivate) {
     const toggle = $("collapse");
-    toggle.hidden = !clusters || clusters.size < 2;
+    toggle.hidden = !clusters;
     const label = collapsed ? "Expand clusters" : "Collapse clusters";
     if (toggle.textContent !== label) toggle.textContent = label;
   }
@@ -694,7 +694,7 @@ function paintGraph(v, edgesOnly = false) {
       const area = new Path2D();
       for (const [x, y] of hull) area.lineTo(x, y);
       area.closePath();
-      if (clusters && members.length >= 2) regions.push({ k, hull });
+      if (clusters?.has(k) && members.length >= 2) regions.push({ k, hull });
       const section = v.groups?.get(k);
       if (section?.count > 1) regions.push({ k, section, hull });
       ctx.globalAlpha = (v.groups ? 0.105 : 0.064) * opacity;
@@ -1784,6 +1784,9 @@ function bindZoom() {
       more.disabled = false;
     }
   });
+  // The cursor can arrive between pointerdown and click. Keep the
+  // +/- controls anchored to the right as More pages appears.
+  $("zoom").prepend(more);
   more.id = "morePages";
   more.hidden = true;
   const stepZoom = (direction) => zoomAt((layout?.graph?.onActivate ? 1.52 : 2) ** direction, undefined, undefined, true);
@@ -1838,8 +1841,8 @@ function bindZoom() {
   plot.onpointerdown = (e) => {
     settling?.();
     hint.hidden = true;
-    cancelZoom();
     if (e.button || e.target.closest("#zoom,.share,.linkCounts,a,input")) return;
+    cancelZoom();
     if (!pointers.size) skipClick = dragging = false;
     const b = e.target.closest(".site,.pageNode");
     grab = !pointers.size && b?.graphNode ? { p: b.graphNode, v: domainView || layout.graph } : null;
