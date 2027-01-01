@@ -80,7 +80,7 @@ def view(request, *, host, data=False, asset=None):
             import psutil
 
             limits = get_transfer_limits(config, storage)
-            result = limits.sample() if limits else {}
+            result: dict = limits.sample() if limits else {}
             if source == "downloads":
                 hooks = host.process_records(request)
                 net = psutil.net_io_counters(pernic=True) if hooks else {}
@@ -100,7 +100,7 @@ def view(request, *, host, data=False, asset=None):
         template = (ROOT / "templates" / file).read_text()
         return engines["django"].from_string(template).render(ctx, request)
 
-    ctx = dict(period=period, ranges=RANGES, seconds=RANGES[period], storage=storage)
+    ctx: dict = dict(period=period, ranges=RANGES, seconds=RANGES[period])
     metric = query.get("metric", "bytes")
     if metric not in METRICS:
         return http.HttpResponseBadRequest()
@@ -120,6 +120,7 @@ def view(request, *, host, data=False, asset=None):
             return d, [(k, label, rule.get(k, "")) for k, label in scopes.items()]
 
         ctx.update(
+            storage=storage,
             embedded=embedded,
             selected=selected,
             saved=query.get("saved"),
@@ -156,7 +157,7 @@ def history(host, request, source, period):
     return result[source] if group != "plugins" else result
 
 
-def summarize(group, rows, width):
+def summarize(group, rows, width) -> dict:
     if group == "plugins":
         return {"plugins": {k: dict(disk=b, snapshots=n) for k, b, n in rows}}
     links = defaultdict(dict)

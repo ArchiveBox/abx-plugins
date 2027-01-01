@@ -162,8 +162,9 @@ class TransferLimits:
                     current = 0
                     if last > second:  # A reboot resets the monotonic clock.
                         due = 0
+                rate = current + size + round(previous * (1 - now + second))
                 if not size:
-                    return total, current + round(previous * (1 - now + second))
+                    return total, rate
                 due = max(now, due) + size / (limit * 1024) if limit else now
                 state.seek(0)
                 raw = _STATE.pack(due, total + size, second, current + size, previous)
@@ -173,6 +174,7 @@ class TransferLimits:
             return 0, 0
         if (delay := due - time.monotonic()) > 0:
             time.sleep(delay)
+        return total + size, rate
 
     def sample(self):
         result = {"domain": self.domain}
