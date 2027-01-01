@@ -414,3 +414,44 @@ def test_unscoped_cache_is_ignored(tmp_path):
     }
     resolve_node_with_abxpkg(env)
     assert_loaders(env, tmp_path, [""] * 2)
+
+
+def test_daemon_paths_and_result_do_not_resolve_user_agent(tmp_path):
+    # Shutdown signals reach the whole process group. A child launched solely
+    # to read paths or emit a result can be killed before the daemon flushes.
+    env = {**os.environ, "SNAP_DIR": str(tmp_path), "CHROME_ENABLED": "true"}
+    resolve_node_with_abxpkg(env)
+    (tmp_path / "chrome").mkdir()
+    result = subprocess.run(
+        [
+            env["NODE_BINARY"],
+            "-e",
+            """
+            const u = require(process.argv[1]);
+            const c = require(process.argv[2]);
+            const config = u.loadConfig(process.argv[3], { hydrateUserAgent: false });
+            c.getChromeSessionOptionsFromConfig(config);
+            u.emitArchiveResultRecord("noresults", "");
+            """,
+            str(PLUGINS / "base/utils.js"),
+            str(PLUGINS / "chrome/chrome_utils.js"),
+            str(PLUGINS / "chrome/config.json"),
+        ],
+        env={
+            **env,
+            "NODE_DEBUG": "child_process",
+            "EXTRA_CONTEXT": '{"plugin":"chrome"}',
+        },
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {
+        "type": "ArchiveResult",
+        "plugin": "chrome",
+        "status": "noresults",
+        "output_str": "",
+    }
+    assert result.stderr.count("resolve-user-agent.py") == 0

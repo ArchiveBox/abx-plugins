@@ -472,13 +472,13 @@ function getCrawlDir() {
 }
 
 function getLibDir() {
-  const configured = (loadConfig(BASE_CONFIG_PATH).ABXPKG_LIB_DIR || "").trim();
+  const configured = (loadConfig(BASE_CONFIG_PATH, { hydrateUserAgent: false }).ABXPKG_LIB_DIR || "").trim();
   if (configured) return path.resolve(configured);
   return path.resolve(path.join(getPlatformUserConfigDir(), "lib"));
 }
 
 function getPersonasDir() {
-  const configured = (loadConfig(BASE_CONFIG_PATH).PERSONAS_DIR || "").trim();
+  const configured = (loadConfig(BASE_CONFIG_PATH, { hydrateUserAgent: false }).PERSONAS_DIR || "").trim();
   if (configured) return path.resolve(configured);
   return path.resolve(path.join(getPlatformUserConfigDir(), "personas"));
 }
@@ -552,7 +552,7 @@ function getMachineType() {
 }
 
 function getTestEnv() {
-  const config = loadConfig(BASE_CONFIG_PATH);
+  const config = loadConfig(BASE_CONFIG_PATH, { hydrateUserAgent: false });
   const libDir = getLibDir();
   const nodeModulesDir = getNodeModulesDir();
   const nodePath = getEnv("NODE_PATH") || nodeModulesDir;
@@ -651,8 +651,10 @@ function parseExtraContext(raw, source) {
 }
 
 function getExtraContext() {
+  // Shutdown reaches every child in the hook process group. Flushing a record
+  // must not start an identity lookup that SIGTERM can interrupt.
   const context = {};
-  const envRaw = (loadConfig(BASE_CONFIG_PATH).EXTRA_CONTEXT || "").trim();
+  const envRaw = (loadConfig(BASE_CONFIG_PATH, { hydrateUserAgent: false }).EXTRA_CONTEXT || "").trim();
   if (envRaw) {
     Object.assign(context, parseExtraContext(envRaw, "EXTRA_CONTEXT"));
   }
