@@ -809,7 +809,7 @@ def _hydrate_config_payload(
             continue
         try:
             # Provider validation compares the caller's environment. Injecting
-            # schema defaults like GIT_BINARY=git invalidates a prepared request.
+            # schema defaults here invalidates a prepared request.
             resolved = dict(env)
             resolved.update(
                 {
