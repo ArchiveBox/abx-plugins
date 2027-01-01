@@ -83,7 +83,7 @@ async function main() {
   const { url } = parseArgs();
   if (!url) throw Error("Missing --url");
   if (!getEnvBool("CALENDAR_ENABLED", true))
-    return result("skipped", "CALENDAR_ENABLED=False");
+    return { status: "skipped", output: "CALENDAR_ENABLED=False" };
   const timeoutMs = getEnvInt("CALENDAR_TIMEOUT", 60) * 1000;
   const deadline = Date.now() + timeoutMs;
   const remaining = () => {
@@ -154,7 +154,7 @@ async function main() {
     for (const link of discovered.links)
       addCandidates(link.url, link.explicit, link.textHint);
     if (!candidates.size)
-      return result("noresults", "No calendar feed or ICS invitation");
+      return { status: "noresults", output: "No calendar feed or ICS invitation" };
     temporary = await fs.promises.mkdtemp(
       path.join(os.tmpdir(), "abx-calendar-"),
     );
@@ -241,9 +241,12 @@ async function main() {
       });
     }
     if (!downloads.length)
-      return result("noresults", restricted
-        ? "Calendar access requires an authorized persona"
-        : "No calendar feed or ICS invitation");
+      return {
+        status: "noresults",
+        output: restricted
+          ? "Calendar access requires an authorized persona"
+          : "No calendar feed or ICS invitation",
+      };
     const output = path.join(snapshot, "calendar");
     const title =
       names.length === 1 ? names[0] : discovered.title || "Saved calendars";
@@ -261,13 +264,17 @@ async function main() {
       JSON.stringify(manifest, null, 2),
     );
   } finally {
-    if (temporary)
-      await fs.promises.rm(temporary, { recursive: true, force: true });
-    await browser.disconnect();
+    try {
+      if (temporary)
+        await fs.promises.rm(temporary, { recursive: true, force: true });
+    } finally {
+      await browser.disconnect();
+    }
   }
-  result("succeeded", "calendar/downloads.json");
+  return { status: "succeeded", output: "calendar/downloads.json" };
 }
-main().catch((error) => {
+// Cleanup can fail even on a page without a calendar. Report only its final result.
+main().then(({ status, output }) => result(status, output)).catch((error) => {
   result("failed", error.message);
   process.exitCode = 1;
 });
