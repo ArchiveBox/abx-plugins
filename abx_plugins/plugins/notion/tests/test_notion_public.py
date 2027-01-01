@@ -3,6 +3,7 @@
 
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -124,7 +125,13 @@ const utils = require(process.argv[1]);
         )
         assert converter.returncode == 0, converter.stderr
         installed = json.loads(converter.stdout)
-        launcher = Path(installed["PNPM_HOME"]) / "defuddle"
+        # PNPM_HOME can belong to another dependency. NODE_PATH includes
+        # each package root, so exercise the actual pnpm launcher.
+        launcher = next(
+            path
+            for root in installed["NODE_PATH"].split(os.pathsep)
+            if (path := Path(root) / ".bin/defuddle").is_file()
+        )
         assert launcher.is_file()
         assert ".pnpm/defuddle@0.19.13" in launcher.read_text()
         env = {**env, "DEFUDDLE_BINARY": str(launcher)}
