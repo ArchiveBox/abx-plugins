@@ -73,6 +73,8 @@ let events;
 function group(kind, id) {
   const map = columns[kind];
   if (!map.has(id)) map.set(id, { id, name: id, disk: 0, time: 0, hits: 0, snapshots: 0 });
+  if (kind === "plugins" && id === "responses")
+    map.get(id).name = "chrome-based plugins";
   return map.get(id);
 }
 function format(key, n) {
