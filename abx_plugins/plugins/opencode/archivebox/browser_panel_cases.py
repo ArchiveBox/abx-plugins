@@ -499,7 +499,11 @@ const assert=require('node:assert/strict'),utils=require(process.argv[1]);
   await page.waitForFunction(()=>document.querySelector('.opencode-agent-frame').contentWindow.location.pathname.includes('/session/ses_'));
   const sessionId=await page.$eval('.opencode-agent-frame',f=>f.contentWindow.location.pathname.split('/').pop());
   const inventory=()=>page.evaluate(async id=>(await fetch('/admin/agent/browser/list?session='+id)).json(),sessionId);
-  const before=await inventory();
+  // The iframe changes session before the panel clears and reloads its tabs.
+  // Use the panel's own inventory so New tab runs after that reset.
+  const response=await page.waitForResponse(r=>r.url().endsWith('/browser/list?session='+sessionId)&&r.status()===200);
+  const before=await response.json();
+  await page.waitForSelector('[data-target-id="'+data.target+'"]');
   await page.locator('.agent-browsers [aria-label="New tab"]').click();
   const picker='.agent-browsers select[aria-label="Persona"]';
   assert.deepEqual(await page.$$eval(picker+' option',options=>options.slice(1).map(o=>o.value)),before.personas);
