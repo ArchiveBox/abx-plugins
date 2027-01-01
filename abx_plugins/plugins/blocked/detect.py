@@ -3,16 +3,20 @@
 import re
 from http import HTTPStatus
 
+ERROR_PHRASES = r"too many requests|service unavailable|bad gateway|gateway time-?out|internal server error"
+
 # Match the title itself, optionally followed by a site name. Articles about
 # CAPTCHAs, login security or Cloudflare are ordinary pages.
 TITLES = {
     "Security check": (
         r"just a moment|attention required!?\s*\|\s*cloudflare|vercel security checkpoint",
         r"checking your (browser( before accessing)?|connection)|verifying your browser",
+        r"checking if the site connection is secure|performing security verification",
+        r"please complete the security check|please enable (js|javascript) and disable any ad blocker",
         r"human verification|security (check( required)?|verification)|making sure you are human",
         r"making sure you['’]re not a bot|are you (a )?human\??|bot verification",
         r"enable javascript and cookies to continue|(please )?verify (that )?you('re| are) (a )?(human|real user)",
-        r"let['’]s confirm you are human|(bloomberg - )?are you a robot\??|captcha (check|challenge|verification)",
+        r"let['’]s confirm you are human|(bloomberg - )?are you a robot\??|captcha (check|challenge|verification|required|delivery)",
         r"robot check|pardon our interruption|(incapsula incident id(: [0-9-]+)?|sucuri website firewall)",
         r"(datadome|aws waf) captcha",
     ),
@@ -25,10 +29,12 @@ TITLES = {
         r"sign in( to (continue|cern|your account)| or create an account)?",
     ),
     "Error page": (
-        r"too many requests|service unavailable|bad gateway|gateway time-?out|internal server error",
+        ERROR_PHRASES,
         r"(page |site |post |file )?not found|page (un|not )available|error: doi not found",
         r"error (400 \(bad request\)|404 \(not found\))!!1?",
-        r"(http )?(error )?[45][0-9]{2}(:? ((page )?not found|forbidden|access denied|too many requests|internal server error))?",
+        r"(http )?(error )?[45][0-9]{2}(:? ((page )?not found|forbidden|access denied|"
+        + ERROR_PHRASES
+        + r"))?",
     ),
 }
 # A query containing a login URL is not itself a redirect to a login page.

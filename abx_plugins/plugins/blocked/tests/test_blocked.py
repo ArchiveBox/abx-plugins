@@ -15,7 +15,8 @@ HOOK = Path(__file__).parents[1] / "on_Snapshot__84_blocked.py"
 
 
 @pytest.mark.parametrize(
-    "enabled, status", [("true", "noresults"), ("false", "skipped")]
+    "enabled, status",
+    [("true", "noresults"), ("false", "skipped")],
 )
 def test_without_inputs(tmp_path, enabled, status):
     snapshot_id = str(uuid4())
@@ -46,7 +47,10 @@ def test_saved_main_document(tmp_path, httpserver):
     url = httpserver.url_for("/article")
     snapshot_id = str(uuid4())
     with chrome_session(
-        tmp_path, test_url=url, snapshot_id=snapshot_id, navigate=False
+        tmp_path,
+        test_url=url,
+        snapshot_id=snapshot_id,
+        navigate=False,
     ) as (_, _, chrome_dir, env):
         root = chrome_dir.parent
         report = root / "blocked/blocked.json"
@@ -79,32 +83,43 @@ def test_saved_main_document(tmp_path, httpserver):
 
 
 @pytest.mark.parametrize(
-    "title",
+    "title, reason",
     [
-        "Just a moment...",
-        "Error: DOI Not Found",
-        "HTTP 403 Forbidden",
-        "Security Verification",
-        "DataDome CAPTCHA",
-        "Attention Required! | Cloudflare",
-        "Error 404 (Not Found)!!1",
-        "Verifying your browser | OpenReview",
-        "Checking your browser - reCAPTCHA",
-        "Bloomberg - Are you a robot?",
-        "Login • Instagram",
-        "Log in or sign up to view",
-        "Sign in to CERN",
-        "Page not found – Home | CERN",
-        "Access Denied",
-        "Checking your browser before accessing | OpenReview",
-        "Vercel Security Checkpoint",
+        ("Just a moment...", "Security check"),
+        ("Error: DOI Not Found", "Error page"),
+        ("HTTP 403 Forbidden", "Error page"),
+        ("Security Verification", "Security check"),
+        ("Checking if the site connection is secure", "Security check"),
+        ("Performing security verification", "Security check"),
+        ("Please complete the security check", "Security check"),
+        ("CAPTCHA required", "Security check"),
+        ("CAPTCHA delivery", "Security check"),
+        ("Please enable JS and disable any ad blocker", "Security check"),
+        ("DataDome CAPTCHA", "Security check"),
+        ("Attention Required! | Cloudflare", "Security check"),
+        ("Error 404 (Not Found)!!1", "Error page"),
+        ("Verifying your browser | OpenReview", "Security check"),
+        ("Checking your browser - reCAPTCHA", "Security check"),
+        ("Bloomberg - Are you a robot?", "Security check"),
+        ("Login • Instagram", "Sign-in required"),
+        ("Log in or sign up to view", "Sign-in required"),
+        ("Sign in to CERN", "Sign-in required"),
+        ("Page not found – Home | CERN", "Error page"),
+        ("Access Denied", "Access denied"),
+        ("Checking your browser before accessing | OpenReview", "Security check"),
+        ("Vercel Security Checkpoint", "Security check"),
+        ("Error 502: Bad Gateway", "Error page"),
+        ("Error 503: Service Unavailable", "Error page"),
     ],
 )
-def test_interstitial_titles(title):
-    assert (
-        detect("https://doi.org/10.1016/S1045-926X(05)80012-6", {}, {}, title)["title"]
-        == title
+def test_interstitial_titles(title, reason):
+    result = detect(
+        "https://doi.org/10.1016/S1045-926X(05)80012-6",
+        {"status": 200},
+        {},
+        title,
     )
+    assert result == {"title": title, "reason": reason}
 
 
 @pytest.mark.parametrize(
@@ -122,7 +137,7 @@ def test_sign_in_redirect(path):
     page = "https://home.cern/news"
     login = f"https://auth.cern.ch/{path}?next=/news"
     assert detect(page, {"finalUrl": login}, {}, "") == {
-        "reason": "Redirected to sign in"
+        "reason": "Redirected to sign in",
     }
     assert detect(login, {"finalUrl": login}, {}, "") is None
 
@@ -147,7 +162,7 @@ def test_regular_navigation(path):
 def test_terminal_response():
     url = "https://doi.org/10.1016/S1045-926X(05)80012-6"
     assert detect(url, {"challenge": "unsolved"}, {}, "") == {
-        "reason": "Security check"
+        "reason": "Security check",
     }
     assert detect(url, {"challenge": "unsolved"}, {}, "ScienceDirect") is None
     assert detect(
@@ -155,12 +170,19 @@ def test_terminal_response():
         {"error": "Error: Current document did not settle during challenge"},
         {},
         "",
-    )
-    assert detect(url, {"error": "Error: net::ERR_HTTP_RESPONSE_CODE_FAILURE"}, {}, "")
+    ) == {"reason": "Security check"}
+    assert detect(
+        url,
+        {"error": "Error: net::ERR_HTTP_RESPONSE_CODE_FAILURE"},
+        {},
+        "",
+    ) == {"reason": "HTTP error"}
     for status in (400, 403, 429, 451, 499, 500, 503, 599):
-        assert detect(url, {}, {"status": status}, "")["status"] == status
+        result = detect(url, {}, {"status": status}, "")
+        assert result and result["status"] == status
     assert detect(url, {"status": 200}, {"status": 429}, "ScienceDirect") is None
+    result = detect(url, {"status": 503, "retry_at": "2026-12-31T23:05:00Z"}, {}, "")
+    assert result and result["retry_reason"] == "Service Unavailable"
     # A local wait without a Retry-After header must not schedule another crawl.
-    assert "retry_reason" not in detect(
-        url, {"status": 503, "retry_after_ms": 60000}, {}, ""
-    )
+    result = detect(url, {"status": 503, "retry_after_ms": 60000}, {}, "")
+    assert result and "retry_reason" not in result
