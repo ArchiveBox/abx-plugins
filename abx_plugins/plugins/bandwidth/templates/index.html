@@ -7,7 +7,7 @@
 <div id="bandwidth-ui" data-range="{{ selected_range }}" data-range-seconds="{{ range_seconds }}" data-range-label="{{ range_label }}">
 <nav class="bandwidth-tabs" aria-label="Bandwidth">
 <a href="?range={{ selected_range }}"{% if not editing %} aria-current="page"{% endif %}><i data-icon="pulse"></i>Bandwidth</a>
-<a id="limits-tab" href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}><i data-icon="sliders"></i>Domain Rate Limits</a>
+<a href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}><i data-icon="sliders"></i>Domain Rate Limits</a>
 </nav>
 {% if editing %}
 {{ editor }}
@@ -17,7 +17,7 @@
   <div class="controls">
     <span id="history-status"></span>
     <nav class="range-bar segments" aria-label="Time range">
-    {% for key, period in ranges.items %}<a href="?range={{ key }}" data-range="{{ key }}" data-seconds="{{ period.1 }}" title="{{ period.0 }}"{% if key == selected_range %} aria-current="true"{% endif %}>{% if key == "all" %}All time{% else %}{{ key }}{% endif %}</a>{% endfor %}
+    {% for key, period in ranges.items %}<a href="?range={{ key }}" data-range="{{ key }}" title="{{ period.0 }}"{% if key == selected_range %} aria-current="true"{% endif %}>{% if key == "all" %}All time{% else %}{{ key }}{% endif %}</a>{% endfor %}
     </nav>
   </div>
 </div>

@@ -19,35 +19,22 @@ class Host(Protocol):
         fallbacks: bool = False,
     ) -> dict[str, str] | dict[str, list[str]]: ...
 
-    def download_reporters(
-        self,
-        request: Any,
-        plugins: list[str],
-    ) -> dict[str, Callable[[str], list[tuple[str, int]]]]: ...
-
-    def process_log_tails(self, request: Any, ids: list[str]) -> dict[str, str]: ...
-
     def archive_result_sizes(
         self,
         request: Any,
+        since: datetime | None,
         *,
-        before: str | None = None,
-        since: datetime | None = None,
-        limit: int = 16384,
-    ) -> dict[str, Any]: ...
+        plugins: bool = False,
+        plugin: str | None = None,
+    ) -> Any: ...
 
-    def hook_start_history(
+    def completed_downloads(
         self,
         request: Any,
-        *,
-        before: str | None = None,
-        since: datetime | None = None,
-        limit: int = 16384,
-    ) -> dict[str, Any]: ...
+        since: datetime | None,
+    ) -> Iterator[tuple]: ...
 
     def storage_domain(self, request: Any) -> str: ...
-
-    def group_domains(self, request: Any, hosts: list[str]) -> dict[str, str]: ...
 
     def can_view_snapshots(self, request: Any) -> bool: ...
 
