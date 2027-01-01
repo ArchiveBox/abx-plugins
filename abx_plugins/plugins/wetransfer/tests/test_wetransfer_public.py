@@ -58,7 +58,7 @@ def test_public_media_kit_zip(tmp_path, ensure_chrome_test_prereqs, terms_accept
                     for page in browser.contexts[0].pages
                     if "wetransfer.com/" in page.url
                 )
-                prepare_media_kit_download_view(page, tmp_path)
+                download_ready = prepare_media_kit_download_view(page, tmp_path)
                 assert not any(
                     cookie.get("name") == "wt_tandc"
                     for cookie in browser.contexts[0].cookies()
@@ -113,13 +113,21 @@ def test_public_media_kit_zip(tmp_path, ensure_chrome_test_prereqs, terms_accept
                             });
                         }""",
                     )
-                    assert terms_decision == [
-                        {"isDefaultIdentity": False, "hideTerms": True},
-                    ], (
-                        "The first export must establish genuine transfer consent "
-                        f"unless WeTransfer explicitly disables its terms gate: {terms_decision}; "
-                        f"export evidence (counts only): {first_export_evidence}"
-                    )
+                    if terms_decision == [
+                        {"isDefaultIdentity": False, "hideTerms": False},
+                    ]:
+                        # A transfer can open directly at Download even outside
+                        # the experiment. Require the initial page and the real
+                        # export to agree that there was no consent prompt.
+                        assert download_ready
+                        assert first_export_evidence["terms_states"] == 0
+                        assert first_export_evidence["trusted_agree_clicks"] == 0
+                        assert first_export_evidence["download_states"] > 0
+                        assert first_export_evidence["trusted_download_clicks"] == 1
+                    else:
+                        assert terms_decision == [
+                            {"isDefaultIdentity": False, "hideTerms": True},
+                        ], (terms_decision, first_export_evidence)
                 page.reload(wait_until="domcontentloaded")
                 page.get_by_role(
                     "button",
@@ -169,6 +177,7 @@ def prepare_media_kit_download_view(page, tmp_path):
     if preview.is_visible():
         preview.click()
     terms.or_(download).first.wait_for(state="visible")
+    return download.is_visible() and download.is_enabled() and not terms.is_visible()
 
 
 def assert_media_kit_export(tmp_path, chrome, env):
