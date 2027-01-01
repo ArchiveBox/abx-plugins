@@ -766,17 +766,27 @@ dialog input {
     overflow: hidden;
   }
 }
-/* On short plots the centered snapshot and caption would cover the
-   only way to clear the filters. Keep both link counts in view. */
+/* The caption would cover the empty-state action on narrow screens. */
 #empty:not([hidden]) ~ #caption {
   display: none;
 }
-@container (height < 300px) {
-  #empty:not([hidden]) ~ #detail .domainRoot {
-    display: none;
+/* Short plots have room for one row between the counts and zoom
+   controls. Align the snapshot and action under the two filters. */
+#explorer #plot:has(#empty:not([hidden]) button) {
+  min-height: 212px;
+}
+@container (height < 320px) {
+  #empty:not([hidden]):has(button) ~ #detail .domainRoot {
+    left: -27%;
   }
-  #empty {
-    bottom: max(18px, calc(50% - 48px));
+  #empty:not([hidden]):has(button) ~ #detail .domainRoot > span {
+    width: 41cqw;
+  }
+  #empty:has(button) {
+    left: 55%;
+    right: 1%;
+    top: calc(50% - 19px);
+    bottom: auto;
   }
 }
 #empty button {
