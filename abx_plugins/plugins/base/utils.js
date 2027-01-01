@@ -223,23 +223,55 @@ function maybeSkipUnsupportedSnapshotUrl() {
   process.exit(0);
 }
 
-let userAgentProvider;
+let userAgentCommand;
+let userAgentCache;
 function hydrateUserAgent(config, properties) {
-  // Cache discovery only. Each snapshot can publish a different identity.
-  if (userAgentProvider === undefined) {
-    const root = path.dirname(__dirname);
-    const directory = fs.readdirSync(root).sort().find(name => fs.existsSync(path.join(root, name, "user_agent.js")));
-    userAgentProvider = directory ? require(path.join(root, directory, "user_agent.js")) : null;
-  }
-  if (!userAgentProvider) return config;
-  const original = config.USER_AGENT;
-  config.USER_AGENT = userAgentProvider.resolveUserAgent(config);
-  for (const [name, prop] of Object.entries(properties)) {
-    if (prop["x-fallback"] === "USER_AGENT" && (config[name] === original || userAgentProvider.isAutomaticUserAgent(config[name]))) {
-      config[name] = config.USER_AGENT;
+  // Empty overrides inherit the shared value even without a reader.
+  const fallbacks = {};
+  for (const [key, prop] of Object.entries(properties)) {
+    if (prop["x-fallback"] === "USER_AGENT") {
+      config[key] ||= config.USER_AGENT;
+      fallbacks[key] = config[key];
     }
   }
-  return config;
+  if (userAgentCommand === undefined) {
+    const root = path.dirname(__dirname);
+    const name = fs.readdirSync(root).sort().find(name => fs.existsSync(path.join(root, name, "commands/resolve-user-agent.py")));
+    userAgentCommand = name ? {
+      name,
+      command: path.join(root, name, "commands/resolve-user-agent.py"),
+      schema: JSON.parse(fs.readFileSync(path.join(root, name, "config.json"), "utf8")).properties,
+    } : null;
+  }
+  if (!userAgentCommand) return config;
+  const { name, command, schema } = userAgentCommand;
+  const flag = name.toUpperCase() + "_ENABLED";
+  const key = [flag, ...(schema[flag]["x-aliases"] || [])].find(k => Object.hasOwn(process.env, k));
+  if (!parseConfigValue(process.env[key], schema[flag])) return config;
+  if (!path.isAbsolute(process.env[name.toUpperCase() + "_BINARY"] || "") &&
+      ![config.SNAP_DIR, config.CRAWL_DIR].some(dir => dir && fs.existsSync(path.join(dir, name)))) return config;
+  const { SNAP_DIR, CRAWL_DIR, TMP_DIR, USER_AGENT } = config;
+  const keys = [...Object.keys(schema), ...Object.values(schema).flatMap(prop => prop["x-aliases"] || []), "TMPDIR", "TMP", "TEMP", "HOME"];
+  const input = JSON.stringify({
+    config: { SNAP_DIR, CRAWL_DIR, TMP_DIR, USER_AGENT },
+    environ: Object.fromEntries(keys.map(k => [k, process.env[k]])),
+    fallbacks,
+  });
+  // Repeated reads may share an identity only until its source is replaced.
+  if (userAgentCache?.input === input &&
+      fs.statSync(userAgentCache.source, { throwIfNoEntry: false, bigint: true })?.mtimeNs?.toString() === userAgentCache.mtime) {
+    return Object.assign(config, userAgentCache.values);
+  }
+  const { execFileSync } = require("node:child_process");
+  // Reuse the host interpreter when the hook is already in its environment.
+  // Otherwise let the executable's launcher select the installed runtime.
+  const python = process.env.VIRTUAL_ENV && path.join(process.env.VIRTUAL_ENV, process.platform === "win32" ? "Scripts/python.exe" : "bin/python3");
+  const output = python
+    ? execFileSync(python, [command], { input, encoding: "utf8" })
+    : execFileSync(command, { input, encoding: "utf8" });
+  const result = JSON.parse(output);
+  if (result.source) userAgentCache = { input, ...result };
+  return Object.assign(config, result.values);
 }
 
 function loadConfig(configPath = null, { hydrateUserAgent: hydrateIdentity = true } = {}) {
@@ -791,7 +823,6 @@ function isNonHtmlDocument(navigationPath) {
 
 module.exports = {
   PROCESS_EXIT_SKIPPED,
-  parseConfigValue,
   getConfig,
   loadConfig,
   getEnv,

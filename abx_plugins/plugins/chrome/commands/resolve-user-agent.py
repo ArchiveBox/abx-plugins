@@ -1,3 +1,7 @@
+#!/usr/bin/env -S abxpkg run --script python3
+# /// script
+# requires-python = ">=3.12"
+# ///
 """Read the active user agent without launching a browser or loading its SDK."""
 
 from __future__ import annotations
@@ -6,17 +10,11 @@ import hashlib
 import json
 import os
 import re
+import sys
 import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
-
-from abx_plugins.plugins.base.utils import (
-    _load_schema,
-    _resolve_schema_payload,
-    _schema_properties,
-)
-
 
 _AUTOMATIC_USER_AGENTS = {
     "",
@@ -56,6 +54,13 @@ def _user_agent_metadata_paths(
     )
     if not candidate or not Path(str(candidate)).is_absolute():
         return
+    # Saved metadata needs no config parsing or package imports.
+    from abx_plugins.plugins.base.utils import (
+        _load_schema,
+        _resolve_schema_payload,
+        _schema_properties,
+    )
+
     keys = (
         "CHROME_BINARY",
         "CHROME_CDP_URL",
@@ -64,7 +69,7 @@ def _user_agent_metadata_paths(
         "CHROME_ARGS",
         "CHROME_ARGS_EXTRA",
     )
-    schema = _schema_properties(_load_schema(Path(__file__).with_name("config.json")))
+    schema = _schema_properties(_load_schema(Path(__file__).parents[1] / "config.json"))
     chrome = _resolve_schema_payload(
         {key: schema[key] for key in keys},
         resolved_config=config,
@@ -120,6 +125,7 @@ def _user_agent_metadata_paths(
 def resolve_user_agent(
     config: Mapping[str, Any],
     *,
+    result: dict[str, Any],
     user_config: Mapping[str, str] | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> str:
@@ -133,13 +139,19 @@ def resolve_user_agent(
     automatic = is_automatic_user_agent(configured)
     if not automatic and not re.search(r"(?:Headless)?Chrome/", configured):
         return configured
-    for path in _user_agent_metadata_paths(
-        config,
-        user_config=user_config,
-        environ=config if environ is None else environ,
+    for index, path in enumerate(
+        _user_agent_metadata_paths(
+            config,
+            user_config=user_config,
+            environ=config if environ is None else environ,
+        )
     ):
         try:
-            metadata = json.loads(path.read_text())
+            # Only the primary file can be reused without masking newer
+            # snapshot metadata. Record its version from the open handle.
+            with path.open() as source:
+                metadata = json.load(source)
+                mtime = os.fstat(source.fileno()).st_mtime_ns
             if not isinstance(metadata, dict):
                 continue
             identity = metadata.get("userAgentOverride", metadata)
@@ -149,9 +161,15 @@ def resolve_user_agent(
                 and value.strip()
                 and not any(char in value for char in "\r\n")
             ):
+                version = re.search(r"(?:Headless)?Chrome/(\d+)\.", value)
+                if (
+                    index == 0
+                    and path.name == "browser.json"
+                    and (automatic or version)
+                ):
+                    result.update(source=str(path), mtime=str(mtime))
                 if automatic:
                     return value
-                version = re.search(r"(?:Headless)?Chrome/(\d+)\.", value)
                 if version:
                     # Match Chrome's reduced-version emulation, retaining the
                     # configured persona's platform and custom product tokens.
@@ -163,3 +181,16 @@ def resolve_user_agent(
         except (OSError, ValueError):
             continue
     return "" if automatic else configured
+
+
+if __name__ == "__main__":
+    request = json.load(sys.stdin)
+    fallbacks = request.pop("fallbacks")
+    result: dict[str, Any] = {}
+    agent = resolve_user_agent(**request, result=result)
+    original = request["config"].get("USER_AGENT", "")
+    values = {"USER_AGENT": agent}
+    for key, value in fallbacks.items():
+        if value == original or is_automatic_user_agent(value):
+            values[key] = agent
+    print(json.dumps({**result, "values": values}))

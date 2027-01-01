@@ -26,8 +26,7 @@ import stat
 import sys
 import tempfile
 import time
-from importlib import import_module
-from types import GenericAlias, ModuleType
+from types import GenericAlias
 from urllib.parse import quote, unquote, urljoin, urlparse, urlsplit
 from collections.abc import Iterator, Mapping, MutableMapping
 from contextlib import ExitStack
@@ -1249,13 +1248,17 @@ def load_required_binary_from_config(
 
 
 @lru_cache(maxsize=1)
-def _user_agent_provider() -> ModuleType | None:
-    # Resolve the optional reader once per process, but never cache its result.
-    # A later hook can see new snapshot state or a different persona.
+def _user_agent_command() -> tuple[Path, dict[str, Any]] | None:
     for directory in sorted(PLUGINS_DIR.iterdir()):
-        if (directory / "user_agent.py").is_file():
-            return import_module(f"abx_plugins.plugins.{directory.name}.user_agent")
+        command = directory / "commands/resolve-user-agent.py"
+        if command.is_file() and os.access(command, os.X_OK):
+            return command, _schema_properties(_load_schema(directory / "config.json"))
     return None
+
+
+# Host processes resolve several hooks for the same active snapshot. Reuse
+# only an unchanged primary input, never a missing file or fallback result.
+_user_agent_cache: tuple[str, dict[str, Any]] | None = None
 
 
 def resolve_user_agent(
@@ -1264,10 +1267,9 @@ def resolve_user_agent(
     user_config: Mapping[str, str] | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> str:
-    provider = _user_agent_provider()
-    if provider is None:
-        return str(config.get("USER_AGENT") or "")
-    return provider.resolve_user_agent(config, user_config=user_config, environ=environ)
+    payload = dict(config)
+    _hydrate_user_agent(payload, {}, user_config=user_config, environ=environ)
+    return str(payload.get("USER_AGENT") or "")
 
 
 def _hydrate_user_agent(
@@ -1276,20 +1278,78 @@ def _hydrate_user_agent(
     *,
     user_config: Mapping[str, str] | None,
     environ: Mapping[str, str] | None,
+    global_config: Mapping[str, Any] | None = None,
 ) -> None:
-    provider = _user_agent_provider()
-    original = payload.get("USER_AGENT", "")
-    payload["USER_AGENT"] = resolve_user_agent(
-        payload,
+    import subprocess
+
+    global _user_agent_cache
+    # Empty per-hook overrides inherit the shared value even without a reader.
+    fallbacks = {}
+    for key, prop in properties.items():
+        if prop.get("x-fallback") == "USER_AGENT":
+            payload[key] = payload.get(key) or payload["USER_AGENT"]
+            fallbacks[key] = payload[key]
+    provider = _user_agent_command()
+    if not provider:
+        return
+    command, schema = provider
+    name = command.parent.parent.name
+    env = payload if environ is None else environ
+    flag = f"{name.upper()}_ENABLED"
+    enabled = _resolve_schema_payload(
+        {flag: schema[flag]},
+        resolved_config=global_config or payload,
         user_config=user_config,
-        environ=os.environ if environ is None else environ,
+        environ=env,
+    )[flag]
+    if str(enabled).lower() in {"false", "0", "no", "off"}:
+        return
+    binary = f"{name.upper()}_BINARY"
+    executable = (
+        env.get(binary) or (user_config or {}).get(binary) or payload.get(binary)
     )
-    for name, prop in properties.items():
-        if prop.get("x-fallback") == "USER_AGENT" and (
-            payload.get(name, "") == original
-            or (provider and provider.is_automatic_user_agent(payload.get(name, "")))
-        ):
-            payload[name] = payload["USER_AGENT"]
+    if not Path(str(executable or "")).is_absolute() and not any(
+        payload.get(key) and (Path(payload[key]).expanduser() / name).is_dir()
+        for key in ("SNAP_DIR", "CRAWL_DIR")
+    ):
+        return
+    keys = set(schema) | {
+        "SNAP_DIR",
+        "CRAWL_DIR",
+        "TMP_DIR",
+        "USER_AGENT",
+        "TMPDIR",
+        "TMP",
+        "TEMP",
+        "HOME",
+    }
+    for prop in schema.values():
+        keys.update(prop.get("x-aliases", ()))
+    request = json.dumps(
+        {
+            "config": {k: payload[k] for k in keys if k in payload},
+            "user_config": {k: v for k, v in (user_config or {}).items() if k in keys},
+            "environ": {k: env[k] for k in keys if k in env},
+            "fallbacks": fallbacks,
+        },
+        default=str,
+    )
+    cached = _user_agent_cache
+    if cached and cached[0] == request:
+        try:
+            if str(Path(cached[1]["source"]).stat().st_mtime_ns) == cached[1]["mtime"]:
+                payload.update(cached[1]["values"])
+                return
+        except OSError:
+            pass
+    result = json.loads(
+        subprocess.check_output(
+            [sys.executable, str(command)], input=request, text=True
+        ),
+    )
+    if "source" in result:
+        _user_agent_cache = request, result
+    payload.update(result["values"])
 
 
 def load_config(
@@ -1331,8 +1391,9 @@ def load_config(
         _hydrate_user_agent(
             payload,
             properties,
+            global_config=global_config,
             user_config=user_config,
-            environ=environ,
+            environ=os.environ if environ is None else environ,
         )
     model = build_config_model(title, properties)
     return model.model_validate(payload)
