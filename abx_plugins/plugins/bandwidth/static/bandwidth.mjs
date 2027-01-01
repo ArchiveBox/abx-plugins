@@ -22,19 +22,20 @@ async function dashboard() {
   const format = ["disk","bytes"].includes(metric) ? bytes : number;
   const end = Date.now() / 1000;
   const start = +seconds ? end - seconds : Object.keys(groups.events).reduce((a,t) => +t ? Math.min(a,t) : a,end-60);
-  const width = Math.max(60,(end-start)/96);
-  const bins = Array(Math.ceil((end-start)/width)).fill(0);
+  // Anchor chart bins to the UTC boundaries used by the server, even between ticks.
+  const width = Math.max(60,(end-start)/96), first = Math.floor(start/width);
+  const bins = Array(Math.floor(end/width)-first+1).fill(0);
   let total = 0;
   for (const [t,row] of Object.entries(groups.events)) {
     total += row[metric];
-    if (+t) bins[Math.max(0,Math.min(bins.length-1,Math.floor((t-start)/width)))] += row[metric];
+    if (+t) bins[Math.max(0,Math.min(bins.length-1,Math.floor(t/width)-first))] += row[metric];
   }
   $("#metrics strong").textContent = format(total);
   const max = Math.max(1,...bins);
   for (const [i,n] of bins.entries()) {
     const bar = document.createElement("i");
     bar.style.height = 100*n/max+"%";
-    bar.title = new Date((start+i*width)*1000).toLocaleString()+" · "+format(n);
+    bar.title = new Date((first+i)*width*1000).toLocaleString()+" · "+format(n);
     $("#chart").append(bar);
   }
   if (!total) $("#chart").textContent = "No "+(metric === "bytes" ? "transfers" : "results")+" recorded";
