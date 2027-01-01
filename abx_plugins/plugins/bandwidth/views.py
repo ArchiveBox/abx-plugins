@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from datetime import timedelta
+from itertools import chain
 from pathlib import Path
 
 from django import http
@@ -18,22 +19,13 @@ from .limits import SCOPES, TRANSFER_SCOPES, get_transfer_limits
 ROOT = Path(__file__).parent
 RANGES = {"30m": 1800, "1h": 3600, "24h": 86400, "1w": 604800}
 RANGES.update({"1mo": 2592000, "3mo": 7776000, "1y": 31536000, "all": 0})
-DOWNLOADERS = (
-    "wget",
-    "archivewebpage",
-    "responses",
-    "ytdlp",
-    "gallerydl",
-    "git",
-    "papersdl",
-    "forumdl",
-)
-METRICS = dict(
-    bytes="Estimated transfer",
-    disk="Disk",
-    hits="Requests",
-    snapshots="Snapshots",
-)
+# Wget uses host/path. In response filenames the URL is escaped, so
+# requiring the scheme separator skips inline data and the response index.
+FILE_HOSTS = {"wget": ("", "/"), "responses": ("_3A_2F_2F", "_2F")}
+DOWNLOADERS = (*FILE_HOSTS, "archivewebpage", "ytdlp", "gallerydl", "git")
+DOWNLOADERS += ("papersdl", "forumdl")
+METRICS = {"bytes": "Estimated transfer", "disk": "Disk"}
+METRICS.update(hits="Requests", snapshots="Snapshots")
 
 
 def save(post, prior, storage):
@@ -101,8 +93,7 @@ def view(request, *, host, data=False, asset=None):
                 net = psutil.net_io_counters(pernic=True) if hooks else {}
                 live = []
                 for k in hooks.keys() & net.keys():
-                    v = net[k]
-                    live.append(dict(id=k, rx=v.bytes_recv, tx=v.bytes_sent))
+                    live.append(dict(id=k, rx=net[k].bytes_recv, tx=net[k].bytes_sent))
                 result = dict(storage=result, running=sum(hooks.values()))
                 result["interfaces"] = live
         elif source in ("transfers", "plugins", "disk", "starts", "links"):
@@ -119,33 +110,24 @@ def view(request, *, host, data=False, asset=None):
     metric = query.get("metric", "bytes")
     if metric not in METRICS:
         return http.HttpResponseBadRequest()
-    ctx.update(
-        metric=metric,
-        metrics=METRICS,
-        title="Bytes" if metric == "bytes" else METRICS[metric],
-    )
+    ctx.update(metric=metric, metrics=METRICS)
+    ctx["title"] = "Bytes" if metric == "bytes" else METRICS[metric]
     ctx["columns"] = ("crawls", "plugins", "sites")
     if query.get("tab") == "limits":
         embedded = query.get("embedded") == "1"
         selected = query.get("domain")
         # Use the Machine form's own values, including any unsaved edits.
-        values = {"*": {}} if embedded else {"*": {}, **rules}
-        for d in (storage, selected):
-            if d:
-                values.setdefault(d, {})
+        values = {} if embedded else rules
+        domains = dict.fromkeys(filter(None, ("*", *values, storage, selected)))
 
         def row(d, scopes):
             rule = values.get(d, {})
             return d, [(k, label, rule.get(k, "")) for k, label in scopes.items()]
 
-        ctx.update(
-            storage=storage,
-            embedded=embedded,
-            selected=selected,
-            saved=query.get("saved"),
-            rules=[row(d, SCOPES) for d in (*values, "")],
-            transfers=[row(d, TRANSFER_SCOPES) for d in ("*", storage) if storage],
-        )
+        ctx.update(storage=storage, embedded=embedded, selected=selected)
+        ctx["saved"] = query.get("saved")
+        ctx["rules"] = [row(d, SCOPES) for d in (*domains, "")]
+        ctx["transfers"] = [row(d, TRANSFER_SCOPES) for d in ("*", storage) if storage]
         ctx["editor"] = render("limits.html")
         if embedded:
             return http.HttpResponse(ctx["editor"], headers=private)
@@ -157,20 +139,33 @@ def history(host, request, source, period):
     seconds = RANGES[period]
     since = now() - timedelta(seconds=seconds) if seconds else None
     kind, key = request.GET.get("kind"), request.GET.get("id")
-    group = "disk" if source == "links" else source
-    if source == "links" and request.GET.get("metric") == "bytes":
-        group = "transfers"
-    elif source == "links" and kind == "plugins" and key:
-        return dict(host.archive_result_sizes(request, since, source, (key,)))
+    group = source
+    if source == "links":
+        group = "transfers" if request.GET.get("metric") == "bytes" else "disk"
+        if group == "disk" and kind == "plugins" and key:
+            return dict(host.archive_result_sizes(request, since, source, (key,)))
     # Cache the rendered groups briefly so changing tabs can reuse the query.
     cache_key = f"bandwidth:{group}:{period}"
     cache = caches["progress"]
 
     if (result := cache.get(cache_key)) is None:
+        # One database pass on a cold range. Refresh only today's files on
+        # subsequent visits, dropping expired snapshots as the range slides.
+        read = host.archive_result_sizes
+        start, prior = since, []
+        if group == "transfers" and since and seconds > 86400:
+            start = now().replace(hour=0, minute=0, second=0, microsecond=0)
+            days = cache_key + ":days"
+            end, rows = cache.get(days, (since, ()))
+            cutoff = since.timestamp()
+            prior = [r for r in rows if r[5] > cutoff]
+            if end < start:
+                prior.extend(read(request, end, group, DOWNLOADERS, FILE_HOSTS, start))
+                cache.set(days, (start, prior), seconds)
         plugins = DOWNLOADERS if group == "transfers" else ()
-        rows = host.archive_result_sizes(request, since, group, plugins)
+        current = read(request, start, group, plugins, FILE_HOSTS)
         width = max(60, seconds // 96) if seconds else 3600
-        result = summarize(group, rows, width)
+        result = summarize(group, chain(prior, current), width)
         cache.set(cache_key, result, 30 if 0 < seconds <= 86400 else 300)
     if source == "links":
         return result["links"].get((kind, key), {})
@@ -186,44 +181,47 @@ def summarize(group, rows, width) -> dict:
         for _, _, domain, _, _, stamp, hits, ip in rows:
             # The editor estimates peaks in fixed UTC minutes and days. Only
             # admission needs a rolling window, so no per-site timeline is kept.
-            if domain:
+            for j, span in enumerate((60, 60, 86400, 86400)):
+                if not domain or not ip and j % 2 == 0:
+                    continue
+                bucket = domain, None if j % 2 else ip, span, stamp // span
+                counts[bucket] += hits
                 peak = peaks[domain]
-                for i, network in enumerate((ip, None)):
-                    if not i and not ip:
-                        continue
-                    for j, span in ((i, 60), (i + 2, 86400)):
-                        bucket = domain, network, span, stamp // span
-                        counts[bucket] += hits
-                        peak[j] = max(peak[j] or 0, counts[bucket])
+                peak[j] = max(peak[j] or 0, counts[bucket])
         return dict(starts=dict(peaks))
     links = defaultdict(dict)
-    if group == "transfers":
-        tables = ("crawls", "sites", "plugins", "events")
-        totals = {k: defaultdict(Counter) for k in tables}
-        for pk, crawl, domain, url, label, stamp, sizes in rows:
-            # Both record the same browser load. Prefer the response bodies
-            # and use the web archive only when no responses were saved.
-            if sizes["responses"]:
-                del sizes["archivewebpage"]
-            size = sum(n for n in sizes.values() if n)
-            totals["events"][int(stamp // width) * width]["bytes"] += size
-            totals["crawls"][crawl].setdefault("name", label or url)
-            entries = [("crawls", crawl, size), ("sites", domain, size)]
-            entries.extend(("plugins", k, n) for k, n in sizes.items() if n)
-            for kind, key, amount in entries:
-                totals[kind][key]["bandwidth"] += amount
-                if len(links[kind, key]) < 20:
-                    links[kind, key][pk] = url
-        return dict(transfers=totals, links=links)
-    events, sites, crawls = (defaultdict(Counter) for _ in range(3))
-    for pk, crawl, domain, url, label, stamp, size, hits in rows:
-        event = events[int(stamp // width) * width]
-        event.update(disk=size, hits=hits, snapshots=1)
-        crawls[crawl].setdefault("name", label or url)
-        for kind, key, table in (("crawls", crawl, crawls), ("sites", domain, sites)):
-            if kind == "sites" and not (hits and domain):
-                continue
-            table[key].update(disk=size, hits=hits, snapshots=1)
-            if len(links[kind, key]) < 20:
-                links[kind, key][pk] = url
-    return dict(disk=dict(events=events, crawls=crawls, sites=sites), links=links)
+    tables = {k: defaultdict(Counter) for k in ("crawls", "sites", "events", "plugins")}
+
+    def add(kind, key, **stats):
+        tables[kind][key].update(stats)
+        if len(links[kind, key]) < 20:
+            links[kind, key][pk] = url
+
+    for pk, crawl, domain, url, label, stamp, *values in rows:
+        event = tables["events"][int(stamp // width) * width]
+        tables["crawls"][crawl].setdefault("name", label or url)
+        if group == "transfers":
+            sizes = values[0]
+            # Wget keeps a duplicate in warc/. For the same browser load,
+            # prefer individual responses over the whole web archive.
+            sizes.get("wget", {}).pop("warc", None)
+            if sizes.get("responses"):
+                sizes.pop("archivewebpage", None)
+            total = 0
+            for name, value in sizes.items():
+                hosts = value if isinstance(value, dict) else {domain: value}
+                amount = sum(hosts.values())
+                total += amount
+                add("plugins", name, bandwidth=amount)
+                for site, size in hosts.items():
+                    add("sites", site, bandwidth=size)
+            event["bytes"] += total
+            add("crawls", crawl, bandwidth=total)
+        else:
+            size, hits = values
+            stats = dict(disk=size, hits=hits, snapshots=1)
+            event.update(stats)
+            add("crawls", crawl, **stats)
+            if hits and domain:
+                add("sites", domain, **stats)
+    return {group: tables, "links": links}

@@ -25,6 +25,8 @@ class Host(Protocol):
         since: datetime | None,
         source: str,
         plugins: tuple[str, ...] = (),
+        file_hosts: dict[str, tuple[str, str]] | None = None,
+        until: datetime | None = None,
     ) -> Iterator[tuple]: ...
 
     def storage_domain(self, request: Any) -> str: ...
