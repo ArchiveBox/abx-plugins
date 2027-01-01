@@ -107,6 +107,11 @@ async function runTask({
       if (!path.isAbsolute(childEnv.OPENCODE_BINARY || ""))
         throw new Error("OpenCode did not resolve through its dependency manifest");
     }
+    // Standalone tasks bypass runtime.py and also auto-detect Bedrock.
+    if (childEnv.GITHUB_ACTIONS === "true") {
+      delete childEnv.AWS_ACCESS_KEY_ID;
+      delete childEnv.AWS_SECRET_ACCESS_KEY;
+    }
     while (Date.now() < deadline) {
       signal?.throwIfAborted();
       stopping = false;

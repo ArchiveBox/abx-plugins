@@ -770,6 +770,10 @@ def process_environment(settings: dict, binary_env: dict[str, str]) -> dict[str,
         "XDG_STATE_HOME": str(settings["state_home"]),
         "XDG_CACHE_HOME": str(settings["cache_home"]),
     }
+    # Bedrock auto-detects the runner's AWS credentials even for session titles.
+    if env.get("GITHUB_ACTIONS") == "true":
+        env.pop("AWS_ACCESS_KEY_ID", None)
+        env.pop("AWS_SECRET_ACCESS_KEY", None)
     # The Docker image sets this placeholder for Chrome. OpenCode treats
     # any nonempty value as a connected Google provider and hides setup.
     if env.get("GOOGLE_API_KEY") == "no":
