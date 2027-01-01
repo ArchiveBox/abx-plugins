@@ -1,0 +1,22 @@
+{% extends "plugins/config_field.html" %}
+{% block widget %}
+{{ block.super }}
+{% url 'bandwidth-index' as index %}
+{% if index and plugin.enabled_field.checked and not field.environment %}
+<div id="bandwidth-ui" data-index="{{ index }}" data-range="24h"></div>
+<script type="module">
+  // Most visits to Machine settings never open this panel. Keep the normal
+  // field usable until the editor is visible and its assets have loaded.
+  const root = document.getElementById("bandwidth-ui");
+  new IntersectionObserver(([entry], observer) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    const style = document.createElement("link");
+    style.rel = "stylesheet";
+    style.href = "{% url 'bandwidth-asset' 'bandwidth.css' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}";
+    document.head.append(style);
+    import("{% url 'bandwidth-asset' 'bandwidth.mjs' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}");
+  }).observe(root.closest(".plugin-config-field"));
+</script>
+{% endif %}
+{% endblock %}

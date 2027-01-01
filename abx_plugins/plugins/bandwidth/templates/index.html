@@ -1,49 +1,69 @@
 {% extends "admin/base.html" %}
-{% block title %}Bandwidth{% endblock %}
-{% block breadcrumbs %}<div class="breadcrumbs"><a href="{{ admin_url }}">Home</a> &rsaquo; Bandwidth</div>{% endblock %}
+{% block title %}{% if editor %}Domain Rate Limits{% else %}Bandwidth{% endif %}{% endblock %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; {% if editor %}Domain Rate Limits{% else %}Bandwidth{% endif %}</div>{% endblock %}
 {% block extrastyle %}{{ block.super }}<link rel="stylesheet" href="assets/bandwidth.css?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}">{% endblock %}
 {% block content_title %}{% endblock %}
 {% block content %}
-<div id="bandwidth-ui" data-poll-ms="{{ poll_ms }}" data-monitor-key="{{ monitor_key }}" data-history-enabled="{{ history_enabled|yesno:'true,false' }}" data-hit-history-enabled="{{ hit_history_enabled|yesno:'true,false' }}" data-group-history-enabled="{{ group_history_enabled|yesno:'true,false' }}" data-range="{{ selected_range }}" data-range-seconds="{{ range_seconds }}" data-range-label="{{ range_label }}">
+<div id="bandwidth-ui" data-range="{{ period }}" data-metric="{{ metric }}" data-range-seconds="{{ seconds }}" data-range-label="{{ range_label }}">
 <nav class="bandwidth-tabs" aria-label="Bandwidth">
-<a href="?range={{ selected_range }}"{% if not editing %} aria-current="page"{% endif %}>Bandwidth</a>
-<a id="limits-tab" href="?tab=limits&amp;range={{ selected_range }}"{% if editing %} aria-current="page"{% endif %}>Domain Rate Limits</a>
+<a href="?range={{ period }}"{% if not editor %} aria-current="page"{% endif %}><i data-icon="pulse"></i>Bandwidth</a>
+<a href="?tab=limits&amp;range={{ period }}"{% if editor %} aria-current="page"{% endif %}><i data-icon="sliders"></i>Domain Rate Limits</a>
 </nav>
-{% if editing %}
-<form id="domain-limits"{% if storage %} class="with-storage"{% endif %} method="post">{% csrf_token %}
-<h2>Domain Rate Limits</h2>
-<p>Requests per domain, estimated from hook starts. Global limits cover all nodes.{% if storage %} Storage limits apply per machine.{% endif %} Leave blank to inherit or use 0 for unlimited.</p>
-<div class="limit-rule headings"><span>Domain</span>{% for scope, label in scopes.items %}<span data-scope="{{ scope }}">{{ label }}</span>{% endfor %}</div>
-{% for domain, values in limits %}
-<div class="limit-rule">
-{% if domain == "*" %}<strong>Default (*)</strong><input type="hidden" name="domain" value="*">{% elif domain == storage %}<div class="storage-domain"><input type="hidden" name="domain" value="{{ domain }}"><strong>{{ domain }}</strong><span>django-storages</span></div>{% else %}<input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">{% endif %}
-{% for scope, label, value, editable in values %}
-{% if editable %}
-<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}" placeholder="{% if domain == '*' %}Unlimited{% else %}Default{% endif %}"{% if domain == selected_domain %}{% if domain == storage and scope == "download:machine" or domain != storage and forloop.first %} autofocus{% endif %}{% endif %}>{% if domain == storage and scope in transfer_scopes %}<output data-direction="{{ scope|cut:':machine' }}"></output>{% endif %}</label>
-{% else %}<input type="hidden" name="{{ scope }}" value="">{% endif %}
-{% endfor %}
-{% if domain != "*" and domain != storage %}<button type="button" aria-label="Remove {{ domain }}" class="remove-rule">×</button>{% endif %}
-</div>
-{% endfor %}
-<template id="new-rule"><div class="limit-rule">
-<input type="text" name="domain" required placeholder="Domain" aria-label="Domain">
-{% for scope, label in scopes.items %}{% if scope in transfer_scopes %}<input type="hidden" name="{{ scope }}" value="">{% else %}<label><span>{{ label }}</span><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }}" placeholder="Default"></label>{% endif %}{% endfor %}
-<button type="button" class="remove-rule" aria-label="Remove domain">×</button>
-</div></template>
-<div class="limit-actions"><button type="button" id="add-domain">+ Add domain</button>
-{% if saved %}<span role="status">Limits saved</span>{% endif %}<button type="submit">Save limits</button></div>
-</form>
+{% if editor %}
+{{ editor }}
 {% else %}
-<nav class="range-bar" aria-label="Time range">
-{% for key, range in ranges.items %}<a href="?range={{ key }}" data-range="{{ key }}" data-seconds="{{ range.1 }}"{% if key == selected_range %} aria-current="true"{% endif %}>{{ range.0 }}</a>{% endfor %}
-</nav>
-<nav class="toolbar"><span id="connection" role="status" aria-label="Connected">●</span><div class="total"><output id="total-bytes" aria-label="Total transferred" title="Total transferred">0 B</output></div><div class="total cyan"><output id="total-rate" aria-label="Download rate" title="Download rate">0 B/s</output></div>{% if storage %}<div class="total"><output id="upload-rate" aria-label="Storage upload rate" title="Storage upload rate">↑ 0 B/s</output></div>{% endif %}<div class="total"><output id="process-count" aria-label="Running processes">0</output> running</div></nav>
-<div id="dashboard">
-<section class="column"><header><span>Crawls <output id="crawls-count">0</output></span><select id="crawls-sort" aria-label="Rank crawls"><option value="bandwidth">↓ Bandwidth</option><option value="cpu">↓ CPU</option><option value="disk">↓ Disk</option></select></header><div id="crawls" class="cards"></div></section>
-<section class="column"><header><span>Plugins <output id="plugins-count">0</output></span><select id="plugins-sort" aria-label="Rank plugins"><option value="bandwidth">↓ Bandwidth</option><option value="cpu">↓ CPU</option><option value="disk">↓ Disk</option></select></header><div id="plugins" class="cards"></div></section>
-<section class="column"><header><span>Interfaces <output id="interfaces-count">0</output></span></header><div id="interfaces" class="cards"></div></section>
-<section class="column"><header><span>Sites <output id="sites-count">0</output></span></header><div id="sites" class="cards"></div></section>
+<div class="page-bar">
+  <h1>Bandwidth <span id="connection" role="status" aria-label="Connecting">●</span></h1>
+  <div class="controls">
+    <span id="history-status"></span>
+    <nav class="range-bar segments" aria-label="Time range">
+    {% for key, option in ranges.items %}<a href="?range={{ key }}&amp;metric={{ metric }}" data-range="{{ key }}" title="{{ option.0 }}"{% if key == period %} aria-current="true"{% endif %}>{% if key == "all" %}All time{% else %}{{ key }}{% endif %}</a>{% endfor %}
+    </nav>
+  </div>
 </div>
+<div class="summary">
+  <section class="panel">
+    <div id="metrics">
+      <button data-metric="bytes" aria-pressed="true"><i data-icon="receive"></i>Estimated transfer<output id="total-bytes"></output></button>
+      <button data-metric="disk" aria-pressed="false"><i data-icon="disk"></i>Disk<output id="total-disk"></output></button>
+      <button data-metric="hits" aria-pressed="false"><i data-icon="pulse"></i>Requests<output id="total-hits"></output></button>
+      <button data-metric="snapshots" aria-pressed="false"><i data-icon="snapshots"></i>Snapshots<output id="total-snapshots"></output></button>
+    </div>
+    <div id="traffic-chart">
+      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img"><path fill="currentColor" fill-opacity=".13" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>
+      <span class="tip" hidden></span>
+    </div>
+  </section>
+  <section class="panel network">
+    <div class="panel-head"><h2><i data-icon="interfaces"></i>Interfaces <output id="interfaces-count"></output></h2><span><output id="process-count"></output> running</span></div>
+    <div class="rates"><span>↓ Interface download <output id="total-rate"></output></span>{% if storage %}<span>↑ Storage upload <output id="upload-rate">—</output></span>{% endif %}</div>
+    <div id="interfaces"></div>
+  </section>
+</div>
+<div id="dashboard">
+  {% for kind in columns %}
+  <section class="panel column {{ kind }}" data-kind="{{ kind }}">
+    <div class="panel-head">
+      <h2><i data-icon="{{ kind }}"></i>{{ kind|capfirst }} <output id="{{ kind }}-count"></output></h2>
+      <div class="controls">
+        {% if kind == 'sites' %}
+        <input type="search" id="site-search" placeholder="Filter sites" aria-label="Filter sites">
+        {% else %}
+        <select id="{{ kind }}-sort" aria-label="Rank {{ kind }}">
+          <option value="bandwidth">Bandwidth</option><option value="disk">Disk</option><option value="cpu">CPU</option>
+          <option value="time">Time</option><option value="snapshots">Snapshots</option><option value="name">Name</option>
+        </select>
+        {% endif %}
+        <button class="bare expand" aria-label="Expand {{ kind }}" aria-pressed="false"><i data-icon="expand"></i></button>
+      </div>
+    </div>
+    <div class="headings line" id="{{ kind }}-head"></div>
+    <div id="{{ kind }}" class="cards"></div>
+  </section>
+  {% endfor %}
+</div>
+<p class="note">Select a row for details. CPU shows current hook usage. Transfer estimates use saved downloads.</p>
+<dialog id="detail"><div class="panel-head"><h2></h2><button aria-label="Close" class="bare">×</button></div><div id="details"></div></dialog>
 {% endif %}
 </div>
 <script type="module" src="assets/bandwidth.mjs?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}"></script>

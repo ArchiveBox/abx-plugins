@@ -1,23 +1,25 @@
-"""Live process and network telemetry sampled only by authenticated requests."""
+"""Bandwidth reports and the shared Domain Rate Limits editor."""
 
-import json
-import os
-import stat
-import time
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
-from functools import lru_cache
-from hashlib import sha256
-from ipaddress import IPv6Address, ip_address
+from collections import Counter, defaultdict
+from datetime import timedelta
+from time import time
+from itertools import chain
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit
 
-from .limits import SCOPES, TRANSFER_SCOPES, get_transfer_limits, site_limits
-from .network import sample_sockets
+from django import http
+from django.contrib.auth.views import redirect_to_login
+from django.core.cache import caches
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
+from django.template import engines
+from django.utils.timezone import now
+from django.views.static import serve
+
+from .limits import SCOPES, TRANSFER_SCOPES, get_transfer_limits
 
 ROOT = Path(__file__).parent
 RANGES = {
+    "30m": ("Last 30 minutes", 1800),
     "1h": ("Last 1 hour", 3600),
     "24h": ("Last 24 hours", 86400),
     "1w": ("Last 1 week", 7 * 86400),
@@ -26,597 +28,253 @@ RANGES = {
     "1y": ("Last 1 year", 365 * 86400),
     "all": ("All time", 0),
 }
+# Wget uses host/path. In response filenames the URL is escaped, so
+# requiring the scheme separator skips inline data and the response index.
+FILE_HOSTS = {"wget": ("", "/"), "responses": ("_3A_2F_2F", "_2F")}
+DOWNLOADERS = (*FILE_HOSTS, "archivewebpage", "ytdlp", "gallerydl", "git")
+DOWNLOADERS += ("papersdl", "forumdl")
+METRICS = {"bytes": "Estimated transfer", "disk": "Disk"}
+METRICS.update(hits="Requests", snapshots="Snapshots")
+
+
+def save(post, prior, storage):
+    domains = [d.strip().lower().rstrip(".") for d in post.getlist("domain")]
+    limits = {}
+    validate = URLValidator()
+    for d in domains:
+        if not d or d in limits or any(c in d for c in "/@?#"):
+            raise ValueError
+        if d not in ("*", storage) and d not in prior:
+            validate("https://" + d)
+        # Editing requests must preserve limits for disconnected storage.
+        limits[d] = {k: v for k, v in prior.get(d, {}).items() if k in TRANSFER_SCOPES}
+    for scope in (*SCOPES, *TRANSFER_SCOPES):
+        targets = domains if scope in SCOPES else (("*", storage) if storage else ())
+        for d, value in zip(targets, post.getlist(scope), strict=True):
+            if value.isdecimal():
+                limits[d][scope] = int(value)
+            elif value:
+                raise ValueError
+            else:
+                limits[d].pop(scope, None)
+    limits["*"].setdefault("min:iface__ip_public", 0)
+    return {d: v for d, v in limits.items() if v}
 
 
 def view(request, *, host, data=False, asset=None):
-    from django.contrib.auth.views import redirect_to_login
-    from django.core.cache import cache
-    from django.http import (
-        Http404,
-        HttpResponse,
-        HttpResponseForbidden,
-        HttpResponseNotAllowed,
-        JsonResponse,
-    )
-    from django.template import engines
-    from django.urls import reverse
-    from django.views.static import serve
-
-    if request.method != "GET" and (
-        request.method != "POST" or data or asset is not None
-    ):
-        return HttpResponseNotAllowed(["GET"])
     user = host.authenticate(request)
     if not user or not user.is_authenticated:
         return redirect_to_login(request.get_full_path())
     if not user.is_active or not user.is_superuser:
-        return HttpResponseForbidden()
+        return http.HttpResponseForbidden()
     config = host.request_config(request)
     if not config.get("BANDWIDTH_ENABLED", True):
-        raise Http404
-    get_domain = getattr(host, "storage_domain", None)
-    storage = get_domain(request) if get_domain else ""
-    scopes = {**SCOPES, **TRANSFER_SCOPES} if storage else SCOPES
-    if request.method == "POST":
-        from django.core.exceptions import ValidationError
-        from django.core.validators import validate_domain_name
-        from django.http import HttpResponseRedirect
-
-        limits = {}
-        try:
-            columns = [request.POST.getlist(scope) for scope in scopes]
-            for domain, *values in zip(
-                request.POST.getlist("domain"),
-                *columns,
-                strict=True,
-            ):
-                domain = domain.strip().lower().rstrip(".")
-                if not domain:
-                    raise ValueError
-                if (
-                    domain != "*"
-                    and domain != storage
-                    and domain not in config["DOMAIN_RATE_LIMITS"]
-                ):
-                    validate_domain_name(domain)
-                if domain in limits or any(v and not v.isdecimal() for v in values):
-                    raise ValueError
-                limits[domain] = {
-                    scope: int(v) for scope, v in zip(scopes, values) if v
-                }
-                if (
-                    domain not in ("*", storage)
-                    and limits[domain].keys() & TRANSFER_SCOPES.keys()
-                ):
-                    raise ValueError
-                # Retain limits for a disconnected destination when unrelated
-                # request rules are edited, including the shared defaults.
-                if not storage or domain not in ("*", storage):
-                    prior = config["DOMAIN_RATE_LIMITS"].get(domain, {})
-                    limits[domain].update(
-                        {k: prior[k] for k in TRANSFER_SCOPES if k in prior},
-                    )
-                if domain == "*":
-                    # Omitted settings inherit the manifest's 2000 requests per
-                    # minute. Clearing that default means unlimited on reload.
-                    limits[domain].setdefault("min:iface__ip_public", 0)
-        except (ValueError, ValidationError):
-            return HttpResponse(
-                "Enter unique domains and nonnegative whole numbers.",
-                status=400,
-            )
-        host.save_plugin_config(request, "bandwidth", {"DOMAIN_RATE_LIMITS": limits})
-        return HttpResponseRedirect(
-            "?tab=limits&saved=1&"
-            + urlencode({"range": request.GET.get("range", "24h")}),
-        )
-    if asset is not None:
-        if asset not in {"bandwidth.mjs", "bandwidth.css"}:
-            raise Http404
+        raise http.Http404
+    if request.method != "GET" and (data or asset or request.method != "POST"):
+        return http.HttpResponseNotAllowed(["GET"])
+    if asset:
+        if asset not in ("bandwidth.css", "bandwidth.mjs"):
+            raise http.Http404
         return serve(request, asset, document_root=str(ROOT / "static"))
-    interval = max(1000, min(10000, int(config.get("BANDWIDTH_POLL_MS", 2000))))
-    history_records = getattr(host, "process_history_records", None)
-    artifact_history = getattr(host, "process_artifact_history_records", None)
-    group_history = getattr(host, "bandwidth_groups", None)
-    period = request.GET.get("range", "24h")
+    query = request.GET
+    period = query.get("range", "24h")
     if period not in RANGES:
-        return JsonResponse({}, status=400)
-    range_label, range_seconds = RANGES[period]
-    since = (
-        datetime.now(timezone.utc) - timedelta(seconds=range_seconds)
-        if range_seconds
-        else None
-    )
-    if not data:
-        limits = {"*": {}, **config["DOMAIN_RATE_LIMITS"]}
-        editing = request.GET.get("tab") == "limits"
-        selected = request.GET.get("domain", "") if editing else ""
-        if storage:
-            limits.setdefault(storage, {})
-        if selected:
-            limits.setdefault(
-                selected,
-                {k: v for k, v in limits["*"].items() if k in SCOPES},
-            )
-        context = {
-            **host.admin_context(request),
-            "poll_ms": interval,
-            "limits": [
-                (
-                    domain,
-                    [
-                        (
-                            scope,
-                            label,
-                            rules.get(scope, ""),
-                            scope in SCOPES or domain in ("*", storage),
-                        )
-                        for scope, label in scopes.items()
-                    ],
-                )
-                for domain, rules in limits.items()
-            ],
-            "scopes": scopes,
-            "storage": storage,
-            "transfer_scopes": TRANSFER_SCOPES,
-            "editing": editing,
-            "selected_domain": selected,
-            "saved": request.GET.get("saved") == "1",
-            "history_enabled": history_records is not None,
-            "hit_history_enabled": artifact_history is not None,
-            "group_history_enabled": group_history is not None,
-            "ranges": RANGES,
-            "selected_range": period,
-            "range_label": range_label,
-            "range_seconds": range_seconds,
-            "monitor_key": sha256(str(config["DATA_DIR"]).encode()).hexdigest()[:16],
-            "admin_url": host.route_urls(request)["admin"] + "/",
-        }
-        return HttpResponse(
-            engines["django"]
-            .from_string((ROOT / "templates/index.html").read_text())
-            .render(context, request),
-        )
-    after = request.GET.get("after")
-    before = request.GET.get("history")
-    source = request.GET.get("source", "downloads")
-    if source == "storage":
-        transfers = get_transfer_limits(config, storage)
-        return JsonResponse(
-            transfers.sample() if transfers else {},
-            headers={"Cache-Control": "private, no-store"},
-        )
-    if source not in {"downloads", "hits", "groups"} or (
-        source != "downloads" and before is None
-    ):
-        return JsonResponse({}, status=400)
-    if source == "groups" and period != "all":
-        return JsonResponse({}, status=400)
-    ids = tuple(request.GET.get("ids", "").split(",")) if request.GET.get("ids") else ()
-    if len(ids) > 128 or any(len(value) > 36 for value in ids):
-        return JsonResponse({}, status=400)
-    if (after and len(after) > 36) or (before and len(before) > 36):
-        return JsonResponse({}, status=400)
-    limit = max(16, min(128, int(config.get("BANDWIDTH_MAX_PROCESSES", 128))))
-    cache_scope = (
-        f"{config['DATA_DIR']}:{limit}:{after}:{before}:{period}:{source}:{ids}"
-    )
-    cache_scope += storage + str(config.get("DOMAIN_RATE_LIMITS"))
-    key = "live-network:" + sha256(cache_scope.encode()).hexdigest()
-    result = cache.get(key)
-    if result is None:
+        return http.HttpResponseBadRequest()
+    storage = host.storage_domain(request)
+    rules = config["BANDWIDTH_PER_DOMAIN"]
+    if request.method == "POST":
         try:
-            if source == "groups":
-                if group_history is None:
-                    raise Http404
-                page = group_history(request, before=before)
-            elif before is None:
-                page = host.process_records(request, after=after, ids=ids, limit=limit)
-            elif source == "hits" and artifact_history is not None:
-                page = artifact_history(
-                    request,
-                    plugin="dns",
-                    before=before,
-                    since=since,
-                )
-            elif source == "hits":
-                raise Http404
-            elif history_records is not None:
-                page = history_records(request, before=before, since=since, limit=limit)
-            else:
-                raise Http404
-        except ValueError:
-            return JsonResponse({}, status=400)
-        domains_url = reverse("domains:index")
-        if source == "groups":
-            result = page
-        elif source == "hits":
-            result = {
-                "cursor": page["cursor"],
-                "observations": browser_hits(host, request, page, domains_url, since),
-            }
-        elif before is None:
-            result = sample(page)
-            result["limits"] = site_limits(host, config)
-            if transfers := get_transfer_limits(config, storage):
-                result["storage"] = transfers.sample()
+            rules = save(request.POST, rules, storage)
+        except (KeyError, ValueError, ValidationError):
+            return http.HttpResponseBadRequest("Invalid domain or limit.")
+        host.save_plugin_config(request, "bandwidth", {"BANDWIDTH_PER_DOMAIN": rules})
+        return http.HttpResponseRedirect(f"?tab=limits&range={period}&saved=1")
+    private = {"Cache-Control": "private, no-store"}
+    if data:
+        source = query.get("source", "downloads")
+        if source in ("downloads", "storage"):
+            limits = get_transfer_limits(config, storage)
+            result: dict = limits.sample() if limits else {}
+            if source == "downloads":
+                result = dict(sample(host.process_records(request)), storage=result)
+        elif source in ("transfers", "plugins", "disk", "starts", "links"):
+            result = history(host, request, source, period)
         else:
-            result = {
-                "time": time.time(),
-                "flows": [],
-                "processes": [process_record(row) for row in page["records"]],
-                "cursor": page["cursor"],
-            }
-        if source == "downloads":
-            result["downloads"] = completed_downloads(
-                host,
-                request,
-                result["processes"],
-                since=since.timestamp() if since else None,
-            )
-            identify_sites(host, request, page, result, domains_url)
-        cache.set(key, result, timeout=interval / 1000)
-    return JsonResponse(result, headers={"Cache-Control": "private, no-store"})
+            return http.HttpResponseBadRequest()
+        return http.JsonResponse(result, headers=private)
+
+    def render(file):
+        template = (ROOT / "templates" / file).read_text()
+        return engines["django"].from_string(template).render(ctx, request)
+
+    label, seconds = RANGES[period]
+    ctx: dict = dict(period=period, ranges=RANGES, seconds=seconds, range_label=label)
+    metric = query.get("metric", "bytes")
+    if metric not in METRICS:
+        return http.HttpResponseBadRequest()
+    ctx.update(metric=metric, storage=storage)
+    ctx["columns"] = ("crawls", "plugins", "sites")
+    if query.get("tab") == "limits":
+        embedded = query.get("embedded") == "1"
+        selected = query.get("domain")
+        # Use the Machine form's own values, including any unsaved edits.
+        values = {} if embedded else rules
+        domains = dict.fromkeys(filter(None, ("*", *values, storage, selected)))
+
+        def row(d, scopes):
+            rule = values.get(d, {})
+            return d, [(k, label, rule.get(k, "")) for k, label in scopes.items()]
+
+        ctx.update(scopes=SCOPES, embedded=embedded, selected=selected)
+        ctx["saved"] = query.get("saved")
+        ctx["rules"] = [row(d, SCOPES) for d in domains]
+        ctx["transfers"] = [row(d, TRANSFER_SCOPES) for d in ("*", storage) if storage]
+        ctx["editor"] = render("limits.html")
+        if embedded:
+            return http.HttpResponse(ctx["editor"], headers=private)
+    ctx.update(host.admin_context(request))
+    return http.HttpResponse(render("index.html"), headers=private)
 
 
-def process_record(row):
-    hook = Path(row.get("cmd__0") or "")
-    plugin = row["archiveresult__plugin"]
-    if not plugin and row["process_type"] == "hook" and hook.name.startswith("on_"):
-        plugin = hook.parent.name
-    return {
-        "id": str(row["id"]),
-        "status": row["status"],
-        "name": plugin,
-        "snapshot": str(row["archiveresult__snapshot_id"] or ""),
-        "started": row["started_at"].timestamp() if row["started_at"] else None,
-        "ended": row["ended_at"].timestamp() if row["ended_at"] else None,
-        "crawl": str(row["archiveresult__snapshot__crawl_id"] or ""),
-        "crawl_label": row["archiveresult__snapshot__crawl__label"] or "",
-        "hook": row["archiveresult__hook_name"] or hook.name,
-        "disk": row["archiveresult__output_size"] or 0,
-        "interface": row["iface__iface"] or "",
-        "local_ip": row["iface__ip_local"] or "",
-        "wan_ip": row["iface__ip_public"] or "",
-    }
+def history(host, request, source, period):
+    seconds = RANGES[period][1]
+    since = now() - timedelta(seconds=seconds) if seconds else None
+    kind, key = request.GET.get("kind"), request.GET.get("id")
+    group = source
+    if source == "links":
+        group = "transfers"
+        if request.GET.get("metric") != "bytes" and kind == "plugins" and key:
+            return dict(host.archive_result_sizes(request, since, source, (key,)))
+    # Cache the rendered groups briefly so changing tabs can reuse the query.
+    cache_key = f"bandwidth:{group}:{period}:2"
+    cache = caches["progress"]
+
+    if (result := cache.get(cache_key)) is None:
+        # One database pass on a cold range. Refresh only today's files on
+        # subsequent visits, dropping expired snapshots as the range slides.
+        read = host.archive_result_sizes
+        start, prior = since, []
+        if group == "transfers" and since and seconds > 86400:
+            start = now().replace(hour=0, minute=0, second=0, microsecond=0)
+            days = cache_key + ":days"
+            end, rows = cache.get(days, (since, ()))
+            cutoff = since.timestamp()
+            prior = [r for r in rows if r[5] > cutoff]
+            if end < start:
+                prior.extend(read(request, end, group, DOWNLOADERS, FILE_HOSTS, start))
+                cache.set(days, (start, prior), seconds)
+        plugins = DOWNLOADERS if group == "transfers" else ()
+        current = read(request, start, group, plugins, FILE_HOSTS)
+        width = max(60, seconds // 96) if seconds else 3600
+        result = summarize(group, chain(prior, current), width)
+        cache.set(cache_key, result, 30 if 0 < seconds <= 86400 else 300)
+    if source == "links":
+        return result["links"].get(
+            (kind, key, request.GET.get("metric") == "bytes"),
+            {},
+        )
+    return result[source] if group != "plugins" else result
 
 
-def sample(page):
-    import psutil
-
-    now = time.time()
-    interfaces = []
-    related_interfaces = set()
-    addresses = {
-        address.address.split("%")[0]: name
-        for name, values in psutil.net_if_addrs().items()
-        for address in values
-    }
-    try:
-        interfaces = [
-            {
-                "id": name,
-                "rx": value.bytes_recv,
-                "tx": value.bytes_sent,
-                "packets": value.packets_recv + value.packets_sent,
-                "errors": value.errin + value.errout,
-                "dropped": value.dropin + value.dropout,
-            }
-            for name, value in psutil.net_io_counters(pernic=True).items()
-        ][:64]
-    except (OSError, psutil.Error):
-        pass
-    processes = []
-    roots = {}
-    for row in page["records"]:
-        record = process_record(row)
-        if not record["name"]:
-            continue
-        if row["pid"] and row["status"] == "running":
-            try:
-                process = psutil.Process(row["pid"])
-                with process.oneshot():
-                    # Match process identity before sampling its counters or descendants.
-                    started = record["started"]
-                    if started is not None and abs(process.create_time() - started) < 2:
-                        roots[process.pid] = record
-                        cpu = process.cpu_times()
-                        record.update(
-                            cpu=cpu.user + cpu.system,
-                            rss=process.memory_info().rss,
-                        )
-                    else:
-                        record["status"] = "exited"
-            except psutil.NoSuchProcess:
-                record["status"] = "exited"
-                record["ended"] = now
-            except (psutil.Error, OSError):
-                pass
-        processes.append(record)
-
-    flows = []
-    owners = process_tree(roots)
-    for pid, key, local, remote, interface, received, sent, port, rtt in sample_sockets(
-        owners.keys(),
-    ):
-        try:
-            peer = ip_address(remote)
-        except ValueError:
-            continue
-        if isinstance(peer, IPv6Address) and (mapped := peer.ipv4_mapped) is not None:
-            peer = mapped
-        if peer.is_loopback or peer.is_unspecified:
-            continue
-        # A tracked hook owns its descendants until another tracked hook takes over.
-        owner = owners[pid]
-        interface = interface or addresses.get(local, "")
-        if interface:
-            related_interfaces.add(interface)
-        flows.append(
-            {
-                "id": f"{owner['id']}:{pid}:{key}",
-                "process": owner["id"],
-                "local": local,
-                "peer": str(peer),
-                "interface": interface,
-                "rx": received,
-                "tx": sent,
-                "port": port,
-                "rtt": rtt,
+def summarize(group, rows, width) -> dict:
+    if group == "plugins":
+        return {
+            "plugins": {
+                k: dict(disk=b, snapshots=n, time=t.total_seconds() if t else 0)
+                for k, b, n, t in rows
             },
-        )
-    return {
-        "time": now,
-        "interfaces": [
-            interface
-            for interface in interfaces
-            if interface["id"] in related_interfaces
-        ],
-        "processes": processes,
-        "flows": flows,
-        "cursor": page["cursor"],
-    }
+        }
+    if group == "starts":
+        counts = Counter()
+        peaks = defaultdict(lambda: [None, 0, None, 0])
+        for _, _, domain, _, _, stamp, hits, ip in rows:
+            # The editor estimates peaks in fixed UTC minutes and days. Only
+            # admission needs a rolling window, so no per-site timeline is kept.
+            for j, span in enumerate((60, 60, 86400, 86400)):
+                if not domain or not ip and j % 2 == 0:
+                    continue
+                bucket = domain, None if j % 2 else ip, span, stamp // span
+                counts[bucket] += hits
+                peak = peaks[domain]
+                peak[j] = max(peak[j] or 0, counts[bucket])
+        return dict(starts=dict(peaks))
+    links = defaultdict(dict)
+    tables = {k: defaultdict(Counter) for k in ("crawls", "sites", "events", "plugins")}
+
+    def add(kind, key, **stats):
+        tables[kind][key].update(stats)
+        # A third-party response may be the only connection to a site.
+        # Keep the detail links tied to the metric that opened the row.
+        targets = links[kind, key, "bandwidth" in stats]
+        if len(targets) < 20:
+            targets[pk] = url
+
+    for pk, crawl, domain, url, label, stamp, *values in rows:
+        event = tables["events"][int(stamp // width) * width]
+        tables["crawls"][crawl].setdefault("name", label or url)
+        size, hits, elapsed = values[:3]
+        if elapsed:
+            tables["crawls"][crawl]["time"] += elapsed.total_seconds()
+        stats = dict(disk=size, hits=hits, snapshots=1)
+        event.update(stats)
+        add("crawls", crawl, **stats)
+        if hits and domain:
+            add("sites", domain, **stats)
+        if group == "transfers" and values[3]:
+            sizes = values[3]
+            # Wget keeps a duplicate in warc/. For the same browser load,
+            # prefer individual responses over the whole web archive.
+            sizes.get("wget", {}).pop("warc", None)
+            if sizes.get("responses"):
+                sizes.pop("archivewebpage", None)
+            total = 0
+            for name, value in sizes.items():
+                hosts = value if isinstance(value, dict) else {domain: value}
+                amount = sum(hosts.values())
+                total += amount
+                add("plugins", name, bandwidth=amount)
+                for site, size in hosts.items():
+                    add("sites", site, bandwidth=size)
+            event["bytes"] += total
+            add("crawls", crawl, bandwidth=total)
+    return {group: tables, "links": links}
 
 
-def process_tree(roots):
-    if not roots:
-        return {}
+def sample(rows):
     import psutil
 
-    children = {}
-    for process in psutil.process_iter(["ppid"]):
-        if (parent := process.info["ppid"]) is not None:
-            children.setdefault(parent, []).append(process.pid)
-    owners = dict(roots)
-    queue = list(roots)
-    for pid in queue:
-        for child in children.get(pid, ()):
-            if child in owners:
-                continue
-            owners[child] = owners[pid]
-            queue.append(child)
-            if len(owners) >= 512:
-                return owners
-    return owners
-
-
-def completed_downloads(host, request, processes, *, since=None):
-    from django.core.cache import cache
-
-    get_reporters = getattr(host, "download_reporters", None)
-    log_tails = getattr(host, "process_log_tails", None)
-    if get_reporters is None or log_tails is None:
-        return []
-    reporters = get_reporters(request, [process["name"] for process in processes])
-    pending = {}
-    reports = []
-    for process in processes:
-        if process["name"] not in reporters:
+    processes, interfaces = [], {}
+    for pid, started, plugin, crawl, iface, local, public in rows:
+        if not pid or not started or not plugin or not crawl:
             continue
-        process["reports_downloads"] = True
-        ended = process["ended"]
-        if (
-            process["status"] != "exited"
-            or ended is None
-            or (since is not None and ended <= since)
-        ):
-            continue
-        cache_key = f"bandwidth-downloads:{process['id']}"
-        entries = cache.get(cache_key)
-        if entries is None:
-            pending[process["id"]] = process
-        elif entries:
-            reports.append(
-                {"process": process["id"], "time": ended, "entries": entries},
-            )
-
-    if pending:
-        for pid, log in log_tails(request, list(pending)).items():
-            process = pending[pid]
-            counts = defaultdict(lambda: [0, 0])
-            for hostname, size in reporters[process["name"]](log):
-                total = counts[hostname]
-                total[0] += size
-                total[1] += 1
-            entries = [
-                {"hostname": name, "bytes": size, "hits": hits}
-                for name, (size, hits) in counts.items()
-            ]
-            cache.set(f"bandwidth-downloads:{pid}", entries, 86400)
-            if entries:
-                reports.append(
-                    {"process": pid, "time": process["ended"], "entries": entries},
-                )
-    return reports
-
-
-@lru_cache(maxsize=128)
-def read_dns_observations(path, mtime, size):
-    # Only the most recent portion of the capture's existing DNS artifact.
-    with path.open("rb") as stream:
-        if size > 65536:
-            stream.seek(size - 65536)
-            stream.readline(65536)
-        data = stream.read(65536)
-    records = []
-    for line in data.splitlines()[-256:]:
         try:
-            record = json.loads(line)
-            if not isinstance(record, dict) or record.get("source") not in {
-                "cdp",
-                "node-dns",
-            }:
-                continue
-            host = record["hostname"].lower().rstrip(".")
-            if not host or len(host) > 253:
-                continue
-            ip = ip_address(record["ip"].split("%")[0])
-            if isinstance(ip, IPv6Address) and (mapped := ip.ipv4_mapped) is not None:
-                ip = mapped
-            ts = datetime.fromisoformat(record["ts"]).timestamp()
-            port = record["port"]
-            if port is None or isinstance(port, int):
-                records.append((str(ip), port or 0, host, ts))
-        except (KeyError, AttributeError, TypeError, ValueError):
-            continue
-    return records
-
-
-def capture_hosts(directory):
-    path = Path(directory) / "dns" / "dns.jsonl"
-    hosts = {}
-    try:
-        with open(
-            path,
-            "rb",
-            opener=lambda path, flags: os.open(
-                path,
-                flags | os.O_NOFOLLOW | os.O_NONBLOCK,
-            ),
-        ) as stream:
-            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-                return hosts
-            for line in stream:
-                try:
-                    row = json.loads(line)
-                    if row["source"] != "cdp" or not row.get("ip"):
-                        continue
-                    hostname = row["hostname"].lower().rstrip(".")
-                    timestamp = datetime.fromisoformat(row["ts"]).timestamp()
-                    if hostname and len(hostname) <= 253:
-                        hosts[hostname] = max(timestamp, hosts.get(hostname, timestamp))
-                except (KeyError, AttributeError, TypeError, ValueError, OverflowError):
+            process = psutil.Process(pid)
+            with process.oneshot():
+                # PIDs can be reused between the database read and this poll.
+                if abs(process.create_time() - started.timestamp()) >= 2:
                     continue
-    except OSError:
-        pass
-    return hosts
-
-
-def browser_hits(host, request, page, domains_url, since):
-    directories = page["output_dirs"]
-    if not directories:
-        return []
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        captures = list(pool.map(capture_hosts, directories.values()))
-    earliest = since.timestamp() if since else float("-inf")
-    names = sorted(
-        {name for hosts in captures for name, ts in hosts.items() if ts > earliest},
-    )
-    grouped = {}
-    for start in range(0, len(names), 512):
-        grouped.update(host.group_domains(request, names[start : start + 512]))
-    observations = []
-    for snapshot, hosts in zip(directories, captures, strict=True):
-        sites = {}
-        for name, timestamp in hosts.items():
-            if timestamp <= earliest:
-                continue
-            site = grouped.get(name, name)
-            if site not in sites or timestamp > sites[site]["time"]:
-                sites[site] = {
-                    "snapshot": snapshot,
-                    "hostname": name,
-                    "site": site,
-                    "site_url": domains_url + "?" + urlencode({"q": site}),
-                    "time": timestamp,
-                }
-        observations.extend(sites.values())
-    return observations
-
-
-def identify_sites(host, request, page, result, domains_url):
-    if not result["flows"] and not result["downloads"]:
-        return
-    recent = {
-        row["snapshot"] for row in result["processes"] if row["status"] == "running"
-    }
-    addresses = defaultdict(set)
-    peers = {flow["peer"] for flow in result["flows"]}
-    for snapshot, directory in page["output_dirs"].items() if peers else ():
-        if snapshot not in recent:
+                cpu = process.cpu_times()
+        except (OSError, psutil.Error):
             continue
-        path = Path(directory) / "dns" / "dns.jsonl"
-        try:
-            stat = path.stat()
-            records = read_dns_observations(path, stat.st_mtime_ns, stat.st_size)
-        except OSError:
-            continue
-        for ip, port, hostname, timestamp in records:
-            if ip in peers and result["time"] - timestamp < 3600:
-                addresses[ip, port].add(hostname)
+        processes.append((plugin, str(crawl), cpu.user + cpu.system))
+        if iface:
+            interfaces[iface] = (local, public)
 
-    # A literal-IP URL needs no DNS evidence. Never assign a socket to an
-    # arbitrary snapshot URL merely because its process belongs to that capture.
-    urls = {}
-    captured = {}
-    for row in page["records"]:
-        if url := row["archiveresult__snapshot__url"]:
-            try:
-                parsed = urlsplit(url)
-                pid = str(row["id"])
-                captured[pid] = (parsed.hostname, row["archiveresult__snapshot_id"])
-                name = ip_address(parsed.hostname or "")
-                port = parsed.port or (443 if parsed.scheme == "https" else 80)
-                urls[str(row["id"])] = (str(name), port, parsed.netloc)
-            except ValueError:
-                pass
-    downloads = [entry for report in result["downloads"] for entry in report["entries"]]
-    names = sorted(
-        {name for values in addresses.values() for name in values}
-        | {entry["hostname"] for entry in downloads},
-    )
-    grouped = {}
-    for start in range(0, len(names), 512):
-        grouped.update(host.group_domains(request, names[start : start + 512]))
-    for flow in result["flows"]:
-        key = (flow["peer"], flow["port"])
-        matches = addresses[key] | addresses[flow["peer"], 0]
-        domains = {grouped.get(name, name) for name in matches}
-        literal = urls.get(flow["process"])
-        if literal and literal[:2] == key:
-            domains.add(literal[2])
-        flow["site"] = next(iter(domains)) if len(domains) == 1 else ""
-        if flow["site"]:
-            flow["site_url"] = domains_url + "?" + urlencode({"q": flow["site"]})
-    for entry in downloads:
-        entry["site"] = grouped.get(entry["hostname"], entry["hostname"])
-        entry["site_url"] = domains_url + "?" + urlencode({"q": entry["site"]})
-    site_names = list(
-        dict.fromkeys(
-            entry["site"] for entry in [*downloads, *result["flows"]] if entry["site"]
-        ),
-    )[:30]
-    get_icons = getattr(host, "domain_favicons", None)
-    if site_names and get_icons is not None:
-        preferred = {}
-        for report in result["downloads"]:
-            hostname, snapshot = captured.get(report["process"], (None, None))
-            if snapshot:
-                for entry in report["entries"]:
-                    if entry["hostname"] == hostname:
-                        preferred[entry["site"]] = str(snapshot)
-        result["favicons"] = (
-            get_icons(request, site_names, preferred=preferred)
-            if preferred
-            else get_icons(request, site_names)
-        )
+    # One counter read per machine, even with hundreds of hook descendants.
+    # These are interface rates. Only plugin reports attribute bytes to a site.
+    devices = []
+    if interfaces:
+        counters = psutil.net_io_counters(pernic=True)
+        for name in interfaces.keys() & counters.keys():
+            local, public = interfaces[name]
+            stats = counters[name]
+            devices.append(
+                dict(
+                    id=name,
+                    local=local,
+                    public=public,
+                    rx=stats.bytes_recv,
+                    tx=stats.bytes_sent,
+                ),
+            )
+    return {"time": time(), "processes": processes, "interfaces": devices}

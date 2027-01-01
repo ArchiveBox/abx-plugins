@@ -19,44 +19,17 @@ class Host(Protocol):
         fallbacks: bool = False,
     ) -> dict[str, str] | dict[str, list[str]]: ...
 
-    def download_reporters(
+    def archive_result_sizes(
         self,
         request: Any,
-        plugins: list[str],
-    ) -> dict[str, Callable[[str], list[tuple[str, int]]]]: ...
-
-    def process_log_tails(self, request: Any, ids: list[str]) -> dict[str, str]: ...
-
-    def process_history_records(
-        self,
-        request: Any,
-        *,
-        before: str | None = None,
-        since: datetime | None = None,
-        limit: int = 128,
-    ) -> dict[str, Any]: ...
-
-    def process_artifact_history_records(
-        self,
-        request: Any,
-        *,
-        plugin: str,
-        before: str | None = None,
-        since: datetime | None = None,
-        limit: int = 32,
-    ) -> dict[str, Any]: ...
-
-    def bandwidth_groups(
-        self,
-        request: Any,
-        *,
-        before: str | None = None,
-        limit: int = 256,
-    ) -> dict[str, Any]: ...
+        since: datetime | None,
+        source: str,
+        plugins: tuple[str, ...] = (),
+        file_hosts: dict[str, tuple[str, str]] | None = None,
+        until: datetime | None = None,
+    ) -> Iterator[tuple]: ...
 
     def storage_domain(self, request: Any) -> str: ...
-
-    def group_domains(self, request: Any, hosts: list[str]) -> dict[str, str]: ...
 
     def can_view_snapshots(self, request: Any) -> bool: ...
 
@@ -112,14 +85,7 @@ class Host(Protocol):
         urls: list[str],
     ) -> dict[str, str]: ...
 
-    def process_records(
-        self,
-        request: Any,
-        *,
-        after: str | None = None,
-        ids: tuple[str, ...] = (),
-        limit: int = 128,
-    ) -> dict[str, Any]: ...
+    def process_records(self, request: Any) -> list[tuple]: ...
 
     def request_config(self, request: Any = None) -> dict[str, Any]: ...
 
@@ -143,12 +109,7 @@ class Host(Protocol):
 
     def open_persona_browser(self, name: str) -> None: ...
 
-    def save_plugin_config(
-        self,
-        request: Any,
-        plugin: str,
-        values: dict[str, Any],
-    ) -> None: ...
+    def save_plugin_config(self, request: Any, plugin: str, values: dict) -> None: ...
 
     @staticmethod
     def recent_hook_starts(

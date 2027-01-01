@@ -10,11 +10,17 @@ def test_domain_limits_without_default():
         get_plugin_dir(__file__) / "config.json",
         environ={
             "BANDWIDTH_ENABLED": "false",
-            "DOMAIN_RATE_LIMITS": json.dumps(limits),
+            "BANDWIDTH_PER_DOMAIN": json.dumps(limits),
         },
     )
     assert config.BANDWIDTH_ENABLED is False
-    assert config.DOMAIN_RATE_LIMITS == limits
+    assert config.BANDWIDTH_PER_DOMAIN == limits
+    # Collections from released versions may still use the previous key.
+    previous = load_config(
+        get_plugin_dir(__file__) / "config.json",
+        environ={"DOMAIN_RATE_LIMITS": json.dumps(limits)},
+    )
+    assert previous.BANDWIDTH_PER_DOMAIN == limits
 
 
 def test_storage_transfer_limits(tmp_path):
@@ -31,7 +37,7 @@ def test_storage_transfer_limits(tmp_path):
     config = {
         "DATA_DIR": str(tmp_path),
         "TMP_DIR": str(tmp_path),
-        "DOMAIN_RATE_LIMITS": rules,
+        "BANDWIDTH_PER_DOMAIN": rules,
     }
     assert get_transfer_limits({**config, "BANDWIDTH_ENABLED": False}, domain) is None
     assert get_transfer_limits(config, "") is None
