@@ -144,7 +144,7 @@ def resolve_user_agent(
             config,
             user_config=user_config,
             environ=config if environ is None else environ,
-        )
+        ),
     ):
         try:
             # Only the primary file can be reused without masking newer
