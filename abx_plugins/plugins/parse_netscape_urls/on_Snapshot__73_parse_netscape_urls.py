@@ -29,6 +29,7 @@ from abx_plugins.plugins.base.utils import (
     load_config,
     write_text_atomic,
 )
+from abx_plugins.plugins.parse_txt_urls.document_sources import is_structured_input
 from abx_plugins.plugins.staticfile.utils import read_snapshot_source_text
 
 import rich_click as click
@@ -327,7 +328,7 @@ def main(
         emit_result("failed", f"Failed to fetch {url}: {e}")
         sys.exit(1)
 
-    if not looks_like_bookmark_export(content):
+    if not looks_like_bookmark_export(content) or is_structured_input(content):
         status, output_str = persist_records([])
         emit_result(status, output_str)
         sys.exit(0)

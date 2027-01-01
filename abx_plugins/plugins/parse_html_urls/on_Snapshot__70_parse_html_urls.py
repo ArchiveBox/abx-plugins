@@ -42,6 +42,7 @@ from abx_plugins.plugins.base.utils import (
     read_file_url_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.parse_txt_urls.document_sources import is_structured_input
 from abx_plugins.plugins.staticfile.utils import iter_staticfile_text_inputs
 
 import rich_click as click
@@ -392,12 +393,13 @@ def iter_html_source_paths(url: str):
 
 def extract_urls_from_reader(reader, *, root_url: str, urls_found: Links) -> None:
     parser = HrefParser(root_url=root_url, urls_found=urls_found)
-    while True:
-        chunk = reader.read(READ_CHUNK_SIZE)
-        if not chunk:
-            break
+    chunk = reader.read(READ_CHUNK_SIZE)
+    if is_structured_input(chunk):
+        return
+    while chunk:
         parser.feed(chunk)
         parser.scan_raw_chunk(chunk)
+        chunk = reader.read(READ_CHUNK_SIZE)
     parser.close()
     parser.scan_raw_chunk("", final=True)
 

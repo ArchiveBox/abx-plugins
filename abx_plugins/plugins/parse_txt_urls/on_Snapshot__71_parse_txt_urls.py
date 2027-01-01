@@ -17,6 +17,7 @@ Examples:
 """
 
 import sys
+import os
 import json
 import re
 import io
@@ -43,6 +44,7 @@ from abx_plugins.plugins.base.utils import (
     read_file_url_text,
     write_text_atomic,
 )
+from abx_plugins.plugins.parse_rss_urls.utils import looks_like_feed
 from abx_plugins.plugins.parse_txt_urls.document_sources import (
     OFFICE_EXTENSIONS,
     iter_delimited_content,
@@ -220,6 +222,9 @@ def main(
     urls_file = get_output_file()
     urls_found = set()
     snapshots = {}
+    limit = (
+        int(os.environ.get("CRAWL_MAX_URLS") or 0) if url.startswith("file://") else 0
+    )
     source_paths = tuple(iter_document_sources(urls_file.parent.parent))
     input_path = (
         Path(unquote(urlparse(url).path)).resolve()
@@ -275,10 +280,13 @@ def main(
             structured_format = structured_input_format(file_content)
             if structured_format:
                 for record in iter_json_records(file_content):
+                    if limit and len(snapshots) >= limit:
+                        break
                     if not isinstance(record, dict) or not (
                         entry := json_object_to_entry(record)
                     ):
                         continue
+                    entry["format"] = structured_format
                     snapshots[entry["url"]] = entry
                     if (
                         structured_format == "json"
@@ -300,6 +308,10 @@ def main(
                         )
             if structured_format == "csv" or snapshots:
                 urls_found.update(snapshots)
+                readers = []
+            elif looks_like_feed(file_content):
+                # Reader links, private feed URLs and article content are
+                # part of the feed, not a pasted list of URLs.
                 readers = []
             elif input_format in {"csv", "tsv"}:
                 extract_urls_from_document(
@@ -351,6 +363,8 @@ def main(
     # Emit Snapshot records to stdout (JSONL)
     records = []
     for found_url in sorted(urls_found):
+        if limit and len(records) >= limit:
+            break
         record = {
             "type": "Snapshot",
             "url": found_url,
@@ -362,7 +376,7 @@ def main(
                 {
                     key: value
                     for key, value in snapshots[found_url].items()
-                    if key in {"title", "tags", "bookmarked_at"}
+                    if key in {"title", "tags", "bookmarked_at", "format"}
                 },
             )
         records.append(record)

@@ -28,6 +28,7 @@ from pathlib import Path
 from abx_plugins.plugins.parse_jsonl_urls.utils import (
     iter_json_records,
     json_object_to_entry,
+    structured_input_format,
 )
 from abx_plugins.plugins.base.utils import (
     emit_archive_result_record,
@@ -107,11 +108,18 @@ def main(
     urls_found = []
     all_tags = set()
 
+    input_format = structured_input_format(content)
+    limit = (
+        int(os.environ.get("CRAWL_MAX_URLS") or 0) if url.startswith("file://") else 0
+    )
     for record in iter_json_records(content):
+        if limit and len(urls_found) >= limit:
+            break
         if not isinstance(record, dict) or not (entry := json_object_to_entry(record)):
             continue
         # Add crawl tracking metadata
         entry["depth"] = depth + 1
+        entry["format"] = input_format or "json"
         # Collect tags
         if entry.get("tags"):
             for tag in entry["tags"].split(","):

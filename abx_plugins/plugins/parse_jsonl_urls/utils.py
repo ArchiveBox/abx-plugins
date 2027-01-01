@@ -180,7 +180,10 @@ def iter_json_records(content: str):
 def structured_input_format(content: str) -> str | None:
     """Recognize structured inputs without scanning URL text as CSV."""
     text = content.lstrip("\ufeff \t\r\n")
-    if text.startswith(("{", "[")):
+    # A leading "[" alone also occurs in Markdown link text.
+    if text.startswith("{") or (
+        text.startswith("[") and text[1:8192].lstrip().startswith("{")
+    ):
         return "json"
     if (
         text.startswith(("Title;URL;", '"Title";"URL";'))

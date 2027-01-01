@@ -1,8 +1,19 @@
 """Article metadata shared by feed imports and the RSS/Atom snapshot hook."""
 
+import re
 from calendar import timegm
 from datetime import datetime, timezone
 from html import unescape
+
+
+def looks_like_feed(content: str) -> bool:
+    # The root may follow an XML declaration, comments or a DTD. Do not
+    # load XML just to decide whether to leave this document to feedparser.
+    header = content[:8192].lstrip("\ufeff \t\r\n")
+    if not header.startswith("<"):
+        return False
+    root = re.search(r"<(?:[\w.-]+:)?([\w.-]+)(?=[\s/>])", header)
+    return root is not None and root[1].lower() in {"rss", "feed", "rdf"}
 
 
 def entry_metadata(item, feed):

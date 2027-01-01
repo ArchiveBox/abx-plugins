@@ -1,4 +1,5 @@
 {
   "url": "https://raw.githubusercontent.com/wallabag/wallabag/861b9f66424bfa11b69f469a68807c679bf0c6de/tests/fixtures/Import/wallabag-v2.json",
-  "public_lane": "parsers"
+  "public_lane": "parsers",
+  "wait_for_text": "www.mediapart.fr"
 }
