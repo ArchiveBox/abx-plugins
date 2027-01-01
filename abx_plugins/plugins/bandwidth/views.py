@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from datetime import timedelta
+from time import time
 from itertools import chain
 from pathlib import Path
 
@@ -17,8 +18,16 @@ from django.views.static import serve
 from .limits import SCOPES, TRANSFER_SCOPES, get_transfer_limits
 
 ROOT = Path(__file__).parent
-RANGES = {"30m": 1800, "1h": 3600, "24h": 86400, "1w": 604800}
-RANGES.update({"1mo": 2592000, "3mo": 7776000, "1y": 31536000, "all": 0})
+RANGES = {
+    "30m": ("Last 30 minutes", 1800),
+    "1h": ("Last 1 hour", 3600),
+    "24h": ("Last 24 hours", 86400),
+    "1w": ("Last 1 week", 7 * 86400),
+    "1mo": ("Last 1 month", 30 * 86400),
+    "3mo": ("Last 3 months", 90 * 86400),
+    "1y": ("Last 1 year", 365 * 86400),
+    "all": ("All time", 0),
+}
 # Wget uses host/path. In response filenames the URL is escaped, so
 # requiring the scheme separator skips inline data and the response index.
 FILE_HOSTS = {"wget": ("", "/"), "responses": ("_3A_2F_2F", "_2F")}
@@ -84,18 +93,10 @@ def view(request, *, host, data=False, asset=None):
     if data:
         source = query.get("source", "downloads")
         if source in ("downloads", "storage"):
-            import psutil
-
             limits = get_transfer_limits(config, storage)
             result: dict = limits.sample() if limits else {}
             if source == "downloads":
-                hooks = host.process_records(request)
-                net = psutil.net_io_counters(pernic=True) if hooks else {}
-                live = []
-                for k in hooks.keys() & net.keys():
-                    live.append(dict(id=k, rx=net[k].bytes_recv, tx=net[k].bytes_sent))
-                result = dict(storage=result, running=sum(hooks.values()))
-                result["interfaces"] = live
+                result = dict(sample(host.process_records(request)), storage=result)
         elif source in ("transfers", "plugins", "disk", "starts", "links"):
             result = history(host, request, source, period)
         else:
@@ -106,12 +107,12 @@ def view(request, *, host, data=False, asset=None):
         template = (ROOT / "templates" / file).read_text()
         return engines["django"].from_string(template).render(ctx, request)
 
-    ctx: dict = dict(period=period, ranges=RANGES, seconds=RANGES[period])
+    label, seconds = RANGES[period]
+    ctx: dict = dict(period=period, ranges=RANGES, seconds=seconds, range_label=label)
     metric = query.get("metric", "bytes")
     if metric not in METRICS:
         return http.HttpResponseBadRequest()
-    ctx.update(metric=metric, metrics=METRICS)
-    ctx["title"] = "Bytes" if metric == "bytes" else METRICS[metric]
+    ctx.update(metric=metric, storage=storage)
     ctx["columns"] = ("crawls", "plugins", "sites")
     if query.get("tab") == "limits":
         embedded = query.get("embedded") == "1"
@@ -124,9 +125,9 @@ def view(request, *, host, data=False, asset=None):
             rule = values.get(d, {})
             return d, [(k, label, rule.get(k, "")) for k, label in scopes.items()]
 
-        ctx.update(storage=storage, embedded=embedded, selected=selected)
+        ctx.update(scopes=SCOPES, embedded=embedded, selected=selected)
         ctx["saved"] = query.get("saved")
-        ctx["rules"] = [row(d, SCOPES) for d in (*domains, "")]
+        ctx["rules"] = [row(d, SCOPES) for d in domains]
         ctx["transfers"] = [row(d, TRANSFER_SCOPES) for d in ("*", storage) if storage]
         ctx["editor"] = render("limits.html")
         if embedded:
@@ -136,7 +137,7 @@ def view(request, *, host, data=False, asset=None):
 
 
 def history(host, request, source, period):
-    seconds = RANGES[period]
+    seconds = RANGES[period][1]
     since = now() - timedelta(seconds=seconds) if seconds else None
     kind, key = request.GET.get("kind"), request.GET.get("id")
     group = source
@@ -174,7 +175,12 @@ def history(host, request, source, period):
 
 def summarize(group, rows, width) -> dict:
     if group == "plugins":
-        return {"plugins": {k: dict(disk=b, snapshots=n) for k, b, n in rows}}
+        return {
+            "plugins": {
+                k: dict(disk=b, snapshots=n, time=t.total_seconds() if t else 0)
+                for k, b, n, t in rows
+            }
+        }
     if group == "starts":
         counts = Counter()
         peaks = defaultdict(lambda: [None, 0, None, 0])
@@ -218,10 +224,52 @@ def summarize(group, rows, width) -> dict:
             event["bytes"] += total
             add("crawls", crawl, bandwidth=total)
         else:
-            size, hits = values
+            size, hits, elapsed = values
+            if elapsed:
+                tables["crawls"][crawl]["time"] += elapsed.total_seconds()
             stats = dict(disk=size, hits=hits, snapshots=1)
             event.update(stats)
             add("crawls", crawl, **stats)
             if hits and domain:
                 add("sites", domain, **stats)
     return {group: tables, "links": links}
+
+
+def sample(rows):
+    import psutil
+
+    processes, interfaces = [], {}
+    for pid, started, plugin, crawl, iface, local, public in rows:
+        if not pid or not started or not plugin or not crawl:
+            continue
+        try:
+            process = psutil.Process(pid)
+            with process.oneshot():
+                # PIDs can be reused between the database read and this poll.
+                if abs(process.create_time() - started.timestamp()) >= 2:
+                    continue
+                cpu = process.cpu_times()
+        except (OSError, psutil.Error):
+            continue
+        processes.append((plugin, str(crawl), cpu.user + cpu.system))
+        if iface:
+            interfaces[iface] = (local, public)
+
+    # One counter read per machine, even with hundreds of hook descendants.
+    # These are interface rates. Only plugin reports attribute bytes to a site.
+    devices = []
+    if interfaces:
+        counters = psutil.net_io_counters(pernic=True)
+        for name in interfaces.keys() & counters.keys():
+            local, public = interfaces[name]
+            stats = counters[name]
+            devices.append(
+                dict(
+                    id=name,
+                    local=local,
+                    public=public,
+                    rx=stats.bytes_recv,
+                    tx=stats.bytes_sent,
+                ),
+            )
+    return {"time": time(), "processes": processes, "interfaces": devices}

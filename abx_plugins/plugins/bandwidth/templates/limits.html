@@ -1,23 +1,76 @@
-{% if embedded %}<link rel="stylesheet" href="{% url 'bandwidth-asset' 'bandwidth.css' %}">{% else %}<form method="post">{% csrf_token %}{% endif %}
-<section id="domain-limits">
-  <header><h1>Domain Rate Limits</h1><output id="save-status">{% if saved %}Limits saved{% endif %}</output>
-    <input type="search" id="filter" placeholder="Filter domains" aria-label="Filter domains">
-    <button type="button" id="add-domain">＋ Add domain</button>{% if not embedded %}<button class="save" type="submit">Save limits</button>{% endif %}
-  </header>
-  <p>Peak requests / limit · {{ period }} · Blank fields inherit the default. Enter 0 for unlimited (∞).</p>
-  <div class="grid captions"><b>Domain</b><b>Per minute</b><b>Per day</b><span>Per IP</span><span>Global</span><span>Per IP</span><span>Global</span></div>
-  <div id="rules">{% for d,fields in rules %}
-    {% if not d %}<template>{% endif %}
-    <div class="grid">
-      <input {% if not embedded %}name="domain"{% endif %} aria-label="Domain" placeholder="Domain" required value="{{ d }}" {% if d %}readonly{% endif %}>
-      {% for k,label,value in fields %}<label><output></output><input type="number" min="0" {% if embedded %}data-scope{% else %}name{% endif %}="{{ k }}" aria-label="{{ label }} for {{ d }}" value="{{ value }}"{% if d and d == selected and forloop.first %} autofocus{% endif %}></label>{% endfor %}
-      {% if d != "*" and d != storage or not d %}<button type="button" aria-label="Remove domain">×</button>{% endif %}
+{% if embedded %}<div id="domain-limits">{% else %}<form id="domain-limits" method="post">{% csrf_token %}{% endif %}
+  <div class="page-bar">
+    <h1>Domain Rate Limits</h1>
+    <div class="controls">
+      <span role="status" id="save-status">{% if saved %}Limits saved{% endif %}</span>
+      <input type="search" id="domain-search" placeholder="Filter domains" aria-label="Filter domains">
+      <button type="button" id="add-domain">＋ Add domain</button>
+      {% if not embedded %}<button type="submit" class="primary">Save limits</button>{% endif %}
     </div>
-    {% if not d %}</template>{% endif %}
-  {% endfor %}</div>
-  <button type="button" id="more" hidden>Show more domains</button>
-  {% if storage %}<h2>Storage transfers · KiB/s</h2>{% for d,fields in transfers %}
-    <header data-storage="{{ d }}"><strong>{{ d }}</strong>{% for k,label,v in fields %}<label>{{ label }} <input {% if embedded %}data-scope{% else %}name{% endif %}="{{ k }}" type="number" min="0" value="{{ v }}"></label>{% endfor %}</header>
-  {% endfor %}{% endif %}
-</section>
-{% if not embedded %}</form>{% endif %}
+  </div>
+  <section class="panel requests">
+    <div class="panel-head">
+      <h2><i data-icon="sites"></i>Requests per domain <output id="domain-count"></output></h2>
+      <div class="peak-key"><b>Peak</b> / Limit <span>· {{ range_label }}</span></div>
+      <div class="segments"><button type="button" id="all-domains" aria-pressed="true">All domains</button><button type="button" id="overrides" aria-pressed="false">Overrides</button></div>
+    </div>
+    <p class="note" role="status" id="peak-status" hidden></p>
+    <div class="limit-rule headings">
+      <span class="domain-heading">Domain</span>
+      <span class="period"><i data-icon="clock"></i> Per minute</span>
+      <span class="period"><i data-icon="calendar"></i> Per day</span>
+      {% for scope in scopes %}
+      <span class="scope">{% if "global" in scope %}Global{% else %}Per public IP{% endif %}</span>
+      {% endfor %}
+    </div>
+    <div id="rules" aria-busy="true">
+    {% for domain, values in rules %}
+      <div class="limit-rule{% if domain == '*' %} default{% endif %}">
+        {% if domain == "*" or domain == storage %}
+        <strong><input type="hidden" name="domain" value="{{ domain }}">{% if domain == "*" %}Default (*){% else %}{{ domain }}<small>django-storages</small>{% endif %}</strong>
+        {% else %}
+        <input type="text" name="domain" required aria-label="Domain" value="{{ domain }}">
+        {% endif %}
+        {% for scope, label, value in values %}
+        <div class="request-pair">
+          <output class="peak">—</output><span aria-hidden="true">/</span>
+          <input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}"{% if domain == selected and domain != storage and forloop.first %} autofocus{% endif %}>
+        </div>
+        {% endfor %}
+        {% if domain != "*" and domain != storage %}<button type="button" class="remove-rule bare" aria-label="Remove {{ domain }}">×</button>{% endif %}
+      </div>
+    {% endfor %}
+    </div>
+    <div class="controls" id="domain-pages" hidden>
+      <button id="previous-domains" type="button">Previous</button><output id="domain-page"></output><button id="next-domains" type="button">Next</button>
+    </div>
+    <template id="new-rule">
+      <div class="limit-rule">
+        <input type="text" name="domain" required placeholder="Domain" aria-label="Domain">
+        {% for scope, label in scopes.items %}
+        <div class="request-pair">
+          <output class="peak">—</output><span aria-hidden="true">/</span>
+          <input name="{{ scope }}" type="number" min="0" aria-label="{{ label }}">
+        </div>
+        {% endfor %}
+        <button type="button" class="remove-rule bare" aria-label="Remove domain">×</button>
+      </div>
+    </template>
+    <p class="note"><b>Peak</b> estimates requests from hook starts per minute or over 24 hours. Blank fields inherit the gray defaults. Enter 0 for unlimited (∞). Global limits cover all machines.</p>
+  </section>
+  {% if storage %}
+  <section class="panel storage">
+    <div class="panel-head"><h2><i data-icon="disk"></i>Storage transfers</h2><small>Per machine · KiB/s</small></div>
+    <div class="limit-rule headings"><span>Destination</span><span>Download</span><span>Upload</span></div>
+    {% for domain, values in transfers %}
+    <div class="limit-rule{% if domain == '*' %} default{% endif %}" data-destination="{{ domain }}">
+      <strong>{% if domain == '*' %}Default (*){% else %}{{ domain }}<small>django-storages</small>{% endif %}</strong>
+      {% for scope, label, value in values %}
+      <label><input name="{{ scope }}" type="number" min="0" aria-label="{{ label }} for {{ domain }}" value="{{ value }}"{% if domain == selected and forloop.first %} autofocus{% endif %}>
+      {% if domain == storage %}<output data-direction="{{ scope|cut:':machine' }}"></output>{% endif %}</label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endif %}
+{% if embedded %}</div>{% else %}</form>{% endif %}

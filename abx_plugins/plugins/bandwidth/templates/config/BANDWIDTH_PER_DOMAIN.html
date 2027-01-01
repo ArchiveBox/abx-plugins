@@ -7,11 +7,16 @@
 <script type="module">
   // Most visits to Machine settings never open this panel. Keep the normal
   // field usable until the editor is visible and its assets have loaded.
+  const root = document.getElementById("bandwidth-ui");
   new IntersectionObserver(([entry], observer) => {
     if (!entry.isIntersecting) return;
     observer.disconnect();
+    const style = document.createElement("link");
+    style.rel = "stylesheet";
+    style.href = "{% url 'bandwidth-asset' 'bandwidth.css' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}";
+    document.head.append(style);
     import("{% url 'bandwidth-asset' 'bandwidth.mjs' %}?v={{ STATIC_CACHE_KEY|default:VERSION|urlencode }}");
-  }).observe(document.querySelector(".plugin-config-field:has(#bandwidth-ui)"));
+  }).observe(root.closest(".plugin-config-field"));
 </script>
 {% endif %}
 {% endblock %}
