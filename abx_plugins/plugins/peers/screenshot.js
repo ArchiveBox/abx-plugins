@@ -183,6 +183,16 @@ async function search(page, adapter, name, query, configure, links, minimum = 2)
       await activate(enable)
       await peers.waitForSelector(disable)
     }
+    if (adapter === 'linkwarden' && !existing) {
+      // The gallery adds a public collection. Only authenticated peers
+      // can authorize automatic imports or edits to local tags.
+      await activate(row + ' [data-action=edit]')
+      await peers.waitForSelector('#modal[open] .remote #editUrl')
+      if (await peers.$('#modal [name=import_bookmarks], #modal [name=sync_tags]')) {
+        throw Error('Public Linkwarden collection offers automatic sync')
+      }
+      await peers.click('#modal footer [data-action=close]')
+    }
     await page.bringToFront()
     await page.type('[aria-controls=searchbar-options]', query + ' peer:' + name)
     // Catalogs stream matches separately. Wait for the last chunk so the

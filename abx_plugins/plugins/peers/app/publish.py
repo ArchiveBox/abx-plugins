@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 from django.conf import settings
 from django.core.cache import caches
-from django.db import close_old_connections, connections
+from django.db import close_old_connections, connections, transaction
 from django.apps import apps
 from django.db.models import Prefetch, Q
 from django.utils import timezone
@@ -111,6 +111,31 @@ def records(matches, *, include_files=False):
         query = query.filter(pk__gt=batch[-1].pk)
 
 
+def renew(peer):
+    # Renew the claim before each request. A slow batch may outlive the
+    # poll interval; another server must not start the same upload.
+    from .models import Peer
+
+    now = timezone.now()
+    if not Peer.objects.filter(
+        pk=peer.pk, last_seen=peer.last_seen, modified_at=peer.modified_at
+    ).update(last_seen=now):
+        raise InterruptedError
+    # Inbound writes renew inside the transaction. A rollback must leave
+    # the original claim available for release in deliver().
+    transaction.on_commit(lambda: setattr(peer, "last_seen", now))
+
+
+def record_digest(record, version=None):
+    return sha256(json.dumps([record, version]).encode()).hexdigest()
+
+
+def save_receipt(receipt, result):
+    with NamedTemporaryFile(mode="w", dir=receipt.parent, delete=False) as temp:
+        json.dump(result, temp)
+    Path(temp.name).replace(receipt)
+
+
 def send(peer, snapshot, record, directory, data):
     # Keep the returned remote ID across restarts. A later change must
     # update the same item, never an arbitrary match from a text search.
@@ -121,23 +146,14 @@ def send(peer, snapshot, record, directory, data):
         if snapshot.status != "sealed" or not (path := browsertrix.recording(snapshot)):
             return False
     version = (path.stat().st_size, path.stat().st_mtime_ns) if path else None
-    digest = sha256(json.dumps([record, version]).encode()).hexdigest()
+    digest = record_digest(record, version)
     if previous.get("digest") == digest:
         return True
 
     # A queued write may have been revoked while another upload was running.
     if not authorized(peer):
         raise InterruptedError
-    # Renew the claim before each request. A slow batch may outlive the
-    # poll interval; another server must not start the same upload.
-    from .models import Peer
-
-    now = timezone.now()
-    if not Peer.objects.filter(pk=peer.pk, last_seen=peer.last_seen).update(
-        last_seen=now
-    ):
-        raise InterruptedError
-    peer.last_seen = now
+    renew(peer)
     current = peer.selection()[1].filter(pk=snapshot.pk).first()
     if not current or metadata(current) != record:
         return False
@@ -145,9 +161,7 @@ def send(peer, snapshot, record, directory, data):
         result = browsertrix.publish(peer, record, previous, path)
     else:
         result = linkwarden.publish(peer, record, previous, data)
-    with NamedTemporaryFile(mode="w", dir=directory, delete=False) as temp:
-        json.dump(dict(result, digest=digest), temp)
-    Path(temp.name).replace(receipt)
+    save_receipt(receipt, dict(result, digest=digest))
     return True
 
 
@@ -167,6 +181,7 @@ def authorized(peer):
             folder_id=peer.folder_id,
             folder__rules=peer.folder.rules,
             folder__permissions="private",
+            folder__owner_id=peer.folder.owner_id,
             folder__owner__is_active=True,
             folder__owner__is_superuser=True,
             folder__editors=None,
@@ -177,7 +192,8 @@ def authorized(peer):
 
 def publish(peer, config, stop, seeds):
     query, matches = peer.selection()
-    if not query:
+    incoming = peer.import_after is not None or peer.sync_tags
+    if not query and not incoming:
         return {}
     directory = Path(config["DATA_DIR"]) / "peers" / peer.pk.hex
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -189,6 +205,16 @@ def publish(peer, config, stop, seeds):
     directory /= peer.created_at.strftime("%Y%m%d%H%M%S%f")
     directory.mkdir(exist_ok=True)
     data = state()
+    result = {}
+    if incoming:
+        try:
+            linkwarden.receive(peer, directory, data, stop)
+            result["received"] = True
+        except InterruptedError:
+            return {}
+        except Exception as exc:
+            logger.warning("Peer %s: %s", peer.name, type(exc).__name__)
+            result["received"] = False
     sent = failed = pending = 0
     for snapshot, record in records(matches):
         if stop.is_set():
@@ -204,7 +230,7 @@ def publish(peer, config, stop, seeds):
             # Do not log credentials, the URL, or remote exception text.
             logger.warning("Peer %s: %s", peer.name, type(exc).__name__)
             failed += 1
-    return dict(sent=sent, failed=failed, pending=pending)
+    return dict(result, sent=sent, failed=failed, pending=pending)
 
 
 def archived_file(root, name):

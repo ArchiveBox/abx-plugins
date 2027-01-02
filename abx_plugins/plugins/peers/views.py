@@ -101,6 +101,18 @@ def save_connection(peer, request, data, trackers, defaults):
     choice = offer(args["share"], args.get("query", ""), "", 0)
     query = archivebox.QUERIES.get(choice["share"], choice["query"])
     files = args.get("include_files") == "true"
+    importing = args.get("import_bookmarks") == "true"
+    sync_tags = args.get("sync_tags") == "true"
+    target = replacement or peer
+    if (importing or sync_tags) and (
+        target.adapter != "linkwarden" or not target.api_key
+    ):
+        raise ValueError("Choose an authenticated Linkwarden connection.")
+    # Start at the current head on opt-in or account/collection changes.
+    # Saving an unrelated setting must never skip outstanding bookmarks.
+    after = None
+    if importing and (replacement or peer.import_after is None):
+        after = linkwarden.latest_id(target, data)
     if public_only(peer.adapter) and choice["share"] == "all":
         raise ValueError("Choose public snapshots.")
     if files and not (query and public_only(peer.adapter)):
@@ -127,6 +139,11 @@ def save_connection(peer, request, data, trackers, defaults):
             != peer.modified_at.isoformat()
         ):
             raise ValueError("Reopen the connection to see the latest changes.")
+        if importing and after is None:
+            # The worker can advance the checkpoint without changing the
+            # form revision. Read it under the same lock used by imports.
+            peer.refresh_from_db(fields=["folder"])
+            after = peer.import_after
         if replacement:
             if replacement.pk != peer.pk:
                 existing = Peer.objects.filter(pk=replacement.pk).first()
@@ -142,7 +159,13 @@ def save_connection(peer, request, data, trackers, defaults):
             peer.delete()
             replacement.save(force_insert=True)
             peer = replacement
-        peer.grant(query, request.user, include_files=files)
+        peer.grant(
+            query,
+            request.user,
+            include_files=files,
+            import_after=after,
+            sync_tags=sync_tags,
+        )
     return True
 
 

@@ -219,7 +219,8 @@
   .direction .delivery { color: var(--green) }
   .remote label { font-weight: 450; cursor: default }
   .remote input[type=radio] { appearance: none; border: 1.5px solid #afb9c6; border-radius: 50%; background: transparent; opacity: 1 }
-  .remote input:checked { border-color: #5b6777; background: radial-gradient(#5b6777 4px,transparent 5px) }
+  .remote .shareChoice:has([type=checkbox]) label { cursor: pointer; padding-block: 8px }
+  .remote input[type=radio]:checked { border-color: #5b6777; background: radial-gradient(#5b6777 4px,transparent 5px) }
   .filter { --icon: 14px; display: flex; align-items: center; gap: 6px; margin-top: 7px; border-radius: 5px; background: #edf0f4;
     border: 1px solid #c8d0d9; font-size: 13px; font-weight: 500; color: #536174; width: fit-content; padding: 4px 8px; overflow-wrap: anywhere }
   #arrows { flex-direction: column; justify-content: center; gap: 8px }
@@ -308,6 +309,8 @@
     .serverCard .cardHead, .shareChoice label { min-height: 0; padding: 9px 12px }
     .direction, #connectionFields { padding: 10px 12px }
     #connectionFields .field + .field { margin-top: 8px }
+    .remote:has([name=import_bookmarks]) #connectionFields { padding-block: 7px }
+    .remote:has([name=import_bookmarks]) .shareChoice label { padding-block: 6px }
     #connectionFields :is(select,input) { height: 35px; padding-block: 5px; margin-top: 4px }
     .direction p { margin-top: 3px; font-size: 12px }
     .remote label { padding-block: 7px; font-size: 12.5px }

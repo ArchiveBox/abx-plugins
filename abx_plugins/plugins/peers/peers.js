@@ -227,6 +227,7 @@
       const peer = data.peers.find((p) => p.key === selected.key)
       if (peer && JSON.stringify(peer.delivery) !== JSON.stringify(selected.delivery)) {
         selected.delivery = peer.delivery
+        if ($('received')) $('received').outerHTML = received(selected)
         modal.querySelector('.local .direction').outerHTML = sharing(selected)
       }
     }
@@ -403,11 +404,26 @@
       select.focus()
     }
   }
+  function received(p) {
+    if (!p.importBookmarks && !p.syncTags) return ''
+    const failed = p.delivery?.received === false
+    const text = failed ? 'Sync failed' : p.delivery?.received ? 'Synced' : 'Waiting to sync'
+    return `<span class="${failed ? 'error' : 'delivery'}" id="received" aria-live="polite"> · ${text}</span>`
+  }
   function externalCard(p) {
     const title = p.title.split(' · ')[0]
     const address = p.host || p.id
+    const incoming = editable && p.adapter === 'linkwarden' && p.hasToken
+      ? `<fieldset aria-label="Shared with you">
+          <div class="shareChoice"><label><input type="checkbox" name="import_bookmarks" ${p.importBookmarks ? 'checked' : ''}>
+            <span>Automatically import new bookmarks<small>Save new URLs as private snapshots.</small></span></label></div>
+          <div class="shareChoice"><label><input type="checkbox" name="sync_tags" ${p.syncTags ? 'checked' : ''}>
+            <span>Sync tag changes to ArchiveBox</span></label></div>
+        </fieldset>`
+      : ''
     return `<section class="serverCard remote"><div class="cardHead">${identity({ ...p, id: title }, esc(address))}<span id="remoteCount" class="shareCount"></span></div>
-      <div class="direction"><h3>${icon('inbox')} Shared with you</h3><p>${esc(p.access)}</p></div>
+      <div class="direction"><h3>${icon('inbox')} Shared with you</h3><p>${esc(p.access)}${received(p)}</p></div>
+      ${incoming}
       ${editable ? `<div id="connectionFields">${connectionFields(p)}</div>` : ''}</section>`
   }
   function card(p, local) {
@@ -799,6 +815,10 @@
       const params = { action, key: p.key, share, query, include_files: includeFiles }
       if (p.adapter) {
         params.revision = p.revision
+        if (p.adapter === 'linkwarden') {
+          params.import_bookmarks = !!modal.querySelector('[name=import_bookmarks]:checked')
+          params.sync_tags = !!modal.querySelector('[name=sync_tags]:checked')
+        }
         if ($('connectionFields').dataset.changed === 'true') {
           if (!$('editUrl').reportValidity() || ($('editCatalog') && !$('editCatalog').reportValidity())) return
           Object.assign(params, connectionParams(p))
@@ -840,7 +860,7 @@
   bind($('overview'))
   render(initial)
   setInterval(() => {
-    if (!document.hidden && peers.peers.some((p) => p.publish && p.share && p.share !== 'none')) {
+    if (!document.hidden && peers.peers.some((p) => p.importBookmarks || p.syncTags || (p.publish && p.share && p.share !== 'none'))) {
       api(null, 'status').catch(error)
     }
   }, 15000)

@@ -199,7 +199,12 @@ def listing(data, trackers, defaults, *, editable):
                         )
                     elif peer.adapter == "linkwarden" and "/public/" not in url:
                         base, _, number = url.partition("/collections/")
-                        row.update(url=base, collection=number)
+                        row.update(
+                            url=base,
+                            collection=number,
+                            importBookmarks=peer.import_after is not None,
+                            syncTags=peer.sync_tags,
+                        )
                 if editable and target and peer.folder_id:
                     rows[key].update(message(data, peer)["offer"])
                     rows[key]["includeFiles"] = peer.include_files

@@ -43,3 +43,28 @@ def test_linkwarden_collection_selection(linkwarden_server):
         linkwarden.collection(linkwarden_server, "https://cloud.linkwarden.app/")
     with pytest.raises(ValueError):
         linkwarden.collection(linkwarden_server, "../public/collections/105")
+
+
+def test_linkwarden_tag_changes():
+    # A bookmark and its snapshot may both change between worker runs.
+    assert linkwarden.merge_tags(
+        local={"hacker-news", "wi-fi"}, previous={"hacker-news"}, remote={"linux"}
+    ) == {"linux", "wi-fi"}
+    # Removing a local tag must not immediately pull it back from the peer.
+    assert linkwarden.merge_tags(
+        local={"linux"}, previous={"linux", "wi-fi"}, remote={"linux", "wi-fi"}
+    ) == {"linux"}
+
+
+def test_linkwarden_import_urls():
+    assert linkwarden.import_url("https://archivebox.io/")
+    for url in (
+        "javascript:alert(1)",
+        "file:///etc/hosts",
+        "http://127.0.0.1/",
+        "http://[::1]/",
+        "http://localhost/",
+        "https://user@github.com/",
+        "https://github.com/\nhttps://archivebox.io/",
+    ):
+        assert not linkwarden.import_url(url)

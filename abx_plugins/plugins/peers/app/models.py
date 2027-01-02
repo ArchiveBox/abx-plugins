@@ -71,8 +71,27 @@ class Peer(models.Model):
             self.folder and (self.folder.rules or {}).get("include_files") is True
         )
 
-    def grant(self, query, owner, *, include_files=False):
-        if query:
+    @property
+    def import_after(self):
+        if self.adapter == "linkwarden" and self.folder and self.folder.rules:
+            return self.folder.rules.get("import_after")
+        return None
+
+    @property
+    def sync_tags(self):
+        return bool(
+            self.adapter == "linkwarden"
+            and self.folder
+            and self.folder.rules
+            and self.folder.rules.get("sync_tags") is True
+        )
+
+    def grant(
+        self, query, owner, *, include_files=False, import_after=None, sync_tags=False
+    ):
+        if query or import_after is not None or sync_tags:
+            from django_smart_folders.models import CHILDREN_RULES
+
             options = dict(permissions="private", owner=owner)
             parents = Folder.objects.filter(parent=None)
             parent, _ = parents.get_or_create(name="Shares", defaults=options)
@@ -84,9 +103,19 @@ class Peer(models.Model):
             folder = self.folder or Folder(parent=parent, **options)
             if folder.owner_id != owner.pk or folder.permissions != "private":
                 raise ValueError("Choose a private folder you own.")
-            folder.rules = {"query": query}
+            # Inbound-only connections still need a private owner and a
+            # revocable grant. A childless folder selects nothing, and only
+            # an explicit query ever authorizes publishing local data.
+            rules: dict[str, object] = (
+                {"query": query} if query else dict(CHILDREN_RULES)
+            )
+            if import_after is not None:
+                rules["import_after"] = import_after
+            if sync_tags:
+                rules["sync_tags"] = True
             if include_files:
-                folder.rules["include_files"] = True
+                rules["include_files"] = True
+            folder.rules = rules
             self.folder = folder
             self.rename(self.name)
             if self.user_id:
