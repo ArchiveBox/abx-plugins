@@ -28,7 +28,7 @@
         "uv": {
           "postinstall_scripts": true,
           "install_root": "{ABXPKG_LIB_DIR}/uv/packages/iiif",
-          "install_args": ["--only-binary=PyMuPDF", "PyMuPDF==2.3", "urllib3==2.8.1"]
+          "install_args": ["--no-deps", "--only-binary=PyMuPDF", "PyMuPDF==2.3", "urllib3==2.8.1"]
         }
       }
     }
