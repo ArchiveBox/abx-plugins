@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ravelry</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--ink:light-dark(#352529,#f4e6de);--paper:light-dark(#fffcf8,#211e20);--rose:light-dark(#9e3449,#ffb6bd);--rule:light-dark(#e7d9d2,#543e45)}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:1020px;margin:auto;padding:clamp(16px,4vw,40px)}
+header{border-bottom:1px solid var(--rule);padding-bottom:20px}
+h1,h2{font-family:Georgia,serif;line-height:1.12;margin:8px 0 14px}
+h1{font-size:clamp(30px,4.5vw,45px)}
+small,dt,a{color:var(--rose);font-weight:600}
+nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+nav:empty,aside:empty,p:empty{display:none}
+a{font-size:14px}
+nav a{padding:7px 12px;border-radius:8px;background:var(--rose);color:var(--paper);text-decoration:none}
+nav a:hover{text-decoration:underline}
+section{display:grid;grid-template-columns:minmax(0,42%) minmax(0,1fr);gap:clamp(18px,4vw,42px);margin-top:24px}
+section:has(aside:empty){display:block}
+img{display:block;max-width:100%;width:100%;border-radius:10px}
+#photos{display:flex;gap:8px;overflow:auto;padding:8px 0}
+button{flex:none;background:transparent;padding:2px;border:2px solid transparent;border-radius:10px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--rose)}
+button img{height:57px;width:57px;object-fit:cover;border-radius:6px}
+dl,dd{margin:0}
+dl>div{padding:9px 0;border-bottom:1px solid var(--rule)}
+dl>div:first-child{padding-top:0}
+dt{font-size:13px}
+p{white-space:pre-line}
+article{max-width:720px;margin:28px auto}
+@media(max-width:580px){section{grid-template-columns:1fr}#photo{max-height:310px;object-fit:contain}}
+</style></head>
+<body><main></main>
+<script>
+const main=document.querySelector("main");
+const raw=new URL('{{ output_path|escapejs }}',location.href);
+raw.search="?raw=1";
+function add(parent,tag,text=""){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  parent.append(node);
+  return node;
+}
+async function render(){
+  const records=(await (await fetch(raw)).text()).trim().split("\n").map(line=>JSON.parse(line));
+  for(const pattern of records){
+    const header=add(main,"header");
+    add(header,"small",["Ravelry",pattern.author?.name,pattern.datePublished].filter(Boolean).join(" · "));
+    add(header,"h1",pattern.name);
+    if(!pattern.additionalProperty){
+      if(pattern.url.startsWith("https://www.ravelry.com/patterns/library/"))
+        add(header,"a","Open pattern").href=pattern.url;
+      continue;
+    }
+    const actions=add(header,"nav");
+    const section=add(main,"section"),aside=add(section,"aside");
+    const images=pattern.image.filter(src=>/^files\/photo-\d+\.(jpeg|png|gif|webp|avif)$/.test(src));
+    if(images.length){
+      const cover=add(aside,"img"),strip=add(aside,"div");
+      cover.id="photo";cover.alt=pattern.name;strip.id="photos";
+      for(const [index,src] of images.entries()){
+        const button=add(strip,"button"),thumb=add(button,"img");
+        thumb.src=new URL(src+"?raw=1",raw);thumb.alt="Photo "+(index+1);thumb.loading="lazy";
+        button.onclick=()=>{
+          cover.src=thumb.src;
+          for(const item of strip.children) item.setAttribute("aria-pressed",String(button===item));
+        };
+      }
+      strip.firstChild.click();
+    }
+    const fields=add(section,"dl");
+    for(const {name,value} of pattern.additionalProperty){
+      if(["Published","Published in"].includes(name)) continue;
+      const row=add(fields,"div");
+      add(row,"dt",name);add(row,"dd",value);
+    }
+    for(const {contentUrl:path} of pattern.encoding){
+      if(/^files\/[\w. ()-]+\.pdf$/i.test(path)){
+        const link=add(actions,"a",pattern.encoding.length>1 ? path.slice(6) : "Open PDF");
+        // Chrome blocks its native PDF reader inside sandboxed preview
+        // frames. Open the saved PDF in a new tab, keeping the pattern here.
+        link.target="_blank";
+        link.rel="noopener";
+        link.href=new URL(path+"?raw=1",raw);
+      }else if(["pattern.txt","errata.txt"].includes(path)){
+        const article=add(main,"article");
+        const label=path==="pattern.txt"?"Instructions":"Errata";
+        add(actions,"a",label).href="#"+label;
+        add(article,"h2",label).id=label;
+        const response=await fetch(new URL(path+"?raw=1",raw));
+        if(response.ok) add(article,"p",await response.text());
+      }
+    }
+    if(pattern.description){
+      const article=add(main,"article");
+      add(article,"h2","Pattern notes");add(article,"p",pattern.description);
+    }
+  }
+}
+render().catch(()=>add(main,"p","Pattern unavailable"));
+</script>
+</body></html>

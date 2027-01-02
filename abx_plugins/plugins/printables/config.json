@@ -1,0 +1,18 @@
+{
+  "name": "printables",
+  "title": "Printables",
+  "description": "Save 3D printing projects with model files, print settings, assembly instructions, licenses and community makes.",
+  "urls": ["https://*.printables.com/model/*", "https://*.printables.com/*/model/*"],
+  "required_plugins": ["chrome"],
+  "hooks": {"printables": {"after": ["chrome/Snapshot/navigate"]}},
+  "properties": {
+    "PRINTABLES_ENABLED": {"type": "boolean", "default": true, "description": "Save Printables projects and model files."}
+  },
+  "output_mimetypes": ["application/x-ndjson", "application/json", "text/plain", "model/", "image/", "application/octet-stream", "application/zip"],
+  "default_output_path": "printables.ldjson",
+  "snapshot_files": true,
+  "previewers": {"printables": ["printables.ldjson"]},
+  "category": "media",
+  "display_order": 68,
+  "snapshot_output_group": "embedded_media"
+}

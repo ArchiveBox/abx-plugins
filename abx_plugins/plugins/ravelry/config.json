@@ -1,0 +1,21 @@
+{
+  "name": "ravelry",
+  "title": "Ravelry",
+  "description": "Save knitting and crochet patterns with photos, instructions, yarn, gauge and sizes.",
+  "urls": ["https://*.ravelry.com/patterns/library/*", "https://*.ravelry.com/people/*/library*"],
+  "required_plugins": ["chrome"],
+  "output_mimetypes": ["application/x-ndjson", "application/pdf", "image/", "text/plain"],
+  "previewers": {"ravelry": ["ravelry.ldjson"]},
+  "default_output_path": "ravelry.ldjson",
+  "snapshot_files": true,
+  "properties": {
+    "RAVELRY_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save knitting and crochet patterns with photos, instructions, yarn, gauge and sizes."
+    }
+  },
+  "category": "text",
+  "display_order": 236,
+  "snapshot_output_group": "article_text"
+}

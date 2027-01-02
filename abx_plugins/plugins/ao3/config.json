@@ -1,0 +1,21 @@
+{
+  "name": "ao3",
+  "title": "Archive of Our Own",
+  "description": "Save works with chapters, tags, series and author notes, and discover works from bookmarks.",
+  "urls": ["https://*.archiveofourown.org/works/*", "https://*.archiveofourown.org/series/*", "https://*.archiveofourown.org/users/*/bookmarks*", "https://*.archiveofourown.org/collections/*/bookmarks*", "https://*.archiveofourown.org/bookmarks*"],
+  "required_plugins": ["chrome"],
+  "output_mimetypes": ["application/x-ndjson", "application/epub+zip", "text/html", "image/"],
+  "previewers": {"ao3": ["ao3.ldjson"]},
+  "default_output_path": "ao3.ldjson",
+  "snapshot_files": true,
+  "properties": {
+    "AO3_ENABLED": {
+      "type": "boolean",
+      "default": true,
+      "description": "Save works with chapters, tags, series and author notes, and discover works from bookmarks."
+    }
+  },
+  "category": "text",
+  "display_order": 237,
+  "snapshot_output_group": "article_text"
+}

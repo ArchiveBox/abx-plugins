@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IIIF</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--ink:light-dark(#253247,#eee);--line:light-dark(#dfe4eb,#424348);--paper:light-dark(#fff,#242529);--mat:light-dark(#ece9e4,#16171a);--muted:light-dark(#596a80,#bcb8b0);--selected:light-dark(#eaf1fc,#283545);--blue:light-dark(#245dc1,#9fc6ee)}
+body{margin:0;background:var(--paper);color:var(--ink);font:13px/1.5 "Open Sans",Arial,sans-serif}
+section{height:100dvh;display:flex;flex-direction:column}
+button,a,select{border:0;border-radius:5px;background:none;color:var(--muted);text-decoration:none;padding:0 6px;font:inherit;min-height:32px;min-width:32px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button:enabled:hover,a:hover,button[aria-pressed=true],body:has(:popover-open) #toggle{background:var(--selected);color:var(--blue)}
+svg{display:block;margin:auto;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#details{inset:auto auto 48px 8px;margin:0;width:min(316px,100% - 16px);max-height:calc(100dvh - 56px);padding:14px 16px;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--paper);box-shadow:0 5px 20px #10203526;overflow-wrap:anywhere}
+h1{font-size:14px;line-height:1.35;margin:0 0 3px}
+small{color:var(--muted);font-size:12px}
+nav{display:flex;gap:6px;margin-top:12px}
+a{display:flex;align-items:center;gap:6px;border:1px solid var(--line);padding:0 10px}
+main{display:flex;min-height:0;flex:1}
+figure{margin:0;overflow:auto;background:var(--mat);flex:1;min-width:0;padding:12px;display:flex}
+img{display:block;margin:auto;max-width:100%;max-height:100%;flex:none;box-shadow:0 2px 12px #17141c30;cursor:zoom-in}
+.zoom img{max-width:none;max-height:none;cursor:zoom-out}
+article{width:38%;overflow:auto;padding:18px;white-space:pre-wrap;overflow-wrap:anywhere;font:17px/1.6 Georgia,serif}
+footer,.pages,.tools{display:flex;align-items:center;gap:4px}
+footer{padding:5px 10px;border-top:1px solid var(--line)}
+.pages{margin:auto;min-width:0}
+select{min-width:0;max-width:36vw;text-overflow:ellipsis;border:1px solid var(--line);color:var(--ink);background:var(--paper)}
+#count{white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--muted);padding:0 3px}
+@media(max-width:580px){
+  main{flex-direction:column}article{width:100%;height:40%;padding:10px 16px}figure{padding:6px}
+  footer{padding:3px 4px}footer,.pages,.tools{gap:1px}button{min-height:36px}#count{font-size:12px}
+}
+</style>
+</head>
+<body data-output="{{ output_path }}">
+<section aria-label="IIIF">
+<main>
+  <figure><img alt=""></figure>
+  <article hidden></article>
+</main>
+<footer>
+  <button id="toggle" popovertarget="details" aria-label="Details and downloads" title="Details and downloads">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+  </button>
+  <aside popover id="details">
+    <h1></h1>
+    <small></small>
+    <nav aria-label="Downloads">
+      <a id="image" download>Page image ↓</a>
+      <a id="pdf" download>PDF ↓</a>
+    </nav>
+  </aside>
+  <div class="pages">
+    <button id="previous" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+    <select aria-label="Go to page"></select>
+    <span id="count"></span>
+    <button id="next" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+  </div>
+  <div class="tools">
+    <button id="text" aria-pressed="false" hidden>Text</button>
+    <button id="zoom" aria-pressed="false">Zoom</button>
+  </div>
+</footer>
+</section>
+<script>
+// A zoomed scan needs its own viewport. Reporting the intrinsic height
+// would resize the file browser to thousands of pixels and hide navigation.
+if (parent !== window) parent.postMessage({type:"archivebox-preview-height", bounded:true}, "*");
+const find = selector => document.querySelector(selector);
+const manifest = new URL(document.body.dataset.output, document.baseURI);
+const asset = file => new URL(file + "?raw=1", manifest);
+const figure = find("figure"), scan = find("img"), text = find("article"), select = find("select");
+const get = async file => {
+  const result = await fetch(asset(file));
+  if (!result.ok) throw new Error(result.statusText);
+  return result.text();
+};
+const label = value => {
+  if (typeof value === "string") return value;
+  if (!value) return "";
+  return label(value["@value"] || value.en || Object.values(value)[0]);
+};
+async function openVolume() {
+  const [metadata, lines] = await Promise.all([get("manifest.json"), get("pages.ldjson")]);
+  const book = JSON.parse(metadata), pages = lines.trim().split("\n").map(line => JSON.parse(line));
+  document.title = find("h1").textContent = label(book.label) || "IIIF";
+  find("small").textContent = label(book.provider?.[0]?.label) || label(book.attribution);
+  find("#pdf").href = asset("output.pdf");
+  let current;
+  for (const page of pages) select.add(new Option(page.label));
+  const zoom = active => {
+    figure.classList.toggle("zoom", active);
+    find("#zoom").setAttribute("aria-pressed", String(active));
+    find("#zoom").textContent = active ? "Fit" : "Zoom";
+  };
+  const read = async active => {
+    const page = current;
+    text.hidden = !active;
+    find("#text").setAttribute("aria-pressed", String(active));
+    if (!active) return;
+    text.textContent = "";
+    const value = await get(page.text).catch(() => "Text unavailable");
+    if (current === page) {
+      text.textContent = value.trim();
+      text.scrollTop = 0;
+    }
+  };
+  function show(index) {
+    const page = pages[index];
+    if (!page || page === current) return;
+    // Page files are local. A modified index must never send a browser
+    // request to an external host or to a different capture.
+    if (!/^page-\d+\.(jpg|png)$/.test(page.image)) throw new Error("Invalid page");
+    if (current && window.parent !== window) parent.postMessage({type:"archivebox-previewer-state", params:{page:String(index + 1)}, replace:true}, "*");
+    current = page;
+    select.selectedIndex = index;
+    find("#count").textContent = (index + 1) + " / " + pages.length;
+    find("#previous").disabled = !index;
+    find("#next").disabled = index === pages.length - 1;
+    scan.dataset.state = "loading";
+    find("#image").href = scan.src = asset(page.image);
+    scan.alt = page.label;
+    zoom(false);
+    find("#text").hidden = !/^page-\d+\.txt$/.test(page.text);
+    read(!text.hidden && !find("#text").hidden);
+  }
+  scan.onload = () => { scan.dataset.state = "ready"; };
+  scan.onerror = () => { scan.dataset.state = "error"; scan.alt = "Page unavailable"; };
+  scan.onclick = find("#zoom").onclick = () => zoom(!figure.classList.contains("zoom"));
+  find("#text").onclick = () => read(text.hidden);
+  find("#previous").onclick = () => show(select.selectedIndex - 1);
+  find("#next").onclick = () => show(select.selectedIndex + 1);
+  select.onchange = () => show(select.selectedIndex);
+  document.onkeydown = event => {
+    if (event.target === select || figure.classList.contains("zoom")) return;
+    if (event.key === "ArrowLeft") show(select.selectedIndex - 1);
+    if (event.key === "ArrowRight") show(select.selectedIndex + 1);
+  };
+  const start = Number(new URLSearchParams(location.search).get("previewer_page")) - 1;
+  show(pages[start] ? start : 0);
+}
+openVolume().catch(() => { find("main").textContent = "IIIF manifest unavailable"; });
+</script>
+</body>
+</html>

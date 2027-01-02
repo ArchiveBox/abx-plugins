@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FamilySearch</title>
+<style>
+:root{color-scheme:light dark;--ink:#1b392e;--muted:#536b62;--line:#d8e3d9;--tint:#f0f5ec;--brand:#256246}
+@media(prefers-color-scheme:dark){:root{--ink:#ebf4ed;--muted:#bacdc4;--line:#42574e;--tint:#25382e;--brand:#97dbad}}
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(14px,3vw,32px);max-width:980px;font:15px/1.55 system-ui,sans-serif;color:var(--ink);background:Canvas;overflow-wrap:anywhere}
+nav,article:not([hidden]){display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+nav{font-size:13px;color:var(--muted)}
+h1,h2,p,dl{margin:0}
+h1{font:700 clamp(24px,5vw,36px)/1.2 Georgia,serif;margin:12px 0 6px}
+h2{font-size:17px}
+h1+p,dt{color:var(--muted)}
+section{border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:20px}
+section h2{margin-bottom:8px}
+article{margin:20px 0 0;background:var(--tint);padding:16px;border-radius:12px}
+article p{width:100%;font:16px/1.5 Georgia,serif;user-select:all}
+a,button{font:600 13px/1.3 system-ui;color:var(--brand)}
+button{padding:7px 12px;border-radius:8px;background:Canvas;border:1px solid var(--line);cursor:pointer}
+button:hover,a:hover{text-decoration:underline}
+dl div{display:grid;grid-template-columns:minmax(120px,35%) 1fr;gap:16px;padding:8px 0;border-top:1px solid var(--line)}
+dd{margin:0}
+img{display:block;width:100%;margin-top:14px}
+@media(max-width:480px){dl div{grid-template-columns:1fr;gap:2px}section{padding:12px}dt{font-size:13px}}
+</style></head>
+<body>
+<nav><span id="id">FamilySearch</span></nav>
+<h1></h1>
+<p id="description"></p>
+<article hidden>
+  <h2>Sources</h2><button type="button">Copy citation</button>
+</article>
+<script>
+const file = new URL("{{ output_path|escapejs }}", location.href);
+file.search = "?raw=1";
+function entry(parent, tag, value) {
+  const item = document.createElement(tag);
+  item.textContent = value;
+  parent.append(item);
+  return item;
+}
+function table(title, rows) {
+  if (!rows.length) return;
+  const section = entry(document.body, "section", "");
+  entry(section, "h2", title);
+  const list = entry(section, "dl", "");
+  for (const {name, value} of rows) {
+    const row = entry(list, "div", "");
+    entry(row, "dt", name);
+    entry(row, "dd", value);
+  }
+}
+async function render() {
+  const response = await fetch(file);
+  if (!response.ok) throw Error("Record unavailable");
+  const [record, ...others] = (await response.text()).trim().split("\n").map(JSON.parse);
+  document.querySelector("h1").textContent = record.name || record.identifier;
+  document.title = record.name || document.title;
+  document.querySelector("#id").append(" · " + record.identifier);
+  if (/^https:\/\/(?:www\.|ancestors\.)?familysearch\.org\//.test(record.url)) {
+    const link = entry(document.querySelector("nav"), "a", "Original record ↗");
+    link.href = record.url;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+  }
+  document.querySelector("#description").textContent = record.description || "";
+  if (record.citation?.length) {
+    const article = document.querySelector("article");
+    article.hidden = false;
+    const sources = [record.citation].flat();
+    const button = article.querySelector("button");
+    if (sources.length > 1) button.textContent = "Copy citations";
+    const texts = sources.map((source) => entry(article, "p", source));
+    button.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(sources.join("\n"));
+        button.textContent = "Copied";
+      } catch {
+        // A sandboxed preview can still select the text for a manual copy.
+        getSelection().setBaseAndExtent(texts[0], 0, texts.at(-1), 1);
+        button.textContent = document.execCommand("copy") ? "Copied" : "Text selected";
+      }
+    };
+  }
+  if (/^files\/[^/\\]+\.(?:jpe?g|png|webp|tiff?|pdf)$/i.test(record.contentUrl)) {
+    const url = new URL("files/" + encodeURIComponent(record.contentUrl.slice(6)) + "?raw=1", file);
+    const link = entry(document.body, "a", "Download original");
+    link.href = url;
+    link.download = record.contentUrl.slice(6);
+    if (/\.(jpe?g|png|webp)$/i.test(record.contentUrl)) {
+      const image = entry(document.body, "img", "");
+      image.src = url;
+      image.alt = record.name || record.identifier;
+    }
+  }
+  const facts = record.additionalProperty || [];
+  if (facts.length) {
+    const first = facts.findIndex((fact) => fact.name === "Name");
+    table("Record details", facts.slice(Math.max(0, first)));
+    if (first > 0) table("Document information", facts.slice(0, first));
+  }
+  table("Other people on this record", others.map((p) => ({name:p.name, value:p.description})));
+  if (record["@type"] === "Person") {
+    const relations = [];
+    for (const [key, label] of [["parent","Parent"], ["spouse","Spouse"], ["children","Child"], ["sibling","Sibling"]])
+      for (const relative of [record[key] || []].flat())
+        relations.push({name:label, value:[relative.name, relative.identifier].filter(Boolean).join(" · ")});
+    table("Family", relations);
+  }
+}
+render().catch(() => { document.querySelector("h1").textContent = "Could not read the saved record"; });
+</script>
+</body></html>

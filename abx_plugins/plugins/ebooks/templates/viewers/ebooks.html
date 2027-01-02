@@ -1,0 +1,41 @@
+{% load core_tags static %}
+{# Native PDF needs a direct file path so the snapshot shell can allow the browser PDF viewer. #}
+{% partialdef book_link %}{{ detail_url }}?header=collapsed#{% if book.mimetype == "application/pdf" %}{{ book.path|urlencode }}?preview=1{% else %}{{ book.path|cut:book.name|urlencode }}?files=1&amp;browse_mode=preview&amp;browse_focus={{ book.name|urlencode }}{% endif %}{% endpartialdef %}
+{% snapshot_files page filetype="ebook" related="ebooks" as books %}
+{% if not streaming %}
+  <link rel="stylesheet" href="{% static 'articlegrid/articlegrid.css' %}">
+  <link rel="stylesheet" href="{% static 'ebooks/books.css' %}">
+  <script type="module" src="{% static 'ebooks/books.js' %}"></script>
+{% endif %}
+<section class="cards articlegrid ebooks">
+  {% regroup books by snapshot as groups %}
+  {% for group in groups %}
+    {% with obj=group.grouper %}
+      {% snapshot_detail_url obj as detail_url %}
+      <abx-books data-snapshot-id="{{ obj.pk }}" data-files="{{ group.list.0.related_files }}">
+        {% for book in group.list %}
+          <div class="card" data-path="{{ book.path }}" data-url="{{ book.raw_url }}">
+            <div class="card-info">
+              <div class="card-title">
+                <a href="{% partial book_link %}">
+                  <span class="title-text">{{ obj.title|default:book.name }}</span>
+                </a>
+              </div>
+              {% if forloop.first %}
+                <input type="checkbox" class="action-select" id="select-{{ obj.pk }}" aria-label="Select snapshot: {{ obj.title|default:obj.url }}" name="_selected_action" value="{{ obj.pk }}"/>
+              {% else %}
+                <input type="checkbox" data-snapshot-select="select-{{ obj.pk }}" aria-label="Select snapshot: {{ obj.title|default:obj.url }}"/>
+              {% endif %}
+              <a class="book-authors" href="{% partial book_link %}"></a>
+            </div>
+            <div class="card-media">
+              <a href="{% partial book_link %}" class="card-thumbnail">
+                <span>{{ book.path|cut:"ebooks/" }}</span>
+              </a>
+            </div>
+          </div>
+        {% endfor %}
+      </abx-books>
+    {% endwith %}
+  {% endfor %}
+</section>

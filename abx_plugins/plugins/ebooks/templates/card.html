@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{display:flex;align-items:center;gap:7px;margin:0;padding:8px;height:100vh;overflow:hidden;background:#fff;color:#213c3b;font:11px/1.35 system-ui,sans-serif}
+img{max-width:38%;max-height:100%;object-fit:contain}section{min-width:0;overflow-wrap:anywhere}strong{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font:600 12px/1.18 Georgia,serif}
+div{margin-top:5px;color:#536170;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}small{display:block;margin-top:6px;color:#44685a}
+</style>
+<body data-output="{{ output_path }}">
+<img alt="" hidden>
+<section><strong>Books</strong><div></div><small></small></section>
+<script>
+const base = new URL(document.body.dataset.output, location.href);
+fetch(new URL("books.ldjson?raw=1", base)).then(response => response.text()).then(text => {
+  const records = text.trim().split("\n").map(line => JSON.parse(line));
+  const book = records[0];
+  document.querySelector("strong").textContent = book.name;
+  document.querySelector("div").textContent = (book.author || []).map(person => person.name).join(", ");
+  document.querySelector("small").textContent = records.length > 1 ? records.length + " files" : book.contentUrl.split(".").pop().toUpperCase();
+  if (book.image && /^[^/\\]+\.cover\.(jpg|png|webp)$/.test(book.image)) {
+    const cover = document.querySelector("img");
+    cover.onload = () => cover.hidden = false;
+    cover.src = new URL(encodeURIComponent(book.image) + "?raw=1", base);
+  }
+});
+</script>
+</body></html>

@@ -1,0 +1,12 @@
+{
+  "outputs": [{"name": "EPUB", "url": "https://www.gutenberg.org/ebooks/11", "path": "001-11.epub?preview=1&raw=1&previewer=ebook"}],
+  "output_ready": {"selector": "foliate-view[data-state=ready]", "error_selector": "foliate-view[data-state=error]"},
+  "view": "Books",
+  "app_page": {
+    "path": "/admin/core/snapshot/?viewer=ebooks",
+    "source": "templates/viewers/ebooks.html",
+    "wait_for_selector": ".ebooks .card-thumbnail img",
+    "plugins": ["title", "dom", "ebooks"],
+    "urls": ["https://git-scm.com/book/en/v2", "https://www.fadedpage.com/showbook.php?pid=20180218", "https://www.gutenberg.org/ebooks/11", "https://www.gutenberg.org/ebooks/1342"]
+  }
+}

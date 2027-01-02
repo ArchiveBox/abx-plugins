@@ -62,6 +62,7 @@ with TemporaryDirectory(dir=".") as tmp:
         ) or name in {
             "abx_plugins/plugins/calendar/vendor/ical.cjs",
             "abx_plugins/plugins/caddl/static/model-viewer/three.bundle.js",
+            "abx_plugins/plugins/ebooks/static/ebooks/foliate.bundle.js",
         }:
             continue
         if path in graph or path in (card, paper, embed, renderer_template):

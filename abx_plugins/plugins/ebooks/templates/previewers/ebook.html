@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline' blob:; img-src blob: data:; font-src blob: data:; media-src blob: data:; frame-src blob:; connect-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>${title}</title>
+<style>
+:root{color-scheme:light dark;--paper:light-dark(white,#1e1e1e);--ink:light-dark(#253247,#f4f0e6);--muted:light-dark(#596a80,#bcb8b0);--line:light-dark(#dfe4eb,#383838);--hint:light-dark(#f3f5f8,#181818);--selected:light-dark(#eaf1fc,#283545);--blue:light-dark(#245dc1,#9fc6ee)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;color:var(--ink);background:var(--paper);font:13px/1.5 var(--font-family-primary,"Open Sans",Arial,sans-serif)}
+foliate-view{display:block;flex:1;min-height:0;background:white;color-scheme:light}
+footer,.controls,.buttons,.book{display:flex;align-items:center;gap:6px}
+footer{padding:5px 10px;border-top:1px solid var(--line);background:var(--paper)}
+button{color:var(--muted);background:none;cursor:pointer;border:0;padding:0;border-radius:5px;min-width:32px;min-height:30px;font:inherit}
+button:hover{background:var(--selected);color:var(--blue)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+button[aria-current],body:has(:popover-open) #toggle{background:var(--selected);color:var(--blue);font-weight:600}
+svg{display:block;margin:auto;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+input{appearance:none;flex:1;min-width:0;height:26px;cursor:pointer;margin:0 6px;background:linear-gradient(to right,var(--blue) var(--position,0%),var(--line) 0) center/100% 3px no-repeat}
+input::-webkit-slider-thumb{appearance:none;border:2px solid var(--paper);border-radius:50%;width:14px;height:14px;background:var(--blue);box-shadow:0 0 0 1px #22365024}
+output{min-width:4ch;text-align:right;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px}
+#contents{inset:auto auto 48px 10px;margin:0;width:min(356px,100% - 20px);max-height:min(540px,100dvh - 60px);padding:0;border:1px solid var(--line);border-radius:12px;color:var(--ink);background:var(--paper);box-shadow:0 5px 20px #10203526}
+#contents:popover-open{display:flex;flex-direction:column}
+.book{align-items:flex-start;padding:14px 10px 12px 16px;gap:10px}
+.book>svg{flex:none;margin:2px 0;color:var(--blue)}
+.book div{flex:1;min-width:0;overflow-wrap:anywhere;max-height:22dvh;overflow:auto}
+strong{font-size:14px;line-height:1.35}
+#author{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+#close{margin:-5px -4px 0 0}
+nav{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px;border-top:1px solid var(--line)}
+nav:empty{display:none}
+nav button{display:block;width:100%;text-align:left;overflow-wrap:anywhere;padding:6px 10px 6px calc(10px + var(--level) * 15px)}
+nav button[data-section]{font-weight:600;color:var(--ink)}
+.controls{border-top:1px solid var(--line);padding:8px 14px 8px 16px;color:var(--muted);justify-content:space-between}
+.buttons{padding:2px;background:var(--hint);border:1px solid var(--line);border-radius:6px;gap:2px}
+.buttons button{min-width:40px;min-height:26px;font-weight:500}
+.buttons button:hover{background:var(--paper);box-shadow:0 1px 3px #22365026}
+p{position:absolute;inset:45% 5% auto;text-align:center;color:var(--muted)}
+@media(max-width:600px){footer{padding:3px 6px;gap:3px}button,.buttons button{min-height:36px;min-width:36px}nav button{padding-block:8px}}
+</style>
+</head>
+<body data-url="${output_path}">
+<foliate-view></foliate-view>
+<p role="status">Opening book…</p>
+<footer>
+<button id="toggle" popovertarget="contents" aria-label="Book details and contents" title="Book details and contents"><svg viewBox="0 0 20 20"><path d="M3 5h1m3 0h10M3 10h1m3 0h10M3 15h1m3 0h10"/></svg></button>
+<button id="previous" aria-label="Previous page" title="Previous page"><svg viewBox="0 0 20 20"><path d="m12 4-6 6 6 6"/></svg></button>
+<input type="range" min="0" max="1000" value="0" aria-label="Reading position">
+<output>0%</output>
+<button id="next" aria-label="Next page" title="Next page"><svg viewBox="0 0 20 20"><path d="m8 4 6 6-6 6"/></svg></button>
+</footer>
+<aside id="contents" popover aria-label="Book details and contents">
+<div class="book">
+${icon}
+<div><strong>${title}</strong><span id="author"></span></div>
+<button id="close" popovertarget="contents" popovertargetaction="hide" aria-label="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+</div>
+<nav aria-label="Chapters"></nav>
+<div class="controls">Text size
+<div class="buttons">
+<button id="smaller" aria-label="Decrease text size">A−</button>
+<button id="larger" aria-label="Increase text size">A+</button>
+</div>
+</div>
+</aside>
+<script type="module" src="${reader}"></script>
+</body>
+</html>

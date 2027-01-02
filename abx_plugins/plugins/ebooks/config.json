@@ -1,0 +1,18 @@
+{
+  "name": "ebooks",
+  "title": "Books",
+  "description": "Save ebooks and browse the collection by cover, title and author.",
+  "properties": {
+    "EBOOKS_ENABLED": {"type": "boolean", "default": true, "description": "Download ebooks and save book metadata."},
+    "EBOOKS_MAX_SIZE": {"type": "integer", "default": 268435456, "minimum": 1, "description": "Maximum total ebook download size per snapshot in bytes."}
+  },
+  "category": "media",
+  "display_order": 67,
+  "required_plugins": ["chrome", "staticfile"],
+  "hooks": {"ebooks": {"after": ["chrome/Snapshot/navigate"]}},
+  "output_mimetypes": ["application/epub+zip", "application/x-mobipocket-ebook", "application/vnd.amazon.ebook", "application/x-fictionbook+xml", "application/x-zip-compressed-fb2", "application/vnd.comicbook+zip", "application/pdf", "application/x-ndjson", "text/plain", "image/jpeg", "image/png", "image/webp"],
+  "snapshot_output_group": "embedded_media",
+  "snapshot_files": true,
+  "previewers": {"ebook": ["books.ldjson", ".epub", ".mobi", ".azw", ".azw3", ".fb2", ".fb2.zip", ".fbz", ".cbz", "application/epub+zip", "application/x-mobipocket-ebook", "application/vnd.amazon.ebook", "application/x-mobi", "application/x-fictionbook+xml", "application/x-zip-compressed-fb2", "application/vnd.comicbook+zip"]},
+  "static_assets": {"file-preview": ["_static/ebooks/reader.js", "_static/ebooks/foliate.bundle.js", "_static/ebooks/LICENSE.foliate.txt", "_static/ebooks/LICENSE.zip.txt", "_static/ebooks/LICENSE.fflate.txt"]}
+}

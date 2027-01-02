@@ -1,0 +1,36 @@
+{
+  "name": "iiif",
+  "title": "IIIF",
+  "description": "Save digitized books, manuscripts and maps with their page images, transcriptions and PDF.",
+  "category": "text",
+  "properties": {
+    "IIIF_ENABLED": {"type": "boolean", "default": true, "description": "Download IIIF manifests and scanned pages"},
+    "IIIF_TIMEOUT": {"type": "integer", "default": 300, "minimum": 1, "x-fallback": "TIMEOUT", "description": "Time limit in seconds for downloading pages and assembling the PDF"}
+  },
+  "display_order": 91,
+  "hooks": {"iiif": {"inputs": ["dom/output.html"]}},
+  "snapshot_files": true,
+  "snapshot_output_group": "embedded_media",
+  "default_output_path": "manifest.json",
+  "canonical_outputs": [
+    {"@type": "ImageObject", "name": "thumbnail", "position": 1, "contentUrl": "preview.jpg", "encodingFormat": "image/jpeg"}
+  ],
+  "previewers": {"iiif": ["iiif/manifest.json"]},
+  "output_mimetypes": ["application/json", "application/ld+json", "application/x-ndjson", "image/jpeg", "image/png", "application/pdf", "text/plain", "application/xml"],
+  "required_binaries": [
+    {
+      "name": "pymupdf",
+      "binproviders": "env,uv",
+      "min_version": "2.3",
+      "postinstall_scripts": true,
+      "overrides": {
+        "env": {"library_names": ["pymupdf", "urllib3"]},
+        "uv": {
+          "postinstall_scripts": true,
+          "install_root": "{ABXPKG_LIB_DIR}/uv/packages/iiif",
+          "install_args": ["--only-binary=PyMuPDF", "PyMuPDF==2.3", "urllib3==2.8.1"]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "familysearch",
+  "title": "FamilySearch",
+  "description": "Save historical records with their transcriptions, source citations, available images and family relationships.",
+  "urls": ["https://*.familysearch.org/ark:/61903/*", "https://*.familysearch.org/*/ark:/61903/*", "https://ancestors.familysearch.org/*"],
+  "required_plugins": ["chrome"],
+  "hooks": {"familysearch": {"after": ["chrome/Snapshot/navigate"]}},
+  "properties": {
+    "FAMILYSEARCH_ENABLED": {"type": "boolean", "default": true, "description": "Save FamilySearch records and sources."}
+  },
+  "output_mimetypes": ["application/x-ndjson", "image/", "application/pdf", "text/plain"],
+  "default_output_path": "familysearch.ldjson",
+  "snapshot_files": true,
+  "previewers": {"familysearch": ["familysearch.ldjson"]},
+  "category": "text",
+  "display_order": 239,
+  "snapshot_output_group": "article_text"
+}

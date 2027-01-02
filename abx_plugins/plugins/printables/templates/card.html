@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+html,body{height:100%;margin:0;overflow:hidden}
+body{display:flex;flex-direction:column;background:#f7f7f7;color:#202832;font:600 11px/1.25 system-ui,sans-serif}
+img{width:100%;flex:1;min-height:0;object-fit:cover}
+strong{padding:5px 7px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+</style></head>
+<body>{% if result.output_json.image %}<img alt="" data-file="{{ result.output_json.image }}"><script>
+const img = document.querySelector("img");
+if (/^image-\d+\.(?:png|jpe?g|webp|avif)$/i.test(img.dataset.file))
+  img.src = new URL(img.dataset.file + "?raw=1", new URL("{{ output_path|escapejs }}", document.baseURI));
+</script>{% endif %}<strong>{{ result.output_json.name }}</strong></body>
+</html>

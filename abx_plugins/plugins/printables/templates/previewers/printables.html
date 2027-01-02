@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Printables</title>
+<style>
+:root{color-scheme:light dark;--ink:#212c39;--muted:#546374;--line:#dae1e8;--panel:#f5f7f9;--accent:#b4430a}
+@media(prefers-color-scheme:dark){:root{--ink:#ecf2f6;--muted:#b7c5d4;--line:#3c4957;--panel:#202a35;--accent:#ffa36e}}
+*{box-sizing:border-box}
+body{max-width:1080px;margin:auto;padding:clamp(14px,3vw,30px);background:Canvas;color:var(--ink);font:15px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2,p{margin:0}
+h1{font-size:clamp(25px,4vw,36px);line-height:1.2;letter-spacing:-.03em}
+h2{font-size:18px;margin:14px 0 8px}
+nav,footer,article{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+nav,footer,small{font-size:13px;color:var(--muted)}
+nav{margin:6px 0 16px}
+a{color:var(--accent);font-weight:600;text-decoration:none}
+a:hover{text-decoration:underline}
+main:has(#gallery img){display:grid;grid-template-columns:minmax(0,46%) 1fr;gap:20px}
+#gallery{align-self:start;display:flex;flex-wrap:wrap;gap:6px}
+#gallery img{width:100%;height:auto;object-fit:contain;max-height:425px;border-radius:10px;background:var(--panel)}
+#gallery button{padding:0;border:none;border-radius:6px;cursor:pointer;background:var(--panel);width:48px;height:48px}
+#gallery button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:1px}
+#gallery button img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+#instructions{white-space:pre-line}
+article{border-top:1px solid var(--line);padding:10px 0}
+article p{width:100%}
+article img{height:115px;border-radius:8px;max-width:100%;object-fit:contain}
+footer{margin-top:18px;padding:12px;background:var(--panel);border-radius:8px}
+@media(max-width:680px){main:has(#gallery img){display:block}#gallery img{max-height:285px}#gallery{margin-bottom:14px}}
+</style></head>
+<body>
+<h1></h1>
+<nav></nav>
+<main><div id="gallery"></div><div id="instructions"></div></main>
+<section id="files"></section>
+<section id="makes"></section>
+<footer></footer>
+<script>
+const file = new URL("{{ output_path|escapejs }}", location.href);
+file.search = "?raw=1";
+const byId = (id) => document.getElementById(id);
+function add(root, tag, text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  root.append(el);
+  return el;
+}
+function pictures(target, images, label) {
+  for (const image of images || []) {
+    if (!/^image-\d+\.(?:png|jpe?g|avif|webp)$/i.test(image.contentUrl)) continue;
+    const photo = add(target, "img", "");
+    photo.loading = "lazy";
+    photo.alt = label;
+    photo.src = new URL(image.contentUrl + "?raw=1", file);
+  }
+}
+function instructions(html) {
+  // Keep paragraph and layer breaks. Never attach any of the designer's
+  // markup or its nested resource references to the live document.
+  const inert = document.createElement("template");
+  inert.innerHTML = html;
+  for (const line of inert.content.querySelectorAll("br,p,li,h1,h2,h3,tr"))
+    line.after(line.matches("p,h1,h2,h3") ? "\n\n" : "\n");
+  return inert.content.textContent.trim();
+}
+async function render() {
+  const response = await fetch(file);
+  if (!response.ok) throw Error("Model unavailable");
+  const [model, ...comments] = (await response.text()).trim().split("\n").map(JSON.parse);
+  document.querySelector("h1").textContent = model.name;
+  document.title = model.name;
+  const header = document.querySelector("nav");
+  add(header, "span", [model.user?.publicUsername, model.modified?.slice(0,10)].filter(Boolean).join(" · "));
+  if (typeof model.url === "string" && model.url.startsWith("https://www.printables.com/model/")) {
+    const link = add(header, "a", "Original model ↗");
+    link.href = model.url;
+    link.target = "_blank";
+    link.rel = "noreferrer";
+  }
+  const gallery = byId("gallery");
+  pictures(gallery, model.images, model.name);
+  const photos = Array.from(gallery.querySelectorAll("img"));
+  if (photos.length > 1) {
+    const large = photos[0].cloneNode();
+    gallery.prepend(large);
+    photos.forEach((photo, i) => {
+      const button = add(gallery, "button", "");
+      button.setAttribute("aria-label", "Photo " + (i + 1));
+      button.setAttribute("aria-pressed", String(i === 0));
+      photo.alt = "";
+      button.append(photo);
+      button.onclick = () => {
+        gallery.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
+        button.setAttribute("aria-pressed", "true");
+        large.src = photo.src;
+      };
+    });
+  }
+  add(byId("instructions"), "p", instructions(model.description || model.summary || ""));
+  const files = [...model.stls, ...model.gcodes, ...model.slas, ...model.otherFiles];
+  if (files.length) add(byId("files"), "h2", "Model files");
+  for (const item of files) {
+    const row = add(byId("files"), "article", "");
+    const saved = model.files?.find((f) => f.filename.split("/").at(-1) === item.name && f.size === item.fileSize);
+    if (saved && /^files\/[^\\]+$/.test(saved.path) && !saved.path.split("/").includes("..")) {
+      const link = add(row, "a", item.name);
+      link.href = new URL(saved.path.split("/").map(encodeURIComponent).join("/") + "?preview=1", file);
+      link.target = "_blank";
+      link.rel = "noreferrer";
+    } else add(row, "strong", item.name);
+    add(row, "small", [item.note, item.printer?.name, item.material?.name,
+      item.layerHeight && item.layerHeight + " mm", (item.fileSize/1000000).toFixed(1) + " MB",
+    ].filter(Boolean).join(" · "));
+  }
+  const footer = document.querySelector("footer");
+  add(footer, "span", model.license?.name || "");
+  for (const remix of model.remixParents || [])
+    add(footer, "span", "Remix of " + (remix.parentPrint?.name || remix.url));
+  byId("files").after(footer);
+  if (comments.length) add(byId("makes"), "h2", "Makes and comments");
+  for (const comment of comments) {
+    const row = add(byId("makes"), "article", "");
+    add(row, "strong", comment.author?.publicUsername || "");
+    if (comment.text) add(row, "p", comment.text);
+    pictures(row, comment.images, model.name);
+  }
+}
+render().catch(() => { document.querySelector("h1").textContent = "Could not read the saved model"; });
+</script>
+</body></html>

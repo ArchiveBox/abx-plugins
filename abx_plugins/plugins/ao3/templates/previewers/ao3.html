@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Archive of Our Own</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--ink:light-dark(#2d2422,#f1e8de);--paper:light-dark(#fffdfa,#201c1c);--accent:light-dark(#942932,#ffb3b6);--rule:light-dark(#e6d6ce,#584443)}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+main{max-width:790px;margin:auto;padding:clamp(16px,4vw,44px)}
+header{border-top:3px solid var(--accent);padding:20px 0}
+h1,h2{font-family:Georgia,serif;line-height:1.15;margin:12px 0}
+h1{font-size:clamp(30px,5vw,44px)}
+h2{margin:28px 0 18px;scroll-margin-top:16px}
+small,strong,a,summary{color:var(--accent)}
+strong{font-size:14px}
+summary{cursor:pointer;font-weight:600}
+details{margin:15px 0;font-size:15px}
+details p{margin:8px 0}
+p:empty,nav:empty{display:none}
+header div p{margin:6px 0}
+nav{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:18px;font-size:14px}
+a{font-weight:600}
+select{max-width:100%;padding:8px 12px;font:inherit;border:1px solid var(--rule);border-radius:8px;color:var(--ink);background:var(--paper)}
+article{font:clamp(18px,2.5vw,21px)/1.65 Georgia,serif;border-top:1px solid var(--rule)}
+article blockquote{font-size:.9em;border-left:3px solid var(--rule);margin:18px 0;padding-left:18px}
+img{max-width:100%;height:auto}
+</style></head>
+<body><main></main>
+<script>
+const raw=new URL('{{ output_path|escapejs }}',location.href);
+raw.search="?raw=1";
+const main=document.querySelector("main");
+function add(parent,tag,text=""){
+  const node=document.createElement(tag);
+  node.textContent=text;
+  parent.append(node);
+  return node;
+}
+async function read(work,nav,summary){
+  const doc=document.createElement("template");
+  const response=await fetch(new URL("files/work.html?raw=1",raw));
+  if(!response.ok) throw new Error();
+  doc.innerHTML=await response.text();
+  const article=add(main,"article");
+  const images=new Map(work.image.map(item=>[item.url,item.contentUrl]));
+  // Native HTML can contain remote resources and author markup. Only copy
+  // reading elements and local illustrations into this trusted preview.
+  function copy(parent,node){
+    if(node.nodeType===Node.TEXT_NODE){parent.append(node.data);return;}
+    if(node.nodeType!==Node.ELEMENT_NODE || node.matches("script,style,.toc-heading,.message")) return;
+    if(node.matches("img")){
+      const file=images.get(node.getAttribute("src"));
+      if(/^files\/image-\d+\.(jpeg|png|gif|webp|avif)$/.test(file)){
+        const img=add(parent,"img");img.alt=node.alt;img.src=new URL(file+"?raw=1",raw);
+      }
+      return;
+    }
+    const target=node.matches("p,h2,h3,h4,blockquote,em,i,strong,b,u,s,ul,ol,li,br,hr,sup,sub,pre,code") ?
+      add(parent,node.localName) : parent;
+    for(const child of node.childNodes) copy(target,child);
+  }
+  // Use the native paragraphs when reading the work to retain emphasis
+  // and explicit line breaks. The preface also holds the author's notes.
+  for(const block of doc.content.querySelectorAll("#preface .meta > blockquote")){
+    if(block.previousElementSibling?.textContent.trim()==="Summary"){
+      summary.replaceChildren();
+      for(const node of block.childNodes) copy(summary,node);
+    } else copy(article,block);
+  }
+  for(const node of doc.content.querySelectorAll("#chapters, #afterword blockquote")) copy(article,node);
+  const headings=article.querySelectorAll("h2");
+  if(headings.length>1){
+    const list=add(nav,"select");list.setAttribute("aria-label","Chapter");
+    for(const heading of headings) add(list,"option",heading.textContent.trim());
+    list.onchange=()=>headings[list.selectedIndex].scrollIntoView();
+  }
+}
+async function render(){
+  const records=(await (await fetch(raw)).text()).trim().split("\n").map(line=>JSON.parse(line));
+  for(const work of records){
+    const header=add(main,"header");
+    add(header,"small",["Archive of Our Own",work.contentRating,work.datePublished].filter(Boolean).join(" · "));
+    add(header,"h1",work.name);
+    add(header,"strong",work.author.map(a=>a.name).join(", "));
+    for(const series of work.isPartOf || [])
+      add(header,"p",series.position ? "Part "+series.position+" of "+series.name : series.name);
+    const summary=add(header,"div",work.description);
+    if(work.comment?.text) add(header,"blockquote",work.comment.text);
+    if(!work.encoding){
+      if(/^https:\/\/(www\.)?archiveofourown\.org\/(works|series)\/\d+/.test(work.url))
+        add(header,"a","Open on AO3").href=work.url;
+      continue;
+    }
+    add(header,"small",[work.inLanguage,work.numberOfChapters+(work.numberOfChapters===1?" chapter":" chapters"),
+      work.wordCount?.toLocaleString()+" words"].filter(Boolean).join(" · "));
+    const details=add(header,"details");
+    add(details,"summary","Tags and warnings");
+    for(const [label,items] of [["Warnings",work.contentWarning],["Fandoms",work.genre],["Relationships",work.about],["Characters",work.character],["Tags",work.keywords]]){
+      if(!items?.length)continue;
+      const row=add(details,"p");
+      add(row,"strong",label+"  ");row.append(items.join(", "));
+    }
+    const nav=add(header,"nav");
+    for(const {contentUrl:file} of work.encoding){
+      if(!/^files\/work\.(html|epub)$/.test(file))continue;
+      const link=add(nav,"a",file.slice(11).toUpperCase()+" ↓");
+      link.download=file.slice(6);link.href=new URL(file+"?raw=1",raw);
+    }
+    if(work.encoding.some(item=>item.contentUrl==="files/work.html")) await read(work,nav,summary);
+  }
+}
+render().catch(()=>add(main,"p","Work unavailable"));
+</script>
+</body></html>

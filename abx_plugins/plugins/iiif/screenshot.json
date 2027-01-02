@@ -1,0 +1,4 @@
+{
+  "url": "https://iiif.wellcomecollection.org/presentation/b32181577",
+  "output_ready": {"selector": "figure img[data-state=ready]", "error_selector": "figure img[data-state=error]"}
+}
