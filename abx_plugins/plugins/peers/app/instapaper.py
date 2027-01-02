@@ -33,7 +33,7 @@ def bookmarks(peer, data, cursor=None, *, since=1):
                 createdAt=datetime.fromtimestamp(item["time"], UTC).isoformat(),
                 tags=item["tags"],
                 collectionId="",
-            )
+            ),
         )
     # Deleted IDs consume slots too. A page with only deletions can
     # still have a following page of new bookmarks and tag changes.
@@ -148,7 +148,8 @@ def publish(peer, record, previous, data):
         # An account scan can span many pages. Recheck the opt-in tag and
         # visibility before sending any part of the original snapshot.
         selected = peer.selection()[1].filter(
-            url=record["url"], bookmarked_at=record["bookmarked_at"]
+            url=record["url"],
+            bookmarked_at=record["bookmarked_at"],
         )
         if not any(metadata(snapshot) == record for snapshot in selected):
             raise InterruptedError
@@ -186,7 +187,7 @@ def publish(peer, record, previous, data):
         # The update API does not accept a replacement URL. Leave remote
         # titles untouched if only the local tag selection changed.
         if title and previous["digest"] != record_digest(
-            dict(record, tags=previous["tags"])
+            dict(record, tags=previous["tags"]),
         ):
             fetch(path, {"title": title}, token=peer.api_key, public=True)
         remote = {tag["name"]: tag["id"] for tag in current["tags"]}

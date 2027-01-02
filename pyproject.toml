@@ -60,8 +60,12 @@ dev = [
 typecheck = [
     # The host imports these adapters after Django setup. Standalone discovery
     # and hook execution do not require the API or telemetry packages.
+    # Match the host’s search and folder revisions and the isolated Kiwix script.
+    "django-abx-search @ https://github.com/ArchiveBox/django-abx-search/archive/57cb90c574fb12d3d4c5e3f9960813e283633c45.tar.gz",
     "django-ninja>=1.7.3",
     "django-signal-webhooks>=0.3.0",
+    "django-smart-folders @ https://github.com/ArchiveBox/django-smart-folders/archive/8f3f9f6896250eda8539ccf2f1d49e76d980904d.tar.gz",
+    "lxml==6.2.1",
     "opentelemetry-api==1.46.2",
     "sentry-sdk==3.1.0",
     "yt-dlp==2026.12.12",
@@ -114,7 +118,7 @@ timeout_method = "thread"
 
 [tool.uv]
 exclude-newer = "5 days"
-exclude-newer-package = { abxpkg = "2100-01-01T00:00:00Z", abxbus = "1 second", abx-plugins = "2100-01-01T00:00:00Z" }
+exclude-newer-package = { abxpkg = "2100-01-01T00:00:00Z", abxbus = "1 second", abx-plugins = "2100-01-01T00:00:00Z", django-rules-engine = "1 second", django-record-picker = "1 second" }
 
 [tool.pyright]
 include = [

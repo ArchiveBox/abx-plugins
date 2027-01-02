@@ -215,7 +215,8 @@ def listing(data, trackers, defaults, *, editable):
                     result = cache.get("publish:" + key)
                     if result and result.get("digest"):
                         result["magnet"] = reverse(
-                            "peers-torrent", args=(peer.pk, result["digest"])
+                            "peers-torrent",
+                            args=(peer.pk, result["digest"]),
                         )
                     rows[key]["delivery"] = result
             continue

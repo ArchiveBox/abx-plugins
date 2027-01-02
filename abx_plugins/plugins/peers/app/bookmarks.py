@@ -93,7 +93,11 @@ def search(peer, query, *, data, user, stop_event, **options):
     # Every other bookmark source exposes private account data.
     if peer.adapter == "linkwarden":
         yield from provider.search(
-            peer, query, data=data, user=user, stop_event=stop_event
+            peer,
+            query,
+            data=data,
+            user=user,
+            stop_event=stop_event,
         )
         return
     query = query.strip().removeprefix("url:")
@@ -163,7 +167,9 @@ def import_url(url):
         ):
             return False
         addresses = socket.getaddrinfo(
-            parts.hostname, parts.port, type=socket.SOCK_STREAM
+            parts.hostname,
+            parts.port,
+            type=socket.SOCK_STREAM,
         )
         for _, _, _, _, addr in addresses:
             ip = ip_address(addr[0])
@@ -278,7 +284,7 @@ def checkpoint(peer, newest):
     with incoming_write(peer):
         rules = dict(peer.folder.rules, import_after=newest)
         if not Folder.objects.filter(pk=peer.folder_id, rules=peer.folder.rules).update(
-            rules=rules
+            rules=rules,
         ):
             raise InterruptedError
         peer.folder.rules = rules

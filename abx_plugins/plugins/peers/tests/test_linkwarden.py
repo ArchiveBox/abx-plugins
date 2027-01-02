@@ -37,7 +37,7 @@ def test_linkwarden_collection_selection(linkwarden_server):
     # Choosing a collection in Manage must produce the same endpoint as
     # connecting directly, without letting a collection key supply a host.
     assert linkwarden.collection(linkwarden_server, "105") == linkwarden.collection(
-        linkwarden_server + "/collections/105"
+        linkwarden_server + "/collections/105",
     )
     with pytest.raises(ValueError):
         linkwarden.collection(linkwarden_server, "https://cloud.linkwarden.app/")
@@ -48,11 +48,15 @@ def test_linkwarden_collection_selection(linkwarden_server):
 def test_linkwarden_tag_changes():
     # A bookmark and its snapshot may both change between worker runs.
     assert publish.merge_tags(
-        local={"hacker-news", "wi-fi"}, previous={"hacker-news"}, remote={"linux"}
+        local={"hacker-news", "wi-fi"},
+        previous={"hacker-news"},
+        remote={"linux"},
     ) == {"linux", "wi-fi"}
     # Removing a local tag must not immediately pull it back from the peer.
     assert publish.merge_tags(
-        local={"linux"}, previous={"linux", "wi-fi"}, remote={"linux", "wi-fi"}
+        local={"linux"},
+        previous={"linux", "wi-fi"},
+        remote={"linux", "wi-fi"},
     ) == {"linux"}
 
 

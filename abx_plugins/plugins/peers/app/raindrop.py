@@ -16,7 +16,10 @@ def request(token, path, **options):
     # The web app, bookmark URLs and API use different origins. Never
     # derive a destination for the bearer token from a returned link.
     return fetch(
-        "https://api.raindrop.io/rest/v1/" + path, public=True, token=token, **options
+        "https://api.raindrop.io/rest/v1/" + path,
+        public=True,
+        token=token,
+        **options,
     )
 
 
@@ -116,7 +119,7 @@ def publish(peer, record, previous, data):
         # deletion in Raindrop must survive a local title change.
         remote = {tag["name"] for tag in current["tags"]}
         body["tags"] = sorted(
-            merge_tags(local=remote, previous=old, remote=set(record["tags"]))
+            merge_tags(local=remote, previous=old, remote=set(record["tags"])),
         )
     else:
         body["collection"] = {"$id": -1}

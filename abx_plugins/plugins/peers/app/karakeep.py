@@ -33,7 +33,10 @@ def bookmarks(peer, data, cursor=None, *, query=""):
         path += "/search"
         params["q"] = query
     page = request(
-        peer.addresses[0], path + "?" + urlencode(params), peer.api_key, data
+        peer.addresses[0],
+        path + "?" + urlencode(params),
+        peer.api_key,
+        data,
     )
     items = [bookmark(item) for item in page["bookmarks"]]
     following = page["nextCursor"]
@@ -116,5 +119,9 @@ def publish(peer, record, previous, data, *, receipt):
                 body={"tags": [{"tagName": name} for name in sorted(names)]},
             )
     return dict(
-        id=item["id"], collection="", tags=record["tags"], title=title, url=item["url"]
+        id=item["id"],
+        collection="",
+        tags=record["tags"],
+        title=title,
+        url=item["url"],
     )

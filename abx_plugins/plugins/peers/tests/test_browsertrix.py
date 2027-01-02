@@ -67,7 +67,9 @@ def test_local_browsertrix_organization():
             browsertrix.gallery(server, authenticated=authenticated, local=local)
     with pytest.raises(ValueError):
         browsertrix.gallery(
-            "http://app.browsertrix.com", authenticated=True, local=True
+            "http://app.browsertrix.com",
+            authenticated=True,
+            local=True,
         )
 
 

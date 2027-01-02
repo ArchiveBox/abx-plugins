@@ -219,7 +219,9 @@ def test_public_sharing_needs_an_enabled_tracker():
     assert public_only("webtorrent")
     assert not destination("webtorrent", authenticated=False)
     assert "JSONL" in destination(
-        "webtorrent", authenticated=False, trackers=("webtorrent",)
+        "webtorrent",
+        authenticated=False,
+        trackers=("webtorrent",),
     )
     assert not public_only("linkwarden")
     assert not public_only("browsertrix")

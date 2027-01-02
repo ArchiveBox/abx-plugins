@@ -538,5 +538,5 @@ def seed(peer, target, config):
             module,
             target,
             peer.addresses[0],
-        ]
+        ],
     )

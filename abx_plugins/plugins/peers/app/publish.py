@@ -45,7 +45,9 @@ def capability(peer, trackers):
     ):
         return ""
     return destination(
-        peer.adapter, authenticated=bool(peer.api_key), trackers=trackers
+        peer.adapter,
+        authenticated=bool(peer.api_key),
+        trackers=trackers,
     )
 
 
@@ -69,7 +71,7 @@ def records(matches, *, include_files=False):
     # Tag renames and bulk edits can change membership without touching
     # Snapshot.modified_at. Reconcile the live selection in bounded pages.
     query = matches.exclude(status="deleting").filter(
-        Q(url__startswith="https://") | Q(url__startswith="http://")
+        Q(url__startswith="https://") | Q(url__startswith="http://"),
     )
     query = (
         query.only("url", "title", "bookmarked_at", "status")
@@ -103,7 +105,11 @@ def records(matches, *, include_files=False):
                 "crawl__created_by__username",
             )
             .prefetch_related(
-                Prefetch("archiveresult_set", queryset=results, to_attr="saved_results")
+                Prefetch(
+                    "archiveresult_set",
+                    queryset=results,
+                    to_attr="saved_results",
+                ),
             )
         )
     while batch := list(query[: 32 if include_files else 256]):
@@ -119,7 +125,9 @@ def renew(peer):
 
     now = timezone.now()
     if not Peer.objects.filter(
-        pk=peer.pk, last_seen=peer.last_seen, modified_at=peer.modified_at
+        pk=peer.pk,
+        last_seen=peer.last_seen,
+        modified_at=peer.modified_at,
     ).update(last_seen=now):
         raise InterruptedError
     # Inbound writes renew inside the transaction. A rollback must leave
@@ -162,7 +170,8 @@ def sync_snapshot_tags(peer, snapshot, receipt, previous, remote, version=None):
         return
     with incoming_write(peer):
         current = Snapshot.objects.select_for_update().get(
-            pk=snapshot.pk, url=snapshot.url
+            pk=snapshot.pk,
+            url=snapshot.url,
         )
         record = metadata(current)
         local = set(record["tags"])
@@ -170,15 +179,17 @@ def sync_snapshot_tags(peer, snapshot, receipt, previous, remote, version=None):
         current.remove_tag_ids(
             list(
                 current.tags.filter(name__in=local - merged).values_list(
-                    "pk", flat=True
-                )
-            )
+                    "pk",
+                    flat=True,
+                ),
+            ),
         )
         current.save_tags(merged - local, created_by=peer.folder.owner, append=True)
     # Avoid echoing the incoming edit as a PUT. Keep any concurrent
     # local title, URL or tag edit pending for the outgoing pass.
     if previous["digest"] == record_digest(
-        dict(record, tags=previous["tags"]), version
+        dict(record, tags=previous["tags"]),
+        version,
     ):
         previous["digest"] = record_digest(dict(record, tags=sorted(remote)), version)
     previous["tags"] = sorted(remote)
@@ -403,7 +414,7 @@ def publish_public(peer, matches, directory, config, seeds):
         for snapshot, record in records(matches, include_files=include_files):
             if include_files:
                 selection.update(
-                    json.dumps([str(snapshot.pk), snapshot.status, record]).encode()
+                    json.dumps([str(snapshot.pk), snapshot.status, record]).encode(),
                 )
                 files = archived_files(snapshot, pages_only=zim)
                 record["files"] = {
@@ -462,8 +473,8 @@ def publish_public(peer, matches, directory, config, seeds):
                     for snapshot, record in records(peer.selection()[1]):
                         current.update(
                             json.dumps(
-                                [str(snapshot.pk), snapshot.status, record]
-                            ).encode()
+                                [str(snapshot.pk), snapshot.status, record],
+                            ).encode(),
                         )
                     if current.digest() != selection.digest():
                         return {}
@@ -524,7 +535,9 @@ def deliver(peer, config, stop, seeds):
             if peer.last_seen and now - peer.last_seen < timedelta(minutes=5):
                 return
             if not Peer.objects.filter(
-                pk=peer.pk, last_seen=peer.last_seen, modified_at=peer.modified_at
+                pk=peer.pk,
+                last_seen=peer.last_seen,
+                modified_at=peer.modified_at,
             ).update(last_seen=now):
                 return
             peer.last_seen = now
@@ -536,7 +549,7 @@ def deliver(peer, config, stop, seeds):
     finally:
         if claimed:
             Peer.objects.filter(pk=peer.pk, last_seen=peer.last_seen).update(
-                last_seen=None
+                last_seen=None,
             )
         connections.close_all()
     if "digest" not in result:

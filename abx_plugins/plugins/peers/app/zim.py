@@ -26,7 +26,7 @@ def offline_page(path):
     if content is None:
         return ""
     for hidden in content.xpath(
-        './/*[@hidden or @aria-hidden="true" or @class="screen-reader-text"]'
+        './/*[@hidden or @aria-hidden="true" or @class="screen-reader-text"]',
     ):
         hidden.drop_tree()
     html = document.tostring(content, encoding="unicode", with_tail=False)
@@ -90,7 +90,7 @@ class Page(Item):
             "h1,h2,h3{line-height:1.18}img{max-width:100%;height:auto}pre,table{overflow:auto;display:block}a{color:#24649c}"
             "header{border-bottom:1px solid #bbb;margin-bottom:1rem;padding-bottom:1rem;font-size:.9rem}</style>"
             f'<header><a href="{url}">{url}</a><br>{date} · {tags}</header>'
-            + (page or f"<h1>{title}</h1>")
+            + (page or f"<h1>{title}</h1>"),
         )
 
 

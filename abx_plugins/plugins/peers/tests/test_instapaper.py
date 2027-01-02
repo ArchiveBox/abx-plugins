@@ -16,5 +16,5 @@ def test_instapaper_tag_removal():
     # An independent remote deletion must not be undone by a local title edit.
     assert instapaper.tag_changes({"linux"}, {"linux"}, {}) == {}
     assert instapaper.tag_changes(set(), {"linux"}, {"linux": 10}) == {
-        "remove_tags": [{"id": 10}]
+        "remove_tags": [{"id": 10}],
     }

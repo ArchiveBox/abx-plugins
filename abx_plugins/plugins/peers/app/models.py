@@ -70,7 +70,7 @@ class Peer(models.Model):
         # File access belongs to this specific grant. Disabled connections
         # lose the grant, and older searches authorize metadata only.
         return bool(
-            self.folder and (self.folder.rules or {}).get("include_files") is True
+            self.folder and (self.folder.rules or {}).get("include_files") is True,
         )
 
     @property
@@ -85,7 +85,7 @@ class Peer(models.Model):
             self.adapter == "browsertrix"
             and self.folder
             and self.folder.rules
-            and self.folder.rules.get("import_wacz") is True
+            and self.folder.rules.get("import_wacz") is True,
         )
 
     @property
@@ -94,7 +94,7 @@ class Peer(models.Model):
             self.adapter in (*TITLES, "browsertrix")
             and self.folder
             and self.folder.rules
-            and self.folder.rules.get("sync_tags") is True
+            and self.folder.rules.get("sync_tags") is True,
         )
 
     def grant(
@@ -174,7 +174,8 @@ class Peer(models.Model):
                         # Re-check the exact tag and visibility even if a saved
                         # search was subsequently edited outside the Peers UI.
                         matches = matches.filter(
-                            permissions="public", tags__name="instapaper"
+                            permissions="public",
+                            tags__name="instapaper",
                         )
                     if public_only(self.adapter):
                         matches = matches.filter(permissions="public")

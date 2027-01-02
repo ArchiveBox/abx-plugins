@@ -49,7 +49,7 @@ def validate_connection(adapter, args, data, peer=None):
             and len(field.get_prep_value(token)) > field.max_length
         ):
             raise ValueError(
-                "This token is too long to store. Choose a public collection or use a shorter token."
+                "This token is too long to store. Choose a public collection or use a shorter token.",
             )
     elif peer and peer.api_key:
         # A tracker key belongs to one exact feed. For access tokens,
@@ -223,7 +223,9 @@ def change(request, host, data, defaults, trackers):
         raise ValueError("Invalid peer action.")
     if action in ("browsertrix", *bookmarks.TITLES, "kiwix", "tracker"):
         candidate = validate_connection(
-            "bittorrent" if action == "tracker" else action, args, data
+            "bittorrent" if action == "tracker" else action,
+            args,
+            data,
         )
         if isinstance(candidate, dict):
             return candidate
@@ -295,7 +297,10 @@ def admin(request):
             if not user.is_superuser or not HEX.fullmatch(args["zim"]):
                 raise Http404
             peer = get_object_or_404(
-                Peer, pk=args["zim"], adapter="kiwix", status="connected"
+                Peer,
+                pk=args["zim"],
+                adapter="kiwix",
+                status="connected",
             )
             path = Path(config["DATA_DIR"]) / "peers" / peer.pk.hex / "archivebox.zim"
             if not peer.selection()[0] or not path.is_file():
@@ -308,7 +313,7 @@ def admin(request):
                         args["count"],
                         args.get("q", "")[:4096],
                         public=args.get("public") == "true",
-                    )
+                    ),
                 },
             )
         elif "measure" in args:

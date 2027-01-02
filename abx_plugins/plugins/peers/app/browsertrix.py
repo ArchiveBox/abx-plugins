@@ -73,7 +73,7 @@ def transport(base, token, data):
     local = bool(
         token
         and data.get("local")
-        and urlsplit(base).hostname in ("127.0.0.1", "::1", "localhost")
+        and urlsplit(base).hostname in ("127.0.0.1", "::1", "localhost"),
     )
     if token:
         credential_url(urlsplit(base)._replace(path="").geturl(), {"local": local})
@@ -107,7 +107,9 @@ def connection(args, data):
 
     token = args.get("token", "").strip()
     base, org, slug = gallery(
-        args["url"], authenticated=bool(token), local=data.get("local")
+        args["url"],
+        authenticated=bool(token),
+        local=data.get("local"),
     )
     choices = {}
     for owner, item in collections(base, org, slug, token, data):
@@ -215,7 +217,8 @@ def recording(snapshot):
     # inventory. Never follow paths from a page or package the whole directory.
     root = snapshot.output_dir.resolve()
     for result in snapshot.archiveresult_set.filter(
-        status="succeeded", output_str__endswith=".wacz"
+        status="succeeded",
+        output_str__endswith=".wacz",
     ).order_by("-end_ts"):
         path = root / result.output_str
         if (
@@ -234,7 +237,9 @@ def recording(snapshot):
 
 def endpoint(peer, data):
     base, _, cid = gallery(
-        peer.addresses[0], authenticated=True, local=data.get("local")
+        peer.addresses[0],
+        authenticated=True,
+        local=data.get("local"),
     )
     org, separator, suffix = peer.catalog_url.partition("/collections/")
     if (
@@ -297,7 +302,10 @@ def publish(peer, record, previous, path, data):
             if changes and not authorized(peer):
                 raise InterruptedError
             if changes and not fetch(
-                f"{org}/all-crawls/{key}", changes, method="PATCH", **options
+                f"{org}/all-crawls/{key}",
+                changes,
+                method="PATCH",
+                **options,
             ).get("updated"):
                 raise ValueError("Could not update Browsertrix item.")
             return dict(previous, tags=record["tags"], title=name)
@@ -322,7 +330,9 @@ def publish(peer, record, previous, path, data):
             **options,
         )
     if not response.get("added") or not re.fullmatch(
-        r"[\w-]+", response["id"], re.ASCII
+        r"[\w-]+",
+        response["id"],
+        re.ASCII,
     ):
         raise ValueError("Could not upload WACZ.")
     return dict(id=response["id"], version=version, tags=record["tags"], title=name)
@@ -381,7 +391,8 @@ def verify_wacz(output, resources):
 def verify_hash(stream, resource):
     expected = resource.get("hash")
     if expected and hashlib.file_digest(
-        stream, "sha256"
+        stream,
+        "sha256",
     ).hexdigest() != expected.removeprefix("sha256:"):
         raise ValueError("WACZ checksum mismatch.")
 
@@ -533,18 +544,26 @@ def receive(peer, directory, data, stop):
                     previous.setdefault("tags", [])
                     version = tuple(map(int, previous["version"].split(":")))
                     sync_snapshot_tags(
-                        peer, snapshot, receipt, previous, remote, version
+                        peer,
+                        snapshot,
+                        receipt,
+                        previous,
+                        remote,
+                        version,
                     )
         except InterruptedError:
             raise
         except Exception as exc:
             logging.getLogger(__name__).warning(
-                "Browsertrix item sync failed: %s", type(exc).__name__
+                "Browsertrix item sync failed: %s",
+                type(exc).__name__,
             )
             # A damaged recording must not block other items or later pages.
             failed = True
     cache.set(
-        cursor, page + 1 if page * batch["pageSize"] < batch["total"] else 1, 3600
+        cursor,
+        page + 1 if page * batch["pageSize"] < batch["total"] else 1,
+        3600,
     )
     if failed:
         raise ValueError("Could not synchronize every Browsertrix item.")
