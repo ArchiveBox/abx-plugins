@@ -12,14 +12,14 @@
     {
       "name": "{READABILITY_BINARY}",
       "binproviders": "env,pnpm",
-      "min_version": "0.0.16",
+      "min_version": "0.0.17",
       "min_release_age": 0,
       "overrides": {
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/readability",
           "min_release_age": 0,
           "install_args": [
-            "readability-extractor"
+            "readability-extractor@0.0.17"
           ]
         }
       }

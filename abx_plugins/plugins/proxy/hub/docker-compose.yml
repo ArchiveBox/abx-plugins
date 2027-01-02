@@ -2,7 +2,7 @@ services:
   proxy: &proxy
     # Includes shared-cache session isolation and transparent WireGuard TLS SNI.
     build:
-      context: https://github.com/ArchiveBox/archivebox-proxy.git#4be20afea96a676996f092a812bc5f3859de75ca
+      context: https://github.com/ArchiveBox/archivebox-proxy.git#baff7e2c8d76836784302e8764a95a5ed20bde90
     init: true
     restart: unless-stopped
     # Both transports run in userspace; use the hub's storage owner for keys/cache.

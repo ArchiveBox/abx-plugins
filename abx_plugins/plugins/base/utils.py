@@ -2044,7 +2044,7 @@ def _article_html_buffer(
 
 
 def read_article_html(path: str) -> tuple[str, bool]:
-    # Match readability-extractor's data URL policy before UTF-8 decoding:
+    # Strip oversized inline payloads before UTF-8 decoding because
     # one non-BMP character otherwise widens hundreds of MB of inline payload
     # in Python while Node holds another copy. Keep the original capture intact.
     # The regex accepts a read-only mapping: scan captured payloads without

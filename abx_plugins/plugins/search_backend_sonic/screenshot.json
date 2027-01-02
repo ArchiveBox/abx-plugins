@@ -3,7 +3,7 @@
   "app_page": {
     "path": "/admin/core/snapshot/?q=news&search_mode=contents%3Asonic",
     "source": "search.py",
-    "wait_for_selector": "body:has(input[name='search_mode'][value='contents:sonic']):has(#result_list .field-title_str)"
+    "wait_for_selector": "body:has(input[name='search_mode'][value='contents:sonic']):has(#result_list .field-title_str a[href])"
   },
   "config": true
 }
