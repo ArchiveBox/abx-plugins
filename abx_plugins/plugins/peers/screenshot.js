@@ -79,6 +79,21 @@ async function selectWikipedia(page, url) {
 }
 
 exports['ArchiveBox peer configuration'] = page => connect(page, 'archivebox')
+exports['Request connection'] = async page => {
+  await connect(page, 'archivebox')
+  await page.type('#serverUrl', 'https://web.archivebox.io')
+  await page.click('#modal [data-action=next]')
+  await waitForCollection(page, '#sharing .shareWarning')
+  // Preview both scopes without sending a connection request to the peer.
+  await page.waitForSelector('#sharing .shareWarning', { hidden: true })
+  await page.click('#sharing [value=all]')
+  await page.waitForSelector('#sharing .shareWarning', { visible: true })
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).searchParams.get('count') === 'public'),
+    page.click('#sharing [value=public]'),
+  ])
+  await page.waitForSelector('#sharing .shareWarning', { hidden: true })
+}
 exports['BitTorrent peer configuration'] = page => connect(page, 'bittorrent')
 exports['Torznab configuration'] = async page => {
   await connect(page, 'bittorrent')

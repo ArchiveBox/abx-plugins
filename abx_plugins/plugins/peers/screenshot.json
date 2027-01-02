@@ -11,6 +11,11 @@
         "wait_for_selector": "#modal[open] #nativeFields:not([hidden]) #serverUrl"
       },
       {
+        "name": "Request connection",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] #sharing [value=public]:checked"
+      },
+      {
         "name": "Browsertrix peer configuration",
         "path": "/admin/peers/",
         "wait_for_selector": "#modal[open] #browsertrixResults:not([hidden]) #browsertrixCollection"

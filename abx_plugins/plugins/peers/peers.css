@@ -187,6 +187,7 @@
   .shareChoice:has(:checked), #sharing .shareChoice:has(:checked) { background: var(--tint); color: var(--accent) }
   .shareChoice:has(:checked) label { font-weight: 650 }
   #sharing .shareChoice:has([value=all]:checked) { --accent: #92460b; --tint: #fff5e7 }
+  .shareChoice:not(:has(:checked)) .shareWarning { display: none }
   .shareWarning { --icon: 15px; display: flex; gap: 6px; margin-top: 6px; color: #92460b; font: 450 12px/1.45 'Open Sans',sans-serif }
   .shareWarning strong { display: block }
   #scopeQuery { padding: 0 13px 13px 14px }
