@@ -457,8 +457,17 @@ class TestSharing:
             prior = save(admin_client, peer, **draft).json()["remote"]
             assert "www.nasa.gov" in prior["review"]
             consent = dict(share_action="confirmed", confirmation=prior["confirmation"])
-            assert save(admin_client, peer, **draft, **consent).status_code == 200
-            assert login.pk in selection(peer)
+            # A second capture by the reviewed Persona arrives before clicking
+            # Share anyway. It must not make this review stale.
+            added = Snapshot.objects.create(
+                crawl=login.crawl,
+                url="https://www.nasa.gov/missions/",
+                config={"PERMISSIONS": "public"},
+            )
+            added.tags.add(tag)
+            result = save(admin_client, peer, **draft, **consent)
+            assert result.status_code == 200 and "remote" not in result.json()
+            assert {login.pk, added.pk} <= selection(peer)
             # Same Persona, new login domain. Replaying the first approval must
             # leave this capture pending, while the first domain keeps working.
             second = Snapshot.objects.create(
@@ -473,8 +482,6 @@ class TestSharing:
             assert new["confirmation"] != prior["confirmation"]
             assert second.pk not in selection(peer) and login.pk in selection(peer)
             consent["confirmation"] = new["confirmation"]
-            assert save(admin_client, peer, **draft, **consent).status_code == 200
-            assert second.pk in selection(peer)
             # A different Persona on an already approved domain also needs
             # review, even if both Personas belong to the same administrator.
             persona = apps.get_model("personas.Persona").objects.create(
@@ -491,11 +498,12 @@ class TestSharing:
             )
             another.tags.add(tag)
             assert another.pk not in selection(peer)
-            assert (
-                "review"
-                in save(admin_client, peer, **draft, **consent).json()["remote"]
-            )
-            assert another.pk not in selection(peer)
+            refreshed = save(admin_client, peer, **draft, **consent).json()["remote"]
+            assert "NASA" in refreshed["review"]
+            assert {another.pk, second.pk}.isdisjoint(selection(peer))
+            consent["confirmation"] = refreshed["confirmation"]
+            assert save(admin_client, peer, **draft, **consent).status_code == 200
+            assert {another.pk, second.pk} <= selection(peer)
         admin_user.is_superuser = False
         admin_user.save(update_fields=["is_superuser"])
         assert not selection(peer)

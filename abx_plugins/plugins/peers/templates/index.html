@@ -57,6 +57,7 @@
 </aside></div>
 </main>
 <div hidden class="addresses" id="peerAddressTip" role="tooltip"></div>
+<template data-share-dialog>{% include "admin/share.html#review_dialog" %}</template>
 <template id="snapshotCount">{% include "admin/share.html#snapshot_count" with count=0 snapshots_url="" only %}</template>
 <template id="shareField">{% with search_field_assets_in_head=True %}{% search_field name="folder_query" field_id="share-query" plugin_search=True %}{% endwith %}</template>
 <template id="urlForm">

@@ -261,30 +261,14 @@ def review(request, peer, query, *, files, public=False):
             else urlsplit(peer.addresses[0]).netloc
         )
         destination = f"Share with {name}?"
-    scope, html = settings.ARCHIVEBOX_HOST.capture_share(
-        request, matches, destination, files=files
+    return settings.ARCHIVEBOX_HOST.confirm_share(
+        request,
+        matches,
+        destination,
+        files=files,
+        signer=peer.share_signer(request.user.pk, query, files),
+        previous=(peer.folder.rules or {}).get("approval") if peer.folder_id else None,
     )
-    approval = peer.share_signer(request.user.pk, query, files).sign_object(
-        scope, compress=True
-    )
-    previous = (peer.folder.rules or {}).get("approval") if peer.folder_id else None
-    if action == "anonymize" and not html:
-        raise ValueError("This selection has changed. Review it again.")
-    if html and (approval != previous or action == "anonymize"):
-        # A bare confirmed flag must never authorize a different destination,
-        # a newly matched login or a change to a less public visibility.
-        challenge = sha256(approval.encode()).hexdigest()
-        if action not in ("confirmed", "anonymize") or not secrets.compare_digest(
-            request.POST.get("confirmation", ""), challenge
-        ):
-            return "", {"review": html, "confirmation": challenge}
-        if action == "anonymize":
-            # Return before granting access. The replacement is a separate
-            # crawl and the original stays outside the approved selection.
-            return "", settings.ARCHIVEBOX_HOST.rearchive_as_anonymous(
-                request, matches, scope
-            )
-    return approval, None
 
 
 def change(request, data, peer):

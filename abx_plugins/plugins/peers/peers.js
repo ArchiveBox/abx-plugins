@@ -855,9 +855,9 @@
       let result = await api(params)
       while (result?.review) {
         if (!modal.open || !btn.isConnected) return
-        const choice = await window.reviewCaptureShare(result.review)
-        if (!choice) return
-        result = await api({ ...params, share_action: choice, confirmation: result.confirmation })
+        const decision = await window.reviewCaptureShare(result)
+        if (!decision) return
+        result = await api({ ...params, ...decision })
         if (result?.redirect) return location.assign(result.redirect)
       }
       modal.close()

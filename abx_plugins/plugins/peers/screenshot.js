@@ -128,6 +128,10 @@ exports['Kiwix sharing'] = async page => {
     await page.waitForSelector('.exchange .local .outgoing')
     const header = await page.$eval('.local .cardHead + .direction h3', el => el.innerText.trim())
     if (header !== 'Choose what to share with them') throw Error('Missing local sharing heading')
+    const remote = await page.$eval('.remote .cardHead + .direction h3', el => el.innerText.trim())
+    if (remote !== 'Shared with you') throw Error('Missing incoming sharing heading')
+    const panel = await page.$eval('template[data-share-dialog]', el => !!el.content.querySelector('dialog [data-share-review]'))
+    if (!panel) throw Error('Missing share review panel')
     const label = await page.$eval(files, el => el.closest('label').innerText)
     if (!label.includes('Share full web captures in addition to URL and tags') || !label.includes('logins')) {
       throw Error('The capture option must explain Persona login exposure')
