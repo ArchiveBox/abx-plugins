@@ -55,6 +55,6 @@
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     {% if local_url %}<path d="M20 12H4m7-7-7 7 7 7"/>{% else %}<path d="M6.5 19a5 5 0 0 1-.9-9.92A7 7 0 0 1 19 10.5 4.3 4.3 0 0 1 18 19Z"/>{% endif %}
   </svg>
-  {% if local_url %}Back to local results{% else %}Search other servers...{% endif %}
+  {% if local_url %}Back to local results{% elif search_stream_pending %}Search other servers instead{% else %}Search other servers...{% endif %}
 </a>
 {% endif %}

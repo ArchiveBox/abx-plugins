@@ -63,7 +63,7 @@
       {
         "name": "Internet Archive search",
         "path": "/admin/core/snapshot/",
-        "wait_for_selector": "tr[data-external-server='archive.org']:has(.external-tags):has(.external-stats) .field-title_str a[href*='https://archive.org/details/']"
+        "wait_for_selector": "#changelist-form:has(.changelist-footer a.peers-search[href*='q=linux']:not([href*='external='])) tr[data-external-server='archive.org']:has(.external-tags):has(.external-stats) .field-title_str a[href*='https://archive.org/details/']"
       },
       {
         "name": "Archive.today URL lookup",

@@ -16,7 +16,8 @@ def template_context(slot, context):
 
     peers = connected(request.archivebox_config)
 
-    if request.GET.get("external") == "peers":
+    pending = context.get("search_stream_pending")
+    if request.GET.get("external") == "peers" and not pending:
         # The same named slot is reused for every streamed fragment. Keep
         # the icon mapping for this request only, never in a result cache.
         if not hasattr(request, "_peer_adapters"):
@@ -37,7 +38,10 @@ def template_context(slot, context):
         }
     # Local folders and filters do not exist on other servers. Only forward
     # an explicit, portable query, including an empty library's first search.
-    if cl.snapshot_scope - {"q", "search_mode", "viewer"} or cl.snapshot_view_plugin:
+    # The loading template is for the next local search, even when the
+    # library was opened on another server's results.
+    scope = cl.snapshot_scope - {"external"} if pending else cl.snapshot_scope
+    if scope - {"q", "search_mode", "viewer"} or cl.snapshot_view_plugin:
         return {}
     url = reverse("peers-index")
     if peers.exists():
