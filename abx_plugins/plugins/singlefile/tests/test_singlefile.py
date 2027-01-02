@@ -149,7 +149,11 @@ def test_browser_http_errors_preserve_previous_outputs(
         result = subprocess.run(
             [str(get_hook_script(wget, "on_Snapshot__*_wget.*")), f"--url={url}"],
             cwd=snap_dir,
-            env={**env, "WGET_BINARY": str(binary.loaded_abspath)},
+            env={
+                **env,
+                "WGET_ENABLED": "true",
+                "WGET_BINARY": str(binary.loaded_abspath),
+            },
             capture_output=True,
             text=True,
             timeout=60,

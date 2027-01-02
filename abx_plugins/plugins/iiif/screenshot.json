@@ -1,4 +1,5 @@
 {
   "url": "https://iiif.wellcomecollection.org/presentation/b32181577",
+  "outputs": [{"name": "IIIF", "path": "manifest.json?preview=1&raw=1&previewer=iiif"}],
   "output_ready": {"selector": "figure img[data-state=ready]", "error_selector": "figure img[data-state=error]"}
 }

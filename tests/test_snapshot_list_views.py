@@ -26,7 +26,9 @@ def test_library_view_has_marketplace_and_screenshot_metadata(mode):
     ]
     config = load_plugin_config(plugin)
     assert not config.get("hidden")
-    assert config["x-auto-run"] is False
+    # Viewer-only plugins opt out. A plugin that also captures files must run
+    # its snapshot hook to populate the collection.
+    assert config.get("x-auto-run", True) is any(plugin.glob("on_Snapshot__*"))
     assert config["description"].strip()
     assert (plugin / "README.md").read_text().strip()
     assert (plugin / "templates/icon.html").read_text().startswith("<svg")

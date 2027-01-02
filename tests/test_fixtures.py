@@ -447,6 +447,8 @@ def real_competing_html_snapshot(
             test_url=singlefile_url,
             timeout=30,
             env_overrides={
+                # Chrome selects extensions at launch, before the capture hook runs.
+                "SINGLEFILE_ENABLED": "true",
                 "ABXPKG_CHROMEWEBSTORE_ROOT": str(
                     install_state["extensions_dir"].parent,
                 ),
@@ -458,7 +460,6 @@ def real_competing_html_snapshot(
             snapshot_dir = chrome_dir.parent
             output_dir = snapshot_dir / "singlefile"
             output_dir.mkdir()
-            env["SINGLEFILE_ENABLED"] = "true"
             result = subprocess.run(
                 [str(snapshot_hook), f"--url={singlefile_url}"],
                 cwd=output_dir,

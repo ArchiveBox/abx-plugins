@@ -8,12 +8,16 @@
   "required_binaries": [
     {
       "name": "webtorrent",
-      "binproviders": "pnpm",
+      "binproviders": "env,pnpm",
+      "min_version": "3.0.21",
       "postinstall_scripts": true,
       "overrides": {
+        "env": {"library_names": ["webtorrent"]},
         "pnpm": {
           "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/webtorrent",
-          "install_args": ["webtorrent@3.0.21"]
+          "install_args": ["webtorrent@3.0.21"],
+          "abspath": "{ABXPKG_LIB_DIR}/pnpm/packages/webtorrent/node_modules/webtorrent/index.js",
+          "version": "3.0.21"
         }
       }
     }
