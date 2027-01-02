@@ -33,7 +33,7 @@
       {
         "name": "Kiwix sharing",
         "path": "/admin/peers/",
-        "wait_for_selector": "#modal[open] .exchange:has(.local .shareCount):has(.remote .direction):has(#arrows .back)"
+        "wait_for_selector": "#modal[open] .exchange:has(.local [name=include_files]:checked):has(.remote .direction):has(#arrows .back)"
       },
       {
         "name": "Kiwix Wikipedia search",

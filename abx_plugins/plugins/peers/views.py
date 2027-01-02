@@ -97,8 +97,23 @@ def change(request, host, data, defaults, trackers):
             if public_only(peer.adapter) and choice["share"] == "all":
                 raise ValueError("Choose public snapshots.")
             query = archivebox.QUERIES.get(choice["share"], choice["query"])
+            files = args.get("include_files") == "true"
+            if files and not (query and public_only(peer.adapter)):
+                raise ValueError("Choose public snapshots to share archived files.")
+            if (
+                public_only(peer.adapter)
+                and peer.folder
+                and peer.folder.rules
+                == (
+                    {"query": query, "include_files": True}
+                    if files
+                    else {"query": query}
+                )
+            ):
+                # Saving an unchanged selection must not interrupt a live seed.
+                return
             with transaction.atomic():
-                peer.grant(query, request.user)
+                peer.grant(query, request.user, include_files=files)
         elif action in ("enable", "disable"):
             peer.status = "connected" if action == "enable" else "available"
             # Re-enabling search must never silently resume publishing.
@@ -108,9 +123,9 @@ def change(request, host, data, defaults, trackers):
             peer.delete()
         else:
             raise ValueError("Invalid peer action.")
-        if public_only(peer.adapter) and (
-            action in ("disable", "delete") or not peer.folder_id
-        ):
+        # Withdraw the previous edition immediately, including when the
+        # search narrows or the owner switches back to metadata only.
+        if public_only(peer.adapter) and action != "enable":
             unpublish(Path(host.request_config(request)["DATA_DIR"]) / "peers" / key)
         caches["progress"].delete("publish:" + key)
         return

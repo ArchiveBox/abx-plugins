@@ -223,3 +223,19 @@ def test_public_sharing_needs_an_enabled_tracker():
     )
     assert not public_only("linkwarden")
     assert not public_only("browsertrix")
+
+
+def test_archived_files_stay_inside_the_snapshot(tmp_path):
+    from pathlib import Path
+
+    from abx_plugins.plugins.peers.app.publish import archived_file
+
+    root = Path(__file__).resolve().parents[1]
+    page = root / "templates/index.html"
+    assert archived_file(root, "templates/index.html") == page
+    assert archived_file(root, str(page)) is None
+    assert archived_file(root, "templates/../templates/index.html") is None
+    assert archived_file(root, "config.json") is None
+    assert archived_file(root, "templates/missing.html") is None
+    (tmp_path / "templates").symlink_to(page.parent)
+    assert archived_file(tmp_path, "templates/index.html") is None

@@ -176,6 +176,7 @@ def listing(data, trackers, defaults, *, editable):
                 rows[key].update(publish=target, publicOnly=public_only(peer.adapter))
                 if editable and target and peer.folder_id:
                     rows[key].update(message(data, peer)["offer"])
+                    rows[key]["includeFiles"] = peer.include_files
                     result = cache.get("publish:" + key)
                     if result and result.get("digest"):
                         result["magnet"] = reverse(

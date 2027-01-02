@@ -293,17 +293,22 @@
     if (!result) return 'Waiting to share'
     if (result.failed) return `${result.sent || 0} shared · ${result.failed} failed`
     if (result.digest === '') return 'Connecting to tracker…'
-    return total(result.sent, true) + (result.pending ? ` · ${result.pending} awaiting WACZ` : '')
+    const files = result.files == null ? '' : ` · ${result.files} ${result.files === 1 ? 'file' : 'files'}`
+    return total(result.sent, true) + files + (result.pending ? ` · ${result.pending} awaiting WACZ` : '')
   }
   function externalCard(p) {
+    const includeFiles = modal.querySelector('[name=include_files]')?.checked ?? p.includeFiles
+    const content = includeFiles && p.publicOnly
+      ? p.adapter === 'kiwix' ? 'Build a searchable ZIM with public pages and tags.' : 'Seed a ZIP with archived files and a JSONL index on this tracker.'
+      : p.publish
     const link = p.delivery?.zim ? '<a href="?zim=' + p.key + '">Download ZIM</a>'
       : p.delivery?.magnet ? `<a href="${esc(p.delivery.magnet)}">Magnet link</a>` : ''
     return `<section class="serverCard remote"><div class="cardHead">${identity(p, esc(p.title))}</div>
       <div class="direction"><h3>${icon('inbox')} Shared with you</h3><p>${esc(p.access)}</p></div>
       <div class="direction"><h3>${icon('send')} Share automatically</h3>
-        <p>${esc(p.publish || (p.adapter === 'browsertrix' ? 'Use an organization URL and access token to upload WACZ recordings.' : 'Use a collection URL and access token to send bookmarks.'))}</p>
+        <p>${esc(content || (p.adapter === 'browsertrix' ? 'Use an organization URL and access token to upload WACZ recordings.' : 'Use a collection URL and access token to send bookmarks.'))}</p>
         ${p.publish ? '<p>Includes current matches and future changes.</p>' : ''}
-        ${p.delivery?.zim ? `<p>Monitor <code>peers/${p.key}/library.xml</code> with kiwix-serve.</p>` : ''}
+        ${p.delivery?.zim ? `<p>Monitor <code>peers/${p.key}/<wbr>library.xml</code> with kiwix-serve.</p>` : ''}
         ${p.share && p.share !== 'none' ? `<p class="delivery">${delivery(p)} ${link}</p>` : ''}
       </div></section>`
   }
@@ -332,6 +337,12 @@
         value="${value}" ${checked ? 'checked' : ''}><span>${p.publicOnly && value === 'specific' ? 'Specific public snapshots' : title}${warning}${filter}</span></label>${field}</div>`
       })
       .join('')
+    const files = local && p.publicOnly && p.publish
+      ? `<div class="shareChoice"><label><input type="checkbox" name="include_files" ${p.includeFiles ? 'checked' : ''}>
+          <span>Include archived files<small>${p.adapter === 'kiwix'
+            ? 'Read saved pages offline in Kiwix.'
+            : 'Share saved pages, screenshots, PDFs and recordings.'}</small></span></label></div>`
+      : ''
     const address =
       p.state === 'connected' && !p.adapter
         ? `<section class="addresses" aria-label="${esc(local ? info : p.id)}" aria-live="polite">${addresses(local ? initial : p)}</section>`
@@ -339,7 +350,7 @@
     const total = offer ? `<output class="shareCount" aria-live="polite">${count(offer.count)}</output>` : icon('clock')
     return `<section class="serverCard ${local ? 'local' : 'remote'}"><div class="cardHead">${identity(server, info)}${total}</div>
       ${local && p.publish === '' && editable ? '<div class="direction"><h3>Share with ' + esc(p.title.split(' · ')[0]) + '</h3><p><button data-action="connect">Connect by URL</button></p></div>' : ''}
-      <fieldset ${local ? 'id="sharing"' : 'disabled'} ${local && p.publish === '' ? 'disabled' : ''} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}</fieldset>${address}</section>`
+      <fieldset ${local ? 'id="sharing"' : 'disabled'} ${local && p.publish === '' ? 'disabled' : ''} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}${files}</fieldset>${address}</section>`
   }
   function request(p) {
     selected = p
@@ -378,9 +389,19 @@
       window.djangoSearchQueryInput(field)
       input.dispatchEvent(new Event('search:load'))
       let timer,
-        generation = 0
+        generation = 0,
+        includeFiles = !!p.includeFiles
       function update() {
-        const scope = $('sharing').querySelector(':checked').value
+        const scope = $('sharing').querySelector('[name=share]:checked').value
+        const files = modal.querySelector('[name=include_files]')
+        if (files) {
+          files.disabled = scope === 'none'
+          if (files.disabled) files.checked = false
+          if (includeFiles !== files.checked) {
+            includeFiles = files.checked
+            modal.querySelector('.remote').outerHTML = externalCard(selected)
+          }
+        }
         const q = scope === 'specific' ? input.value.trim() : ''
         const id = ++generation,
           output = modal.querySelector('.local output')
@@ -667,7 +688,8 @@
         modal.querySelector('.query').focus()
         return $('queryError').scrollIntoView({ block: 'nearest' })
       }
-      await api({ action, key: p.key, share, query, url: p.url || '' })
+      const includeFiles = !!modal.querySelector('[name=include_files]:checked')
+      await api({ action, key: p.key, share, query, url: p.url || '', include_files: includeFiles })
       modal.close()
       notify(
         {

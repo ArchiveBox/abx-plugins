@@ -63,7 +63,15 @@ class Peer(models.Model):
             folder.name = label
             folder.save()
 
-    def grant(self, query, owner):
+    @property
+    def include_files(self):
+        # File access belongs to this specific grant. Disabled connections
+        # lose the grant, and older searches authorize metadata only.
+        return bool(
+            self.folder and (self.folder.rules or {}).get("include_files") is True
+        )
+
+    def grant(self, query, owner, *, include_files=False):
         if query:
             options = dict(permissions="private", owner=owner)
             parents = Folder.objects.filter(parent=None)
@@ -77,6 +85,8 @@ class Peer(models.Model):
             if folder.owner_id != owner.pk or folder.permissions != "private":
                 raise ValueError("Choose a private folder you own.")
             folder.rules = {"query": query}
+            if include_files:
+                folder.rules["include_files"] = True
             self.folder = folder
             self.rename(self.name)
             if self.user_id:

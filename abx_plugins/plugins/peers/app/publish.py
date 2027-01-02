@@ -5,14 +5,17 @@ import logging
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
-from hashlib import file_digest, sha256
+from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from typing import Any
+from zipfile import ZipFile
 
 from django.conf import settings
 from django.core.cache import caches
 from django.db import close_old_connections, connections
-from django.db.models import Q
+from django.apps import apps
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from . import bittorrent, browsertrix, linkwarden
@@ -49,7 +52,7 @@ def public_only(adapter):
     return adapter not in ("browsertrix", "linkwarden")
 
 
-def metadata(snapshot):
+def metadata(snapshot) -> dict[str, Any]:
     # The full snapshot serializer includes local paths, persona and owner
     # information. Use only the fields explicitly offered on the card.
     return dict(
@@ -61,7 +64,7 @@ def metadata(snapshot):
     )
 
 
-def records(matches):
+def records(matches, *, include_files=False):
     # Tag renames and bulk edits can change membership without touching
     # Snapshot.modified_at. Reconcile the live selection in bounded pages.
     query = matches.exclude(status="deleting").filter(
@@ -72,7 +75,37 @@ def records(matches):
         .order_by("pk")
         .prefetch_related("tags")
     )
-    while batch := list(query[:256]):
+    if include_files:
+        # Fetch only primary outputs. In particular, per-request resource
+        # inventories can contain thousands of unrelated responses.
+        results = (
+            apps.get_model("core.ArchiveResult")
+            .objects.filter(
+                status="succeeded",
+                output_str__iregex=r"^[^/]+/[^/]+\.(html?|xhtml|png|jpe?g|webp|mhtml|pdf|wacz)$",
+            )
+            .only("snapshot_id", "plugin", "output_files", "output_str", "output_json")
+            .order_by("-end_ts", "pk")
+        )
+        query = (
+            query.select_related("crawl__created_by")
+            .only(
+                "url",
+                "title",
+                "bookmarked_at",
+                "status",
+                "fs_version",
+                "timestamp",
+                "created_at",
+                "downloaded_at",
+                "modified_at",
+                "crawl__created_by__username",
+            )
+            .prefetch_related(
+                Prefetch("archiveresult_set", queryset=results, to_attr="saved_results")
+            )
+        )
+    while batch := list(query[: 32 if include_files else 256]):
         for snapshot in batch:
             yield snapshot, metadata(snapshot)
         query = query.filter(pk__gt=batch[-1].pk)
@@ -145,8 +178,6 @@ def authorized(peer):
 def publish(peer, config, stop, seeds):
     query, matches = peer.selection()
     if not query:
-        if public_only(peer.adapter):
-            unpublish(Path(config["DATA_DIR"]) / "peers" / peer.pk.hex)
         return {}
     directory = Path(config["DATA_DIR"]) / "peers" / peer.pk.hex
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -176,63 +207,193 @@ def publish(peer, config, stop, seeds):
     return dict(sent=sent, failed=failed, pending=pending)
 
 
+def archived_file(root, name):
+    # A successful result may still point to a symlink or an unsafe ZIP
+    # member name. Only share named documents directly under their producer.
+    path = Path(name)
+    if (
+        path.is_absolute()
+        or len(path.parts) != 2
+        or path.as_posix() != name
+        or any(part.startswith(".") for part in path.parts)
+        or any(char in name for char in "\\:\x00")
+        or path.suffix.lower()
+        not in {
+            ".htm",
+            ".html",
+            ".xhtml",
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".webp",
+            ".mhtml",
+            ".pdf",
+            ".wacz",
+        }
+    ):
+        return None
+    path = root / path
+    return path if path.is_file() and path.resolve() == path else None
+
+
+def archived_files(snapshot, *, pages_only):
+    # Use the canonical HTML role to prefer the self-contained page. Other
+    # documents must be primary outputs, never a directory walk or a log.
+    if snapshot.status != "sealed":
+        return {}
+    root = snapshot.output_dir.resolve()
+    pages = []
+    files = {}
+    for result in snapshot.saved_results:
+        name = result.output_str
+        if (
+            not name.startswith(result.plugin + "/")
+            or result.output_file_path(name) != name
+        ):
+            continue
+        path = archived_file(root, name)
+        if not path:
+            continue
+        stat = path.stat()
+        if not stat.st_size:
+            continue
+        source = (str(path), stat.st_size, stat.st_mtime_ns)
+        if path.suffix.lower() in (".html", ".htm", ".xhtml"):
+            graph = result.output_json
+            if not isinstance(graph, dict) or not isinstance(graph.get("@graph"), list):
+                continue
+            for node in graph["@graph"]:
+                if (
+                    isinstance(node, dict)
+                    and node.get("name") == "html"
+                    and node.get("@type") == "MediaObject"
+                    and node.get("contentUrl") in (name, path.name)
+                    and type(node.get("position")) is int
+                ):
+                    pages.append((node["position"], name, source))
+        elif not pages_only:
+            files.setdefault(name, source)
+    if pages:
+        _, name, source = min(pages)
+        files[name] = source
+    return files
+
+
+def write_zip(manifest, target):
+    # Local paths and change timestamps are private build inputs. Only the
+    # snapshot-relative names and public metadata go into the torrent.
+    with ZipFile(target, "w") as archive, manifest.open() as records:
+        with archive.open("archivebox.jsonl", "w", force_zip64=True) as index:
+            for line in records:
+                record = json.loads(line)
+                record["files"] = list(record["files"])
+                index.write((json.dumps(record, ensure_ascii=False) + "\n").encode())
+        records.seek(0)
+        for line in records:
+            for name, (source, size, modified) in json.loads(line)["files"].items():
+                path = Path(source)
+                stat = path.stat()
+                if path.resolve() != path or (stat.st_size, stat.st_mtime_ns) != (
+                    size,
+                    modified,
+                ):
+                    raise ValueError("Archived file changed.")
+                archive.write(path, name)
+
+
 def publish_public(peer, matches, directory, config, seeds):
-    # Public distribution always intersects the search with public access.
-    # Atomically switch editions so a seeder never reads a partial catalog.
-    target = directory / "archivebox.jsonl"
+    # Rebuild on file changes even when the metadata hasn't changed. Never
+    # seed a mutable snapshot directory or an unfinished edition.
+    zim = peer.adapter == "kiwix"
+    include_files = peer.include_files
+    target = directory / (
+        "archivebox.zim"
+        if zim
+        else "archivebox.zip"
+        if include_files
+        else "archivebox.jsonl"
+    )
+    library = directory / "library.xml"
+    marker = directory / "archivebox.sha256"
     digest = sha256()
-    count = 0
+    selection = sha256()
+    count = total = 0
     with NamedTemporaryFile(dir=directory, delete_on_close=False) as output:
-        for _, record in records(matches):
+        for snapshot, record in records(matches, include_files=include_files):
+            if include_files:
+                selection.update(
+                    json.dumps([str(snapshot.pk), snapshot.status, record]).encode()
+                )
+                files = archived_files(snapshot, pages_only=zim)
+                record["files"] = {
+                    f"archive/{snapshot.pk}/{name}": source
+                    for name, source in files.items()
+                }
+                total += len(files)
             line = (json.dumps(record, ensure_ascii=False) + "\n").encode()
             output.write(line)
             digest.update(line)
             count += 1
         output.close()
-        temp = Path(output.name)
+        manifest = Path(output.name)
         if not authorized(peer):
             return {}
         if not count:
-            stop_seed(seeds, peer.pk)
-            unpublish(directory)
             return dict(sent=0)
-        if target.exists():
-            with target.open("rb") as stream:
-                changed = file_digest(stream, "sha256").digest() != digest.digest()
-        else:
-            changed = True
-        if changed:
+        result = dict(sent=count)
+        if include_files:
+            result["files"] = total
+        if (
+            not target.exists()
+            or (zim and not library.exists())
+            or not marker.exists()
+            or marker.read_text() != digest.hexdigest()
+        ):
             stop_seed(seeds, peer.pk)
-            temp.replace(target)
-        if peer.adapter == "kiwix":
-            zim = directory / "archivebox.zim"
-            library = directory / "library.xml"
-            if (
-                not library.exists()
-                or not zim.exists()
-                or zim.stat().st_mtime_ns < target.stat().st_mtime_ns
+            with (
+                NamedTemporaryFile(dir=directory, delete_on_close=False) as product,
+                NamedTemporaryFile(dir=directory, delete_on_close=False) as catalog,
             ):
-                with NamedTemporaryFile(
-                    dir=directory, delete_on_close=False
-                ) as catalog:
-                    catalog.close()
+                product.close()
+                catalog.close()
+                temp = Path(product.name)
+                if zim:
                     subprocess.run(
                         [
                             "uv",
                             "run",
                             "--script",
                             ROOT / "zim.py",
-                            target,
+                            manifest,
                             temp,
                             catalog.name,
                         ],
                         check=True,
                     )
-                    if not authorized(peer):
+                elif include_files:
+                    write_zip(manifest, temp)
+                else:
+                    temp = manifest
+                if include_files:
+                    # Packaging can take minutes. A user may have made a
+                    # snapshot private without changing the peer's grant.
+                    current = sha256()
+                    for snapshot, record in records(peer.selection()[1]):
+                        current.update(
+                            json.dumps(
+                                [str(snapshot.pk), snapshot.status, record]
+                            ).encode()
+                        )
+                    if current.digest() != selection.digest():
                         return {}
-                    temp.replace(zim)
+                if not authorized(peer):
+                    return {}
+                temp.replace(target)
+                if zim:
                     Path(catalog.name).replace(library)
-            return dict(sent=count, zim=True)
+                marker.write_text(digest.hexdigest())
+        if zim:
+            return dict(result, zim=True)
         if peer.pk not in seeds:
             seeds[peer.pk] = bittorrent.seed(peer, target, config)
         process = seeds[peer.pk]
@@ -242,7 +403,7 @@ def publish_public(peer, matches, directory, config, seeds):
         info = directory / "info_hash.txt"
         if not info.exists():
             return dict(sent=0, digest="")
-        return dict(sent=count, digest=info.read_text().strip())
+        return dict(result, digest=info.read_text().strip())
 
 
 def stop_seed(seeds, key):
@@ -252,13 +413,21 @@ def stop_seed(seeds, key):
 
 
 def unpublish(directory):
+    if not directory.is_dir():
+        return
     library = directory / "library.xml"
     if library.exists() and (directory / "archivebox.zim").exists():
         # A monitored Kiwix library needs an explicit empty feed to drop
         # an already-open book, even when the underlying file is removed.
         library.write_text('<feed xmlns="http://www.w3.org/2005/Atom"/>')
-    (directory / "archivebox.zim").unlink(missing_ok=True)
-    (directory / "archivebox.jsonl").unlink(missing_ok=True)
+    for name in (
+        "archivebox.zim",
+        "archivebox.jsonl",
+        "archivebox.zip",
+        "archivebox.sha256",
+        "info_hash.txt",
+    ):
+        (directory / name).unlink(missing_ok=True)
 
 
 def deliver(peer, config, stop, seeds):
@@ -291,6 +460,10 @@ def deliver(peer, config, stop, seeds):
         connections.close_all()
     if "digest" not in result:
         stop_seed(seeds, peer.pk)
+    if public_only(peer.adapter) and not (result.get("zim") or "digest" in result):
+        # A monitored library outlives the worker. Never keep serving an
+        # old book if the current public selection cannot be published.
+        unpublish(Path(config["DATA_DIR"]) / "peers" / peer.pk.hex)
     if result:
         caches["progress"].set("publish:" + peer.pk.hex, result, 120)
 
@@ -311,8 +484,10 @@ def run(stop):
                     active = {
                         p.pk: p
                         for p in Peer.objects.filter(
+                            # Deleting a share folder in the Library sets
+                            # the link to NULL. Withdraw its ZIM too.
+                            Q(folder__isnull=False) | Q(adapter="kiwix"),
                             status="connected",
-                            folder__isnull=False,
                             user__isnull=True,
                         ).select_related("folder", "folder__owner")
                         if capability(p, trackers)

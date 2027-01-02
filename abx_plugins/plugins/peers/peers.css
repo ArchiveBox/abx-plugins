@@ -180,7 +180,9 @@
   .serverCard:not(:has(.addresses)) .shareChoice:last-child { border-radius: 0 0 11px 11px }
   .shareChoice label { display: flex; align-items: start; gap: 11px; padding: 13px 15px; font: 530 13.5px/20px 'Open Sans',sans-serif;
     cursor: pointer; color: inherit; text-wrap: pretty }
-  .shareChoice input[type=radio] { appearance: auto; margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; padding: 0 }
+  .shareChoice small { display: block; margin-top: 3px; color: var(--muted); font: 400 12px/1.5 'Open Sans',sans-serif }
+  .shareChoice:has([type=checkbox]:disabled) label { color: var(--muted); cursor: default }
+  .shareChoice input:is([type=radio],[type=checkbox]) { appearance: auto; margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; padding: 0 }
   #sharing .shareChoice:hover { background: #f8fafc }
   .shareChoice:has(:checked), #sharing .shareChoice:has(:checked) { background: var(--tint); color: var(--accent) }
   .shareChoice:has(:checked) label { font-weight: 650 }
@@ -200,7 +202,7 @@
   .direction + .direction { border-top: var(--border) }
   .direction h3 { display: flex; align-items: center; gap: 8px; color: #36465a }
   .direction p { margin: 6px 0 0 26px }
-  .direction code { font-size: 11px; overflow-wrap: anywhere }
+  .direction code { color: var(--muted); font-size: 11px; overflow-wrap: anywhere }
   .delivery a { margin-left: 8px }
   .direction a { display: inline-block; color: var(--accent); font-weight: 600 }
   .direction .delivery { color: var(--green) }

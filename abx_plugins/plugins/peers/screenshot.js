@@ -104,6 +104,8 @@ exports['Kiwix sharing'] = async page => {
         page.click('[name=share][value=public]'),
       ])
     }
+    const files = '#sharing [name=include_files]'
+    if (!await page.$(files + ':checked')) await page.click(files)
     await page.waitForSelector('.exchange .remote .direction')
   } finally {
     if (!enabled) {
