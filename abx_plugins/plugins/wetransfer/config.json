@@ -1,7 +1,7 @@
 {
   "name": "wetransfer",
   "title": "WeTransfer",
-  "description": "Save files or delivery ZIPs from WeTransfer download links.",
+  "description": "Save shared files and ZIP downloads.",
   "urls": [
     "https://*.wetransfer.com/*",
     "https://*.we.tl/*"

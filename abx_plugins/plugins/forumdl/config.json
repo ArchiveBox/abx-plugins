@@ -1,7 +1,7 @@
 {
   "name": "forumdl",
   "title": "forum-dl",
-  "description": "Download forum threads and exports in JSONL, WARC, and mailbox-style archive formats.",
+  "description": "Save forum threads as JSONL, WARC or mailbox files.",
   "performance_impacts": {
     "error_rate": "3.3%"
   },

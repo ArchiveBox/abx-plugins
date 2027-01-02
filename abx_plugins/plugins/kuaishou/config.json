@@ -1,7 +1,7 @@
 {
   "name": "kuaishou",
   "title": "Kuaishou",
-  "description": "Save Kuaishou short videos and comment likes from archived pages as JSON-LD.",
+  "description": "Save short video details, comments and likes.",
   "urls": ["https://*.kuaishou.com/*"],
   "required_plugins": [
     "dom"

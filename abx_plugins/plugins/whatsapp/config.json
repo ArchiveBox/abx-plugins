@@ -1,7 +1,7 @@
 {
   "name": "whatsapp",
   "title": "WhatsApp",
-  "description": "Read archived WhatsApp channel updates with timestamps and reactions.",
+  "description": "Read saved channel updates with dates and reactions.",
   "urls": ["https://*.whatsapp.com/*"],
   "required_plugins": [
     "chrome"

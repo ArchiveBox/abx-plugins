@@ -1,7 +1,7 @@
 {
   "name": "claudecodeextract",
   "title": "Claude Code Extract",
-  "description": "Use Claude Code to generate clean Markdown from snapshot extractor outputs.",
+  "description": "Turn saved pages into clean Markdown.",
   "required_plugins": [
     "claudecode"
   ],

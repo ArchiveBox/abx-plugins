@@ -1,7 +1,7 @@
 {
   "name": "iclouddrive",
   "title": "iCloud Drive",
-  "description": "Save original files from public iCloud Drive shares.",
+  "description": "Download original files from public shares.",
   "urls": ["https://*.icloud.com/*"],
   "required_plugins": [
     "chrome"

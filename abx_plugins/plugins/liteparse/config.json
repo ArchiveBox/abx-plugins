@@ -1,7 +1,7 @@
 {
   "name": "liteparse",
   "title": "Liteparse OCR",
-  "description": "Extract text and metadata from PDFs and images using LiteParse, and native Office/CSV/RTF text using sharepoint-to-text. Performs spatial PDF parsing via PDFium and optional OCR via Tesseract.",
+  "description": "Extract text from scans, PDFs, images and Office files.",
   "performance_impacts": {
     "runtime": "7.7 s",
     "error_rate": "0%"

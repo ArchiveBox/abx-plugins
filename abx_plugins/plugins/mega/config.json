@@ -1,7 +1,7 @@
 {
   "name": "mega",
   "title": "MEGA",
-  "description": "Request MEGA file/folder downloads through Chrome.",
+  "description": "Download files and folders through Chrome.",
   "urls": ["https://*.mega.nz/*"],
   "required_plugins": [
     "chrome"

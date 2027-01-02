@@ -1,7 +1,7 @@
 {
   "name": "weibo",
   "title": "Weibo",
-  "description": "Save Weibo posts, articles and replies from archived pages as JSON-LD.",
+  "description": "Save posts, articles and replies.",
   "urls": [
     "https://*.weibo.com/*",
     "https://*.weibo.cn/*"

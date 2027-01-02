@@ -1,7 +1,7 @@
 {
   "name": "googledrive",
   "title": "Google Drive",
-  "description": "Save Google Drive shared folders with the built-in ZIP download using the existing Chrome session.",
+  "description": "Download shared folders as ZIP files.",
   "urls": ["https://*.drive.google.com/*"],
   "required_plugins": [
     "chrome"

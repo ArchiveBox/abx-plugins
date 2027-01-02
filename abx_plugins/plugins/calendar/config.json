@@ -1,7 +1,7 @@
 {
   "name": "calendar",
   "title": "Calendar",
-  "description": "Save calendar feeds and ICS invitations with an offline calendar and event viewer.",
+  "description": "Save calendar feeds and view ICS invitations offline.",
   "required_plugins": ["chrome"],
   "output_mimetypes": ["text/calendar", "application/json", "text/html"],
   "properties": {

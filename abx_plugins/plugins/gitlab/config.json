@@ -1,7 +1,7 @@
 {
   "name": "gitlab",
   "title": "GitLab",
-  "description": "Save GitLab issues, merge requests and their discussions.",
+  "description": "Save issues, merge requests and discussions.",
   "urls": [
     "https://*.gitlab.com/*",
     "https://*.gitlab.gnome.org/*",

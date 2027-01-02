@@ -1,7 +1,7 @@
 {
   "name": "telegram",
   "title": "Telegram",
-  "description": "Read public Telegram posts, link previews and comments from archived pages.",
+  "description": "Read saved public posts, link previews and comments.",
   "urls": [
     "https://*.t.me/*",
     "https://*.telegram.me/*",

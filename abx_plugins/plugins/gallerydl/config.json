@@ -1,7 +1,7 @@
 {
   "name": "gallerydl",
   "title": "gallery-dl",
-  "description": "Download image and media galleries along with metadata sidecars from supported sites.",
+  "description": "Download image galleries, media and metadata.",
   "performance_impacts": {
     "error_rate": "0%"
   },

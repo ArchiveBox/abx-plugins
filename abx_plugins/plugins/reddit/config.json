@@ -1,7 +1,7 @@
 {
   "name": "reddit",
   "title": "Reddit",
-  "description": "Save Reddit submissions, nested comments and scores from archived pages as JSON-LD.",
+  "description": "Save posts, nested comments and scores.",
   "urls": [
     "https://*.reddit.com/*",
     "https://*.redd.it/*"

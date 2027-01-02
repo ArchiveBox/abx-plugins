@@ -1,7 +1,7 @@
 {
   "name": "mediawiki",
   "title": "MediaWiki",
-  "description": "Save article text, wikitext, revision history, references and discussion pages.",
+  "description": "Save articles, wikitext, revisions and discussions.",
   "urls": [
     "https://*.wikipedia.org/*",
     "https://*.mediawiki.org/*",

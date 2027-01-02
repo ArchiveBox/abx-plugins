@@ -1,7 +1,7 @@
 {
   "name": "microsoft365",
   "title": "Microsoft 365",
-  "description": "Save SharePoint preview files and original Office web-viewer documents.",
+  "description": "Save Office documents and SharePoint previews.",
   "urls": [
     "https://*.sharepoint.com/*",
     "https://*.view.officeapps.live.com/*"

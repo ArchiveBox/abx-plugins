@@ -1,7 +1,7 @@
 {
   "name": "vk",
   "title": "VK",
-  "description": "Save VK wall posts, videos and discussions from archived pages as JSON-LD.",
+  "description": "Save wall posts, video details and discussions.",
   "urls": [
     "https://*.vk.com/*",
     "https://*.vk.ru/*"

@@ -1,7 +1,7 @@
 {
   "name": "nextcloud",
   "title": "Nextcloud / ownCloud",
-  "description": "Save original files and unpack public Nextcloud / ownCloud folders.",
+  "description": "Save files and unpack public folders.",
   "required_plugins": [
     "chrome"
   ],

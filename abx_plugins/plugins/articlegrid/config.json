@@ -1,7 +1,7 @@
 {
   "name": "articlegrid",
   "title": "Articles",
-  "description": "Read saved articles with author bylines, cover images and publication dates.",
+  "description": "Read saved articles with bylines, covers and dates.",
   "category": "utilities",
   "display_order": 1040,
   "previewers": {

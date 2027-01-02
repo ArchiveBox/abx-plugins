@@ -1,7 +1,7 @@
 {
   "name": "importer_sheets",
   "title": "Spreadsheet",
-  "description": "Read URL rows from a Google Sheet CSV export or another CSV URL. The sheet must allow CSV export with the selected access.",
+  "description": "Import URLs from Google Sheets and CSV files.",
   "category": "importers",
   "display_order": 20,
   "x-auto-run": false,

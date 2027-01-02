@@ -1,7 +1,7 @@
 {
   "name": "istilldontcareaboutcookies",
   "title": "I Still Don't Care About Cookies",
-  "description": "Install the I Still Don't Care About Cookies extension to dismiss cookie banners during archiving.",
+  "description": "Dismiss cookie banners automatically.",
   "performance_impacts": {
     "error_rate": "0%"
   },

@@ -1,7 +1,7 @@
 {
   "name": "facebook",
   "title": "Facebook",
-  "description": "Save Facebook group posts, permalinks and reactions from archived pages as JSON-LD.",
+  "description": "Save group posts, permalinks and reactions.",
   "urls": [
     "https://*.facebook.com/*",
     "https://*.fb.com/*"

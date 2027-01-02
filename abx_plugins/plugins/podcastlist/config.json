@@ -1,7 +1,7 @@
 {
   "name": "podcastlist",
   "title": "Podcasts",
-  "description": "Play saved podcast episodes and browse them by show.",
+  "description": "Browse shows and play saved episodes.",
   "category": "utilities",
   "display_order": 1060,
   "required_plugins": [

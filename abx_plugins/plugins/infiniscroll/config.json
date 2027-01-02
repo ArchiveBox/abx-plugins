@@ -1,7 +1,7 @@
 {
   "name": "infiniscroll",
   "title": "Infinite Scroll",
-  "description": "Expand infinite-scroll pages and load additional content before downstream capture plugins run.",
+  "description": "Load more content before saving a page.",
   "performance_impacts": {
     "runtime": "14 s",
     "error_rate": "13%"

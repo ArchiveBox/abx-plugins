@@ -1,7 +1,7 @@
 {
   "name": "git",
   "title": "Git",
-  "description": "Save Git repositories as a ZIP containing the checkout and .git.",
+  "description": "Save repositories with their Git history as ZIP files.",
   "concurrency": 2,
   "performance_impacts": {
     "output_size": "15 MB",

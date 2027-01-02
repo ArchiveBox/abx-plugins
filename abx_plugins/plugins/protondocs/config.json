@@ -1,7 +1,7 @@
 {
   "name": "protondocs",
   "title": "Proton Docs",
-  "description": "Save Proton Docs as Markdown, HTML and Word documents.",
+  "description": "Save documents as Markdown, HTML and Word files.",
   "urls": ["https://*.docs.proton.me/*"],
   "required_plugins": [
     "chrome"

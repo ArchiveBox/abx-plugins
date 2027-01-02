@@ -1,7 +1,7 @@
 {
   "name": "sourcemaps",
   "title": "Source Maps",
-  "description": "Save source maps for JavaScript loaded by the page.",
+  "description": "Save JavaScript source maps.",
   "required_plugins": ["responses"],
   "output_mimetypes": ["application/json"],
   "properties": {

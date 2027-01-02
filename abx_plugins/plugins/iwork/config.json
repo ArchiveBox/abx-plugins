@@ -1,7 +1,7 @@
 {
   "name": "iwork",
   "title": "iWork",
-  "description": "Save public Keynote, Pages and Numbers documents as PDF.",
+  "description": "Save Keynote, Pages and Numbers files as PDFs.",
   "urls": ["https://*.icloud.com/*"],
   "required_plugins": [
     "chrome"

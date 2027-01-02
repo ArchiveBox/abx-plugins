@@ -1,7 +1,7 @@
 {
   "name": "canva",
   "title": "Canva",
-  "description": "Save Canva PDF and editable Office exports; template captures create an account copy.",
+  "description": "Save designs as PDFs and editable Office files.\nTemplate captures create an account copy.",
   "urls": ["https://*.canva.com/*"],
   "required_plugins": [
     "chrome"

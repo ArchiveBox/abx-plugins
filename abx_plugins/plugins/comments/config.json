@@ -1,7 +1,7 @@
 {
   "name": "comments",
   "title": "Comments",
-  "description": "Save embedded Disqus, Utterances, giscus and WordPress comment threads.",
+  "description": "Save Disqus, Utterances, giscus and WordPress comments.",
   "required_plugins": [
     "chrome"
   ],

@@ -1,7 +1,7 @@
 {
   "name": "notion",
   "title": "Notion",
-  "description": "Save rendered public Notion pages as HTML.",
+  "description": "Save public pages as rendered HTML.",
   "urls": [
     "https://*.notion.so/*",
     "https://*.notion.site/*",

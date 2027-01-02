@@ -1,7 +1,7 @@
 {
   "name": "sentry",
   "title": "Sentry",
-  "description": "Opt-in errors, traces, logs, metrics and browser monitoring for your own Sentry project.",
+  "description": "Monitor errors, performance, logs and traces.",
   "category": "monitoring",
   "display_order": 100,
   "x-auto-run": false,

@@ -1,7 +1,7 @@
 {
   "name": "parse_social_urls",
   "title": "Social Media Links",
-  "description": "Discover social media links in saved HTML/text inputs and emit them as JSONL snapshot records.",
+  "description": "Find social media links in saved HTML and text.",
   "output_mimetypes": [
     "application/x-ndjson"
   ],

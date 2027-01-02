@@ -1,7 +1,7 @@
 {
   "name": "claudecode",
   "title": "Claude Code",
-  "description": "Run Claude Code AI agent on snapshots to extract, analyze, or transform archived content.",
+  "description": "Analyze and transform saved pages with Claude Code.",
   "required_binaries": [
     {
       "name": "{NODE_BINARY}",

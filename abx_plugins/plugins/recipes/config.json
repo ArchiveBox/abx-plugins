@@ -1,7 +1,7 @@
 {
   "name": "recipes",
   "title": "Recipes",
-  "description": "Extract ingredients, cooking times and instructions from saved pages with recipe-scrapers.",
+  "description": "Save ingredients, cooking times and instructions.",
   "hooks": {"recipes": {"run": "all"}},
   "output_mimetypes": [
     "application/ld+json",

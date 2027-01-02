@@ -1,7 +1,7 @@
 {
   "name": "excalidraw",
   "title": "Excalidraw",
-  "description": "Save editable Excalidraw scenes and SVG previews with embedded scene data.",
+  "description": "Save editable drawings and SVG previews.",
   "urls": ["https://*.excalidraw.com/*"],
   "required_plugins": [
     "chrome"

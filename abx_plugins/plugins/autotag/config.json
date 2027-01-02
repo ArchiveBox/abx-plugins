@@ -1,7 +1,7 @@
 {
   "name": "autotag",
   "title": "Automatic tags",
-  "description": "Generate tags from saved capture text using the configured OpenCode provider.",
+  "description": "Tag saved pages automatically with OpenCode.",
   "required_plugins": [
     "opencode",
     "opencode_providers"

@@ -1,7 +1,7 @@
 {
   "name": "parse_html_urls",
   "title": "Parse HTML URLs",
-  "description": "Parse HTML documents and emit discovered links as JSONL snapshot records.",
+  "description": "Find links in HTML documents.",
   "performance_impacts": {
     "runtime": "3.8 s",
     "output_size": "16 KB",

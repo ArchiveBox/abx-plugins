@@ -1,7 +1,7 @@
 {
   "name": "onedrive",
   "title": "OneDrive",
-  "description": "Save original files from public OneDrive Personal shares.",
+  "description": "Save original files from public personal shares.",
   "urls": [
     "https://*.1drv.ms/*",
     "https://*.onedrive.live.com/*"

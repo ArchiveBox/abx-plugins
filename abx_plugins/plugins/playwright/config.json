@@ -29,7 +29,7 @@
     "text/html"
   ],
   "x-auto-run": true,
-  "description": "Prepare the existing snapshot tab with playwright before capture.",
+  "description": "Automate browser actions before saving a page.",
   "properties": {
     "PLAYWRIGHT_ENABLED": {
       "type": "boolean",

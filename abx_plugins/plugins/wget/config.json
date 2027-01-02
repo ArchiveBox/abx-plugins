@@ -1,7 +1,7 @@
 {
   "name": "wget",
   "title": "Wget",
-  "description": "Archive pages and their requisites with wget, optionally writing WARC captures.",
+  "description": "Save web pages, linked assets and WARC files.",
   "concurrency": 12,
   "performance_impacts": {
     "output_size": "810 KB",

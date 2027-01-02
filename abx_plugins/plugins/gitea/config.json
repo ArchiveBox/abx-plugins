@@ -1,7 +1,7 @@
 {
   "name": "gitea",
   "title": "Gitea",
-  "description": "Save issues and pull request conversations from Gitea and Forgejo.",
+  "description": "Save issues and pull requests from Gitea and Forgejo.",
   "urls": [
     "https://*.gitea.com/*",
     "https://*.codeberg.org/*",

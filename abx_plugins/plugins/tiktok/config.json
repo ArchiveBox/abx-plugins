@@ -1,7 +1,7 @@
 {
   "name": "tiktok",
   "title": "TikTok",
-  "description": "Save TikTok videos, photo posts and replies from archived pages as JSON-LD.",
+  "description": "Save video details, photo posts and replies.",
   "urls": ["https://*.tiktok.com/*"],
   "required_plugins": [
     "dom"

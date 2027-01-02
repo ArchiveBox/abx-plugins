@@ -1,7 +1,7 @@
 {
   "name": "github",
   "title": "GitHub",
-  "description": "Save GitHub issues, pull requests, review threads, patches, discussions and releases.",
+  "description": "Save issues, pull requests, comments, and more...",
   "urls": ["https://*.github.com/*"],
   "output_mimetypes": [
     "application/ld+json",

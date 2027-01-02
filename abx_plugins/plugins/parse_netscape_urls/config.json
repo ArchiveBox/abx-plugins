@@ -1,7 +1,7 @@
 {
   "name": "parse_netscape_urls",
   "title": "Parse Netscape URLs",
-  "description": "Parse Netscape bookmark HTML exports and emit discovered URLs as JSONL snapshot records.",
+  "description": "Import bookmarks from browser HTML exports.",
   "performance_impacts": {
     "runtime": "2.2 s",
     "error_rate": "0%"

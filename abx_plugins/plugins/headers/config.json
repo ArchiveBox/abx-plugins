@@ -1,7 +1,7 @@
 {
   "name": "headers",
   "title": "Headers",
-  "description": "Capture HTTP headers for the main document response.",
+  "description": "Save HTTP response headers.",
   "performance_impacts": {
     "output_size": "2.9 KB",
     "error_rate": "0.7%"

@@ -1,7 +1,7 @@
 {
   "name": "mobilesize",
   "title": "Mobile Size",
-  "description": "Briefly resize the captured tab to phone width after desktop outputs, letting active response and WACZ recorders save responsive assets.",
+  "description": "Load mobile assets alongside desktop captures.",
   "required_plugins": [
     "chrome"
   ],

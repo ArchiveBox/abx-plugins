@@ -1,7 +1,7 @@
 {
   "name": "twitter",
   "title": "X (Twitter)",
-  "description": "Save X (Twitter) posts, reply chains and engagement from archived pages and optional saved responses as JSON-LD.",
+  "description": "Save posts, reply chains and engagement data.",
   "urls": [
     "https://*.x.com/*",
     "https://*.twitter.com/*"

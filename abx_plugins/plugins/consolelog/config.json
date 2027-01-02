@@ -1,7 +1,7 @@
 {
   "name": "consolelog",
   "title": "Console Log",
-  "description": "Capture browser console messages emitted while the page loads.",
+  "description": "Save browser console messages during page loads.",
   "performance_impacts": {
     "output_size": "8.6 KB",
     "error_rate": "0%"

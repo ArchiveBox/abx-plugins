@@ -1,7 +1,7 @@
 {
   "name": "shazam",
   "title": "Shazam",
-  "description": "Identify songs in saved audio and video and jump to each match.\nSends audio/metadata to 3rd party service to look up music.",
+  "description": "Identify songs in saved audio & video.\nSends audio/metadata to 3rd party service to look up music.",
   "category": "metadata",
   "display_order": 91,
   "required_binaries": [

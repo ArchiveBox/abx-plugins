@@ -1,7 +1,7 @@
 {
   "name": "bandwidth",
   "title": "Bandwidth",
-  "description": "Bandwidth",
+  "description": "Monitor bandwidth and limit requests per domain.",
   "category": "utilities",
   "x-auto-run": false,
   "properties": {

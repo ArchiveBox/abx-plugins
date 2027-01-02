@@ -1,7 +1,7 @@
 {
   "name": "whosampled",
   "title": "WhoSampled",
-  "description": "Find the original tracks a song samples and who recorded them.\nSends audio/metadata to 3rd party service to look up music.",
+  "description": "Find original samples and artists behind a song.\nSends audio/metadata to 3rd party service to look up music.",
   "category": "metadata",
   "display_order": 92,
   "required_plugins": ["chrome"],

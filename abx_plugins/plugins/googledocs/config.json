@@ -1,7 +1,7 @@
 {
   "name": "googledocs",
   "title": "Google Docs",
-  "description": "Export Google Docs, Sheets, Slides and Drawings using the existing Chrome session, without OAuth or API keys.",
+  "description": "Export documents, spreadsheets, slides and drawings.",
   "urls": [
     "https://*.docs.google.com/*",
     "https://*.drive.google.com/*"

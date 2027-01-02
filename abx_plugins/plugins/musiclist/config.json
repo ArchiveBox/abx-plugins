@@ -1,7 +1,7 @@
 {
   "name": "musiclist",
   "title": "Music",
-  "description": "Play archived tracks and browse albums with shared artwork.",
+  "description": "Play saved tracks and browse albums with cover art.",
   "category": "utilities",
   "display_order": 1050,
   "x-auto-run": false

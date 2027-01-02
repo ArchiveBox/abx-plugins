@@ -1,7 +1,7 @@
 {
   "name": "title",
   "title": "Title",
-  "description": "Capture the title from sharing metadata or the rendered page.",
+  "description": "Extract page titles from metadata or rendered HTML.",
   "performance_impacts": {
     "runtime": "1.7 s",
     "output_size": "50 B",

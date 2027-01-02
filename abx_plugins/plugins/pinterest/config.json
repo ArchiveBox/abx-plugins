@@ -1,7 +1,7 @@
 {
   "name": "pinterest",
   "title": "Pinterest",
-  "description": "View archived Pins with their images, creators, source links and comments.",
+  "description": "View saved Pins, images, creators and comments.",
   "urls": [
     "https://*.pinterest.com/*",
     "https://*.pinterest.ca/*",

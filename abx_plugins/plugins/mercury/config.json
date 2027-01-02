@@ -1,7 +1,7 @@
 {
   "name": "mercury",
   "title": "Mercury",
-  "description": "Extract article HTML, text, and metadata using the maintained Mercury parser.",
+  "description": "Extract article HTML, text and metadata.",
   "performance_impacts": {
     "runtime": "12 s",
     "output_size": "24 KB",

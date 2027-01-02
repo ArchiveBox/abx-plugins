@@ -1,7 +1,7 @@
 {
   "name": "accessibility",
   "title": "Accessibility",
-  "description": "Capture the browser accessibility tree for the archived page.",
+  "description": "Save the browser accessibility tree.",
   "performance_impacts": {
     "runtime": "2.2 s",
     "output_size": "120 KB",

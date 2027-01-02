@@ -1,7 +1,7 @@
 {
   "name": "screenshot",
   "title": "Screenshot",
-  "description": "Capture PNG screenshots of the rendered page.",
+  "description": "Save rendered web pages as PNG images.",
   "performance_impacts": {
     "runtime": "3.1 s",
     "output_size": "440 KB",

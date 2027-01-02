@@ -1,7 +1,7 @@
 {
   "name": "importers_browser",
   "title": "Browser importers",
-  "description": "Reusable browser discovery scripts learned and repaired by OpenCode with browser-harness and Stagehand.",
+  "description": "Discover links with reusable browser scripts.",
   "category": "importers",
   "display_order": 30,
   "x-auto-run": false,

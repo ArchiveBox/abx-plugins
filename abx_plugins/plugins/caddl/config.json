@@ -1,7 +1,7 @@
 {
   "name": "caddl",
   "title": "CAD/3D Downloader",
-  "description": "Download linked and embedded CAD, 3D, and geospatial assets without processing them.",
+  "description": "Save CAD files, 3D models and geospatial data.",
   "static_assets": {
     "file-preview": [
       "_static/model-viewer/viewer.js",

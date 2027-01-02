@@ -1,7 +1,7 @@
 {
   "name": "favicon",
   "title": "Favicon",
-  "description": "Fetch and save the site favicon or touch icon.",
+  "description": "Save website favicons and touch icons.",
   "performance_impacts": {
     "output_size": "2.8 KB",
     "error_rate": "0%"

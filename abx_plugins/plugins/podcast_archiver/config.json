@@ -1,7 +1,7 @@
 {
   "name": "podcast_archiver",
   "title": "Podcast Archiver",
-  "description": "Download podcast episodes and their metadata from RSS or Atom feeds, including paged feeds.",
+  "description": "Download episodes and metadata from RSS and Atom feeds.",
   "required_binaries": [
     {
       "name": "{PODCAST_ARCHIVER_BINARY}",

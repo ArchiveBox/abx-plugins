@@ -1,7 +1,7 @@
 {
   "name": "parse_jsonl_urls",
   "title": "Parse JSONL URLs",
-  "description": "Parse JSON, JSONL and CSV exports into Snapshot records with URLs, titles, tags and save dates.",
+  "description": "Import links, titles and tags from JSON, JSONL and CSV.",
   "performance_impacts": {
     "runtime": "2.6 s",
     "error_rate": "0%"

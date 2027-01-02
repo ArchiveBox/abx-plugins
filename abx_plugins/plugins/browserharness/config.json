@@ -1,7 +1,7 @@
 {
   "name": "browserharness",
   "title": "browser-harness",
-  "description": "Prepare the existing snapshot tab with browser-harness before capture.",
+  "description": "Automate browser actions before saving a page.",
   "required_plugins": [
     "chrome",
     "opencode_providers"

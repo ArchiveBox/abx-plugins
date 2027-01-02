@@ -1,7 +1,7 @@
 {
   "name": "chrome_mhtml",
   "title": "Chrome MHTML",
-  "description": "Save a browser-generated MHTML snapshot of the rendered page.",
+  "description": "Save rendered pages as MHTML files.",
   "performance_impacts": {
     "runtime": "2.5 s",
     "output_size": "960 KB",

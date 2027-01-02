@@ -1,7 +1,7 @@
 {
   "name": "seo",
   "title": "SEO",
-  "description": "Capture SEO-related metadata such as meta tags and Open Graph fields.",
+  "description": "Save meta tags, Open Graph data and JSON-LD.",
   "performance_impacts": {
     "runtime": "4.6 s",
     "output_size": "32 KB",

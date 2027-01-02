@@ -1,7 +1,7 @@
 {
   "name": "networkgraph",
   "title": "Graph",
-  "description": "Explore clusters of domains and follow incoming and outgoing links between archived pages.",
+  "description": "Explore links between archived pages and domains.",
   "category": "utilities",
   "inputs": ["parse_dom_outlinks/urls.jsonl", "*/urls.jsonl"],
   "snapshot_output_group": "metadata",

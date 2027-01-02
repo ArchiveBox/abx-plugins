@@ -1,7 +1,7 @@
 {
   "name": "amazon",
   "title": "Amazon",
-  "description": "Save product details, offers, ratings and customer reviews from Amazon pages.",
+  "description": "Save product details, prices, ratings and reviews.",
   "urls": [
     "https://*.amazon.com/*",
     "https://*.amazon.ca/*",

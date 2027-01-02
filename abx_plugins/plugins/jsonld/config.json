@@ -1,7 +1,7 @@
 {
   "name": "jsonld",
   "title": "JSON-LD",
-  "description": "Save structured data embedded in a page and preview JSON-LD from any capture.",
+  "description": "Save and preview structured data from web pages.",
   "category": "metadata",
   "display_order": 89,
   "required_plugins": ["chrome"],

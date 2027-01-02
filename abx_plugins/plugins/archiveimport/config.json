@@ -1,7 +1,7 @@
 {
   "name": "archiveimport",
   "title": "Archive Import",
-  "description": "Download Internet Archive items and available original WARC or WACZ exports from archive services.",
+  "description": "Download Internet Archive items and WARC or WACZ files.",
   "urls": [
     "https://*.archive.org/*",
     "http://*.archive.org/*",

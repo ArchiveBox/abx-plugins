@@ -1,7 +1,7 @@
 {
   "name": "readability",
   "title": "Readability",
-  "description": "Extract article HTML, text, and metadata using Mozilla Readability.",
+  "description": "Extract article text, HTML and metadata.",
   "performance_impacts": {
     "runtime": "6.4 s",
     "output_size": "34 KB",

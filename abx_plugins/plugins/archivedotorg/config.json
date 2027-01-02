@@ -1,7 +1,7 @@
 {
   "name": "archivedotorg",
   "title": "Archive.org",
-  "description": "Submit URLs to the Internet Archive Wayback Machine and save the resulting archive link.",
+  "description": "Submit pages to the Wayback Machine and save the links.",
   "performance_impacts": {
     "output_size": "87 B",
     "error_rate": "0%"

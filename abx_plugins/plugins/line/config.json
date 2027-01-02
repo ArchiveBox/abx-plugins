@@ -1,7 +1,7 @@
 {
   "name": "line",
   "title": "LINE",
-  "description": "Save LINE VOOM posts and LINE TODAY discussions from archived pages as JSON-LD.",
+  "description": "Save VOOM posts and LINE TODAY discussions.",
   "urls": [
     "https://*.linevoom.line.me/*",
     "https://*.timeline.line.me/*",

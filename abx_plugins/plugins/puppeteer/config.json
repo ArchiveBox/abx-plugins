@@ -11,7 +11,7 @@
     "text/html"
   ],
   "x-auto-run": true,
-  "description": "Prepare the existing snapshot tab with puppeteer before capture.",
+  "description": "Automate browser actions before saving a page.",
   "properties": {
     "PUPPETEER_ENABLED": {
       "type": "boolean",

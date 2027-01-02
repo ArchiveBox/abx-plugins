@@ -1,7 +1,7 @@
 {
   "name": "twocaptcha",
   "title": "2Captcha",
-  "description": "Install and configure the 2Captcha extension to solve CAPTCHAs during browser-based archiving.",
+  "description": "Solve CAPTCHAs during browser captures.",
   "required_plugins": [
     "chrome"
   ],

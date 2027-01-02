@@ -1,7 +1,7 @@
 {
   "name": "parse_dom_outlinks",
   "title": "Parse DOM Outlinks",
-  "description": "Extract crawlable links from the rendered DOM and emit them as JSONL records.",
+  "description": "Find links in rendered web pages.",
   "performance_impacts": {
     "runtime": "2.1 s",
     "output_size": "12 KB",

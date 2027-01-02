@@ -1,7 +1,7 @@
 {
   "name": "bluesky",
   "title": "Bluesky",
-  "description": "Save posts, nested replies, likes, reposts, quotes and attached images.",
+  "description": "Save posts, nested replies, likes, reposts and more...",
   "urls": ["https://*.bsky.app/*"],
   "output_mimetypes": [
     "application/ld+json",

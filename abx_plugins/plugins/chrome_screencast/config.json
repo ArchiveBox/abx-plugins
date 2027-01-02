@@ -1,7 +1,7 @@
 {
   "name": "chrome_screencast",
   "title": "Chrome Screencast",
-  "description": "Stream low-resolution Chrome screencast JPEG frames for the admin live progress UI.",
+  "description": "Watch live browser captures as they run.",
   "performance_impacts": {
     "error_rate": "0%"
   },

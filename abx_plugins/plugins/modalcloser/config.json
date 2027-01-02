@@ -1,7 +1,7 @@
 {
   "name": "modalcloser",
   "title": "Modal Closer",
-  "description": "Automatically dismiss dialogs, cookie banners, and framework modals while the page is being archived.",
+  "description": "Dismiss pop-ups, dialogs and cookie banners.",
   "performance_impacts": {
     "error_rate": "0%"
   },

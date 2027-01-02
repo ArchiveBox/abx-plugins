@@ -1,7 +1,7 @@
 {
   "name": "dns",
   "title": "DNS",
-  "description": "Record DNS activity observed while loading the page in Chrome.",
+  "description": "Record DNS lookups as pages load.",
   "performance_impacts": {
     "output_size": "750 B",
     "error_rate": "0%"

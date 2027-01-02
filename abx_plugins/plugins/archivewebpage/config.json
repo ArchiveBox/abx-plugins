@@ -1,7 +1,7 @@
 {
   "name": "archivewebpage",
   "title": "ArchiveWeb.page",
-  "description": "Record a high-fidelity WACZ web archive of the page using the Webrecorder ArchiveWeb.page Chrome extension.",
+  "description": "Record web pages as high-fidelity WACZ archives.",
   "performance_impacts": {
     "runtime": "9.6 s",
     "error_rate": "3.2%"

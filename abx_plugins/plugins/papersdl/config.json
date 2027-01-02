@@ -1,7 +1,7 @@
 {
   "name": "papersdl",
   "title": "papers-dl",
-  "description": "Download academic papers from paper URLs and DOI/arXiv citations linked or mentioned in articles.",
+  "description": "Download research papers from links, DOIs and arXiv IDs.",
   "performance_impacts": {
     "error_rate": "0%"
   },

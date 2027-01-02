@@ -1,7 +1,7 @@
 {
   "name": "linkedin",
   "title": "LinkedIn",
-  "description": "Save LinkedIn updates, articles and comment reactions from archived pages as JSON-LD.",
+  "description": "Save updates, articles, comments and reactions.",
   "urls": ["https://*.linkedin.com/*"],
   "required_plugins": [
     "dom"

@@ -1,7 +1,7 @@
 {
   "name": "importer_readwise",
   "title": "Readwise Reader",
-  "description": "Import saved Reader documents with their original URLs, titles, dates, and tags.",
+  "description": "Import saved articles with URLs, dates and tags.",
   "category": "importers",
   "display_order": 40,
   "x-auto-run": false,

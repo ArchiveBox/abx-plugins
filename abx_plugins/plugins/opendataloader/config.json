@@ -1,7 +1,7 @@
 {
   "name": "opendataloader",
   "title": "OpenDataLoader",
-  "description": "Extract structured text, tables, and metadata from PDFs using opendataloader-pdf. Supports OCR for scanned PDFs via hybrid backend.",
+  "description": "Extract PDF text, tables and metadata with OCR.",
   "performance_impacts": {
     "runtime": "2.5 s",
     "error_rate": "0%"

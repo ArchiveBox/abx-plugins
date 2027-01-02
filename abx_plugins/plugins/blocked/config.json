@@ -1,7 +1,7 @@
 {
   "name": "blocked",
   "title": "Blocked",
-  "description": "Flag captures that saved an error, security check or sign-in page.",
+  "description": "Detect error pages, security checks and sign-in screens.",
   "category": "metadata",
   "display_order": 84,
   "hooks": {"blocked": {"run": "all"}},

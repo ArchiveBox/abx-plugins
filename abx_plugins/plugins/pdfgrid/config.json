@@ -1,7 +1,7 @@
 {
   "name": "pdfgrid",
   "title": "PDFs",
-  "description": "Browse saved PDFs by title, author and DOI with first-page previews.",
+  "description": "Browse PDFs by title, author, DOI and cover.",
   "category": "utilities",
   "display_order": 1070,
   "required_plugins": [

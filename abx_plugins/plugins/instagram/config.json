@@ -1,7 +1,7 @@
 {
   "name": "instagram",
   "title": "Instagram",
-  "description": "Save Instagram posts, reels and comment likes from archived pages as JSON-LD.",
+  "description": "Save posts, reels, comments and likes.",
   "urls": ["https://*.instagram.com/*"],
   "required_plugins": [
     "dom"

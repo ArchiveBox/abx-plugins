@@ -1,7 +1,7 @@
 {
   "name": "huggingface",
   "title": "Hugging Face",
-  "description": "Save model, dataset and Space cards, licenses, revision IDs and repository file inventories.",
+  "description": "Save model cards, dataset details and repository metadata.",
   "urls": ["https://*.huggingface.co/*"],
   "output_mimetypes": [
     "application/ld+json",

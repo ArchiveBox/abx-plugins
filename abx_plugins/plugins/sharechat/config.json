@@ -1,7 +1,7 @@
 {
   "name": "sharechat",
   "title": "ShareChat",
-  "description": "Save ShareChat photo posts, videos and comments from archived pages as JSON-LD.",
+  "description": "Save photos, videos and comments.",
   "urls": ["https://*.sharechat.com/*"],
   "required_plugins": [
     "dom"

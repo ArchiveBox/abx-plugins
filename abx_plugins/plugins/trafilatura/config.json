@@ -1,7 +1,7 @@
 {
   "name": "trafilatura",
   "title": "Trafilatura",
-  "description": "Extract article content from archived HTML into text, markdown, HTML, CSV, JSON, and XML formats.",
+  "description": "Extract articles as text, Markdown, HTML, JSON and more...",
   "performance_impacts": {
     "runtime": "4.6 s",
     "output_size": "19 KB",

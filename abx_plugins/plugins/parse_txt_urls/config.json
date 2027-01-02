@@ -1,7 +1,7 @@
 {
   "name": "parse_txt_urls",
   "title": "Parse Text URLs",
-  "description": "Discover URLs in saved text, CSV, Markdown and Office documents from any plugin, including embedded hyperlinks, and emit JSONL snapshot records.",
+  "description": "Find links in text, Markdown, CSV and Office files.",
   "performance_impacts": {
     "runtime": "2.8 s",
     "output_size": "6.9 KB",

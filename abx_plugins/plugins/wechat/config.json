@@ -1,7 +1,7 @@
 {
   "name": "wechat",
   "title": "WeChat",
-  "description": "Save WeChat public account articles and comments from archived pages as JSON-LD.",
+  "description": "Save public account articles and comments.",
   "urls": ["https://*.mp.weixin.qq.com/*"],
   "required_plugins": [
     "dom"

@@ -1,7 +1,7 @@
 {
   "name": "opentimestamps",
   "title": "OpenTimestamps",
-  "description": "Timestamp the completed archive manifest, including any saved TLS certificates and TLSNotary proofs, using OpenTimestamps and Bitcoin.",
+  "description": "Timestamp archive manifests with Bitcoin.",
   "performance_impacts": {
     "runtime": "7 s",
     "output_size": "2.8 KB",

@@ -1,7 +1,7 @@
 {
   "name": "email",
   "title": "Email",
-  "description": "Read saved email messages, .eml exports and expanded Gmail conversations.",
+  "description": "Read saved EML files and Gmail conversations.",
   "hooks": {"email": {"run": "all"}},
   "output_mimetypes": [
     "application/json"

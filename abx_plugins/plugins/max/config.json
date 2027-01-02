@@ -1,7 +1,7 @@
 {
   "name": "max",
   "title": "MAX",
-  "description": "Save MAX public channel messages and responses from archived pages as JSON-LD.",
+  "description": "Save public channel messages and replies.",
   "urls": ["https://*.max.ru/*"],
   "required_plugins": [
     "dom"

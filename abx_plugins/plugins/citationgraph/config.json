@@ -1,7 +1,7 @@
 {
   "name": "citationgraph",
   "title": "Citation Graph",
-  "description": "Find author profiles and citations with OpenAlex, Crossref and OpenCitations.",
+  "description": "Find authors and citations with OpenAlex and Crossref.",
   "previewers": {
     "citations": ["ScholarlyArticle.jsonld"]
   },

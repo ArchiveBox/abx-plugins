@@ -1,7 +1,7 @@
 {
   "name": "parse_rss_urls",
   "title": "Parse RSS URLs",
-  "description": "Parse RSS and Atom feeds and emit discovered entry URLs as JSONL snapshot records.",
+  "description": "Extract article links from RSS and Atom feeds.",
   "performance_impacts": {
     "runtime": "2.6 s",
     "error_rate": "0%"

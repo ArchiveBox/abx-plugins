@@ -1,7 +1,7 @@
 {
   "name": "snapchat",
   "title": "Snapchat",
-  "description": "Save Snapchat Spotlight posts, stories and engagement from archived pages as JSON-LD.",
+  "description": "Save Spotlight posts, stories and engagement data.",
   "urls": ["https://*.snapchat.com/*"],
   "required_plugins": [
     "dom"

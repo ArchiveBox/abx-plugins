@@ -1,7 +1,7 @@
 {
   "name": "xiaohongshu",
   "title": "Xiaohongshu",
-  "description": "Save Xiaohongshu notes, photos and comment threads from archived pages as JSON-LD.",
+  "description": "Save notes, photos and comment threads.",
   "urls": [
     "https://*.xiaohongshu.com/*",
     "https://*.rednote.com/*"

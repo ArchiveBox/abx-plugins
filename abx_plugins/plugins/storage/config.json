@@ -1,7 +1,7 @@
 {
   "name": "storage",
   "title": "Storage",
-  "description": "Explore collection disk usage with dfdu's scanner, file browser, and treemap.",
+  "description": "Explore disk usage with a file browser and treemap.",
   "category": "utilities",
   "display_order": 1020,
   "x-auto-run": false,

@@ -1,7 +1,7 @@
 {
   "name": "stackexchange",
   "title": "Stack Exchange",
-  "description": "Save questions, accepted answers, comments, scores, code and edit history.",
+  "description": "Save questions, answers, comments and edit history.",
   "urls": [
     "https://*.stackoverflow.com/*",
     "https://*.stackexchange.com/*",

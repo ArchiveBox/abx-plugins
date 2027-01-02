@@ -1,7 +1,7 @@
 {
   "name": "ytdlp",
   "title": "yt-dlp",
-  "description": "Download video and audio media with metadata, subtitles, thumbnails, and description sidecars.",
+  "description": "Save YouTube videos, music, audio, subtitles, and more...",
   "concurrency": 3,
   "performance_impacts": {
     "error_rate": "3.3%"

@@ -1,7 +1,7 @@
 {
   "name": "pdf",
   "title": "PDF",
-  "description": "Render the current page to PDF using the shared Chrome session.",
+  "description": "Save web pages as PDFs with Chrome.",
   "performance_impacts": {
     "runtime": "2.8 s",
     "output_size": "730 KB",

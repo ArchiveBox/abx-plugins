@@ -1,7 +1,7 @@
 {
   "name": "mastodon",
   "title": "Mastodon",
-  "description": "Save Mastodon posts, earlier messages, replies, favourites and boosts.",
+  "description": "Save posts, replies, favourites and boosts.",
   "urls": [
     "https://*.mastodon.social/*",
     "https://*.mastodon.online/*",

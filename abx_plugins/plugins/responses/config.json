@@ -1,7 +1,7 @@
 {
   "name": "responses",
   "title": "Responses",
-  "description": "Capture HTTP response metadata for requests made during page load.",
+  "description": "Save HTTP response metadata for page requests.",
   "performance_impacts": {
     "output_size": "2.5 MB",
     "error_rate": "0%"

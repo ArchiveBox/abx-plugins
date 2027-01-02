@@ -1,7 +1,7 @@
 {
   "name": "autosummary",
   "title": "Automatic summaries",
-  "description": "Generate a summary from saved capture text using the configured OpenCode provider.",
+  "description": "Summarize saved pages with OpenCode.",
   "required_plugins": [
     "opencode",
     "opencode_providers"

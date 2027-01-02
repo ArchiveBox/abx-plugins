@@ -1,7 +1,7 @@
 {
   "name": "imdb",
   "title": "IMDb",
-  "description": "View movie and series ratings, credits and episodes from IMDb, Rotten Tomatoes, TheTVDB and Episode Calendar.",
+  "description": "Browse movie ratings, credits and TV episodes.",
   "urls": [
     "https://*.imdb.com/*",
     "https://*.rottentomatoes.com/*",

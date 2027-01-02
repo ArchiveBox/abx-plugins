@@ -1,7 +1,7 @@
 {
   "name": "redirects",
   "title": "Redirects",
-  "description": "Capture the redirect chain encountered while loading the page.",
+  "description": "Record every redirect as a page loads.",
   "performance_impacts": {
     "output_size": "410 B",
     "error_rate": "0%"

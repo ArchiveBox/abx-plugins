@@ -1,7 +1,7 @@
 {
   "name": "importer_search",
   "title": "Web Search",
-  "description": "Periodically discover result URLs and add newly seen documents through native importers.",
+  "description": "Find and import new search results automatically.",
   "category": "importers",
   "display_order": 35,
   "x-auto-run": false,

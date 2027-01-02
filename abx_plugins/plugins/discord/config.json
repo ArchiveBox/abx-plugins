@@ -1,7 +1,7 @@
 {
   "name": "discord",
   "title": "Discord",
-  "description": "Save Discord message permalinks and community discussion threads from archived pages as JSON-LD.",
+  "description": "Save messages and community discussion threads.",
   "urls": [
     "https://*.discord.com/*",
     "https://*.discordapp.com/*",

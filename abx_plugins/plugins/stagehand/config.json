@@ -1,7 +1,7 @@
 {
   "name": "stagehand",
   "title": "Stagehand",
-  "description": "Prepare the existing snapshot tab with stagehand before capture.",
+  "description": "Automate browser actions before saving a page.",
   "required_plugins": [
     "chrome",
     "opencode_providers",

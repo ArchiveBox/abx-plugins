@@ -1,7 +1,7 @@
 {
   "name": "htmltotext",
   "title": "HTML to Text",
-  "description": "Convert archived HTML from other extractors into plain text for indexing and analysis.",
+  "description": "Convert saved HTML to plain text for search.",
   "performance_impacts": {
     "runtime": "1.5 s",
     "output_size": "11 KB",
