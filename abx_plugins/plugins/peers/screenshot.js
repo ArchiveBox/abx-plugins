@@ -125,7 +125,13 @@ exports['Kiwix sharing'] = async page => {
     const files = '#sharing [name=include_files]'
     if (!await page.$(files + ':checked')) await page.click(files)
     await page.waitForSelector('.exchange .remote #editUrl')
-    await page.waitForSelector('.exchange .local .direction')
+    await page.waitForSelector('.exchange .local .outgoing')
+    const header = await page.$eval('.local .cardHead + .direction h3', el => el.innerText.trim())
+    if (header !== 'Choose what to share with them') throw Error('Missing local sharing heading')
+    const label = await page.$eval(files, el => el.closest('label').innerText)
+    if (!label.includes('Share full web captures in addition to URL and tags') || !label.includes('logins')) {
+      throw Error('The capture option must explain Persona login exposure')
+    }
     // A long collection name or a changing delivery count can resize either card.
     const aligned = await page.evaluate(() => {
       if (!document.querySelector('.local #sharing + .direction:last-child')) return false
@@ -135,7 +141,7 @@ exports['Kiwix sharing'] = async page => {
         return box.top + box.height / 2
       }
       return Math.abs(center('.fromPeer') - center('.remote .direction h3')) < 1 &&
-        Math.abs(center('.fromUs') - center('.local .direction h3')) < 1
+        Math.abs(center('.fromUs') - center('.local .outgoing h3')) < 1
     })
     if (!aligned) throw Error('Sharing arrows must align with their sources')
     if (await page.$('.remote .delivery')) throw Error('Outgoing counts belong on your server')

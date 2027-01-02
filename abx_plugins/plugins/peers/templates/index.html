@@ -11,7 +11,7 @@
 {% endblock %}
 {% block content_title %}{% endblock %}
 {% block content %}
-<div id="peers" data-edit="{{ user.is_superuser|yesno:'true,false' }}">
+<div id="peers" data-library="{% url 'admin:core_snapshot_changelist' %}" data-edit="{{ user.is_superuser|yesno:'true,false' }}">
 {% csrf_token %}
 <main id="overview">
 <div class="heading"><div><h1 class="flex">Peers <span class="beta">BETA</span></h1><p>Connect to other archive servers and choose which snapshots to share.</p></div>
@@ -57,6 +57,7 @@
 </aside></div>
 </main>
 <div hidden class="addresses" id="peerAddressTip" role="tooltip"></div>
+<template id="snapshotCount">{% include "admin/share.html#snapshot_count" with count=0 snapshots_url="" only %}</template>
 <template id="shareField">{% with search_field_assets_in_head=True %}{% search_field name="folder_query" field_id="share-query" plugin_search=True %}{% endwith %}</template>
 <template id="urlForm">
   <div id="peerType" role="tablist" aria-label="Peer type">

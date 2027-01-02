@@ -1,11 +1,13 @@
 """Durable requests and connections. Discovery never inserts rows."""
 
+import json
 from uuid import UUID
 
 from django.apps import apps
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models, transaction
+from django.core.signing import BadSignature, Signer
 from django.db.models import CASCADE, SET_NULL, OneToOneField
 from signal_webhooks.fields import TokenField
 
@@ -97,11 +99,40 @@ class Peer(models.Model):
             and self.folder.rules.get("sync_tags") is True,
         )
 
+    def share_signer(self, owner, query, files):
+        # Folder searches can be edited outside the connection dialog. Only
+        # consent for this exact recipient, selection and payload is valid.
+        # A native peer keeps its identity when its network address changes.
+        account = (
+            None
+            if self.adapter == "archivebox"
+            else [self.addresses, self.catalog_url, self.api_key]
+        )
+        return Signer(
+            salt=json.dumps(
+                ["peers", self.adapter, self.pk.hex, str(owner), files, query, account]
+            )
+        )
+
+    def approved(self, matches):
+        files = self.adapter in ("archivebox", "browsertrix") or self.include_files
+        if not self.folder:
+            return matches.none()
+        rules = self.folder.rules
+        signer = self.share_signer(self.folder.owner_id, rules["query"], files)
+        try:
+            scope = signer.unsign_object(rules.get("approval") or "")
+        except BadSignature:
+            # Even public metadata must stay within the approved search.
+            return matches.none()
+        return settings.ARCHIVEBOX_HOST.approved_captures(matches, scope, files=files)
+
     def grant(
         self,
         query,
         owner,
         *,
+        approval,
         include_files=False,
         import_after=None,
         import_wacz=False,
@@ -133,6 +164,8 @@ class Peer(models.Model):
                 rules["import_wacz"] = True
             if sync_tags:
                 rules["sync_tags"] = True
+            if approval:
+                rules["approval"] = approval
             if include_files:
                 rules["include_files"] = True
             folder.rules = rules
@@ -144,7 +177,10 @@ class Peer(models.Model):
             self.folder = None
         elif folder := self.folder:
             folder.shared_with.remove(self.user)
-            # Keep the private saved search for reuse if sharing resumes.
+            # The saved search can be reused, but revoking access must also
+            # withdraw consent if the same search is later selected again.
+            if folder.rules and folder.rules.pop("approval", None):
+                folder.save(update_fields=["rules"])
         if self.adapter == "archivebox":
             self.save()
         else:
@@ -179,9 +215,19 @@ class Peer(models.Model):
                         )
                     if public_only(self.adapter):
                         matches = matches.filter(permissions="public")
-                    return folder.rules["query"], matches
-            elif folder.shared_with.filter(pk=self.user_id).exists():
-                return folder.rules["query"], Snapshot.objects.in_folder(folder.pk)
+                    return folder.rules["query"], self.approved(matches)
+            elif (
+                self.status == "connected"
+                and not folder.editors.exists()
+                and folder.owner
+                and folder.owner.is_active
+                and folder.owner.is_superuser
+                and folder.permissions == "private"
+                and folder.shared_with.filter(pk=self.user_id).exists()
+            ):
+                return folder.rules["query"], self.approved(
+                    Snapshot.objects.in_folder(folder.pk)
+                )
         return "", Snapshot.objects.none()
 
     @transaction.atomic

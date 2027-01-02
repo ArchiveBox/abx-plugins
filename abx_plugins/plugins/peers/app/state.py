@@ -210,7 +210,7 @@ def listing(data, trackers, defaults, *, editable):
                             syncTags=peer.sync_tags,
                         )
                 if editable and target and peer.folder_id:
-                    rows[key].update(message(data, peer)["offer"])
+                    rows[key].update(message(data, peer, editable=editable)["offer"])
                     rows[key]["includeFiles"] = peer.include_files
                     result = cache.get("publish:" + key)
                     if result and result.get("digest"):
@@ -230,7 +230,7 @@ def listing(data, trackers, defaults, *, editable):
             remote=cache.get("offer:" + key),
         )
         if peer.status != "incoming":
-            row.update(message(data, peer)["offer"])
+            row.update(message(data, peer, editable=editable)["offer"])
         if peer.status == "connected":
             # Only an explicit measurement can establish that every route failed.
             times = cache.get("latency:" + key)

@@ -151,6 +151,9 @@ def test_archive_today_history():
     rows = list(capture_history(dates))
     assert rows[0]["stats"] == "3 of 3"
     assert rows[0]["tags"] == ["Latest", "202 days later"]
+    assert isinstance(rows[0]["preview"], dict) and isinstance(
+        rows[-1]["preview"], dict
+    )
     assert rows[0]["preview"]["position"] == 94
     assert rows[-1]["preview"]["position"] == 6
     assert rows[-1]["tags"] == ["First capture"]
@@ -169,9 +172,11 @@ def test_archive_subjects():
         tags=["software", "Linux", "linux", None, "conky"],
         size=2861603,
     )
+    assert isinstance(row["metadata"], dict)
     assert row["metadata"]["tags"] == ["software", "Linux", "conky"]
     assert row["metadata"]["output_size"] == 2861603
-    assert not public_result(url, "", url, size=-1)["metadata"]["output_size"]
+    missing = public_result(url, "", url, size=-1)["metadata"]
+    assert isinstance(missing, dict) and not missing["output_size"]
 
 
 def test_kiwix_word_count():
@@ -241,3 +246,31 @@ def test_archived_files_stay_inside_the_snapshot(tmp_path):
     assert archived_file(root, "templates/missing.html") is None
     (tmp_path / "templates").symlink_to(page.parent)
     assert archived_file(tmp_path, "templates/index.html") is None
+
+
+@pytest.mark.parametrize(
+    "adapter,payload",
+    [
+        ("archiveorg", ""),
+        ("archivetoday", ""),
+        ("arquivo", ""),
+        ("ghostarchive", ""),
+        ("linkwarden", "tags"),
+        ("karakeep", "tags"),
+        ("raindrop", "tags"),
+        ("instapaper", "tags"),
+        ("browsertrix", "WACZ"),
+        ("kiwix", "ZIM"),
+        ("bittorrent", "JSONL"),
+        ("webtorrent", "JSONL"),
+    ],
+)
+def test_publishing_requires_authorization(adapter, payload):
+    from abx_plugins.plugins.peers.app.publish import destination, public_only
+
+    trackers = ("webtorrent",)
+    authenticated = destination(adapter, authenticated=True, trackers=trackers)
+    anonymous = destination(adapter, authenticated=False, trackers=trackers)
+    assert bool(authenticated) == bool(payload)
+    assert payload in authenticated
+    assert anonymous == (authenticated if public_only(adapter) else "")

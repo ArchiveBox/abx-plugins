@@ -174,6 +174,8 @@
   .cardHead .avatar { --icon: 21px }
   .cardHead .name { font-size: 15px; line-height: 1.35 }
   .cardHead .sub { line-height: 1.3 }
+  a.share-snapshots { margin: 0; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px }
+  a.share-snapshots:hover { color: var(--accent) }
   .shareCount { flex: none; background: #e0f4ef; color: #106c5c; font-size: 12px; font-weight: 650; padding: 4px 9px; border-radius: 6px }
   fieldset { margin: 0; padding: 0; border: 0; min-width: 0 }
   .shareChoice + .shareChoice { border-top: var(--border) }
@@ -182,6 +184,7 @@
     cursor: pointer; color: inherit; text-wrap: pretty }
   .shareChoice small { display: block; margin-top: 3px; color: var(--muted); font: 400 12px/1.5 'Open Sans',sans-serif }
   .shareChoice:has([type=checkbox]:disabled) label { color: var(--muted); cursor: default }
+  .shareChoice:has([name=include_files]:checked) small { color: #92460b; font-weight: 500 }
   .shareChoice input:is([type=radio],[type=checkbox]) { appearance: auto; margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--accent); flex: none; padding: 0 }
   #sharing .shareChoice:hover { background: #f8fafc }
   .shareChoice:has(:checked), #sharing .shareChoice:has(:checked) { background: var(--tint); color: var(--accent) }
@@ -210,9 +213,10 @@
   #connectionFields .link { color: var(--accent); font-size: 12px; min-height: 0; padding: 0 2px }
   #connectionFields :is(select,input) { margin-bottom: 0; font-size: 13px; font-weight: 400; background: white; color: var(--body-fg); border: 1px solid #cbd5e1 }
   #connectionFields input::placeholder { color: var(--muted) }
-  .local .direction { margin-top: auto; border-top: var(--border); border-radius: 0 0 11px 11px; background: #fafbfd }
+  .local .outgoing { margin-top: auto; border-top: var(--border); border-radius: 0 0 11px 11px; background: #fafbfd }
   .direction h3 { display: flex; align-items: center; gap: 8px; color: #36465a }
   .direction p { margin: 6px 0 0 26px }
+  .awaitingReview { color: #92460b; font-weight: 600 }
   .direction code { color: var(--muted); font-size: 11px; overflow-wrap: anywhere }
   .delivery a { margin-left: 8px }
   .direction a { display: inline-block; color: var(--accent); font-weight: 600 }
@@ -230,8 +234,8 @@
   #arrows svg { width: calc(100% - 26px); height: 21px; color: #18825a; stroke-width: 2.6 }
   @media (width > 720px) {
     @supports (top: anchor(--incoming center)) {
-      .remote .direction h3, .remote:not(:has(.direction)) .cardHead .sub { anchor-name: --incoming }
-      .local .direction h3, .local:not(:has(.direction)) #sharing [name=share]:checked { anchor-name: --outgoing }
+      .remote .direction h3 { anchor-name: --incoming }
+      .local .outgoing h3, .local:not(:has(.outgoing)) #sharing [name=share]:checked { anchor-name: --outgoing }
       .exchange {
         position: relative;
         #arrows svg { position: absolute; width: calc(var(--between) - 26px); translate: 0 -50% }

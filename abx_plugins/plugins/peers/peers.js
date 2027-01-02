@@ -55,17 +55,29 @@
   const identity = (p, description) => `<div class="identity">
     <div class="avatar ${p.color}">${logo(p.adapter || 'archivebox')}</div><div><div class="name">${esc(p.id).replaceAll('.', '.<wbr>')}</div>
     <div class="sub"><span class="version">${esc(p.version || '')}</span><span>${description}</span></div></div></div>`
-  function total(n, outgoing) {
+  // Use the share sheet's link for live previews too. Remote data can
+  // supply a count and peer name, never HTML or the link destination.
+  function snapshotCount(n, url, text = count(n)) {
+    if (!n || !url) return text
+    const link = $('snapshotCount').content.firstElementChild.cloneNode()
+    link.href = url
+    link.textContent = text
+    return link.outerHTML
+  }
+  const sharedUrl = p => editable ? '?shared=' + p.key : ''
+  const receivedUrl = p => p.state === 'connected' ? root.dataset.library + '?q=' + encodeURIComponent('peer:' + p.id) : ''
+  function total(n, outgoing, url) {
     if (n == null) return ''
     const label = (outgoing ? 'You share ' : 'They share ') + count(n)
     return `<span class="peerTotal ${outgoing ? 'shared' : 'received'}" title="${label}" aria-label="${label}">${icon('shareArrow')}
-      <b>${n.toLocaleString()}</b><span>${outgoing ? 'shared' : 'received'}</span></span>`
+      <b>${snapshotCount(n, url, n.toLocaleString())}</b><span>${outgoing ? 'shared' : 'received'}</span></span>`
   }
+  const pending = p => p.awaitingReview ? `<p class="awaitingReview">${snapshotCount(p.awaitingReview, '?pending=' + p.key)} awaiting review</p>` : ''
   function access(p) {
     if (p.adapter) return esc(p.access) + (p.share && p.share !== 'none' ? `<div>${delivery(p)}</div>` : '')
     if (p.state === 'available') return 'No snapshots shared'
     const name = p.count == null ? '' : `<div>They see you as <b>${esc(mine)}</b></div>`
-    return total(p.count, true) + total(p.remote?.count, false) + name
+    return total(p.count, true, sharedUrl(p)) + total(p.remote?.count, false, receivedUrl(p)) + name
   }
   function row(p) {
     let [symbol, controls] = {
@@ -89,7 +101,7 @@
     return `<tr class="peer ${p.adapter ? 'catalog' : ''} ${p.publish != null ? 'manageable' : ''} ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}" data-adapter="${esc(p.adapter || 'archivebox')}">
       <td>${identity(p, p.adapter ? esc(p.title) : p.state === 'connected' ? '<button class="peerAddress"></button>' : source[p.source])}</td>
       <td class="status"><span class="flex">${icon(symbol)}${labels[p.state]}</span>${offline ? '<small>Offline</small>' : ''}</td>
-      <td class="access">${access(p)}</td>
+      <td class="access">${access(p)}${pending(p)}</td>
       <td class="controls"><div>${controls}</div></td></tr>`
   }
   const latency = (ms) => (ms == null ? '' : `<span class="latency">${ms} ms</span>`)
@@ -225,12 +237,12 @@
     }
     // Only replace the outgoing status. Both the search and remote
     // credentials may have unsaved edits when a transfer finishes.
-    if (modal.open && selected?.publish && modal.querySelector('.local .direction')) {
+    if (modal.open && selected?.publish && modal.querySelector('.local .outgoing')) {
       const peer = data.peers.find((p) => p.key === selected.key)
       if (peer && JSON.stringify(peer.delivery) !== JSON.stringify(selected.delivery)) {
         selected.delivery = peer.delivery
         if ($('received')) $('received').outerHTML = received(selected)
-        modal.querySelector('.local .direction').outerHTML = sharing(selected)
+        modal.querySelector('.local .outgoing').outerHTML = sharing(selected)
       }
     }
     for (const el of root.querySelectorAll('.peerAddress')) {
@@ -300,7 +312,7 @@
     if (result.digest === '') return 'Connecting to tracker…'
     const files = result.files == null ? '' : ` · ${result.files} ${result.files === 1 ? 'file' : 'files'}`
     const pending = p.adapter === 'browsertrix' ? 'awaiting WACZ' : 'pending'
-    return total(result.sent, true) + files + (result.pending ? ` · ${result.pending} ${pending}` : '')
+    return total(result.sent, true, result.sent === p.count ? sharedUrl(p) : '') + files + (result.pending ? ` · ${result.pending} ${pending}` : '')
   }
   function sharing(p) {
     const files = modal.querySelector('[name=include_files]')?.checked ?? p.includeFiles
@@ -309,7 +321,7 @@
       : p.publish
     const link = p.delivery?.zim ? '<a href="?zim=' + p.key + '">Download ZIM</a>'
       : p.delivery?.magnet ? `<a href="${esc(p.delivery.magnet)}">Magnet link</a>` : ''
-    return `<div class="direction"><h3>${icon('send')} ${p.adapter === 'kiwix' ? 'Export to Kiwix automatically' : 'Share automatically'}</h3>
+    return `<div class="direction outgoing"><h3>${icon('send')} ${p.adapter === 'kiwix' ? 'Export to Kiwix automatically' : 'Share automatically'}</h3>
         <p>${esc(content || (p.adapter === 'browsertrix' ? 'Use an organization URL and access token to upload WACZ recordings.' : 'Use a collection URL and access token to send bookmarks.'))}</p>
         ${p.publish ? '<p>Includes current matches and future changes.</p>' : ''}
         ${p.share && p.share !== 'none' ? `<p class="delivery">${delivery(p)} ${link}</p>` : ''}
@@ -415,9 +427,7 @@
     const text = failed ? 'Sync failed' : p.delivery?.received ? 'Synced' : 'Waiting to sync'
     return `<span class="${failed ? 'error' : 'delivery'}" id="received" aria-live="polite"> · ${text}</span>`
   }
-  function externalCard(p) {
-    const title = p.title.split(' · ')[0]
-    const address = p.host || p.id
+  function importFields(p) {
     const browsertrix = p.adapter === 'browsertrix'
     const incoming = editable && (browsertrix || bookmarks.includes(p.adapter)) && p.hasToken
       ? `<fieldset aria-label="Shared with you">
@@ -429,16 +439,9 @@
             <span>Sync tag changes to ArchiveBox</span></label></div>
         </fieldset>`
       : ''
-    return `<section class="serverCard remote"><div class="cardHead">${identity({ ...p, id: title }, esc(address))}<span id="remoteCount" class="shareCount"></span></div>
-      <div class="direction"><h3>${icon('inbox')} Shared with you</h3><p>${esc(p.access)}${received(p)}</p></div>
-      ${incoming}
-      ${editable ? `<div id="connectionFields">${connectionFields(p)}</div>` : ''}</section>`
+    return incoming + (editable ? `<div id="connectionFields">${connectionFields(p)}</div>` : '')
   }
-  function card(p, local) {
-    if (!local && p.adapter) return externalCard(p)
-    const offer = local ? { share: p.share || 'none', count: p.count || 0 } : p.remote
-    const info = local ? 'Your server' : p.state === 'available' ? 'Will see what you share.' : 'Shared with you'
-    const server = local ? { ...initial, color: 'rose' } : p
+  function shareFields(p, local, offer) {
     const choices = Object.entries(p.adapter === 'instapaper' ? { none: options.none, specific: 'Public snapshots tagged instapaper' } : options)
       .filter(([value]) => p.publish === '' ? value === 'none' : !(p.publicOnly && value === 'all'))
       .map(([value, title]) => {
@@ -461,18 +464,29 @@
       .join('')
     const files = local && p.publicOnly && p.publish
       ? `<div class="shareChoice"><label><input type="checkbox" name="include_files" ${p.includeFiles ? 'checked' : ''}>
-          <span>Include archived files<small>${p.adapter === 'kiwix'
-            ? 'Read saved pages offline in Kiwix.'
-            : 'Share saved pages, screenshots, PDFs and recordings.'}</small></span></label></div>`
+          <span>Share full web captures in addition to URL and tags<small>Make sure it’s OK to share all logins from the Personas used for these captures.</small></span></label></div>`
       : ''
     const address =
       p.state === 'connected' && !p.adapter
-        ? `<section class="addresses" aria-label="${esc(local ? info : p.id)}" aria-live="polite">${addresses(local ? initial : p)}</section>`
+        ? `<section class="addresses" aria-label="${esc(local ? 'Your server' : p.id)}" aria-live="polite">${addresses(local ? initial : p)}</section>`
         : ''
-    const total = offer ? `<output class="shareCount" aria-live="polite">${count(offer.count)}</output>` : icon('clock')
-    return `<section class="serverCard ${local ? 'local' : 'remote'}"><div class="cardHead">${identity(server, info)}${total}</div>
-      <fieldset ${local ? 'id="sharing"' : 'disabled'} ${local && p.publish === '' ? 'disabled' : ''} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}${files}</fieldset>
-      ${local && p.adapter ? sharing(p) : address}</section>`
+    return `<fieldset ${local ? 'id="sharing"' : 'disabled'} ${local && p.publish === '' ? 'disabled' : ''} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}${files}</fieldset>
+      ${local && p.adapter ? sharing(p) : address}`
+  }
+  // Both sides use the same header and arrow anchors. Only the controls
+  // below them depend on what the connected service supports.
+  function card(p, local) {
+    const external = !local && p.adapter
+    const offer = local ? { share: p.share || 'none', count: p.count || 0 } : p.remote
+    const server = local ? { ...initial, color: 'rose' } : external ? { ...p, id: p.title.split(' · ')[0] } : p
+    const info = local ? 'Your server' : external ? esc(p.host || p.id) : 'Their server'
+    const total = external ? '<span id="remoteCount" class="shareCount"></span>'
+      : offer ? `<output class="shareCount" aria-live="polite">${snapshotCount(offer.count, local ? sharedUrl(p) : receivedUrl(p))}</output>` : icon('clock')
+    const detail = local ? pending(p) : external ? `<p>${esc(p.access)}${received(p)}</p>` : ''
+    return `<section class="serverCard ${local ? 'local' : 'remote'}">
+      <div class="cardHead">${identity(server, info)}${total}</div>
+      <div class="direction"><h3>${local ? icon('send') + ' Choose what to share with them' : icon('inbox') + ' Shared with you'}</h3>${detail}</div>
+      ${external ? importFields(p) : shareFields(p, local, offer)}</section>`
   }
   function request(p) {
     selected = p
@@ -484,17 +498,17 @@
         ? [
             editable ? 'Manage connection' : 'Connection details',
             'save',
-            'Save changes',
+            p.awaitingReview ? 'Review and share' : 'Save changes',
             p.adapter ? button('disable', 'Disable', 'link') : button('disconnect', 'Disconnect', 'link'),
           ]
         : ['Request connection', 'send', 'Send request', '']
     const arrow = (cls) =>
       `<svg class="${cls}" viewBox="0 0 86 22" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M2 11H83M74 3l9 8-9 8"/></svg>`
-    const remote = p.adapter || (p.remote && p.remote.share !== 'none') ? arrow(incoming ? 'fromPeer' : 'fromPeer back') : ''
-    const arrows = incoming ? remote + arrow('fromUs back') : arrow('fromUs') + remote
+    const remote = p.adapter || (p.remote && p.remote.share !== 'none') ? arrow('fromPeer back') : ''
+    const arrows = arrow('fromUs') + remote
     panel(
       title,
-      `<div class="exchange">${card(p, !incoming)}${card(p, incoming)}<div id="arrows" aria-hidden="true">${arrows}</div></div>`,
+      `<div class="exchange">${card(p, true)}${card(p, false)}<div id="arrows" aria-hidden="true">${arrows}</div></div>`,
       action,
       label,
       extra
@@ -525,7 +539,7 @@
           if (files.disabled) files.checked = false
           if (includeFiles !== files.checked) {
             includeFiles = files.checked
-            modal.querySelector('.local .direction').outerHTML = sharing(selected)
+            modal.querySelector('.local .outgoing').outerHTML = sharing(selected)
           }
         }
         const q = scope === 'specific' ? input.value.trim() : ''
@@ -544,7 +558,7 @@
             const response = await fetch('?' + new URLSearchParams({ count: scope, q, public: !!p.publicOnly }))
               .then((r) => r.json())
               .catch(() => null)
-            if (id === generation) output.textContent = response?.count == null ? '—' : count(response.count)
+            if (id === generation) output.innerHTML = response?.count == null ? '—' : snapshotCount(response.count, response.url)
           },
           q ? 200 : 0
         )
@@ -598,7 +612,7 @@
     if (e.target.closest('.restricted')) return
     const btn = e.target.closest('[data-action]')
     if (!btn) {
-      if (e.target.closest('tr.connected:not(.catalog), tr.manageable') && !e.target.closest('button')) request(forRow(e.target))
+      if (e.target.closest('tr.connected:not(.catalog), tr.manageable') && !e.target.closest('button, a')) request(forRow(e.target))
       return
     }
     const action = btn.dataset.action,
@@ -836,7 +850,16 @@
           if ($('editQuery')) params.q = $('editQuery').value.trim()
         }
       } else params.url = p.url || ''
-      await api(params)
+      // Keep the exact draft while the shared Persona review is open.
+      // A changed selection on the server can require a fresh review.
+      let result = await api(params)
+      while (result?.review) {
+        if (!modal.open || !btn.isConnected) return
+        const choice = await window.reviewCaptureShare(result.review)
+        if (!choice) return
+        result = await api({ ...params, share_action: choice, confirmation: result.confirmation })
+        if (result?.redirect) return location.assign(result.redirect)
+      }
       modal.close()
       notify(
         {

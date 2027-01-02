@@ -14,7 +14,7 @@ from django.http import (
     HttpResponseForbidden,
     JsonResponse,
 )
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.template import engines
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
@@ -132,12 +132,25 @@ def save_connection(peer, request, data, trackers, defaults):
         raise ValueError("Choose public snapshots to share archived files.")
     if not capability(replacement or peer, trackers) and (query or "url" not in args):
         raise ValueError("Choose a writable connection.")
+    approval, prompt = archivebox.review(
+        request,
+        target,
+        query,
+        files=files or target.adapter == "browsertrix",
+        public=public_only(target.adapter),
+    )
+    if prompt:
+        return prompt
     if (
         not replacement
         and public_only(peer.adapter)
         and peer.folder
         and peer.folder.rules
-        == ({"query": query, "include_files": True} if files else {"query": query})
+        == (
+            {"query": query, "include_files": True, "approval": approval}
+            if files
+            else {"query": query, "approval": approval}
+        )
     ):
         # Saving an unchanged selection must not interrupt a live seed.
         return False
@@ -175,6 +188,7 @@ def save_connection(peer, request, data, trackers, defaults):
         peer.grant(
             query,
             request.user,
+            approval=approval,
             include_files=files,
             import_after=after,
             import_wacz=import_wacz,
@@ -243,8 +257,9 @@ def change(request, host, data, defaults, trackers):
                 lookup.pop("collection", None)
                 lookup.pop("book", None)
                 return validate_connection(peer.adapter, lookup, data, peer)
-            if not save_connection(peer, request, data, trackers, defaults):
-                return
+            saved = save_connection(peer, request, data, trackers, defaults)
+            if saved is not True:
+                return saved
         elif action in ("enable", "disable"):
             peer.status = "connected" if action == "enable" else "available"
             # Re-enabling search must never silently resume publishing.
@@ -306,15 +321,27 @@ def admin(request):
             if not peer.selection()[0] or not path.is_file():
                 raise Http404
             return FileResponse(path.open("rb"), as_attachment=True)
+        elif "pending" in args or "shared" in args:
+            name = "pending" if "pending" in args else "shared"
+            if not user.is_superuser or not HEX.fullmatch(args[name]):
+                raise Http404
+            peer = get_object_or_404(Peer, pk=args[name])
+            query, matches = peer.selection()
+            if not query:
+                raise Http404
+            if name == "pending":
+                public = peer.adapter != "archivebox" and public_only(peer.adapter)
+                matches = archivebox.selection(query, public=public).exclude(
+                    pk__in=matches.order_by().values("pk")
+                )
+            return redirect(host.share_url(request, matches))
         elif "count" in args:
+            query = archivebox.QUERIES.get(args["count"], args.get("q", "")[:4096])
+            if not query:
+                return JsonResponse({"count": 0})
+            matches = archivebox.selection(query, public=args.get("public") == "true")
             return JsonResponse(
-                {
-                    "count": archivebox.count(
-                        args["count"],
-                        args.get("q", "")[:4096],
-                        public=args.get("public") == "true",
-                    ),
-                },
+                {"count": matches.count(), "url": host.share_url(request, matches)}
             )
         elif "measure" in args:
             if not HEX.fullmatch(args["measure"]):
