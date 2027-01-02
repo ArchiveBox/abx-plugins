@@ -23,13 +23,16 @@ def icons(trackers):
         "kiwix": "peers/kiwix.png",
         "browsertrix": "peers/browsertrix.svg",
         "linkwarden": "peers/linkwarden.png",
+        "karakeep": "peers/karakeep.png",
+        "raindrop": "peers/raindrop.png",
+        "instapaper": "peers/instapaper.png",
         **{name: tracker.icon for name, tracker in trackers.items()},
     }
     return {name: static(path) for name, path in paths.items()}
 
 
 def adapters():
-    from . import archivebox, archives, bittorrent, browsertrix, kiwix, linkwarden
+    from . import archivebox, archives, bittorrent, bookmarks, browsertrix, kiwix
 
     return {
         "archivebox": archivebox.search,
@@ -39,7 +42,7 @@ def adapters():
         "ghostarchive": archives.ghostarchive,
         "kiwix": kiwix.search,
         "browsertrix": browsertrix.search,
-        "linkwarden": linkwarden.search,
+        **dict.fromkeys(bookmarks.TITLES, bookmarks.search),
         "bittorrent": bittorrent.search,
     }
 

@@ -28,6 +28,8 @@ def read(
     token=None,
     method=None,
     stream=None,
+    output=None,
+    expected=(200, 201, 202),
     tracker=False,
     response_timeout=None,
     limit=2 * 1024 * 1024,
@@ -98,8 +100,17 @@ def read(
             headers,
         )
         reply = conn.getresponse()
-        if reply.status not in (200, 201, 202):
+        if reply.status not in expected:
             raise ValueError("Server unavailable.")
+        if output is not None:
+            # Browsertrix streams combined archives without a Content-Length.
+            # Cap the actual bytes written, even for chunked responses.
+            while chunk := reply.read(min(limit + 1, 1024 * 1024)):
+                limit -= len(chunk)
+                if limit < 0:
+                    raise ValueError("Archive exceeds the advertised size.")
+                output.write(chunk)
+            return b""
         # Bound a page of snapshot metadata before decoding JSON.
         return reply.read(limit)
     finally:

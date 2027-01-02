@@ -2,7 +2,7 @@
 
 import pytest
 
-from abx_plugins.plugins.peers.app import linkwarden
+from abx_plugins.plugins.peers.app import bookmarks, linkwarden, publish
 
 
 def test_linkwarden_collection(linkwarden_server):
@@ -47,17 +47,17 @@ def test_linkwarden_collection_selection(linkwarden_server):
 
 def test_linkwarden_tag_changes():
     # A bookmark and its snapshot may both change between worker runs.
-    assert linkwarden.merge_tags(
+    assert publish.merge_tags(
         local={"hacker-news", "wi-fi"}, previous={"hacker-news"}, remote={"linux"}
     ) == {"linux", "wi-fi"}
     # Removing a local tag must not immediately pull it back from the peer.
-    assert linkwarden.merge_tags(
+    assert publish.merge_tags(
         local={"linux"}, previous={"linux", "wi-fi"}, remote={"linux", "wi-fi"}
     ) == {"linux"}
 
 
 def test_linkwarden_import_urls():
-    assert linkwarden.import_url("https://archivebox.io/")
+    assert bookmarks.import_url("https://archivebox.io/")
     for url in (
         "javascript:alert(1)",
         "file:///etc/hosts",
@@ -67,4 +67,4 @@ def test_linkwarden_import_urls():
         "https://user@github.com/",
         "https://github.com/\nhttps://archivebox.io/",
     ):
-        assert not linkwarden.import_url(url)
+        assert not bookmarks.import_url(url)

@@ -77,6 +77,13 @@
     <label class="field">Linkwarden server or collection URL<input type="url" id="linkwardenUrl" required></label>
     <label class="field">Access token (optional)<input type="password" id="linkwardenToken" autocomplete="off"></label>
   </div>
+  {% for adapter, service in bookmark_peers.items %}
+  <div id="{{ adapter }}Fields" role="tabpanel" aria-labelledby="peer-{{ adapter }}" hidden>
+    {% if service.1 %}<input type="hidden" id="{{ adapter }}Url" value="{{ service.1 }}">
+    {% else %}<label class="field">{{ service.0 }} server URL<input type="url" id="{{ adapter }}Url" required></label>{% endif %}
+    <label class="field">{{ service.0 }} access token<input type="password" id="{{ adapter }}Token" autocomplete="off" required></label>
+  </div>
+  {% endfor %}
   <div id="kiwixFields" role="tabpanel" aria-labelledby="peer-kiwix" hidden>
     <label class="field">Kiwix server URL<input type="url" id="kiwixUrl" required></label>
     <label class="field">Find collections<input type="text" id="kiwixQuery" placeholder="Wikipedia"></label>

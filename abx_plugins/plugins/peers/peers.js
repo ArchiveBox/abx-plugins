@@ -5,6 +5,8 @@
     editable = root.dataset.edit === 'true'
   const initial = JSON.parse($('peer-data').textContent)
   const mine = initial.id
+  const bookmarks = ['linkwarden', 'karakeep', 'raindrop', 'instapaper']
+  const instapaperQuery = 'permissions:public AND tags:^instapaper$'
   let peers,
     selected,
     revision = 0,
@@ -297,16 +299,17 @@
     if (result.failed) return `${result.sent || 0} shared · ${result.failed} failed`
     if (result.digest === '') return 'Connecting to tracker…'
     const files = result.files == null ? '' : ` · ${result.files} ${result.files === 1 ? 'file' : 'files'}`
-    return total(result.sent, true) + files + (result.pending ? ` · ${result.pending} awaiting WACZ` : '')
+    const pending = p.adapter === 'browsertrix' ? 'awaiting WACZ' : 'pending'
+    return total(result.sent, true) + files + (result.pending ? ` · ${result.pending} ${pending}` : '')
   }
   function sharing(p) {
     const files = modal.querySelector('[name=include_files]')?.checked ?? p.includeFiles
     const content = files && p.publicOnly
-      ? p.adapter === 'kiwix' ? 'Build a searchable ZIM with public pages and tags.' : 'Seed a ZIP with archived files and a JSONL index on this tracker.'
+      ? p.adapter === 'kiwix' ? 'ArchiveBox builds a local ZIM with saved pages and tags.' : 'Seed a ZIP with archived files and a JSONL index on this tracker.'
       : p.publish
     const link = p.delivery?.zim ? '<a href="?zim=' + p.key + '">Download ZIM</a>'
       : p.delivery?.magnet ? `<a href="${esc(p.delivery.magnet)}">Magnet link</a>` : ''
-    return `<div class="direction"><h3>${icon('send')} Share automatically</h3>
+    return `<div class="direction"><h3>${icon('send')} ${p.adapter === 'kiwix' ? 'Export to Kiwix automatically' : 'Share automatically'}</h3>
         <p>${esc(content || (p.adapter === 'browsertrix' ? 'Use an organization URL and access token to upload WACZ recordings.' : 'Use a collection URL and access token to send bookmarks.'))}</p>
         ${p.publish ? '<p>Includes current matches and future changes.</p>' : ''}
         ${p.share && p.share !== 'none' ? `<p class="delivery">${delivery(p)} ${link}</p>` : ''}
@@ -317,20 +320,22 @@
     const tracker = p.adapter === 'bittorrent'
     const zim = p.adapter === 'kiwix'
     const browsertrix = p.adapter === 'browsertrix'
+    const account = bookmarks.includes(p.adapter) && p.adapter !== 'linkwarden'
+    const hosted = account && p.adapter !== 'karakeep'
     if (p.trackers) {
       return `<label class="field">Tracker URL<select id="editUrl">${p.trackers.map(url =>
         `<option ${url === p.url ? 'selected' : ''}>${esc(url)}</option>`).join('')}</select></label>`
     }
     const label = tracker ? 'Tracker announce URL' : browsertrix ? 'Gallery or organization URL' :
-      zim ? 'Server URL' : 'Server or collection URL'
+      zim || account ? 'Server URL' : 'Server or collection URL'
     const name = p.collection ? (zim || browsertrix ? p.id : 'Collection ' + p.collection) :
       p.url.includes('/public/collections/') ? 'Public collection' : 'All collections'
-    return `<label class="field">${label}<input type="url" id="editUrl" required value="${esc(p.url)}"></label>
+    return `<label class="field">${label}<input type="url" id="editUrl" ${hosted ? 'readonly' : 'required'} value="${esc(p.url)}"></label>
       ${tracker ? `<label class="field">Torznab feed URL<input type="url" id="editCatalog" value="${esc(p.feed)}" placeholder="Optional"></label>` : ''}
       ${zim ? '' : `<label class="field">${tracker ? 'Torznab API key' : 'Access token'}
         <input id="editToken" type="password" autocomplete="new-password" placeholder="${p.hasToken ? 'Saved · enter to replace' : 'Optional'}"></label>`}
       ${zim ? '<label class="field">Find collections<input id="editQuery" type="search" placeholder="Search this library"></label>' : ''}
-      ${tracker ? '' : `<div class="field"><div class="flex"><label for="editCollection">Collection</label>
+      ${tracker || account ? '' : `<div class="field"><div class="flex"><label for="editCollection">Collection</label>
         <button class="link" data-action="collections">${zim ? 'Search' : 'Find collections'}</button></div>
         <select id="editCollection"><option value="${esc(p.collection || '')}">${esc(name)}</option></select></div>`}`
   }
@@ -405,7 +410,7 @@
     }
   }
   function received(p) {
-    if (!p.importBookmarks && !p.syncTags) return ''
+    if (!p.importBookmarks && !p.importWacz && !p.syncTags) return ''
     const failed = p.delivery?.received === false
     const text = failed ? 'Sync failed' : p.delivery?.received ? 'Synced' : 'Waiting to sync'
     return `<span class="${failed ? 'error' : 'delivery'}" id="received" aria-live="polite"> · ${text}</span>`
@@ -413,10 +418,13 @@
   function externalCard(p) {
     const title = p.title.split(' · ')[0]
     const address = p.host || p.id
-    const incoming = editable && p.adapter === 'linkwarden' && p.hasToken
+    const browsertrix = p.adapter === 'browsertrix'
+    const incoming = editable && (browsertrix || bookmarks.includes(p.adapter)) && p.hasToken
       ? `<fieldset aria-label="Shared with you">
-          <div class="shareChoice"><label><input type="checkbox" name="import_bookmarks" ${p.importBookmarks ? 'checked' : ''}>
-            <span>Automatically import new bookmarks<small>Save new URLs as private snapshots.</small></span></label></div>
+          ${browsertrix ? `<div class="shareChoice"><label><input type="checkbox" name="import_wacz" ${p.importWacz ? 'checked' : ''}>
+            <span>Automatically import WACZ files<small>Save current and future recordings as private snapshots.</small></span></label></div>` :
+          `<div class="shareChoice"><label><input type="checkbox" name="import_bookmarks" ${p.importBookmarks ? 'checked' : ''}>
+            <span>Automatically import new bookmarks<small>Save new URLs as private snapshots.</small></span></label></div>`}
           <div class="shareChoice"><label><input type="checkbox" name="sync_tags" ${p.syncTags ? 'checked' : ''}>
             <span>Sync tag changes to ArchiveBox</span></label></div>
         </fieldset>`
@@ -431,7 +439,7 @@
     const offer = local ? { share: p.share || 'none', count: p.count || 0 } : p.remote
     const info = local ? 'Your server' : p.state === 'available' ? 'Will see what you share.' : 'Shared with you'
     const server = local ? { ...initial, color: 'rose' } : p
-    const choices = Object.entries(options)
+    const choices = Object.entries(p.adapter === 'instapaper' ? { none: options.none, specific: 'Public snapshots tagged instapaper' } : options)
       .filter(([value]) => p.publish === '' ? value === 'none' : !(p.publicOnly && value === 'all'))
       .map(([value, title]) => {
         const checked = offer?.share === value
@@ -486,7 +494,7 @@
     const arrows = incoming ? remote + arrow('fromUs back') : arrow('fromUs') + remote
     panel(
       title,
-      `<div class="exchange">${card(p, !incoming)}<div id="arrows" aria-hidden="true">${arrows}</div>${card(p, incoming)}</div>`,
+      `<div class="exchange">${card(p, !incoming)}${card(p, incoming)}<div id="arrows" aria-hidden="true">${arrows}</div></div>`,
       action,
       label,
       extra
@@ -500,7 +508,7 @@
     if (editable && p.publish !== '') {
       field.prepend($('shareField').content.cloneNode(true))
       const input = $('share-query')
-      input.value = p.query || ''
+      input.value = p.adapter === 'instapaper' ? instapaperQuery : p.query || ''
       window.djangoSearchQueryInput(field)
       input.dispatchEvent(new Event('search:load'))
       let timer,
@@ -523,12 +531,13 @@
         const q = scope === 'specific' ? input.value.trim() : ''
         const id = ++generation,
           output = modal.querySelector('.local output')
-        const reveal = field.hidden && scope === 'specific'
-        field.hidden = scope !== 'specific'
+        const showing = scope === 'specific' && p.adapter !== 'instapaper'
+        const reveal = field.hidden && showing
+        field.hidden = !showing
         if (reveal) field.scrollIntoView({ block: 'nearest' })
         $('queryError').hidden = true
         clearTimeout(timer)
-        if (scope === 'none' || (!field.hidden && !q)) return (output.textContent = count(0))
+        if (scope === 'none' || (showing && !q)) return (output.textContent = count(0))
         // Only the latest input can replace the live count.
         timer = setTimeout(
           async () => {
@@ -628,13 +637,13 @@
         next.textContent = next.disabled ? 'Connected' : saved ? 'Enable' : 'Add tracker'
       }
       $('catalogUrl').oninput = () => { $('catalogKey').value = '' }
-      for (const type of ['kiwix', 'browsertrix', 'linkwarden']) {
+      for (const type of ['kiwix', 'browsertrix', ...bookmarks]) {
         const token = $(type + 'Token')
         $(type + 'Fields').oninput = (event) => {
           // A token belongs to the server for which it was entered.
           if (event.target === $(type + 'Url') && token) token.value = ''
           $('requestError').textContent = ''
-          if (type === 'linkwarden' || event.target.tagName === 'SELECT') return
+          if (bookmarks.includes(type) || event.target.tagName === 'SELECT') return
           $(type + 'Results').hidden = true
           next.textContent = 'Find collections'
         }
@@ -669,7 +678,7 @@
         next.textContent = preset ? 'Enable' : type === 'bittorrent' ? 'Add tracker' : 'Continue'
         next.disabled = false
         if (type === 'bittorrent') return catalog.onchange()
-        if (type === 'linkwarden') next.textContent = 'Add peer'
+        if (bookmarks.includes(type)) next.textContent = 'Add peer'
         if (type === 'kiwix' || type === 'browsertrix') {
           $(type + 'Results').hidden = true
           next.textContent = 'Find collections'
@@ -740,13 +749,14 @@
         return
       }
       const type = peerType()
-      if (action === 'next' && ['kiwix', 'browsertrix', 'linkwarden'].includes(type)) {
+      if (action === 'next' && ['kiwix', 'browsertrix', ...bookmarks].includes(type)) {
         const input = $(type + 'Url')
         if (!input.reportValidity()) return
         const params = { action: type, url: input.value }
         const token = $(type + 'Token')
         if (token) params.token = token.value
-        if (type === 'linkwarden') {
+        if (bookmarks.includes(type)) {
+          if (!token.reportValidity()) return
           await api(params)
           return modal.close()
         }
@@ -805,7 +815,7 @@
         return request({ ...(await api({ action: 'lookup', url: url.href })), color: 'sky' })
       }
       const share = modal.querySelector('[name=share]:checked')?.value
-      const query = share === 'specific' ? $('share-query').value.trim() : ''
+      const query = share === 'specific' ? (p.adapter === 'instapaper' ? instapaperQuery : $('share-query').value.trim()) : ''
       if (share === 'specific' && !query && ['send', 'accept', 'save'].includes(action)) {
         $('queryError').hidden = false
         modal.querySelector('.query').focus()
@@ -815,7 +825,8 @@
       const params = { action, key: p.key, share, query, include_files: includeFiles }
       if (p.adapter) {
         params.revision = p.revision
-        if (p.adapter === 'linkwarden') {
+        if (bookmarks.includes(p.adapter) || p.adapter === 'browsertrix') {
+          params.import_wacz = !!modal.querySelector('[name=import_wacz]:checked')
           params.import_bookmarks = !!modal.querySelector('[name=import_bookmarks]:checked')
           params.sync_tags = !!modal.querySelector('[name=sync_tags]:checked')
         }

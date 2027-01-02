@@ -13,6 +13,8 @@ from django.conf import settings
 from django.core.cache import caches
 from django.urls import reverse
 
+from .bookmarks import TITLES
+
 try:
     VERSION = "v" + version("archivebox")
 except PackageNotFoundError:
@@ -87,7 +89,7 @@ def removable(peer, defaults):
     # Disabling a built-in source returns it to Available. Only user-added
     # connections have credentials or settings that can be removed.
     return (
-        peer.adapter in ("kiwix", "browsertrix", "linkwarden")
+        peer.adapter in ("kiwix", "browsertrix", *TITLES)
         and peer.pk.hex not in defaults
     ) or bittorrent.custom(peer)
 
@@ -105,7 +107,7 @@ def peer_type(peer, trackers):
         "bittorrent": "BitTorrent",
         "browsertrix": "Browsertrix",
         "kiwix": "Kiwix",
-        "linkwarden": "Linkwarden",
+        **TITLES,
     }.get(peer.adapter, "Web archive")
 
 
@@ -144,7 +146,7 @@ def listing(data, trackers, defaults, *, editable):
                 "ghostarchive": "Archive search",
                 "kiwix": "Full-text search",
                 "browsertrix": "Page and URL search",
-                "linkwarden": "Bookmark search",
+                **dict.fromkeys(TITLES, "Bookmark search"),
             }.get(peer.adapter, "Info hash lookup")
             if peer.adapter in trackers or (
                 peer.adapter == "bittorrent"
@@ -166,7 +168,7 @@ def listing(data, trackers, defaults, *, editable):
                 else "",
             )
             if peer.status == "connected" and peer.adapter in (
-                "linkwarden",
+                *TITLES,
                 "browsertrix",
                 "kiwix",
                 "bittorrent",
@@ -196,8 +198,10 @@ def listing(data, trackers, defaults, *, editable):
                         row.update(
                             url=url.partition("/collections/")[0],
                             collection=url.rsplit("/", 1)[-1],
+                            importWacz=peer.import_wacz,
+                            syncTags=peer.sync_tags,
                         )
-                    elif peer.adapter == "linkwarden" and "/public/" not in url:
+                    elif peer.adapter in TITLES and "/public/" not in url:
                         base, _, number = url.partition("/collections/")
                         row.update(
                             url=base,

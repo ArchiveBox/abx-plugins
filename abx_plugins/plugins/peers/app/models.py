@@ -9,6 +9,8 @@ from django.db import models, transaction
 from django.db.models import CASCADE, SET_NULL, OneToOneField
 from signal_webhooks.fields import TokenField
 
+from .bookmarks import TITLES
+
 APIToken = apps.get_model("api.APIToken", require_ready=False)
 Folder = apps.get_model("core.Folder", require_ready=False)
 Snapshot = apps.get_model("core.Snapshot", require_ready=False)
@@ -73,23 +75,39 @@ class Peer(models.Model):
 
     @property
     def import_after(self):
-        if self.adapter == "linkwarden" and self.folder and self.folder.rules:
+        if self.adapter in TITLES and self.folder and self.folder.rules:
             return self.folder.rules.get("import_after")
         return None
 
     @property
+    def import_wacz(self):
+        return bool(
+            self.adapter == "browsertrix"
+            and self.folder
+            and self.folder.rules
+            and self.folder.rules.get("import_wacz") is True
+        )
+
+    @property
     def sync_tags(self):
         return bool(
-            self.adapter == "linkwarden"
+            self.adapter in (*TITLES, "browsertrix")
             and self.folder
             and self.folder.rules
             and self.folder.rules.get("sync_tags") is True
         )
 
     def grant(
-        self, query, owner, *, include_files=False, import_after=None, sync_tags=False
+        self,
+        query,
+        owner,
+        *,
+        include_files=False,
+        import_after=None,
+        import_wacz=False,
+        sync_tags=False,
     ):
-        if query or import_after is not None or sync_tags:
+        if query or import_after is not None or import_wacz or sync_tags:
             from django_smart_folders.models import CHILDREN_RULES
 
             options = dict(permissions="private", owner=owner)
@@ -111,6 +129,8 @@ class Peer(models.Model):
             )
             if import_after is not None:
                 rules["import_after"] = import_after
+            if import_wacz:
+                rules["import_wacz"] = True
             if sync_tags:
                 rules["sync_tags"] = True
             if include_files:
@@ -149,6 +169,13 @@ class Peer(models.Model):
                     from .publish import public_only
 
                     matches = Snapshot.objects.in_folder(folder.pk)
+                    if self.adapter == "instapaper":
+                        # Instapaper requires a user action for each addition.
+                        # Re-check the exact tag and visibility even if a saved
+                        # search was subsequently edited outside the Peers UI.
+                        matches = matches.filter(
+                            permissions="public", tags__name="instapaper"
+                        )
                     if public_only(self.adapter):
                         matches = matches.filter(permissions="public")
                     return folder.rules["query"], matches

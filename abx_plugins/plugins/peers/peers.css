@@ -151,7 +151,7 @@
   .modalBody { padding: 21px 23px 23px; overflow-y: auto; overscroll-behavior: contain }
   footer { background: #f8fafc }
   dialog:has(#peerType) { width: min(720px,100vw - 24px) }
-  #peerType { display: flex; gap: 8px; margin-bottom: 20px }
+  #peerType { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-bottom: 20px }
   #peerType button {
     flex: 1; min-width: 0; display: grid; justify-items: center; gap: 8px; padding: 13px 0 10px;
     font-size: 13px; background: white; color: var(--muted); border: var(--border); border-radius: 10px; box-shadow: none;
@@ -166,7 +166,7 @@
   .field input, .field select { width: 100%; margin: 6px 0 4px; padding: 9px 11px; font-size: 14px; border-radius: 7px }
   .field select { height: 40px; padding-block: 0 }
   .field small { font-weight: 400; font-size: 12px }
-  .exchange { display: grid; grid-template-columns: minmax(0,1fr) var(--between,clamp(78px,10vw,116px)) minmax(0,1fr) }
+  .exchange { --between: clamp(78px,10vw,116px); display: grid; grid-template-columns: minmax(0,1fr) var(--between) minmax(0,1fr) }
   .serverCard { display: flex; flex-direction: column; --size: 39px }
   .cardHead { min-height: 77px; border-bottom: var(--border); border-radius: 11px 11px 0 0; padding: 14px 15px }
   .cardHead .identity { gap: 11px }
@@ -223,8 +223,23 @@
   .remote input[type=radio]:checked { border-color: #5b6777; background: radial-gradient(#5b6777 4px,transparent 5px) }
   .filter { --icon: 14px; display: flex; align-items: center; gap: 6px; margin-top: 7px; border-radius: 5px; background: #edf0f4;
     border: 1px solid #c8d0d9; font-size: 13px; font-weight: 500; color: #536174; width: fit-content; padding: 4px 8px; overflow-wrap: anywhere }
+  /* Both sources must precede their anchored arrows in the DOM. Keep the
+     arrows between the cards in both the grid and the stacked phone layout. */
+  .serverCard + .serverCard { grid-column: 3; grid-row: 1 }
   #arrows { flex-direction: column; justify-content: center; gap: 8px }
   #arrows svg { width: calc(100% - 26px); height: 21px; color: #18825a; stroke-width: 2.6 }
+  @media (width > 720px) {
+    @supports (top: anchor(--incoming center)) {
+      .remote .direction h3, .remote:not(:has(.direction)) .cardHead .sub { anchor-name: --incoming }
+      #sharing [name=share]:checked { anchor-name: --outgoing }
+      .exchange {
+        position: relative;
+        #arrows svg { position: absolute; width: calc(var(--between) - 26px); translate: 0 -50% }
+        .fromPeer { top: anchor(--incoming center) }
+        .fromUs { top: anchor(--outgoing center) }
+      }
+    }
+  }
   .exchange:has([name=share][value=none]:checked) .fromUs { display: none }
 
   .addresses { padding: 12px 16px 13px; margin-top: auto; color: #46576b; container-type: inline-size }
@@ -303,6 +318,7 @@
       .direction { padding-block: 8px }
       .direction p { margin-top: 2px }
     }
+    .serverCard + .serverCard { order: 1 }
     #arrows { height: 48px; flex-direction: row; gap: 5px }
     #arrows svg { height: 19px; width: 32px; transform: rotate(90deg) }
     #arrows .back { transform: rotate(-90deg) }
@@ -344,8 +360,9 @@
     .peerTotal { font-size: 11px; color: var(--muted); gap: 3px }
     .peerTotal b { font-size: 12px }
   }
-  @media (width <= 660px) {
-    #peerType { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) }
+  @media (width > 660px) {
+    #peerType button { display: flex; justify-content: center; align-items: center; padding: 10px }
+    #peerType img { width: 24px; height: 24px }
   }
   @media (width <= 520px) {
     #peerType { gap: 5px; margin-bottom: 15px }

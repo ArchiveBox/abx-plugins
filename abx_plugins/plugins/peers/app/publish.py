@@ -3,6 +3,7 @@
 import json
 import logging
 import subprocess
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from hashlib import sha256
@@ -18,7 +19,7 @@ from django.apps import apps
 from django.db.models import Prefetch, Q
 from django.utils import timezone
 
-from . import bittorrent, browsertrix, linkwarden
+from . import bittorrent, bookmarks, browsertrix, raindrop
 from .state import state
 
 ROOT = Path(__file__).parent
@@ -26,12 +27,12 @@ logger = logging.getLogger(__name__)
 
 
 def destination(adapter, *, authenticated, trackers=()):
-    if authenticated and adapter == "linkwarden":
-        return "Send URLs, titles and tags to Linkwarden"
+    if authenticated and adapter in bookmarks.TITLES:
+        return f"Send URLs, titles and tags to {bookmarks.TITLES[adapter]}"
     if authenticated and adapter == "browsertrix":
         return "Upload WACZ recordings with URLs, titles and tags"
     if adapter == "kiwix":
-        return "Build a ZIM of public URLs, titles and tags for Kiwix"
+        return "ArchiveBox builds a local ZIM with public URLs, titles and tags."
     if adapter == "bittorrent" or adapter in trackers:
         return "Seed public URLs, titles and tags as JSONL on this tracker"
     return ""
@@ -49,7 +50,7 @@ def capability(peer, trackers):
 
 
 def public_only(adapter):
-    return adapter not in ("browsertrix", "linkwarden")
+    return adapter not in ("browsertrix", *bookmarks.TITLES)
 
 
 def metadata(snapshot) -> dict[str, Any]:
@@ -136,6 +137,54 @@ def save_receipt(receipt, result):
     Path(temp.name).replace(receipt)
 
 
+@contextmanager
+def incoming_write(peer):
+    # Renew first to serialize with grant edits and avoid upgrading a
+    # deferred SQLite read transaction while capture workers are writing.
+    with transaction.atomic():
+        renew(peer)
+        if not authorized(peer):
+            raise InterruptedError
+        yield
+
+
+def merge_tags(*, local, previous, remote):
+    # Apply only the remote delta. Replacing or unioning the full sets
+    # would lose concurrent additions or resurrect locally removed tags.
+    return (local - (previous - remote)) | (remote - previous)
+
+
+def sync_snapshot_tags(peer, snapshot, receipt, previous, remote, version=None):
+    from .models import Snapshot
+
+    old = set(previous["tags"])
+    if old == remote:
+        return
+    with incoming_write(peer):
+        current = Snapshot.objects.select_for_update().get(
+            pk=snapshot.pk, url=snapshot.url
+        )
+        record = metadata(current)
+        local = set(record["tags"])
+        merged = merge_tags(local=local, previous=old, remote=remote)
+        current.remove_tag_ids(
+            list(
+                current.tags.filter(name__in=local - merged).values_list(
+                    "pk", flat=True
+                )
+            )
+        )
+        current.save_tags(merged - local, created_by=peer.folder.owner, append=True)
+    # Avoid echoing the incoming edit as a PUT. Keep any concurrent
+    # local title, URL or tag edit pending for the outgoing pass.
+    if previous["digest"] == record_digest(
+        dict(record, tags=previous["tags"]), version
+    ):
+        previous["digest"] = record_digest(dict(record, tags=sorted(remote)), version)
+    previous["tags"] = sorted(remote)
+    save_receipt(receipt, previous)
+
+
 def send(peer, snapshot, record, directory, data):
     # Keep the returned remote ID across restarts. A later change must
     # update the same item, never an arbitrary match from a text search.
@@ -150,6 +199,8 @@ def send(peer, snapshot, record, directory, data):
     if previous.get("digest") == digest:
         return True
 
+    if peer.adapter == "raindrop" and not raindrop.ready(peer, snapshot, data):
+        return False
     # A queued write may have been revoked while another upload was running.
     if not authorized(peer):
         raise InterruptedError
@@ -158,9 +209,12 @@ def send(peer, snapshot, record, directory, data):
     if not current or metadata(current) != record:
         return False
     if path:
-        result = browsertrix.publish(peer, record, previous, path)
+        result = browsertrix.publish(peer, record, previous, path, data)
     else:
-        result = linkwarden.publish(peer, record, previous, data)
+        provider = bookmarks.providers()[peer.adapter]
+        options = {"receipt": receipt} if peer.adapter == "karakeep" else {}
+        result = provider.publish(peer, record, previous, data, **options)
+        result.setdefault("url", record["url"])
     save_receipt(receipt, dict(result, digest=digest))
     return True
 
@@ -192,7 +246,7 @@ def authorized(peer):
 
 def publish(peer, config, stop, seeds):
     query, matches = peer.selection()
-    incoming = peer.import_after is not None or peer.sync_tags
+    incoming = peer.import_after is not None or peer.import_wacz or peer.sync_tags
     if not query and not incoming:
         return {}
     directory = Path(config["DATA_DIR"]) / "peers" / peer.pk.hex
@@ -208,7 +262,8 @@ def publish(peer, config, stop, seeds):
     result = {}
     if incoming:
         try:
-            linkwarden.receive(peer, directory, data, stop)
+            provider = browsertrix if peer.adapter == "browsertrix" else bookmarks
+            provider.receive(peer, directory, data, stop)
             result["received"] = True
         except InterruptedError:
             return {}

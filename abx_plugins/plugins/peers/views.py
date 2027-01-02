@@ -20,7 +20,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_http_methods
 
-from .app import adapters, archivebox, bittorrent, browsertrix, icons, kiwix, linkwarden
+from .app import adapters, archivebox, bittorrent, bookmarks, browsertrix, icons, kiwix
 from .app.archivebox import ERRORS
 from .app.models import Peer
 from .app.state import METHODS, hostname, listing, offer, removable, state
@@ -34,10 +34,9 @@ def validate_connection(adapter, args, data, peer=None):
     # preview and edit. No live connection changes during a network lookup.
     provider = {
         "browsertrix": browsertrix,
-        "linkwarden": linkwarden,
         "kiwix": kiwix,
         "bittorrent": bittorrent,
-    }[adapter]
+    }.get(adapter)
     args = args.copy()
     token = args.get("token", "").strip()
     if token:
@@ -58,7 +57,7 @@ def validate_connection(adapter, args, data, peer=None):
         if adapter == "bittorrent":
             if args.get("catalog") == peer.catalog_url:
                 args["token"] = peer.api_key
-        elif adapter in ("browsertrix", "linkwarden"):
+        elif adapter in ("browsertrix", *bookmarks.TITLES):
             url = urlsplit(args["url"].strip())
             original = urlsplit(peer.addresses[0])
             if (url.scheme, url.netloc) == (
@@ -66,6 +65,10 @@ def validate_connection(adapter, args, data, peer=None):
                 original.netloc,
             ) and not url.path.startswith(("/public/", "/explore/")):
                 args["token"] = peer.api_key
+    if adapter in bookmarks.TITLES:
+        return bookmarks.connection(adapter, args, data)
+    if not provider:
+        raise ValueError("Invalid peer type.")
     return provider.connection(args, data)
 
 
@@ -102,17 +105,27 @@ def save_connection(peer, request, data, trackers, defaults):
     query = archivebox.QUERIES.get(choice["share"], choice["query"])
     files = args.get("include_files") == "true"
     importing = args.get("import_bookmarks") == "true"
+    import_wacz = args.get("import_wacz") == "true"
     sync_tags = args.get("sync_tags") == "true"
     target = replacement or peer
-    if (importing or sync_tags) and (
-        target.adapter != "linkwarden" or not target.api_key
+    if import_wacz or (sync_tags and target.adapter == "browsertrix"):
+        if target.adapter != "browsertrix" or not target.api_key:
+            raise ValueError("Choose an authenticated Browsertrix connection.")
+    if (importing or (sync_tags and target.adapter != "browsertrix")) and (
+        target.adapter not in bookmarks.TITLES or not target.api_key
     ):
-        raise ValueError("Choose an authenticated Linkwarden connection.")
+        raise ValueError("Choose an authenticated bookmark connection.")
     # Start at the current head on opt-in or account/collection changes.
     # Saving an unrelated setting must never skip outstanding bookmarks.
     after = None
     if importing and (replacement or peer.import_after is None):
-        after = linkwarden.latest_id(target, data)
+        after = bookmarks.latest_id(target, data)
+    if (
+        target.adapter == "instapaper"
+        and query
+        and query != "permissions:public AND tags:^instapaper$"
+    ):
+        raise ValueError("Choose public snapshots tagged instapaper.")
     if public_only(peer.adapter) and choice["share"] == "all":
         raise ValueError("Choose public snapshots.")
     if files and not (query and public_only(peer.adapter)):
@@ -164,6 +177,7 @@ def save_connection(peer, request, data, trackers, defaults):
             request.user,
             include_files=files,
             import_after=after,
+            import_wacz=import_wacz,
             sync_tags=sync_tags,
         )
     return True
@@ -207,7 +221,7 @@ def change(request, host, data, defaults, trackers):
     peer = Peer.objects.filter(pk=key).first() if key else None
     if peer and peer.adapter not in adapters() and peer.pk.hex not in defaults:
         raise ValueError("Invalid peer action.")
-    if action in ("browsertrix", "linkwarden", "kiwix", "tracker"):
+    if action in ("browsertrix", *bookmarks.TITLES, "kiwix", "tracker"):
         candidate = validate_connection(
             "bittorrent" if action == "tracker" else action, args, data
         )
@@ -327,10 +341,15 @@ def admin(request):
         peer_icons=icons(trackers),
         catalogs=bittorrent.CATALOGS,
         browsertrix_url=browsertrix.CLOUD_URL,
+        bookmark_peers={
+            key: (title, getattr(bookmarks.providers()[key], "ORIGIN", ""))
+            for key, title in bookmarks.TITLES.items()
+            if key != "linkwarden"
+        },
         peer_types={
             "archivebox": ("ArchiveBox", "nativeFields"),
             "browsertrix": ("Browsertrix", "browsertrixFields"),
-            "linkwarden": ("Linkwarden", "linkwardenFields"),
+            **{key: (title, key + "Fields") for key, title in bookmarks.TITLES.items()},
             "kiwix": ("Kiwix", "kiwixFields"),
             "bittorrent": ("BitTorrent", "trackerFields"),
             **{

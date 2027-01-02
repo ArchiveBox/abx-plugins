@@ -111,7 +111,10 @@ exports['Kiwix sharing'] = async page => {
   await page.waitForSelector(edit)
   const key = await page.$eval(edit, el => el.closest('tr').dataset.id)
   try {
-    await page.click(edit)
+    // Discovery can move a row under the pointer as more servers appear.
+    await page.focus(edit)
+    await page.keyboard.press('Enter')
+    await page.waitForSelector('#modal[open] #sharing [name=include_files]')
     // Preview a scope without saving a new share on the gallery collection.
     if (await page.$('[name=share][value=none]:checked')) {
       await Promise.all([
@@ -123,6 +126,17 @@ exports['Kiwix sharing'] = async page => {
     if (!await page.$(files + ':checked')) await page.click(files)
     await page.waitForSelector('.exchange .remote #editUrl')
     await page.waitForSelector('.exchange .local .direction')
+    // A long collection name or a changing delivery count can resize either card.
+    const aligned = await page.evaluate(() => {
+      if (matchMedia('(width <= 720px)').matches) return true
+      const center = selector => {
+        const box = document.querySelector(selector).getBoundingClientRect()
+        return box.top + box.height / 2
+      }
+      return Math.abs(center('.fromPeer') - center('.remote .direction h3')) < 1 &&
+        Math.abs(center('.fromUs') - center('#sharing [name=share]:checked')) < 1
+    })
+    if (!aligned) throw Error('Sharing arrows must align with their sources')
     if (await page.$('.remote .delivery')) throw Error('Outgoing counts belong on your server')
   } finally {
     if (!enabled) {
@@ -148,7 +162,18 @@ async function linkwarden(page) {
   await page.keyboard.press('Home')
   await page.keyboard.press('Tab')
 }
-exports['Linkwarden peer configuration'] = linkwarden
+exports['Linkwarden peer configuration'] = async page => {
+  // A hosted account token must never go to an editable destination.
+  await connect(page, 'karakeep')
+  await page.waitForSelector('#karakeepFields:not([hidden]) #karakeepUrl[required]')
+  for (const type of ['raindrop', 'instapaper']) {
+    await page.click('#peer-' + type)
+    await page.waitForSelector('#' + type + 'Fields:not([hidden]) input[type=password][required]')
+    if (await page.$('#' + type + 'Fields input[type=url]')) throw Error('Hosted server must be fixed')
+  }
+  await page.keyboard.press('Escape')
+  await linkwarden(page)
+}
 
 async function search(page, adapter, name, query, configure, links, minimum = 2) {
   // Leave existing peer choices intact when a local gallery reuses a collection.
@@ -183,13 +208,13 @@ async function search(page, adapter, name, query, configure, links, minimum = 2)
       await activate(enable)
       await peers.waitForSelector(disable)
     }
-    if (adapter === 'linkwarden' && !existing) {
+    if ((adapter === 'linkwarden' && !existing) || adapter === 'browsertrix') {
       // The gallery adds a public collection. Only authenticated peers
       // can authorize automatic imports or edits to local tags.
       await activate(row + ' [data-action=edit]')
       await peers.waitForSelector('#modal[open] .remote #editUrl')
-      if (await peers.$('#modal [name=import_bookmarks], #modal [name=sync_tags]')) {
-        throw Error('Public Linkwarden collection offers automatic sync')
+      if (await peers.$('#modal [name=import_wacz], #modal [name=import_bookmarks], #modal [name=sync_tags]')) {
+        throw Error('Public ' + adapter + ' collection offers automatic sync')
       }
       await peers.click('#modal footer [data-action=close]')
     }

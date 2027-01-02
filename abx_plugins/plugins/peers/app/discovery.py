@@ -201,11 +201,10 @@ def main(bind, base):
     # Uploads must not block the DNS-SD heartbeat or the request that
     # changes a grant. The supervisor owns this worker and its seeders.
     publisher = Thread(target=run, args=(stop,), daemon=True)
-    publisher.start()
     with ExitStack() as announced:
         try:
             while not stop.is_set():
-                if not publisher.is_alive():
+                if publisher.ident is not None and not publisher.is_alive():
                     raise RuntimeError("Peer publishing stopped.")
                 enabled = settings.ARCHIVEBOX_HOST.request_config()["PEERS_ENABLED"]
                 addresses, lan, public = interfaces(bind, base)
@@ -271,10 +270,15 @@ def main(bind, base):
                     cache.set("peers:discovery", status, None)
                 else:
                     cache.delete_many(["peers:discovery", "peers:browse"])
+                # Local credentials require the loopback bind decision above.
+                # Starting earlier reports a failed sync on every cold start.
+                if publisher.ident is None:
+                    publisher.start()
                 stop.wait(4)
         finally:
             stop.set()
-            publisher.join()
+            if publisher.ident is not None:
+                publisher.join()
             cache.delete_many(["peers:discovery", "peers:browse"])
             if published:
                 dnssd.publish(*published, remove=True)
