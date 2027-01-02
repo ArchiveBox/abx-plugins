@@ -361,7 +361,9 @@ def change(request, data, peer):
         raise ValueError("Request was not accepted.")
     with transaction.atomic():
         connect(reply, "sent", token, [url]).grant(
-            query, request.user, approval=approval
+            query,
+            request.user,
+            approval=approval,
         )
 
 

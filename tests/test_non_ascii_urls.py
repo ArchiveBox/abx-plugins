@@ -360,6 +360,7 @@ def run_wget(url: str, snap_dir: Path, **env: str) -> subprocess.CompletedProces
         env={
             **os.environ,
             "SNAP_DIR": str(snap_dir),
+            "WGET_ENABLED": "True",
             "WGET_BINARY": str(wget.loaded_abspath),
             "WGET_WARC_ENABLED": "False",
             **env,

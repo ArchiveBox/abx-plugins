@@ -332,7 +332,7 @@ def admin(request):
             if name == "pending":
                 public = peer.adapter != "archivebox" and public_only(peer.adapter)
                 matches = archivebox.selection(query, public=public).exclude(
-                    pk__in=matches.order_by().values("pk")
+                    pk__in=matches.order_by().values("pk"),
                 )
             return redirect(host.share_url(request, matches))
         elif "count" in args:
@@ -341,7 +341,7 @@ def admin(request):
                 return JsonResponse({"count": 0})
             matches = archivebox.selection(query, public=args.get("public") == "true")
             return JsonResponse(
-                {"count": matches.count(), "url": host.share_url(request, matches)}
+                {"count": matches.count(), "url": host.share_url(request, matches)},
             )
         elif "measure" in args:
             if not HEX.fullmatch(args["measure"]):

@@ -110,8 +110,8 @@ class Peer(models.Model):
         )
         return Signer(
             salt=json.dumps(
-                ["peers", self.adapter, self.pk.hex, str(owner), files, query, account]
-            )
+                ["peers", self.adapter, self.pk.hex, str(owner), files, query, account],
+            ),
         )
 
     def approved(self, matches):
@@ -226,7 +226,7 @@ class Peer(models.Model):
                 and folder.shared_with.filter(pk=self.user_id).exists()
             ):
                 return folder.rules["query"], self.approved(
-                    Snapshot.objects.in_folder(folder.pk)
+                    Snapshot.objects.in_folder(folder.pk),
                 )
         return "", Snapshot.objects.none()
 

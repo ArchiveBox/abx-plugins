@@ -47,10 +47,14 @@ class PeerPermissions(TestCase):
         cls.member = users.create_user(uuid4().hex)
         cls.public = capture(cls.admin, "https://docs.python.org/3/", "public")
         cls.unlisted = capture(
-            cls.admin, "https://docs.python.org/3/library/", "unlisted"
+            cls.admin,
+            "https://docs.python.org/3/library/",
+            "unlisted",
         )
         cls.private = capture(
-            cls.admin, "https://docs.python.org/3/tutorial/", "private"
+            cls.admin,
+            "https://docs.python.org/3/tutorial/",
+            "private",
         )
         cls.outside = capture(cls.admin, "https://www.djangoproject.com/", "public")
         cls.local_key = token_hex(16)
@@ -116,7 +120,8 @@ class PeerPermissions(TestCase):
 
     def test_snapshot_api_follows_current_grant(self):
         client = Client(
-            HTTP_HOST=API_TEST_HOST, HTTP_AUTHORIZATION=f"Bearer {self.local_key}"
+            HTTP_HOST=API_TEST_HOST,
+            HTTP_AUTHORIZATION=f"Bearer {self.local_key}",
         )
         # A connected peer can read explicitly shared private rows. Narrowing
         # or removing the grant must take effect with that same key immediately.
@@ -132,7 +137,8 @@ class PeerPermissions(TestCase):
                 page = response.json()
                 self.assertEqual(page["total_items"], len(allowed))
                 self.assertCountEqual(
-                    [row["id"] for row in page["items"]], [s.pk.hex for s in allowed]
+                    [row["id"] for row in page["items"]],
+                    [s.pk.hex for s in allowed],
                 )
                 for snapshot in (
                     self.public,
@@ -142,7 +148,8 @@ class PeerPermissions(TestCase):
                 ):
                     detail = client.get(f"/api/v1/core/snapshot/{snapshot.pk.hex}")
                     self.assertEqual(
-                        detail.status_code, 200 if snapshot in allowed else 404
+                        detail.status_code,
+                        200 if snapshot in allowed else 404,
                     )
                     if snapshot in allowed:
                         self.assertEqual(detail.json()["url"], snapshot.url)
@@ -151,7 +158,7 @@ class PeerPermissions(TestCase):
         # Give every public destination a selection that includes private and
         # unlisted rows, so the adapter must enforce its own visibility limit.
         for peer in Peer.objects.filter(
-            adapter__in=["kiwix", "bittorrent", *self.trackers]
+            adapter__in=["kiwix", "bittorrent", *self.trackers],
         ):
             with self.subTest(adapter=peer.adapter, name=peer.name):
                 self.share(peer, "domain:docs.python.org")
@@ -175,13 +182,14 @@ class PeerPermissions(TestCase):
         self.assertFalse(Peer.objects.filter(pk=self.server.pk).exists())
         self.assertFalse(APIToken.objects.filter(created_by_id=user_id).exists())
         self.assertTrue(
-            APIToken.objects.filter(created_by=other.user, restricted=True).exists()
+            APIToken.objects.filter(created_by=other.user, restricted=True).exists(),
         )
 
     def test_connection_access(self):
         peers = list(Peer.objects.all())
         self.assertEqual(
-            {p.adapter for p in peers}, set(adapters()) | set(self.trackers)
+            {p.adapter for p in peers},
+            set(adapters()) | set(self.trackers),
         )
         self.assertIn("webtorrent", self.trackers)
         self.client.force_login(self.member)
@@ -190,7 +198,8 @@ class PeerPermissions(TestCase):
         for peer in peers:
             with self.subTest(adapter=peer.adapter, name=peer.name):
                 response = self.client.post(
-                    self.path, {"action": "disable", "key": peer.pk.hex}
+                    self.path,
+                    {"action": "disable", "key": peer.pk.hex},
                 )
                 self.assertEqual(response.status_code, 403)
                 peer.refresh_from_db()
@@ -233,7 +242,7 @@ class PeerPermissions(TestCase):
                                 "feed",
                                 "revision",
                                 "delivery",
-                            }.isdisjoint(row)
+                            }.isdisjoint(row),
                         )
 
     def test_publishing_roles(self):
@@ -251,7 +260,8 @@ class PeerPermissions(TestCase):
                 self.assertEqual(bool(capability(peer, self.trackers)), public)
                 peer.api_key = token_hex(16)
                 self.assertEqual(
-                    bool(capability(peer, self.trackers)), public or authenticated
+                    bool(capability(peer, self.trackers)),
+                    public or authenticated,
                 )
                 self.assertEqual(public_only(peer.adapter), not authenticated)
 
@@ -320,13 +330,17 @@ class TestSharing:
         Persona = apps.get_model("personas.Persona")
         Crawl = apps.get_model("crawls.Crawl")
         persona, _ = Persona.objects.get_or_create(
-            name="Anonymous", defaults={"created_by": admin_user}
+            name="Anonymous",
+            defaults={"created_by": admin_user},
         )
         crawl = Crawl.objects.create(
-            urls="https://www.loc.gov/", persona=persona, created_by=admin_user
+            urls="https://www.loc.gov/",
+            persona=persona,
+            created_by=admin_user,
         )
         signed = Crawl.objects.create(
-            urls="https://www.nasa.gov/", created_by=admin_user
+            urls="https://www.nasa.gov/",
+            created_by=admin_user,
         )
         set_persona_cookies(signed, "www.nasa.gov")
         tag = apps.get_model("core.Tag").objects.create(name="instapaper")
@@ -338,14 +352,20 @@ class TestSharing:
             (crawl, "https://www.archives.gov/", "private"),
         ]:
             row = Snapshot.objects.create(
-                crawl=owner, url=url, config={"PERMISSIONS": visibility}
+                crawl=owner,
+                url=url,
+                config={"PERMISSIONS": visibility},
             )
             row.tags.add(tag)
             rows.append(row)
         return rows
 
     def test_share_permissions(
-        self, connection, captures, admin_client, django_user_model
+        self,
+        connection,
+        captures,
+        admin_client,
+        django_user_model,
     ):
         peer, files, private = connection
         public, login, unlisted, personal = captures
@@ -359,7 +379,9 @@ class TestSharing:
         client.force_login(staff)
         assert (
             client.get(
-                "/admin/peers/", {"count": "public"}, HTTP_HOST=ADMIN_TEST_HOST
+                "/admin/peers/",
+                {"count": "public"},
+                HTTP_HOST=ADMIN_TEST_HOST,
             ).status_code
             == 403
         )
@@ -379,7 +401,8 @@ class TestSharing:
             # A bare confirmation, a different filter, or a staff request with
             # a copied challenge must not authorize a grant.
             confirmed = dict(
-                share_action="confirmed", confirmation=prompt["confirmation"]
+                share_action="confirmed",
+                confirmation=prompt["confirmation"],
             )
             assert save(client, peer, **draft, **confirmed).status_code == 403
             assert (
@@ -424,7 +447,8 @@ class TestSharing:
         # credentials, private data or a broader set of public URLs.
         folder = peer.folder
         folder.rules = dict(
-            folder.rules, query="permissions:public OR permissions:private"
+            folder.rules,
+            query="permissions:public OR permissions:private",
         )
         folder.save()
         assert not selection(peer)
@@ -485,10 +509,13 @@ class TestSharing:
             # A different Persona on an already approved domain also needs
             # review, even if both Personas belong to the same administrator.
             persona = apps.get_model("personas.Persona").objects.create(
-                name="NASA", created_by=admin_user
+                name="NASA",
+                created_by=admin_user,
             )
             crawl = apps.get_model("crawls.Crawl").objects.create(
-                urls=login.url, persona=persona, created_by=admin_user
+                urls=login.url,
+                persona=persona,
+                created_by=admin_user,
             )
             set_persona_cookies(crawl, "www.nasa.gov")
             another = Snapshot.objects.create(
@@ -540,12 +567,16 @@ class TestSharing:
             assert not selection(peer)
 
     @pytest.mark.parametrize(
-        "adapter", ["archiveorg", "archivetoday", "arquivo", "ghostarchive"]
+        "adapter",
+        ["archiveorg", "archivetoday", "arquivo", "ghostarchive"],
     )
     def test_search_only_rejects_sharing(self, adapter, admin_client):
         apps.get_model("machine.Machine").current()
         peer = Peer.objects.create(
-            pk=uuid4(), adapter=adapter, status="connected", name=adapter
+            pk=uuid4(),
+            adapter=adapter,
+            status="connected",
+            name=adapter,
         )
         assert save(admin_client, peer, share="public").status_code == 400
         assert not selection(peer)

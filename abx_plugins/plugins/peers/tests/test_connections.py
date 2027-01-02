@@ -152,7 +152,8 @@ def test_archive_today_history():
     assert rows[0]["stats"] == "3 of 3"
     assert rows[0]["tags"] == ["Latest", "202 days later"]
     assert isinstance(rows[0]["preview"], dict) and isinstance(
-        rows[-1]["preview"], dict
+        rows[-1]["preview"],
+        dict,
     )
     assert rows[0]["preview"]["position"] == 94
     assert rows[-1]["preview"]["position"] == 6
