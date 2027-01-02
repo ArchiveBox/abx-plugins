@@ -15,7 +15,7 @@ django-rules-engine = { timestamp = "0001-01-01T00:00:00Z", span = "PT1S" }
 
 [[package]]
 name = "abx-plugins"
-version = "1.14.606"
+version = "1.14.607"
 source = { editable = "." }
 dependencies = [
     { name = "abxbus" },
