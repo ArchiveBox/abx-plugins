@@ -191,16 +191,8 @@ def test_capture_plugin_defaults() -> None:
     from abx_plugins.plugins.base.utils import load_config
 
     # Check fresh installs and explicit opt-ins locally as well as the real CI job.
-    for name in (
-        "dom",
-        "playwright",
-        "stagehand",
-        "browserharness",
-        "twocaptcha",
-        "singlefile",
-        "wget",
-        "chrome_mhtml",
-    ):
+    ci_enabled = ("dom", "playwright", "stagehand", "browserharness", "twocaptcha")
+    for name in (*ci_enabled, "singlefile", "wget", "chrome_mhtml"):
         path = PLUGINS_ROOT / name / "config.json"
         defaults = load_config(path, environ={}, hydrate_binaries=False)
         key = f"{name.upper()}_ENABLED"
@@ -209,7 +201,7 @@ def test_capture_plugin_defaults() -> None:
         assert getattr(enabled, key) is True, name
         if os.environ.get("GITHUB_ACTIONS"):
             ci = load_config(path, hydrate_binaries=False)
-            assert getattr(ci, key) is True, name
+            assert getattr(ci, key) is (name in ci_enabled), name
 
 
 def test_shazam_and_whosampled_disabled_by_default() -> None:

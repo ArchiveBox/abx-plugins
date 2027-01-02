@@ -542,13 +542,6 @@ jobs:
       id-token: write
       actions: read
     env:
-      BROWSERHARNESS_ENABLED: "True"
-      CHROME_MHTML_ENABLED: "True"
-      PLAYWRIGHT_ENABLED: "True"
-      SINGLEFILE_ENABLED: "True"
-      STAGEHAND_ENABLED: "True"
-      TWOCAPTCHA_ENABLED: "True"
-      WGET_ENABLED: "True"
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       # Claude Code prefers subscription OAuth. CI uses the metered API key alone.
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -771,6 +764,10 @@ jobs:
       - name: Run ${{ matrix.test.path }}
         env:
           CHROME_HEADLESS: "True"
+          BROWSERHARNESS_ENABLED: "True"
+          PLAYWRIGHT_ENABLED: "True"
+          STAGEHAND_ENABLED: "True"
+          TWOCAPTCHA_ENABLED: "True"
           # The NAS workers are containers. Replay also disallows setuid
           # helpers inside its offline namespace.
           CHROME_SANDBOX: ${{ (runner.environment == 'self-hosted' || inputs.replay_tests) && 'false' || 'true' }}

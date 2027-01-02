@@ -63,6 +63,7 @@ def test_hashes_preserves_independent_outputs_on_real_wget_rerun(tmp_path, https
         **os.environ,
         "SNAP_DIR": str(tmp_path),
         "WGET_BINARY": wget,
+        "WGET_ENABLED": "true",
         "HASHES_ENABLED": "true",
         "WGET_WARC_ENABLED": "false",
     }

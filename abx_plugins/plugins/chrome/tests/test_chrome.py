@@ -4065,7 +4065,8 @@ const utils = require(process.argv[1]);
                     f"--url={chrome_test_url}",
                 ],
                 cwd=chrome.parent,
-                env=env,
+                # Both hooks must reach the error-page check even when disabled by default.
+                env=env | {f"{plugin.upper()}_ENABLED": "true"},
                 capture_output=True,
                 text=True,
                 timeout=20,
