@@ -197,3 +197,29 @@ def test_torznab_feed():
     ):
         with pytest.raises(ValueError):
             torznab_url(invalid, local=True)
+
+
+def test_external_sharing_requires_a_writable_destination():
+    from abx_plugins.plugins.peers.app.publish import destination
+
+    assert not destination("linkwarden", authenticated=False)
+    assert not destination("browsertrix", authenticated=False)
+    assert not destination("archiveorg", authenticated=True)
+    assert "tags" in destination("linkwarden", authenticated=True)
+    assert "WACZ" in destination("browsertrix", authenticated=True)
+    assert "ZIM" in destination("kiwix", authenticated=False)
+    assert "JSONL" in destination("bittorrent", authenticated=False)
+
+
+def test_public_sharing_needs_an_enabled_tracker():
+    from abx_plugins.plugins.peers.app.publish import destination, public_only
+
+    assert public_only("kiwix")
+    assert public_only("bittorrent")
+    assert public_only("webtorrent")
+    assert not destination("webtorrent", authenticated=False)
+    assert "JSONL" in destination(
+        "webtorrent", authenticated=False, trackers=("webtorrent",)
+    )
+    assert not public_only("linkwarden")
+    assert not public_only("browsertrix")

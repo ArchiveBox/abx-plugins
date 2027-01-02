@@ -88,6 +88,34 @@ exports['Kiwix peer configuration'] = (page, dir) => wikipedia(dir, async url =>
   await selectWikipedia(page, url)
 })
 
+exports['Kiwix sharing'] = async page => {
+  const row = 'tr[data-adapter="kiwix"]'
+  const enabled = await page.$(row + '.connected')
+  if (!enabled) await page.click(row + ' [data-action=enable]')
+  const edit = row + '.connected [data-action=edit]'
+  await page.waitForSelector(edit)
+  const key = await page.$eval(edit, el => el.closest('tr').dataset.id)
+  try {
+    await page.click(edit)
+    // Preview a scope without saving a new share on the gallery collection.
+    if (await page.$('[name=share][value=none]:checked')) {
+      await Promise.all([
+        page.waitForResponse(response => new URL(response.url()).searchParams.get('count') === 'public'),
+        page.click('[name=share][value=public]'),
+      ])
+    }
+    await page.waitForSelector('.exchange .remote .direction')
+  } finally {
+    if (!enabled) {
+      const cleanup = await page.browserContext().newPage()
+      await cleanup.goto(page.url())
+      await cleanup.click('tr[data-id="' + key + '"] [data-action=disable]')
+      await cleanup.waitForSelector('tr[data-id="' + key + '"] [data-action=enable]')
+      await cleanup.close()
+    }
+  }
+}
+
 exports['Browsertrix peer configuration'] = async page => {
   await connect(page, 'browsertrix')
   await page.click('#modal [data-action=next]')

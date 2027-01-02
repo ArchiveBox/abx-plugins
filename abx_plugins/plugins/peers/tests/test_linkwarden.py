@@ -5,8 +5,8 @@ import pytest
 from abx_plugins.plugins.peers.app import linkwarden
 
 
-def test_linkwarden_collection():
-    base = "https://bookmarks.gadgeteerza.co.za"
+def test_linkwarden_collection(linkwarden_server):
+    base = linkwarden_server
     assert linkwarden.collection(base + "/public/collections/105/") == (base, 105, True)
     assert linkwarden.collection(base + "/collections/105") == (base, 105, False)
     assert linkwarden.collection("https://cloud.linkwarden.app/") == (

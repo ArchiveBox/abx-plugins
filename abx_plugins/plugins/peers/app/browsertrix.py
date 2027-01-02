@@ -1,4 +1,4 @@
-"""Read-only collection search on Browsertrix and Webrecorder's public gallery."""
+"""Collection search and WACZ uploads on Browsertrix and Webrecorder's public gallery."""
 
 import re
 from datetime import datetime
@@ -177,3 +177,73 @@ def search(peer, query, *, user, stop_event, **options):
         if peer.api_key:
             result["permissions"] = "private"
         yield result
+
+
+def recording(snapshot):
+    # Only upload a finalized primary WACZ from this snapshot's result
+    # inventory. Never follow paths from a page or package the whole directory.
+    from zipfile import ZipFile
+
+    root = snapshot.output_dir.resolve()
+    for result in snapshot.archiveresult_set.filter(
+        status="succeeded", output_str__endswith=".wacz"
+    ).order_by("-end_ts"):
+        path = root / result.output_str
+        if (
+            path.parent.parent != root
+            or path.parent != root / result.plugin
+            or path.name not in result.output_files
+            or path.resolve() != path
+            or not path.is_file()
+        ):
+            continue
+        with ZipFile(path) as archive:
+            if "datapackage.json" in archive.namelist():
+                return path
+    return None
+
+
+def publish(peer, record, previous, path):
+    base, _, cid = gallery(peer.addresses[0], authenticated=True)
+    org, separator, suffix = peer.catalog_url.partition("/collections/")
+    if (
+        not peer.api_key
+        or not separator
+        or suffix != f"{UUID(cid)}/pages"
+        or org != f"{base}/api/orgs/{UUID(org.rsplit('/', 1)[-1])}"
+    ):
+        raise ValueError("Invalid Browsertrix collection.")
+    api = org + "/uploads"
+    params = dict(name=record["title"] or record["url"], description=record["url"])
+    stat = path.stat()
+    version = f"{stat.st_size}:{stat.st_mtime_ns}"
+    tags = record["tags"]
+    if previous and previous["version"] == version:
+        # Tag and title edits don't need a second upload of the same archive.
+        response = fetch(
+            api + "/" + previous["id"],
+            dict(params, tags=tags, collectionIds=[cid]),
+            method="PATCH",
+            public=True,
+            token=peer.api_key,
+        )
+        if not response.get("updated"):
+            raise ValueError("Could not update Browsertrix upload.")
+        return previous
+    params.update(filename=path.name, collections=cid, tags=",".join(tags))
+    if previous:
+        params["replaceId"] = previous["id"]
+    with path.open("rb") as stream:
+        response = fetch(
+            api + "/stream?" + urlencode(params),
+            stream=stream,
+            method="PUT",
+            public=True,
+            token=peer.api_key,
+            response_timeout=120,
+        )
+    if not response.get("added") or not re.fullmatch(
+        r"[\w-]+", response["id"], re.ASCII
+    ):
+        raise ValueError("Could not upload WACZ.")
+    return {"id": response["id"], "version": version}

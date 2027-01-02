@@ -101,7 +101,7 @@
   #sortStatus svg { transform: rotate(-90deg); stroke-width: 2.2 }
   [aria-sort=descending] #sortStatus svg { transform: rotate(90deg) }
   th:nth-child(3) { width: var(--access,230px) }
-  th:last-child { width: var(--actions,155px) }
+  th:last-child { width: var(--actions,214px) }
   .peer .identity > div:last-child { container-type: inline-size }
   .peer .sub { font-size: 11.5px; margin-top: 1px }
   .connected .sub, .cardHead .sub { display: flex; align-items: baseline; flex-wrap: wrap }
@@ -116,8 +116,8 @@
   }
   .incoming, .sent { background: #fff7e1; --status-color: #945108 }
   .connected { background: #effaf3; cursor: pointer; --status-color: var(--green) }
-  .peer.catalog { cursor: default }
-  .connected:not(.catalog):hover { background: #e2f6eb }
+  .peer.catalog:not(.manageable) { cursor: default }
+  .connected:is(:not(.catalog),.manageable):hover { background: #e2f6eb }
   .status { color: var(--status-color,var(--muted)); font-weight: 600; --icon: 15px; --gap: 6px }
   .status small { display: block; font-size: 11px; margin-left: 14px; font-weight: 500 }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #22a16e; flex: none }
@@ -129,7 +129,7 @@
   .peerTotal svg { color: #148257; stroke-width: 2.3 }
   .received svg, #arrows .back { transform: rotate(180deg) }
   .peerTotal b { font-size: 13px; font-weight: 650 }
-  .controls div { display: flex; gap: 6px; justify-content: end }
+  .controls div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end }
   .controls button { min-height: 30px; padding: 4px 10px; font-size: 12px; border-radius: 6px }
   [data-action=disconnect]:not(.link) { padding-inline: 7px; color: var(--muted) }
   .controls [data-action=disconnect]:hover { color: var(--accent); border-color: var(--accent) }
@@ -196,6 +196,14 @@
   .remote { background: #f0f2f5; color: #697584; --border-color: #d5dbe2; --accent: #36465a; --tint: #dce2e9 }
   .remote .cardHead { background: #e7ebf0; color: #485669 }
   .remote .avatar, .remote .shareCount { background: #d7dfe7; color: #43556a }
+  .direction { padding: 16px; line-height: 1.45 }
+  .direction + .direction { border-top: var(--border) }
+  .direction h3 { display: flex; align-items: center; gap: 8px; color: #36465a }
+  .direction p { margin: 6px 0 0 26px }
+  .direction code { font-size: 11px; overflow-wrap: anywhere }
+  .delivery a { margin-left: 8px }
+  .direction a { display: inline-block; color: var(--accent); font-weight: 600 }
+  .direction .delivery { color: var(--green) }
   .remote label { font-weight: 450; cursor: default }
   .remote input[type=radio] { appearance: none; border: 1.5px solid #afb9c6; border-radius: 50%; background: transparent; opacity: 1 }
   .remote input:checked { border-color: #5b6777; background: radial-gradient(#5b6777 4px,transparent 5px) }
@@ -263,7 +271,7 @@
     .modalBody { padding: 16px }
   }
   @media (width <= 900px), (1100px <= width < 1250px) {
-    table { --edge: 10px; --status: 122px; --access: 195px; --actions: 134px; --gap: 6px; --size: 28px }
+    table { --edge: 10px; --status: 122px; --access: 195px; --actions: 184px; --gap: 6px; --size: 28px }
     .peer .status .flex { gap: 4px; font-size: 11px }
     .controls button { padding-inline: 7px }
     .peer .sub { font-size: 11px }
@@ -276,6 +284,8 @@
     #arrows svg { height: 19px; width: 32px; transform: rotate(90deg) }
     #arrows .back { transform: rotate(-90deg) }
     .serverCard .cardHead, .shareChoice label { min-height: 0; padding: 9px 12px }
+    .direction { padding: 10px 12px }
+    .direction p { margin-top: 3px; font-size: 12px }
     .remote label { padding-block: 7px; font-size: 12.5px }
     .shareWarning { font-size: 11.5px }
     #scopeQuery { padding: 0 10px 10px }

@@ -1,4 +1,4 @@
-"""Read-only tracker lookups. Never announce this server as a downloader."""
+"""Tracker lookups and opt-in seeding of public snapshot metadata."""
 
 import base64
 import re
@@ -519,3 +519,28 @@ def search(peer, query, *, tracker=None, display_name="", **options):
         if digest:
             result["plugin_data"] = {"magnet": magnet(address, digest)}
         yield result
+
+
+def seed(peer, target, config):
+    from pathlib import Path
+    from subprocess import Popen
+    from abx_plugins.plugins.base.utils import load_required_binary_from_config
+
+    root = Path(__file__).parents[1]
+    library = load_required_binary_from_config(
+        "webtorrent",
+        root / "config.json",
+        global_config=config,
+        install=True,
+    )
+    module = library.loaded_abspath.parent.parent / "webtorrent" / "index.js"
+    (target.parent / "info_hash.txt").unlink(missing_ok=True)
+    return Popen(
+        [
+            config.get("NODE_BINARY") or "node",
+            root / "seed.mjs",
+            module,
+            target,
+            peer.addresses[0],
+        ]
+    )

@@ -1,4 +1,4 @@
-"""Read-only Linkwarden bookmark search, scoped to an account or collection."""
+"""Linkwarden bookmarks, scoped to an account or collection."""
 
 import re
 from urllib.parse import urlencode, urlsplit
@@ -20,7 +20,7 @@ def collection(url):
     return base, int(match[2]), bool(match[1])
 
 
-def request(base, path, token, data):
+def request(base, path, token, data, **options):
     local = data.get("local", False)
     if token:
         # Linkwarden accepts a bearer token for the entire account. Only a
@@ -32,6 +32,7 @@ def request(base, path, token, data):
         token=token,
         public=not (private_host(host) or (local and host == "localhost")),
         loopback=local,
+        **options,
     )
 
 
@@ -144,3 +145,55 @@ def search(peer, query, *, data, user, stop_event, **options):
         if not public:
             result["permissions"] = "private"
         yield result
+
+
+def publish(peer, record, previous, data):
+    base, number, public = collection(peer.addresses[0])
+    if public or not peer.api_key:
+        raise ValueError("Choose a writable collection.")
+    body = {
+        "url": record["url"],
+        "name": record["title"] or record["url"],
+        "tags": [{"name": tag} for tag in record["tags"]],
+    }
+    if number:
+        body["collection"] = {"id": number}
+    path = "links"
+    if previous:
+        # PUT replaces the link. Preserve remote notes, pins and styling,
+        # and never adopt an unrelated bookmark just because its URL matches.
+        path += f"/{int(previous['id'])}"
+        link = request(base, path, peer.api_key, data)["response"]
+        if (
+            link["id"] != previous["id"]
+            or link["collection"]["id"] != previous["collection"]
+        ):
+            raise ValueError("Bookmark moved.")
+        # Keep independent remote tags when replacing our previous selection.
+        for tag in link["tags"]:
+            if (
+                tag["name"] not in previous.get("tags", ())
+                and tag["name"] not in record["tags"]
+            ):
+                body["tags"].append({"name": tag["name"]})
+        body.update(
+            id=link["id"],
+            collection=link["collection"],
+            description=link.get("description"),
+        )
+    link = request(
+        base,
+        path,
+        peer.api_key,
+        data,
+        body=body,
+        method="PUT" if previous else "POST",
+        response_timeout=30,
+    )["response"]
+    if not isinstance(link, dict) or (number and link["collectionId"] != number):
+        raise ValueError("Bookmark unavailable.")
+    return {
+        "id": int(link["id"]),
+        "collection": int(link["collectionId"]),
+        "tags": record["tags"],
+    }

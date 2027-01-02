@@ -31,6 +31,11 @@
         "wait_for_selector": "#modal[open] #kiwixResults:not([hidden]) #kiwixBook"
       },
       {
+        "name": "Kiwix sharing",
+        "path": "/admin/peers/",
+        "wait_for_selector": "#modal[open] .exchange:has(.local .shareCount):has(.remote .direction):has(#arrows .back)"
+      },
+      {
         "name": "Kiwix Wikipedia search",
         "path": "/admin/core/snapshot/",
         "wait_for_selector": "body:has(tr[data-external-server] a[href$='/Water_security']):has(tr[data-external-server] a[href$='/Water_security_in_Australia'])"

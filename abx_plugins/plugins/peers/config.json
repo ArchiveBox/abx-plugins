@@ -5,6 +5,19 @@
   "category": "utilities",
   "display_order": 1090,
   "x-auto-run": false,
+  "required_binaries": [
+    {
+      "name": "webtorrent",
+      "binproviders": "pnpm",
+      "postinstall_scripts": true,
+      "overrides": {
+        "pnpm": {
+          "install_root": "{ABXPKG_LIB_DIR}/pnpm/packages/webtorrent",
+          "install_args": ["webtorrent@3.0.21"]
+        }
+      }
+    }
+  ],
   "search_operators": {
     "peer": {"icon": "globe", "description": "Search a connected peer"}
   },

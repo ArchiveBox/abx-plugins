@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from django.apps import apps
 from django.conf import settings
 from django.core.cache import caches
+from django.urls import reverse
 
 try:
     VERSION = "v" + version("archivebox")
@@ -108,10 +109,11 @@ def peer_type(peer, trackers):
     }.get(peer.adapter, "Web archive")
 
 
-def listing(data, trackers, defaults):
+def listing(data, trackers, defaults, *, editable):
     from . import adapters, bittorrent, kiwix
     from .archivebox import message
     from .discovery import reachable
+    from .publish import capability, public_only
     from .models import Peer
 
     cache = caches["progress"]
@@ -163,6 +165,23 @@ def listing(data, trackers, defaults):
                 if peer.adapter in trackers
                 else "",
             )
+            if peer.status == "connected" and peer.adapter in (
+                "linkwarden",
+                "browsertrix",
+                "kiwix",
+                "bittorrent",
+                *trackers,
+            ):
+                target = capability(peer, trackers)
+                rows[key].update(publish=target, publicOnly=public_only(peer.adapter))
+                if editable and target and peer.folder_id:
+                    rows[key].update(message(data, peer)["offer"])
+                    result = cache.get("publish:" + key)
+                    if result and result.get("digest"):
+                        result["magnet"] = reverse(
+                            "peers-torrent", args=(peer.pk, result["digest"])
+                        )
+                    rows[key]["delivery"] = result
             continue
         source = rows.get(key, {}).get("source", 2)
         row = dict(

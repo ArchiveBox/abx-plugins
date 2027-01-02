@@ -27,6 +27,7 @@ def read(
     loopback=False,
     token=None,
     method=None,
+    stream=None,
     tracker=False,
     response_timeout=None,
     limit=2 * 1024 * 1024,
@@ -78,22 +79,26 @@ def read(
             "Host": parts.netloc,
             "User-Agent": "ArchiveBox (+https://archivebox.io/)",
         }
-        if body is not None:
+        if stream is not None:
+            headers["Content-Type"] = "application/octet-stream"
+            headers["Content-Length"] = str(stream.seek(0, 2))
+            stream.seek(0)
+        elif body is not None:
             headers["Content-Type"] = "application/json"
         if token:
             headers["Authorization"] = "Bearer " + token
+        # Keep the short connection timeout. Uploads need the response
+        # timeout while the stream is being written as well.
+        if response_timeout is not None:
+            conn.sock.settimeout(response_timeout)
         conn.request(
             method or ("POST" if body is not None else "GET"),
             parts.path + ("?" + parts.query if parts.query else ""),
-            json.dumps(body) if body else None,
+            stream if stream is not None else json.dumps(body) if body else None,
             headers,
         )
-        # Some catalogs compute a full-text result before sending headers.
-        # Keep the shorter connection and TLS limits for unreachable hosts.
-        if response_timeout is not None:
-            conn.sock.settimeout(response_timeout)
         reply = conn.getresponse()
-        if reply.status not in (200, 202):
+        if reply.status not in (200, 201, 202):
             raise ValueError("Server unavailable.")
         # Bound a page of snapshot metadata before decoding JSON.
         return reply.read(limit)

@@ -4,8 +4,15 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
-from django.db import connection, models
-from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
+from django.core.cache import caches
+from django.db import connection, models, transaction
+from django.http import (
+    FileResponse,
+    Http404,
+    HttpResponse,
+    HttpResponseForbidden,
+    JsonResponse,
+)
 from django.shortcuts import get_object_or_404
 from django.template import engines
 from django.views.decorators.cache import never_cache
@@ -15,12 +22,13 @@ from django.views.decorators.http import require_http_methods
 from .app import adapters, archivebox, bittorrent, browsertrix, icons, kiwix, linkwarden
 from .app.archivebox import ERRORS
 from .app.models import Peer
-from .app.state import METHODS, hostname, listing, removable, state
+from .app.state import METHODS, hostname, listing, offer, removable, state
+from .app.publish import capability, public_only, unpublish
 
 ROOT = Path(__file__).parent
 
 
-def change(request, host, data, defaults):
+def change(request, host, data, defaults, trackers):
     args = request.POST
     action, key = args["action"], args.get("key")
     if action == "rename":
@@ -79,15 +87,32 @@ def change(request, host, data, defaults):
                 )
         return adapter.add(args, data)
     if peer and peer.adapter != "archivebox":
-        # Public peers never exchange tokens or receive a local grant, even
-        # when an admin submits an ArchiveBox-only action by hand.
-        if action in ("enable", "disable"):
+        key = peer.pk.hex
+        if (
+            action == "save"
+            and peer.status == "connected"
+            and capability(peer, trackers)
+        ):
+            choice = offer(args["share"], args.get("query", ""), "", 0)
+            if public_only(peer.adapter) and choice["share"] == "all":
+                raise ValueError("Choose public snapshots.")
+            query = archivebox.QUERIES.get(choice["share"], choice["query"])
+            with transaction.atomic():
+                peer.grant(query, request.user)
+        elif action in ("enable", "disable"):
             peer.status = "connected" if action == "enable" else "available"
-            peer.save(update_fields=["status", "modified_at"])
+            # Re-enabling search must never silently resume publishing.
+            peer.folder = None
+            peer.save(update_fields=["status", "folder", "modified_at"])
         elif action == "delete" and removable(peer, defaults):
             peer.delete()
         else:
             raise ValueError("Invalid peer action.")
+        if public_only(peer.adapter) and (
+            action in ("disable", "delete") or not peer.folder_id
+        ):
+            unpublish(Path(host.request_config(request)["DATA_DIR"]) / "peers" / key)
+        caches["progress"].delete("publish:" + key)
         return
     return archivebox.change(request, data, peer)
 
@@ -119,12 +144,28 @@ def admin(request):
     data = state()
     try:
         if write:
-            if remote := change(request, host, data, defaults):
+            if remote := change(request, host, data, defaults, trackers):
                 return JsonResponse({"remote": remote})
             data = state()
+        elif "zim" in args:
+            if not user.is_superuser or not HEX.fullmatch(args["zim"]):
+                raise Http404
+            peer = get_object_or_404(
+                Peer, pk=args["zim"], adapter="kiwix", status="connected"
+            )
+            path = Path(config["DATA_DIR"]) / "peers" / peer.pk.hex / "archivebox.zim"
+            if not peer.selection()[0] or not path.is_file():
+                raise Http404
+            return FileResponse(path.open("rb"), as_attachment=True)
         elif "count" in args:
             return JsonResponse(
-                {"count": archivebox.count(args["count"], args.get("q", "")[:4096])},
+                {
+                    "count": archivebox.count(
+                        args["count"],
+                        args.get("q", "")[:4096],
+                        public=args.get("public") == "true",
+                    )
+                },
             )
         elif "measure" in args:
             if not HEX.fullmatch(args["measure"]):
@@ -143,8 +184,8 @@ def admin(request):
             {"error": reason or "Could not update this connection."},
             status=400,
         )
-    result = listing(data, trackers, defaults)
-    if write or "data" in args:
+    result = listing(data, trackers, defaults, editable=user.is_superuser)
+    if write or "data" in args or "status" in args:
         return JsonResponse(result)
     template = engines["django"].from_string(
         (ROOT / "templates/index.html").read_text(),

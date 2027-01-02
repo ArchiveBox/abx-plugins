@@ -208,7 +208,7 @@ def notify(peer, data, body=None):
     return None
 
 
-def count(scope, query):
+def count(scope, query, *, public=False):
     from .models import Folder, Snapshot
 
     if scope not in ("all", "public", "specific") or (
@@ -218,10 +218,11 @@ def count(scope, query):
     # Compile the same smart-folder predicate used by the grant, without
     # saving a preview folder or materializing snapshots or domain groups.
     folder = Folder(name="Shares", rules={"query": QUERIES.get(scope, query)})
-    return Snapshot.objects.in_folder(
+    matches = Snapshot.objects.in_folder(
         folder.pk,
         folders=[folder, *Folder.objects.all()],
-    ).count()
+    )
+    return (matches.filter(permissions="public") if public else matches).count()
 
 
 def change(request, data, peer):

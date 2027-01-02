@@ -1,0 +1,332 @@
+"""Publish selected snapshots from the supervised peers worker."""
+
+import json
+import logging
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from hashlib import file_digest, sha256
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from django.conf import settings
+from django.core.cache import caches
+from django.db import close_old_connections, connections
+from django.db.models import Q
+from django.utils import timezone
+
+from . import bittorrent, browsertrix, linkwarden
+from .state import state
+
+ROOT = Path(__file__).parent
+logger = logging.getLogger(__name__)
+
+
+def destination(adapter, *, authenticated, trackers=()):
+    if authenticated and adapter == "linkwarden":
+        return "Send URLs, titles and tags to Linkwarden"
+    if authenticated and adapter == "browsertrix":
+        return "Upload WACZ recordings with URLs, titles and tags"
+    if adapter == "kiwix":
+        return "Build a ZIM of public URLs, titles and tags for Kiwix"
+    if adapter == "bittorrent" or adapter in trackers:
+        return "Seed public URLs, titles and tags as JSONL on this tracker"
+    return ""
+
+
+def capability(peer, trackers):
+    if (
+        peer.adapter in trackers
+        and peer.addresses[0] not in trackers[peer.adapter].urls
+    ):
+        return ""
+    return destination(
+        peer.adapter, authenticated=bool(peer.api_key), trackers=trackers
+    )
+
+
+def public_only(adapter):
+    return adapter not in ("browsertrix", "linkwarden")
+
+
+def metadata(snapshot):
+    # The full snapshot serializer includes local paths, persona and owner
+    # information. Use only the fields explicitly offered on the card.
+    return dict(
+        type="Snapshot",
+        url=snapshot.url,
+        title=snapshot.title or "",
+        tags=sorted(tag.name for tag in snapshot.tags.all()),
+        bookmarked_at=snapshot.bookmarked_at.isoformat(),
+    )
+
+
+def records(matches):
+    # Tag renames and bulk edits can change membership without touching
+    # Snapshot.modified_at. Reconcile the live selection in bounded pages.
+    query = matches.exclude(status="deleting").filter(
+        Q(url__startswith="https://") | Q(url__startswith="http://")
+    )
+    query = (
+        query.only("url", "title", "bookmarked_at", "status")
+        .order_by("pk")
+        .prefetch_related("tags")
+    )
+    while batch := list(query[:256]):
+        for snapshot in batch:
+            yield snapshot, metadata(snapshot)
+        query = query.filter(pk__gt=batch[-1].pk)
+
+
+def send(peer, snapshot, record, directory, data):
+    # Keep the returned remote ID across restarts. A later change must
+    # update the same item, never an arbitrary match from a text search.
+    receipt = directory / str(snapshot.pk)
+    previous = json.loads(receipt.read_text()) if receipt.exists() else {}
+    path = None
+    if peer.adapter == "browsertrix":
+        if snapshot.status != "sealed" or not (path := browsertrix.recording(snapshot)):
+            return False
+    version = (path.stat().st_size, path.stat().st_mtime_ns) if path else None
+    digest = sha256(json.dumps([record, version]).encode()).hexdigest()
+    if previous.get("digest") == digest:
+        return True
+
+    # A queued write may have been revoked while another upload was running.
+    if not authorized(peer):
+        raise InterruptedError
+    # Renew the claim before each request. A slow batch may outlive the
+    # poll interval; another server must not start the same upload.
+    from .models import Peer
+
+    now = timezone.now()
+    if not Peer.objects.filter(pk=peer.pk, last_seen=peer.last_seen).update(
+        last_seen=now
+    ):
+        raise InterruptedError
+    peer.last_seen = now
+    current = peer.selection()[1].filter(pk=snapshot.pk).first()
+    if not current or metadata(current) != record:
+        return False
+    if path:
+        result = browsertrix.publish(peer, record, previous, path)
+    else:
+        result = linkwarden.publish(peer, record, previous, data)
+    with NamedTemporaryFile(mode="w", dir=directory, delete=False) as temp:
+        json.dump(dict(result, digest=digest), temp)
+    Path(temp.name).replace(receipt)
+    return True
+
+
+def authorized(peer):
+    # Check the saved policy again immediately before an external side
+    # effect. A folder can be edited independently of its peer.
+    from .models import Peer
+
+    config = settings.ARCHIVEBOX_HOST.request_config()
+    return (
+        config.get("PEERS_ENABLED", True)
+        and capability(peer, bittorrent.tracker_plugins(config))
+        and Peer.objects.filter(
+            pk=peer.pk,
+            modified_at=peer.modified_at,
+            status="connected",
+            folder_id=peer.folder_id,
+            folder__rules=peer.folder.rules,
+            folder__permissions="private",
+            folder__owner__is_active=True,
+            folder__owner__is_superuser=True,
+            folder__editors=None,
+            folder__shared_with=None,
+        ).exists()
+    )
+
+
+def publish(peer, config, stop, seeds):
+    query, matches = peer.selection()
+    if not query:
+        if public_only(peer.adapter):
+            unpublish(Path(config["DATA_DIR"]) / "peers" / peer.pk.hex)
+        return {}
+    directory = Path(config["DATA_DIR"]) / "peers" / peer.pk.hex
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if public_only(peer.adapter):
+        return publish_public(peer, matches, directory, config, seeds)
+
+    # Re-adding the same endpoint with a different token may select an
+    # entirely different account. Never reuse the old account's remote IDs.
+    directory /= peer.created_at.strftime("%Y%m%d%H%M%S%f")
+    directory.mkdir(exist_ok=True)
+    data = state()
+    sent = failed = pending = 0
+    for snapshot, record in records(matches):
+        if stop.is_set():
+            break
+        try:
+            if send(peer, snapshot, record, directory, data):
+                sent += 1
+            else:
+                pending += 1
+        except InterruptedError:
+            return {}
+        except Exception as exc:
+            # Do not log credentials, the URL, or remote exception text.
+            logger.warning("Peer %s: %s", peer.name, type(exc).__name__)
+            failed += 1
+    return dict(sent=sent, failed=failed, pending=pending)
+
+
+def publish_public(peer, matches, directory, config, seeds):
+    # Public distribution always intersects the search with public access.
+    # Atomically switch editions so a seeder never reads a partial catalog.
+    target = directory / "archivebox.jsonl"
+    digest = sha256()
+    count = 0
+    with NamedTemporaryFile(dir=directory, delete_on_close=False) as output:
+        for _, record in records(matches):
+            line = (json.dumps(record, ensure_ascii=False) + "\n").encode()
+            output.write(line)
+            digest.update(line)
+            count += 1
+        output.close()
+        temp = Path(output.name)
+        if not authorized(peer):
+            return {}
+        if not count:
+            stop_seed(seeds, peer.pk)
+            unpublish(directory)
+            return dict(sent=0)
+        if target.exists():
+            with target.open("rb") as stream:
+                changed = file_digest(stream, "sha256").digest() != digest.digest()
+        else:
+            changed = True
+        if changed:
+            stop_seed(seeds, peer.pk)
+            temp.replace(target)
+        if peer.adapter == "kiwix":
+            zim = directory / "archivebox.zim"
+            library = directory / "library.xml"
+            if (
+                not library.exists()
+                or not zim.exists()
+                or zim.stat().st_mtime_ns < target.stat().st_mtime_ns
+            ):
+                with NamedTemporaryFile(
+                    dir=directory, delete_on_close=False
+                ) as catalog:
+                    catalog.close()
+                    subprocess.run(
+                        [
+                            "uv",
+                            "run",
+                            "--script",
+                            ROOT / "zim.py",
+                            target,
+                            temp,
+                            catalog.name,
+                        ],
+                        check=True,
+                    )
+                    if not authorized(peer):
+                        return {}
+                    temp.replace(zim)
+                    Path(catalog.name).replace(library)
+            return dict(sent=count, zim=True)
+        if peer.pk not in seeds:
+            seeds[peer.pk] = bittorrent.seed(peer, target, config)
+        process = seeds[peer.pk]
+        if process.poll() is not None:
+            del seeds[peer.pk]
+            raise ValueError("Seeding stopped.")
+        info = directory / "info_hash.txt"
+        if not info.exists():
+            return dict(sent=0, digest="")
+        return dict(sent=count, digest=info.read_text().strip())
+
+
+def stop_seed(seeds, key):
+    if process := seeds.pop(key, None):
+        process.terminate()
+        process.wait()
+
+
+def unpublish(directory):
+    library = directory / "library.xml"
+    if library.exists() and (directory / "archivebox.zim").exists():
+        # A monitored Kiwix library needs an explicit empty feed to drop
+        # an already-open book, even when the underlying file is removed.
+        library.write_text('<feed xmlns="http://www.w3.org/2005/Atom"/>')
+    (directory / "archivebox.zim").unlink(missing_ok=True)
+    (directory / "archivebox.jsonl").unlink(missing_ok=True)
+
+
+def deliver(peer, config, stop, seeds):
+    from .models import Peer
+
+    claimed = False
+    try:
+        # Several servers can serve one collection. Only one may create
+        # remote items for this connection. Claim with a short compare-and-
+        # swap; no database transaction spans network I/O.
+        if not public_only(peer.adapter):
+            now = timezone.now()
+            if peer.last_seen and now - peer.last_seen < timedelta(minutes=5):
+                return
+            if not Peer.objects.filter(
+                pk=peer.pk, last_seen=peer.last_seen, modified_at=peer.modified_at
+            ).update(last_seen=now):
+                return
+            peer.last_seen = now
+            claimed = True
+        result = publish(peer, config, stop, seeds)
+    except Exception as exc:
+        logger.warning("Peer %s: %s", peer.name, type(exc).__name__)
+        result = {"failed": 1}
+    finally:
+        if claimed:
+            Peer.objects.filter(pk=peer.pk, last_seen=peer.last_seen).update(
+                last_seen=None
+            )
+        connections.close_all()
+    if "digest" not in result:
+        stop_seed(seeds, peer.pk)
+    if result:
+        caches["progress"].set("publish:" + peer.pk.hex, result, 120)
+
+
+def run(stop):
+    from .models import Peer
+
+    seeds, running = {}, {}
+    try:
+        # A slow remote service must not postpone stopping another seed.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            while not stop.is_set():
+                close_old_connections()
+                config = settings.ARCHIVEBOX_HOST.request_config()
+                trackers = bittorrent.tracker_plugins(config)
+                active = {}
+                if config.get("PEERS_ENABLED", True):
+                    active = {
+                        p.pk: p
+                        for p in Peer.objects.filter(
+                            status="connected",
+                            folder__isnull=False,
+                            user__isnull=True,
+                        ).select_related("folder", "folder__owner")
+                        if capability(p, trackers)
+                    }
+                for key, job in list(running.items()):
+                    if job.done():
+                        job.result()
+                        del running[key]
+                for key in set(seeds) - active.keys() - running.keys():
+                    stop_seed(seeds, key)
+                for key, peer in active.items():
+                    if key not in running:
+                        running[key] = pool.submit(deliver, peer, config, stop, seeds)
+                stop.wait(15)
+    finally:
+        for key in list(seeds):
+            stop_seed(seeds, key)

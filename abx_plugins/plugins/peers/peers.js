@@ -60,7 +60,7 @@
       <b>${n.toLocaleString()}</b><span>${outgoing ? 'shared' : 'received'}</span></span>`
   }
   function access(p) {
-    if (p.adapter) return esc(p.access)
+    if (p.adapter) return esc(p.access) + (p.share && p.share !== 'none' ? `<div>${delivery(p)}</div>` : '')
     if (p.state === 'available') return 'No snapshots shared'
     const name = p.count == null ? '' : `<div>They see you as <b>${esc(mine)}</b></div>`
     return total(p.count, true) + total(p.remote?.count, false) + name
@@ -79,10 +79,12 @@
     if (p.adapter) {
       if (p.state === 'available') symbol = 'globe'
       controls = p.state === 'available' ? button('enable', 'Enable') : button('disable', 'Disable')
-      if (p.removable) controls += button('delete', 'Remove')
+      if (p.publish != null) controls = button('edit', editable ? 'Manage' : 'View') + controls
+      if (p.removable) controls += p.publish == null ? button('delete', 'Remove') :
+        `<button data-action="delete" title="Remove" aria-label="Remove ${esc(p.id)}">${icon('close')}</button>`
     }
     const offline = p.online === false
-    return `<tr class="peer ${p.adapter ? 'catalog' : ''} ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}" data-adapter="${esc(p.adapter || 'archivebox')}">
+    return `<tr class="peer ${p.adapter ? 'catalog' : ''} ${p.publish != null ? 'manageable' : ''} ${p.state} ${offline ? 'offline' : ''}" data-id="${p.key}" data-adapter="${esc(p.adapter || 'archivebox')}">
       <td>${identity(p, p.adapter ? esc(p.title) : p.state === 'connected' ? '<button class="peerAddress"></button>' : source[p.source])}</td>
       <td class="status"><span class="flex">${icon(symbol)}${labels[p.state]}</span>${offline ? '<small>Offline</small>' : ''}</td>
       <td class="access">${access(p)}</td>
@@ -219,6 +221,15 @@
       $('peerRows').innerHTML = lastRows = rows
       bind($('peerRows'))
     }
+    // A completed upload can change the status and download link while
+    // someone edits the local search. Leave the local card and focus intact.
+    if (modal.open && selected?.publish && modal.querySelector('.remote')) {
+      const peer = data.peers.find((p) => p.key === selected.key)
+      if (peer && JSON.stringify(peer.delivery) !== JSON.stringify(selected.delivery)) {
+        selected = peer
+        modal.querySelector('.remote').outerHTML = externalCard(peer)
+      }
+    }
     for (const el of root.querySelectorAll('.peerAddress')) {
       const p = forRow(el),
         url = p.urls[0]
@@ -248,7 +259,7 @@
       body: new URLSearchParams(params),
       headers: { 'X-CSRFToken': root.querySelector('[name=csrfmiddlewaretoken]').value },
     }
-    const url = params ? './' : '?data=1' + (measure ? '&measure=' + measure : '')
+    const url = params ? './' : measure === 'status' ? '?status=1' : '?data=1' + (measure ? '&measure=' + measure : '')
     const response = await fetch(url, params ? post : {})
     if (!response.headers.get('Content-Type')?.includes('application/json'))
       throw Error('Refresh the page and try again.')
@@ -277,11 +288,32 @@
     specific: 'Specific snapshots',
     all: 'All Public, Unlisted, and Private snapshots',
   }
+  function delivery(p) {
+    const result = p.delivery
+    if (!result) return 'Waiting to share'
+    if (result.failed) return `${result.sent || 0} shared · ${result.failed} failed`
+    if (result.digest === '') return 'Connecting to tracker…'
+    return total(result.sent, true) + (result.pending ? ` · ${result.pending} awaiting WACZ` : '')
+  }
+  function externalCard(p) {
+    const link = p.delivery?.zim ? '<a href="?zim=' + p.key + '">Download ZIM</a>'
+      : p.delivery?.magnet ? `<a href="${esc(p.delivery.magnet)}">Magnet link</a>` : ''
+    return `<section class="serverCard remote"><div class="cardHead">${identity(p, esc(p.title))}</div>
+      <div class="direction"><h3>${icon('inbox')} Shared with you</h3><p>${esc(p.access)}</p></div>
+      <div class="direction"><h3>${icon('send')} Share automatically</h3>
+        <p>${esc(p.publish || (p.adapter === 'browsertrix' ? 'Use an organization URL and access token to upload WACZ recordings.' : 'Use a collection URL and access token to send bookmarks.'))}</p>
+        ${p.publish ? '<p>Includes current matches and future changes.</p>' : ''}
+        ${p.delivery?.zim ? `<p>Monitor <code>peers/${p.key}/library.xml</code> with kiwix-serve.</p>` : ''}
+        ${p.share && p.share !== 'none' ? `<p class="delivery">${delivery(p)} ${link}</p>` : ''}
+      </div></section>`
+  }
   function card(p, local) {
+    if (!local && p.adapter) return externalCard(p)
     const offer = local ? { share: p.share || 'none', count: p.count || 0 } : p.remote
     const info = local ? 'Your server' : p.state === 'available' ? 'Will see what you share.' : 'Shared with you'
     const server = local ? { ...initial, color: 'rose' } : p
     const choices = Object.entries(options)
+      .filter(([value]) => p.publish === '' ? value === 'none' : !(p.publicOnly && value === 'all'))
       .map(([value, title]) => {
         const checked = offer?.share === value
         const warning =
@@ -297,16 +329,17 @@
         <p id="queryError" class="error" hidden>Enter a search to choose which snapshots to share.</p></div>`
             : ''
         return `<div class="shareChoice"><label><input type="radio" name="${local ? 'share' : 'remoteShare'}"
-        value="${value}" ${checked ? 'checked' : ''}><span>${title}${warning}${filter}</span></label>${field}</div>`
+        value="${value}" ${checked ? 'checked' : ''}><span>${p.publicOnly && value === 'specific' ? 'Specific public snapshots' : title}${warning}${filter}</span></label>${field}</div>`
       })
       .join('')
     const address =
-      p.state === 'connected'
+      p.state === 'connected' && !p.adapter
         ? `<section class="addresses" aria-label="${esc(local ? info : p.id)}" aria-live="polite">${addresses(local ? initial : p)}</section>`
         : ''
     const total = offer ? `<output class="shareCount" aria-live="polite">${count(offer.count)}</output>` : icon('clock')
     return `<section class="serverCard ${local ? 'local' : 'remote'}"><div class="cardHead">${identity(server, info)}${total}</div>
-      <fieldset ${local ? 'id="sharing"' : 'disabled'} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}</fieldset>${address}</section>`
+      ${local && p.publish === '' && editable ? '<div class="direction"><h3>Share with ' + esc(p.title.split(' · ')[0]) + '</h3><p><button data-action="connect">Connect by URL</button></p></div>' : ''}
+      <fieldset ${local ? 'id="sharing"' : 'disabled'} ${local && p.publish === '' ? 'disabled' : ''} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}</fieldset>${address}</section>`
   }
   function request(p) {
     selected = p
@@ -319,12 +352,12 @@
             editable ? 'Manage connection' : 'Connection details',
             'save',
             'Save changes',
-            button('disconnect', 'Disconnect', 'link'),
+            p.adapter ? button('disable', 'Disable', 'link') : button('disconnect', 'Disconnect', 'link'),
           ]
         : ['Request connection', 'send', 'Send request', '']
     const arrow = (cls) =>
       `<svg class="${cls}" viewBox="0 0 86 22" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M2 11H83M74 3l9 8-9 8"/></svg>`
-    const remote = p.remote && p.remote.share !== 'none' ? arrow(incoming ? 'fromPeer' : 'fromPeer back') : ''
+    const remote = p.adapter || (p.remote && p.remote.share !== 'none') ? arrow(incoming ? 'fromPeer' : 'fromPeer back') : ''
     const arrows = incoming ? remote + arrow('fromUs back') : arrow('fromUs') + remote
     panel(
       title,
@@ -334,7 +367,11 @@
       extra
     )
     const field = $('scopeQuery')
-    if (editable) {
+    if (p.publish === '' || !editable) {
+      modal.querySelector('footer .primary').hidden = true
+      modal.querySelector('footer [data-action=close]').textContent = 'Close'
+    }
+    if (editable && p.publish !== '') {
       field.prepend($('shareField').content.cloneNode(true))
       const input = $('share-query')
       input.value = p.query || ''
@@ -356,7 +393,7 @@
         // Only the latest input can replace the live count.
         timer = setTimeout(
           async () => {
-            const response = await fetch('?' + new URLSearchParams({ count: scope, q }))
+            const response = await fetch('?' + new URLSearchParams({ count: scope, q, public: !!p.publicOnly }))
               .then((r) => r.json())
               .catch(() => null)
             if (id === generation) output.textContent = response?.count == null ? '—' : count(response.count)
@@ -369,7 +406,7 @@
     } else if (p.share === 'specific')
       field.innerHTML = `<input type="search" aria-label="Search snapshots" value="${esc(p.query)}">`
     bind(modal)
-    if (edit) api(null, p.key).catch(error)
+    if (edit && !p.adapter) api(null, p.key).catch(error)
   }
 
   const name = $('hostname')
@@ -413,7 +450,7 @@
     if (e.target.closest('.restricted')) return
     const btn = e.target.closest('[data-action]')
     if (!btn) {
-      if (e.target.closest('tr.connected:not(.catalog)') && !e.target.closest('button')) request(forRow(e.target))
+      if (e.target.closest('tr.connected:not(.catalog), tr.manageable') && !e.target.closest('button')) request(forRow(e.target))
       return
     }
     const action = btn.dataset.action,
@@ -529,13 +566,14 @@
         }
       }
       $('serverUrl').oninput = () => $('serverUrl').setCustomValidity('')
+      if (p?.adapter) return $('peer-' + p.adapter).click()
       return tabs[0].focus()
     }
     if (action === 'delete' && !modal.contains(btn)) {
       selected = p
       return panel(
         'Remove ' + esc(p.id) + '?',
-        p.adapter === 'bittorrent' ? '<p>This removes the tracker and its catalog settings.</p>' : '<p>Remove this peer from searches.</p>',
+        p.adapter === 'bittorrent' ? '<p>Stop seeding and remove this tracker and its catalog settings.</p>' : '<p>Stop searching and sharing with this peer.</p>',
         'delete',
         'Remove'
       )
@@ -663,6 +701,11 @@
   }
   bind($('overview'))
   render(initial)
+  setInterval(() => {
+    if (!document.hidden && peers.peers.some((p) => p.publish && p.share && p.share !== 'none')) {
+      api(null, 'status').catch(error)
+    }
+  }, 15000)
   document.onvisibilitychange = () => {
     if (!document.hidden) api().catch(error)
   }
