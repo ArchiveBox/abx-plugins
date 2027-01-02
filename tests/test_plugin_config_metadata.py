@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any, cast
 
@@ -189,7 +190,7 @@ def test_plugin_settings_categories() -> None:
 def test_capture_plugin_defaults() -> None:
     from abx_plugins.plugins.base.utils import load_config
 
-    # The hook test environment opts in. Resolve a fresh install independently.
+    # Check fresh installs and explicit opt-ins locally as well as the real CI job.
     for name in (
         "dom",
         "playwright",
@@ -202,10 +203,13 @@ def test_capture_plugin_defaults() -> None:
     ):
         path = PLUGINS_ROOT / name / "config.json"
         defaults = load_config(path, environ={}, hydrate_binaries=False)
-        ci = load_config(path, hydrate_binaries=False)
         key = f"{name.upper()}_ENABLED"
         assert getattr(defaults, key) is (name == "dom"), name
-        assert getattr(ci, key) is True, name
+        enabled = load_config(path, environ={key: "True"}, hydrate_binaries=False)
+        assert getattr(enabled, key) is True, name
+        if os.environ.get("GITHUB_ACTIONS"):
+            ci = load_config(path, hydrate_binaries=False)
+            assert getattr(ci, key) is True, name
 
 
 def test_shazam_and_whosampled_disabled_by_default() -> None:

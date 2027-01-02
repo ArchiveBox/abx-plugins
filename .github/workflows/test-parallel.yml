@@ -542,6 +542,13 @@ jobs:
       id-token: write
       actions: read
     env:
+      BROWSERHARNESS_ENABLED: "True"
+      CHROME_MHTML_ENABLED: "True"
+      PLAYWRIGHT_ENABLED: "True"
+      SINGLEFILE_ENABLED: "True"
+      STAGEHAND_ENABLED: "True"
+      TWOCAPTCHA_ENABLED: "True"
+      WGET_ENABLED: "True"
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       # Claude Code prefers subscription OAuth. CI uses the metered API key alone.
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

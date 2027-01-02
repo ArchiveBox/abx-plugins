@@ -11,7 +11,6 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from abxpkg.config import load_dotenv_values
 from pytest_httpserver import HTTPServer
 from werkzeug.wrappers import Response
 
@@ -500,6 +499,7 @@ def archivedotorg_server():
 
 @pytest.fixture(autouse=True)
 def isolated_test_env(
+    request: pytest.FixtureRequest,
     tmp_path_factory: pytest.TempPathFactory,
     archivedotorg_server,
 ) -> Iterator[dict[str, Path]]:
@@ -540,9 +540,14 @@ def isolated_test_env(
         "ABXPKG_LIB_DIR": str(resolved_lib),
         "PERSONAS_DIR": str(resolved_personas),
         "ARCHIVEDOTORG_SAVE_URL": archivedotorg_server.url_for("/save/"),
-        # Exercise the same opt-in hooks in standalone and downstream tests.
-        **load_dotenv_values(PLUGINS_ROOT.parent / "ci.env"),
     }
+    # A plugin's own hook tests need to run it even outside CI. Keep explicit
+    # disables and leave unrelated plugins at their installed defaults.
+    if request.path.is_relative_to(PLUGINS_ROOT):
+        plugin = request.path.relative_to(PLUGINS_ROOT).parts[0]
+        key = f"{plugin.upper()}_ENABLED"
+        if key not in os.environ:
+            overrides[key] = "True"
     original = {key: os.environ.get(key) for key in overrides}
     os.environ.update(overrides)
     if "TWOCAPTCHA_API_KEY" not in os.environ and "API_KEY_2CAPTCHA" not in os.environ:
