@@ -106,7 +106,9 @@ exports['Kiwix sharing'] = async page => {
     }
     const files = '#sharing [name=include_files]'
     if (!await page.$(files + ':checked')) await page.click(files)
-    await page.waitForSelector('.exchange .remote .direction')
+    await page.waitForSelector('.exchange .remote #editUrl')
+    await page.waitForSelector('.exchange .local .direction')
+    if (await page.$('.remote .delivery')) throw Error('Outgoing counts belong on your server')
   } finally {
     if (!enabled) {
       const cleanup = await page.browserContext().newPage()

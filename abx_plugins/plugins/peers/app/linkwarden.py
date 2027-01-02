@@ -9,11 +9,13 @@ from .archives import count_label, public_result
 from .transport import fetch, private_host
 
 
-def collection(url):
+def collection(url, selected=""):
     parts = urlsplit(url.strip())
     base = origin(parts._replace(path="").geturl())
     if parts.path in ("", "/"):
-        return base, None, False
+        if selected and not re.fullmatch(r"[1-9][0-9]{0,9}", selected):
+            raise ValueError("Choose a Linkwarden collection.")
+        return base, int(selected) if selected else None, False
     match = re.fullmatch(r"/(public/)?collections/([1-9][0-9]{0,9})/?", parts.path)
     if not match:
         raise ValueError("Enter a Linkwarden server or collection URL.")
@@ -36,10 +38,10 @@ def request(base, path, token, data, **options):
     )
 
 
-def add(args, data):
+def connection(args, data):
     from .models import Peer
 
-    base, number, public = collection(args["url"])
+    base, number, public = collection(args["url"], args.get("collection", ""))
     token = args.get("token", "").strip()
     if public and token:
         raise ValueError("Leave the access token blank for a public collection.")
@@ -48,6 +50,17 @@ def add(args, data):
     url = base
     name = urlsplit(base).hostname
     assert name  # collection() validates the origin before returning it.
+    if args.get("action") == "collections":
+        if public:
+            raise ValueError("Enter a server URL and access token.")
+        items = request(base, "collections", token, data)["response"]
+        return {
+            "collections": {str(item["id"]): item["name"] for item in items},
+            "counts": {
+                str(item["id"]): (item.get("_count") or {}).get("links")
+                for item in items
+            },
+        }
     if number:
         path = ("public/" if public else "") + f"collections/{number}"
         info = request(base, path, token, data).get("response")
@@ -66,19 +79,15 @@ def add(args, data):
             list,
         ):
             raise ValueError("Enter a Linkwarden server URL.")
-    _, created = Peer.objects.get_or_create(
+    return Peer(
         pk=uuid5(NAMESPACE_URL, url),
-        defaults=dict(
-            adapter="linkwarden",
-            name=name,
-            addresses=[url],
-            api_key=token,
-            status="connected",
-            version="",
-        ),
+        adapter="linkwarden",
+        name=name,
+        addresses=[url],
+        api_key=token,
+        status="connected",
+        version="",
     )
-    if not created:
-        raise ValueError("This Linkwarden peer is already listed.")
 
 
 def search(peer, query, *, data, user, stop_event, **options):

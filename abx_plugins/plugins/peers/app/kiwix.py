@@ -97,7 +97,7 @@ def collections(base, query, data):
     root = xml(base, "/catalog/v2/entries", {"q": query, "count": 50}, data)
     if root.tag != "{http://www.w3.org/2005/Atom}feed":
         raise ValueError("Enter a kiwix-serve URL with an OPDS catalog.")
-    books = {}
+    books, counts = {}, {}
     for entry in root.findall("{*}entry"):
         link = entry.find('{*}link[@type="text/html"]')
         if link is None:
@@ -116,34 +116,33 @@ def collections(base, query, data):
             and "#" not in book
         ):
             books[book] = entry.findtext("{*}title") or book
+            count = entry.findtext("{*}articleCount", "")
+            if count.isdecimal():
+                counts[book] = int(count)
     if not books:
         raise ValueError("No matching collections on this Kiwix server.")
-    return books
+    return books, counts
 
 
-def add(args, data):
+def connection(args, data):
     from .models import Peer
 
     base = server(args["url"])
-    books = collections(base, args.get("q", "").strip(), data)
+    books, counts = collections(base, args.get("q", "").strip(), data)
     if "book" not in args:
-        return {"books": books}
+        return {"books": books, "counts": counts}
     book = args["book"]
     if book and book not in books:
         raise ValueError("Choose a collection from this server.")
     url = base + "/content/" + quote(book, safe="") if book else base
-    _, created = Peer.objects.get_or_create(
+    return Peer(
         pk=uuid5(NAMESPACE_URL, url),
-        defaults=dict(
-            adapter="kiwix",
-            name=(book or urlsplit(base).hostname).lower(),
-            addresses=[url],
-            status="connected",
-            version="",
-        ),
+        adapter="kiwix",
+        name=(book or urlsplit(base).hostname).lower(),
+        addresses=[url],
+        status="connected",
+        version="",
     )
-    if not created:
-        raise ValueError("This Kiwix peer is already listed.")
 
 
 def search(peer, query, *, data, stop_event, **options):

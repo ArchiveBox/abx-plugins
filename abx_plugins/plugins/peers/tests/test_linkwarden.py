@@ -31,3 +31,15 @@ def test_linkwarden_collection(linkwarden_server):
 def test_linkwarden_rejects_invalid_collection(url):
     with pytest.raises(ValueError):
         linkwarden.collection(url)
+
+
+def test_linkwarden_collection_selection(linkwarden_server):
+    # Choosing a collection in Manage must produce the same endpoint as
+    # connecting directly, without letting a collection key supply a host.
+    assert linkwarden.collection(linkwarden_server, "105") == linkwarden.collection(
+        linkwarden_server + "/collections/105"
+    )
+    with pytest.raises(ValueError):
+        linkwarden.collection(linkwarden_server, "https://cloud.linkwarden.app/")
+    with pytest.raises(ValueError):
+        linkwarden.collection(linkwarden_server, "../public/collections/105")

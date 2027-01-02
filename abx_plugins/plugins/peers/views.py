@@ -1,6 +1,7 @@
 """Django admin UI for managing peer connections."""
 
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.views import redirect_to_login
@@ -26,6 +27,123 @@ from .app.state import METHODS, hostname, listing, offer, removable, state
 from .app.publish import capability, public_only, unpublish
 
 ROOT = Path(__file__).parent
+
+
+def validate_connection(adapter, args, data, peer=None):
+    # Use the same address, collection and authentication checks on add,
+    # preview and edit. No live connection changes during a network lookup.
+    provider = {
+        "browsertrix": browsertrix,
+        "linkwarden": linkwarden,
+        "kiwix": kiwix,
+        "bittorrent": bittorrent,
+    }[adapter]
+    args = args.copy()
+    token = args.get("token", "").strip()
+    if token:
+        # PostgreSQL limits the encrypted value, not the submitted token.
+        field = Peer._meta.get_field("api_key")
+        if (
+            connection.vendor == "postgresql"
+            and isinstance(field, models.CharField)
+            and field.max_length
+            and len(field.get_prep_value(token)) > field.max_length
+        ):
+            raise ValueError(
+                "This token is too long to store. Choose a public collection or use a shorter token."
+            )
+    elif peer and peer.api_key:
+        # A tracker key belongs to one exact feed. For access tokens,
+        # collection changes are safe only within the saved API origin.
+        if adapter == "bittorrent":
+            if args.get("catalog") == peer.catalog_url:
+                args["token"] = peer.api_key
+        elif adapter in ("browsertrix", "linkwarden"):
+            url = urlsplit(args["url"].strip())
+            original = urlsplit(peer.addresses[0])
+            if (url.scheme, url.netloc) == (
+                original.scheme,
+                original.netloc,
+            ) and not url.path.startswith(("/public/", "/explore/")):
+                args["token"] = peer.api_key
+    return provider.connection(args, data)
+
+
+def save_connection(peer, request, data, trackers, defaults):
+    args = request.POST
+    replacement = None
+    if "url" in args:
+        if peer.adapter in trackers:
+            # Tracker plugins own their allowed secure WebSocket endpoints.
+            replacement = next(
+                (
+                    p
+                    for p in defaults.values()
+                    if p.adapter == peer.adapter and p.addresses == [args["url"]]
+                ),
+                None,
+            )
+            if not replacement:
+                raise ValueError("Choose a listed tracker.")
+            replacement.status = "connected"
+        else:
+            replacement = validate_connection(peer.adapter, args, data, peer)
+            if isinstance(replacement, dict):
+                raise ValueError("Choose a collection.")
+    # A pasted collection URL may resolve to the current destination.
+    # Retain its remote IDs so a cosmetic edit never creates duplicates.
+    if replacement and (
+        replacement.pk == peer.pk
+        and replacement.catalog_url == peer.catalog_url
+        and replacement.api_key == peer.api_key
+    ):
+        replacement = None
+    choice = offer(args["share"], args.get("query", ""), "", 0)
+    query = archivebox.QUERIES.get(choice["share"], choice["query"])
+    files = args.get("include_files") == "true"
+    if public_only(peer.adapter) and choice["share"] == "all":
+        raise ValueError("Choose public snapshots.")
+    if files and not (query and public_only(peer.adapter)):
+        raise ValueError("Choose public snapshots to share archived files.")
+    if not capability(replacement or peer, trackers) and (query or "url" not in args):
+        raise ValueError("Choose a writable connection.")
+    if (
+        not replacement
+        and public_only(peer.adapter)
+        and peer.folder
+        and peer.folder.rules
+        == ({"query": query, "include_files": True} if files else {"query": query})
+    ):
+        # Saving an unchanged selection must not interrupt a live seed.
+        return False
+    # Peer IDs derive from URLs. Replace the row and move the private
+    # grant together, so failed validation or duplicates leave it intact.
+    with transaction.atomic():
+        if (
+            not Peer.objects.select_for_update()
+            .filter(pk=peer.pk, modified_at=peer.modified_at)
+            .exists()
+            or args.get("revision", peer.modified_at.isoformat())
+            != peer.modified_at.isoformat()
+        ):
+            raise ValueError("Reopen the connection to see the latest changes.")
+        if replacement:
+            if replacement.pk != peer.pk:
+                existing = Peer.objects.filter(pk=replacement.pk).first()
+                if existing:
+                    if (
+                        existing.adapter != peer.adapter
+                        or existing.status != "available"
+                        or existing.pk.hex not in defaults
+                    ):
+                        raise ValueError("This peer is already listed.")
+                    existing.delete()
+            replacement.folder = peer.folder
+            peer.delete()
+            replacement.save(force_insert=True)
+            peer = replacement
+        peer.grant(query, request.user, include_files=files)
+    return True
 
 
 def change(request, host, data, defaults, trackers):
@@ -66,54 +184,28 @@ def change(request, host, data, defaults, trackers):
     peer = Peer.objects.filter(pk=key).first() if key else None
     if peer and peer.adapter not in adapters() and peer.pk.hex not in defaults:
         raise ValueError("Invalid peer action.")
-    if adapter := {
-        "browsertrix": browsertrix,
-        "linkwarden": linkwarden,
-        "kiwix": kiwix,
-        "tracker": bittorrent,
-    }.get(action):
-        # PostgreSQL enforces the column limit on the *encrypted* value.
-        # Reject an oversized token before making any authenticated request.
-        if token := args.get("token"):
-            field = Peer._meta.get_field("api_key")
-            if (
-                connection.vendor == "postgresql"
-                and isinstance(field, models.CharField)
-                and field.max_length
-                and len(field.get_prep_value(token)) > field.max_length
-            ):
-                raise ValueError(
-                    "This token is too long to store. Choose a public collection or use a shorter token.",
-                )
-        return adapter.add(args, data)
+    if action in ("browsertrix", "linkwarden", "kiwix", "tracker"):
+        candidate = validate_connection(
+            "bittorrent" if action == "tracker" else action, args, data
+        )
+        if isinstance(candidate, dict):
+            return candidate
+        if Peer.objects.filter(pk=candidate.pk).exists():
+            raise ValueError("This peer is already listed.")
+        candidate.save(force_insert=True)
+        return
     if peer and peer.adapter != "archivebox":
         key = peer.pk.hex
-        if (
-            action == "save"
-            and peer.status == "connected"
-            and capability(peer, trackers)
-        ):
-            choice = offer(args["share"], args.get("query", ""), "", 0)
-            if public_only(peer.adapter) and choice["share"] == "all":
-                raise ValueError("Choose public snapshots.")
-            query = archivebox.QUERIES.get(choice["share"], choice["query"])
-            files = args.get("include_files") == "true"
-            if files and not (query and public_only(peer.adapter)):
-                raise ValueError("Choose public snapshots to share archived files.")
-            if (
-                public_only(peer.adapter)
-                and peer.folder
-                and peer.folder.rules
-                == (
-                    {"query": query, "include_files": True}
-                    if files
-                    else {"query": query}
-                )
-            ):
-                # Saving an unchanged selection must not interrupt a live seed.
+        if action in ("collections", "save") and peer.status == "connected":
+            if action == "collections":
+                if peer.adapter not in ("kiwix", "linkwarden", "browsertrix"):
+                    raise ValueError("Choose a server with collections.")
+                lookup = args.copy()
+                lookup.pop("collection", None)
+                lookup.pop("book", None)
+                return validate_connection(peer.adapter, lookup, data, peer)
+            if not save_connection(peer, request, data, trackers, defaults):
                 return
-            with transaction.atomic():
-                peer.grant(query, request.user, include_files=files)
         elif action in ("enable", "disable"):
             peer.status = "connected" if action == "enable" else "available"
             # Re-enabling search must never silently resume publishing.

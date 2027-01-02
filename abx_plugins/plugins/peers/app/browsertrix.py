@@ -75,7 +75,7 @@ def collections(base, org, slug, token):
                 yield member["slug"], item
 
 
-def add(args, data):
+def connection(args, data):
     from .models import Peer
 
     token = args.get("token", "").strip()
@@ -100,6 +100,9 @@ def add(args, data):
                 key: (owner + " · " if not org else "") + item["name"]
                 for key, (owner, item) in choices.items()
             },
+            "counts": {
+                key: item.get("pageCount") for key, (_, item) in choices.items()
+            },
         }
     if args["collection"] not in choices:
         raise ValueError("Choose a Browsertrix collection.")
@@ -111,20 +114,16 @@ def add(args, data):
         if token
         else f"{base}/explore/{owner}/collections/{item['slug']}"
     )
-    _, created = Peer.objects.get_or_create(
+    return Peer(
         pk=uuid5(NAMESPACE_URL, address),
-        defaults=dict(
-            adapter="browsertrix",
-            name=item["slug"].lower(),
-            addresses=[address],
-            catalog_url=api + ("/pages" if token else "/public/pages"),
-            api_key=token,
-            status="connected",
-            version="",
-        ),
+        adapter="browsertrix",
+        name=item["slug"].lower(),
+        addresses=[address],
+        catalog_url=api + ("/pages" if token else "/public/pages"),
+        api_key=token,
+        status="connected",
+        version="",
     )
-    if not created:
-        raise ValueError("This Browsertrix collection is already listed.")
 
 
 def replay(address, url, date):

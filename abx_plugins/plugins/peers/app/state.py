@@ -6,7 +6,7 @@ import time
 from itertools import chain
 from importlib.metadata import PackageNotFoundError, version
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from django.apps import apps
 from django.conf import settings
@@ -174,6 +174,32 @@ def listing(data, trackers, defaults, *, editable):
             ):
                 target = capability(peer, trackers)
                 rows[key].update(publish=target, publicOnly=public_only(peer.adapter))
+                # Only administrators editing a connection need the exact
+                # endpoint. The encrypted credential never leaves the server.
+                if editable:
+                    row = rows[key]
+                    url = peer.addresses[0]
+                    row.update(
+                        url=url,
+                        host=urlsplit(url).netloc,
+                        hasToken=bool(peer.api_key),
+                        revision=peer.modified_at.isoformat(),
+                    )
+                    if peer.adapter == "bittorrent":
+                        row["feed"] = peer.catalog_url
+                    elif peer.adapter in trackers:
+                        row["trackers"] = trackers[peer.adapter].urls
+                    elif peer.adapter == "kiwix":
+                        base, _, book = url.partition("/content/")
+                        row.update(url=base, collection=unquote(book))
+                    elif peer.adapter == "browsertrix":
+                        row.update(
+                            url=url.partition("/collections/")[0],
+                            collection=url.rsplit("/", 1)[-1],
+                        )
+                    elif peer.adapter == "linkwarden" and "/public/" not in url:
+                        base, _, number = url.partition("/collections/")
+                        row.update(url=base, collection=number)
                 if editable and target and peer.folder_id:
                     rows[key].update(message(data, peer)["offer"])
                     rows[key]["includeFiles"] = peer.include_files

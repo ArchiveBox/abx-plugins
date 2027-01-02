@@ -221,13 +221,13 @@
       $('peerRows').innerHTML = lastRows = rows
       bind($('peerRows'))
     }
-    // A completed upload can change the status and download link while
-    // someone edits the local search. Leave the local card and focus intact.
-    if (modal.open && selected?.publish && modal.querySelector('.remote')) {
+    // Only replace the outgoing status. Both the search and remote
+    // credentials may have unsaved edits when a transfer finishes.
+    if (modal.open && selected?.publish && modal.querySelector('.local .direction')) {
       const peer = data.peers.find((p) => p.key === selected.key)
       if (peer && JSON.stringify(peer.delivery) !== JSON.stringify(selected.delivery)) {
-        selected = peer
-        modal.querySelector('.remote').outerHTML = externalCard(peer)
+        selected.delivery = peer.delivery
+        modal.querySelector('.local .direction').outerHTML = sharing(selected)
       }
     }
     for (const el of root.querySelectorAll('.peerAddress')) {
@@ -269,8 +269,10 @@
     if (id === revision) render(result)
   }
   function error(e) {
-    if (modal.open) $('requestError').textContent = e.message
-    else notify(e.message)
+    if (modal.open) {
+      $('requestError').textContent = e.message
+      $('requestError').scrollIntoView({ block: 'nearest' })
+    } else notify(e.message)
   }
   function panel(title, body, action, label, extra = '') {
     hideTip()
@@ -296,21 +298,117 @@
     const files = result.files == null ? '' : ` · ${result.files} ${result.files === 1 ? 'file' : 'files'}`
     return total(result.sent, true) + files + (result.pending ? ` · ${result.pending} awaiting WACZ` : '')
   }
-  function externalCard(p) {
-    const includeFiles = modal.querySelector('[name=include_files]')?.checked ?? p.includeFiles
-    const content = includeFiles && p.publicOnly
+  function sharing(p) {
+    const files = modal.querySelector('[name=include_files]')?.checked ?? p.includeFiles
+    const content = files && p.publicOnly
       ? p.adapter === 'kiwix' ? 'Build a searchable ZIM with public pages and tags.' : 'Seed a ZIP with archived files and a JSONL index on this tracker.'
       : p.publish
     const link = p.delivery?.zim ? '<a href="?zim=' + p.key + '">Download ZIM</a>'
       : p.delivery?.magnet ? `<a href="${esc(p.delivery.magnet)}">Magnet link</a>` : ''
-    return `<section class="serverCard remote"><div class="cardHead">${identity(p, esc(p.title))}</div>
-      <div class="direction"><h3>${icon('inbox')} Shared with you</h3><p>${esc(p.access)}</p></div>
-      <div class="direction"><h3>${icon('send')} Share automatically</h3>
+    return `<div class="direction"><h3>${icon('send')} Share automatically</h3>
         <p>${esc(content || (p.adapter === 'browsertrix' ? 'Use an organization URL and access token to upload WACZ recordings.' : 'Use a collection URL and access token to send bookmarks.'))}</p>
         ${p.publish ? '<p>Includes current matches and future changes.</p>' : ''}
-        ${p.delivery?.zim ? `<p>Monitor <code>peers/${p.key}/<wbr>library.xml</code> with kiwix-serve.</p>` : ''}
         ${p.share && p.share !== 'none' ? `<p class="delivery">${delivery(p)} ${link}</p>` : ''}
-      </div></section>`
+        ${p.delivery?.zim ? `<p>Monitor <code>peers/${p.key}/<wbr>library.xml</code> with kiwix-serve.</p>` : ''}
+      </div>`
+  }
+  function connectionFields(p) {
+    const tracker = p.adapter === 'bittorrent'
+    const zim = p.adapter === 'kiwix'
+    const browsertrix = p.adapter === 'browsertrix'
+    if (p.trackers) {
+      return `<label class="field">Tracker URL<select id="editUrl">${p.trackers.map(url =>
+        `<option ${url === p.url ? 'selected' : ''}>${esc(url)}</option>`).join('')}</select></label>`
+    }
+    const label = tracker ? 'Tracker announce URL' : browsertrix ? 'Gallery or organization URL' :
+      zim ? 'Server URL' : 'Server or collection URL'
+    const name = p.collection ? (zim || browsertrix ? p.id : 'Collection ' + p.collection) :
+      p.url.includes('/public/collections/') ? 'Public collection' : 'All collections'
+    return `<label class="field">${label}<input type="url" id="editUrl" required value="${esc(p.url)}"></label>
+      ${tracker ? `<label class="field">Torznab feed URL<input type="url" id="editCatalog" value="${esc(p.feed)}" placeholder="Optional"></label>` : ''}
+      ${zim ? '' : `<label class="field">${tracker ? 'Torznab API key' : 'Access token'}
+        <input id="editToken" type="password" autocomplete="new-password" placeholder="${p.hasToken ? 'Saved · enter to replace' : 'Optional'}"></label>`}
+      ${zim ? '<label class="field">Find collections<input id="editQuery" type="search" placeholder="Search this library"></label>' : ''}
+      ${tracker ? '' : `<div class="field"><div class="flex"><label for="editCollection">Collection</label>
+        <button class="link" data-action="collections">${zim ? 'Search' : 'Find collections'}</button></div>
+        <select id="editCollection"><option value="${esc(p.collection || '')}">${esc(name)}</option></select></div>`}`
+  }
+  function connectionParams(p) {
+    const params = { url: $('editUrl').value.trim() }
+    if ($('editToken')) params.token = $('editToken').value.trim()
+    if ($('editCatalog')) params.catalog = $('editCatalog').value.trim()
+    if ($('editCollection')) params[p.adapter === 'kiwix' ? 'book' : 'collection'] = $('editCollection').value
+    return params
+  }
+  function editConnection(p) {
+    const fields = $('connectionFields')
+    const save = modal.querySelector('[data-action=save]')
+    const token = $('editToken')
+    const collection = $('editCollection')
+    const original = JSON.stringify(connectionParams(p))
+    fields.oninput = (event) => {
+      $('requestError').textContent = ''
+      if (event.target !== $('editQuery')) $('remoteCount').textContent = ''
+      // The saved credential stays on the server. A new token typed for
+      // one destination must never travel with a subsequent address edit.
+      if (event.target === $('editUrl') || event.target === $('editCatalog')) {
+        if (token && (!p.feed || event.target === $('editCatalog'))) {
+          token.value = ''
+          token.placeholder = p.hasToken && (p.adapter === 'bittorrent' ? $('editCatalog').value === p.feed : $('editUrl').value === p.url)
+            ? 'Saved · enter to replace' : 'Optional'
+        }
+      }
+      if (collection && event.target === $('editUrl')) {
+        const label = p.adapter === 'browsertrix' ? 'Find collections' :
+          p.adapter === 'linkwarden' && event.target.value.includes('/collections/') ? 'Collection from URL' : 'All collections'
+        collection.replaceChildren(new Option(label, ''))
+      }
+      const changed = JSON.stringify(connectionParams(p)) !== original
+      save.disabled = !p.publish && !changed
+      save.textContent = changed && !modal.querySelector('[name=share][value=none]:checked') ? 'Save and share' : 'Save changes'
+      fields.dataset.changed = String(changed)
+    }
+    save.disabled = !p.publish
+    if ($('editQuery')) $('editQuery').onkeydown = (event) => {
+      if (event.key === 'Enter') fields.querySelector('[data-action=collections]').click()
+    }
+    // Resolve labels and counts only for the open connection. A slow
+    // catalog must never replace a typed URL, token or selection.
+    if (collection && p.collection) findCollections(p, false).catch(() => {
+      // Leave the saved selection editable when its server is offline.
+      if (fields.isConnected) $('remoteCount').textContent = ''
+    })
+  }
+  async function findCollections(p, manual) {
+    const select = $('editCollection')
+    const params = connectionParams(p)
+    const q = $('editQuery')?.value.trim() || ''
+    const result = await api({ action: 'collections', key: p.key, ...params, q })
+    if (!select.isConnected || JSON.stringify(params) !== JSON.stringify(connectionParams(p)) ||
+        q !== ($('editQuery')?.value.trim() || '')) return
+    const options = Object.entries(result.books || result.collections).map(([value, name]) => new Option(name, value))
+    if (p.adapter !== 'browsertrix' && !q) options.unshift(new Option('All collections', ''))
+    const current = select.value
+    const match = options.some((option) => option.value === current)
+    if (!manual && !match) return
+    select.replaceChildren(...options)
+    if (match) select.value = current
+    const number = result.counts?.[current]
+    if (current && current === p.collection && params.url === p.url && !params.token && Number.isSafeInteger(number) && number >= 0) {
+      const unit = p.adapter === 'linkwarden' ? 'bookmark' : p.adapter === 'kiwix' ? 'article' : 'page'
+      $('remoteCount').textContent = `${number.toLocaleString()} ${unit}${number === 1 ? '' : 's'}`
+    }
+    if (manual) {
+      select.dispatchEvent(new Event('input', { bubbles: true }))
+      select.focus()
+    }
+  }
+  function externalCard(p) {
+    const title = p.title.split(' · ')[0]
+    const address = p.host || p.id
+    return `<section class="serverCard remote"><div class="cardHead">${identity({ ...p, id: title }, esc(address))}<span id="remoteCount" class="shareCount"></span></div>
+      <div class="direction"><h3>${icon('inbox')} Shared with you</h3><p>${esc(p.access)}</p></div>
+      ${editable ? `<div id="connectionFields">${connectionFields(p)}</div>` : ''}</section>`
   }
   function card(p, local) {
     if (!local && p.adapter) return externalCard(p)
@@ -349,7 +447,7 @@
         : ''
     const total = offer ? `<output class="shareCount" aria-live="polite">${count(offer.count)}</output>` : icon('clock')
     return `<section class="serverCard ${local ? 'local' : 'remote'}"><div class="cardHead">${identity(server, info)}${total}</div>
-      ${local && p.publish === '' && editable ? '<div class="direction"><h3>Share with ' + esc(p.title.split(' · ')[0]) + '</h3><p><button data-action="connect">Connect by URL</button></p></div>' : ''}
+      ${local && p.adapter ? sharing(p) : ''}
       <fieldset ${local ? 'id="sharing"' : 'disabled'} ${local && p.publish === '' ? 'disabled' : ''} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}${files}</fieldset>${address}</section>`
   }
   function request(p) {
@@ -378,7 +476,8 @@
       extra
     )
     const field = $('scopeQuery')
-    if (p.publish === '' || !editable) {
+    if (editable && p.adapter) editConnection(p)
+    if (!editable) {
       modal.querySelector('footer .primary').hidden = true
       modal.querySelector('footer [data-action=close]').textContent = 'Close'
     }
@@ -393,13 +492,16 @@
         includeFiles = !!p.includeFiles
       function update() {
         const scope = $('sharing').querySelector('[name=share]:checked').value
+        if ($('connectionFields')?.dataset.changed === 'true') {
+          modal.querySelector('[data-action=save]').textContent = scope === 'none' ? 'Save changes' : 'Save and share'
+        }
         const files = modal.querySelector('[name=include_files]')
         if (files) {
           files.disabled = scope === 'none'
           if (files.disabled) files.checked = false
           if (includeFiles !== files.checked) {
             includeFiles = files.checked
-            modal.querySelector('.remote').outerHTML = externalCard(selected)
+            modal.querySelector('.local .direction').outerHTML = sharing(selected)
           }
         }
         const q = scope === 'specific' ? input.value.trim() : ''
@@ -616,6 +718,11 @@
         await api({ action, key: p.key })
         return modal.close()
       }
+      if (action === 'collections') {
+        if (!$('editUrl').reportValidity()) return
+        await findCollections(p, true)
+        return
+      }
       const type = peerType()
       if (action === 'next' && ['kiwix', 'browsertrix', 'linkwarden'].includes(type)) {
         const input = $(type + 'Url')
@@ -689,7 +796,16 @@
         return $('queryError').scrollIntoView({ block: 'nearest' })
       }
       const includeFiles = !!modal.querySelector('[name=include_files]:checked')
-      await api({ action, key: p.key, share, query, url: p.url || '', include_files: includeFiles })
+      const params = { action, key: p.key, share, query, include_files: includeFiles }
+      if (p.adapter) {
+        params.revision = p.revision
+        if ($('connectionFields').dataset.changed === 'true') {
+          if (!$('editUrl').reportValidity() || ($('editCatalog') && !$('editCatalog').reportValidity())) return
+          Object.assign(params, connectionParams(p))
+          if ($('editQuery')) params.q = $('editQuery').value.trim()
+        }
+      } else params.url = p.url || ''
+      await api(params)
       modal.close()
       notify(
         {

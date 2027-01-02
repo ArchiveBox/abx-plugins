@@ -199,7 +199,17 @@
   .remote .cardHead { background: #e7ebf0; color: #485669 }
   .remote .avatar, .remote .shareCount { background: #d7dfe7; color: #43556a }
   .direction { padding: 16px; line-height: 1.45 }
-  .direction + .direction { border-top: var(--border) }
+  .direction + fieldset, #connectionFields { border-top: var(--border) }
+  #connectionFields { padding: 14px 16px 16px }
+  #connectionFields .field { margin: 0; padding: 0; font-size: 13px; font-weight: 600; color: #36465a }
+  #connectionFields .field + .field { margin-top: 12px }
+  #remoteCount:empty { display: none }
+  #connectionFields .field label { font-weight: inherit; padding: 0 }
+  #connectionFields .flex { justify-content: space-between }
+  #connectionFields .link { color: var(--accent); font-size: 12px; min-height: 0; padding: 0 2px }
+  #connectionFields :is(select,input) { margin-bottom: 0; font-size: 13px; font-weight: 400; background: white; color: var(--body-fg); border: 1px solid #cbd5e1 }
+  #connectionFields input::placeholder { color: var(--muted) }
+  .local .direction { background: #fafbfd }
   .direction h3 { display: flex; align-items: center; gap: 8px; color: #36465a }
   .direction p { margin: 6px 0 0 26px }
   .direction code { color: var(--muted); font-size: 11px; overflow-wrap: anywhere }
@@ -282,11 +292,22 @@
   @media (width <= 720px) {
     .localName input { font-size: 16px }
     .exchange { display: flex; flex-direction: column }
+    /* Keep the remote fields reachable above the sticky footer on phones. */
+    dialog:has(#connectionFields) {
+      .modalHead, footer { padding-block: 8px }
+      .modalBody { padding-block: 9px }
+      #arrows { height: 36px }
+      .serverCard .cardHead, .shareChoice label { padding-block: 7px }
+      .direction { padding-block: 8px }
+      .direction p { margin-top: 2px }
+    }
     #arrows { height: 48px; flex-direction: row; gap: 5px }
     #arrows svg { height: 19px; width: 32px; transform: rotate(90deg) }
     #arrows .back { transform: rotate(-90deg) }
     .serverCard .cardHead, .shareChoice label { min-height: 0; padding: 9px 12px }
-    .direction { padding: 10px 12px }
+    .direction, #connectionFields { padding: 10px 12px }
+    #connectionFields .field + .field { margin-top: 8px }
+    #connectionFields :is(select,input) { height: 35px; padding-block: 5px; margin-top: 4px }
     .direction p { margin-top: 3px; font-size: 12px }
     .remote label { padding-block: 7px; font-size: 12.5px }
     .shareWarning { font-size: 11.5px }
