@@ -128,13 +128,14 @@ exports['Kiwix sharing'] = async page => {
     await page.waitForSelector('.exchange .local .direction')
     // A long collection name or a changing delivery count can resize either card.
     const aligned = await page.evaluate(() => {
+      if (!document.querySelector('.local #sharing + .direction:last-child')) return false
       if (matchMedia('(width <= 720px)').matches) return true
       const center = selector => {
         const box = document.querySelector(selector).getBoundingClientRect()
         return box.top + box.height / 2
       }
       return Math.abs(center('.fromPeer') - center('.remote .direction h3')) < 1 &&
-        Math.abs(center('.fromUs') - center('#sharing [name=share]:checked')) < 1
+        Math.abs(center('.fromUs') - center('.local .direction h3')) < 1
     })
     if (!aligned) throw Error('Sharing arrows must align with their sources')
     if (await page.$('.remote .delivery')) throw Error('Outgoing counts belong on your server')

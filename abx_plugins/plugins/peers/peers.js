@@ -471,8 +471,8 @@
         : ''
     const total = offer ? `<output class="shareCount" aria-live="polite">${count(offer.count)}</output>` : icon('clock')
     return `<section class="serverCard ${local ? 'local' : 'remote'}"><div class="cardHead">${identity(server, info)}${total}</div>
-      ${local && p.adapter ? sharing(p) : ''}
-      <fieldset ${local ? 'id="sharing"' : 'disabled'} ${local && p.publish === '' ? 'disabled' : ''} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}${files}</fieldset>${address}</section>`
+      <fieldset ${local ? 'id="sharing"' : 'disabled'} ${local && p.publish === '' ? 'disabled' : ''} aria-label="${local ? 'What you share with ' + esc(p.id) : 'What ' + esc(p.id) + ' shares with you'}">${choices}${files}</fieldset>
+      ${local && p.adapter ? sharing(p) : address}</section>`
   }
   function request(p) {
     selected = p
