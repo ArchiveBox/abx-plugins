@@ -10,7 +10,6 @@
 - Use `uv` and `uv run` for Python commands. Do not use system `python`, direct `.venv/bin/python`, or `pip` commands.
 - **Never invent new terminology, names or high-level labels.** Preserve established spelling and capitalization across code, UI, config, filenames, test filenames and test names. Reuse or extend existing schemas and follow the repo’s implementation patterns. Use existing helper APIs, fixtures, scripts and CLI commands.
 - Keep edits focused and minimal. Never introduce redundant aliases or unnecessary wrappers, shims or abstraction layers.
-- Trace root causes from observed behavior. Every time you are tempted to add a retry, timeout, or fallback branch, ask if we can go a level or two deeper and prevent the underlying issue from happening in the first place. Don't assume existing code is a constraint we must work around, you are free to question upstream design decisions and propose improvements to avoid adding downstream complexity. Remember we don't care about Python API or plugin compat at all, do not add unnecessary defensiveness or compat code. We only need compat across published stable versions (no compat within dev is needed).
 - **Always write WHY comments around complex code.** Explain the constraint or tradeoff and why you ruled out alternatives. Exclude comments and docstrings from line counts and diff size limits.
 
 - Start behavior fixes with a failing test when a test is requested or practical. Do not weaken tests or assertions, skip tests, xfail tests, or accept flaky behavior.
@@ -110,6 +109,9 @@ node -c abx_plugins/plugins/title/on_Snapshot__54_title.js
 - For every plugin change, inspect ArchiveBox, `abx-dl`, `abxpkg` and `base` for violations. Verify independent and disabled operation. Update the gallery scenario and inspect desktop, tablet and mobile screenshots of the saved result in action. Never substitute settings screens or failed captures.
 - Every plugin must have `config.json` declaring user-facing settings, `conftest.py`-based pytest tests under `tests/test_*.py` and a `screenshot.json` gallery scenario.
 - Follow the [workspace plugin rules](https://github.com/ArchiveBox/monorepo/blob/main/AGENTS.md#1-plugin-isolation). Declare plugin dependencies through `required_plugins` and binary dependencies through `required_binaries`.
+- Keep plugin runtime dependencies in the owning plugin’s `config.json`. Keep them out of the root `pyproject.toml` and `package.json`.
+- Preserve exact Schema.org type names, including in JSON-LD filenames. Never automatically include canonical output roles or Schema.org types in `filetype:`.
+- Use “parent post ID” for the post a reply belongs to.
 - Plugins inherit config from `required_plugins`; do not duplicate config already provided by dependencies.
 - Honor `hooks.<action>.after` dependencies among selected hooks. Order ready hooks by numeric order, then filename.
 - Foreground hooks block later work.
