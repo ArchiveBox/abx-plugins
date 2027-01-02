@@ -108,12 +108,13 @@ node -c abx_plugins/plugins/title/on_Snapshot__54_title.js
 - Each plugin owns its dependencies, SDK imports, requests, decisions, rules, output parsing and presentation. Hooks must run independently of ArchiveBox and `abx-dl`. Never special-case individual plugins in ArchiveBox, `abx-dl`, `abxpkg` or `base`. Never import a plugin or its SDK there, even lazily, or branch on its name, settings, service, filenames or output paths. Use existing discovery, hook and presentation contracts.
 - Never mention a specific plugin by name in `base`. The same rule applies to ArchiveBox, `abx-dl` and `abxpkg`. Document optional use of another plugin’s saved output. Validate it locally and handle missing or malformed data without running that plugin. Disabled plugins must make no external requests.
 - For every plugin change, inspect ArchiveBox, `abx-dl`, `abxpkg` and `base` for violations. Verify independent and disabled operation. Update the gallery scenario and inspect desktop, tablet and mobile screenshots of the saved result in action. Never substitute settings screens or failed captures.
-- Every plugin must have `config.json` declaring user-facing settings and `binaries`, `conftest.py`-based pytest tests under `tests/test_*.py` and a `screenshot.json` gallery scenario.
+- Every plugin must have `config.json` declaring user-facing settings, `conftest.py`-based pytest tests under `tests/test_*.py` and a `screenshot.json` gallery scenario.
+- Follow the [workspace plugin rules](https://github.com/ArchiveBox/monorepo/blob/main/AGENTS.md#1-plugin-isolation). Declare plugin dependencies through `required_plugins` and binary dependencies through `required_binaries`.
 - Plugins inherit config from `required_plugins`; do not duplicate config already provided by dependencies.
 - Honor `hooks.<action>.after` dependencies among selected hooks. Order ready hooks by numeric order, then filename.
 - Foreground hooks block later work.
 - Background hooks are programmatically distinct only by `bg`, never by `daemon` or `finite` filename text.
-- Background hooks must emit their first stdout line only after they are ready for the next hook to launch; non-ready diagnostics go to stderr.
+- Background hooks signal readiness by flushing a newline-terminated `{"type":"Process","status":"ready"}` record to stdout when the next hook can start. A successful or skipped exit also releases the wait. Other output does not signal readiness.
 - Snapshot hooks emit JSONL records on stdout after any background readiness line, and diagnostics on stderr.
 - Plugins using Chrome must use `chrome_utils.js`. Never open independent browser connections.
 - Chrome snapshot hooks must select the page from the persisted `target_id.txt`. Never infer it from the active tab, last tab or URL. Hooks that read the settled page must also require the completed `navigation.json` marker.

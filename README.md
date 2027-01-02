@@ -22,11 +22,10 @@ without symlinks or environment-variable tricks.
 
 ### Directory layout
 
-Each plugin lives under `plugins/<name>/` and may include:
+Each plugin lives under `plugins/<name>/`. Every plugin must have `screenshot.json` for the gallery.
 
 - `config.json` defines the plugin ID in `name` (matching the directory), its display and card title in `title`, and its description in `description`. Omit empty dependency lists, `output_mimetypes` and `properties`.
 - Executable files under `commands/` register by filename stem. For example, `commands/import.py` provides `import`.
-- optional `screenshot.json` supplies the gallery capture recipe
 - optional generic catalog metadata in `config.json`: `category`, `display_order`, `hidden`, and `x-auto-run` (set false for hooks that require explicit host selection)
 - `canonical_outputs` registers Schema.org nodes for saved results. Successful hooks emit the nodes with local `contentUrl` values in `ArchiveResult.output_json` as a JSON-LD `@graph` with `@context` set to `https://schema.org`.
 - optional display metadata includes `snapshot_output_group`, `snapshot_output_order`, `archive_result_aliases`, `default_output_path`, `icon_hidden`, `card_hidden`, `card_interactive`, `output_extension_preference`, and `snapshot_files`. Plugin templates render the selected output.
@@ -358,7 +357,6 @@ reuse one snapshot. An optional `view` selects an existing application gallery
 view instead, such as `"AI agent"`. With `"config": true`, `view` names a dedicated
 screenshot of the plugin's expanded settings on Add URLs (see `mobilesize`).
 Set `"enabled": true` to include an optional plugin in the default capture.
-Ordinary plugins need no recipe.
 
 The yt-dlp example uses a public HTML video demo so its gallery does not depend on
 YouTube allowing anonymous CI downloads. TLSNotary uses the [ArchiveBox test
