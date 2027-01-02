@@ -210,8 +210,10 @@ def test_capture_plugin_defaults() -> None:
 
 def test_shazam_and_whosampled_disabled_by_default() -> None:
     # Users should see what leaves their collection before enabling either lookup.
-    notice = "Sends audio/metadata to 3rd party service to look up music."
-    for name in ("shazam", "whosampled"):
+    for name, service in (("shazam", "Shazam.com"), ("whosampled", "WhoSampled.com")):
+        notice = (
+            f"Sends audio/metadata to a 3rd party service ({service}) to look up music."
+        )
         config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
         enabled = config["properties"][f"{name.upper()}_ENABLED"]
         assert enabled["default"] is False

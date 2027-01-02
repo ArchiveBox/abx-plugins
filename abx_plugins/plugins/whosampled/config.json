@@ -1,7 +1,7 @@
 {
   "name": "whosampled",
   "title": "WhoSampled",
-  "description": "Find original samples and artists behind a song.\nSends audio/metadata to 3rd party service to look up music.",
+  "description": "Find original samples and artists behind a song.\nSends audio/metadata to a 3rd party service (WhoSampled.com) to look up music.",
   "category": "media",
   "display_order": 42,
   "required_plugins": ["chrome"],
@@ -57,7 +57,7 @@
     "WHOSAMPLED_ENABLED": {
       "type": "boolean",
       "default": false,
-      "description": "Look up samples on saved WhoSampled pages or use track metadata from recordings 30 seconds to 30 minutes long.\nSends audio/metadata to 3rd party service to look up music."
+      "description": "Look up samples on saved WhoSampled pages or use track metadata from recordings 30 seconds to 30 minutes long.\nSends audio/metadata to a 3rd party service (WhoSampled.com) to look up music."
     },
     "WHOSAMPLED_TIMEOUT": {
       "type": "integer",

@@ -1,7 +1,7 @@
 {
   "name": "shazam",
   "title": "Shazam",
-  "description": "Identify songs in saved audio & video.\nSends audio/metadata to 3rd party service to look up music.",
+  "description": "Identify songs in saved audio & video.\nSends audio/metadata to a 3rd party service (Shazam.com) to look up music.",
   "category": "media",
   "display_order": 41,
   "required_binaries": [
@@ -44,7 +44,7 @@
     "SHAZAM_ENABLED": {
       "type": "boolean",
       "default": false,
-      "description": "Use Shazam to identify songs in saved audio and video from 5 seconds to 3 hours long.\nSends audio/metadata to 3rd party service to look up music."
+      "description": "Use Shazam to identify songs in saved audio and video from 5 seconds to 3 hours long.\nSends audio/metadata to a 3rd party service (Shazam.com) to look up music."
     },
     "SHAZAM_TIMEOUT": {
       "type": "integer",
