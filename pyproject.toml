@@ -20,7 +20,7 @@ classifiers = [
 ]
 dependencies = [
     "abxbus==2.5.117",
-    "abxpkg==1.13.268",
+    "abxpkg==1.13.269",
     "certifi>=2026.10.19",
     "dnspython>=2.6",
     "imagesize>=2.0.0",
