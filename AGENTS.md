@@ -1,3 +1,4 @@
+<!-- This guide includes verbatim copies of shared rules from https://github.com/ArchiveBox/monorepo/blob/main/AGENTS.md -->
 # abx-plugins Agent Guide
 
 `abx-plugins` contains standalone plugin hook scripts and config schemas used by `abx-dl` and ArchiveBox. Keep this repo on `main`.
