@@ -21,6 +21,8 @@ def test_reddit_embed(tmp_path):
     binary = install_required_binary_from_config(wget, "wget")
     assert binary and binary.abspath
     env = {**os.environ, "SNAP_DIR": str(tmp_path), "WGET_BINARY": str(binary.abspath)}
+    # The gallery opts into Wget because the embed must be saved before extraction.
+    env.update({key: str(value) for key, value in recipe["config_overrides"].items()})
     for folder in (wget, plugin):
         hook = get_hook_script(folder, f"on_Snapshot__*_{folder.name}*.py")
         assert hook
