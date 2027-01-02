@@ -28,7 +28,7 @@
   "properties": {
     "BROWSERHARNESS_ENABLED": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "description": "Enable configured browser preparation."
     },
     "BROWSERHARNESS_SCRIPT": {

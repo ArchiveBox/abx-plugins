@@ -31,7 +31,7 @@
   "properties": {
     "SINGLEFILE_ENABLED": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "x-aliases": [
         "SAVE_SINGLEFILE",
         "USE_SINGLEFILE"

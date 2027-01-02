@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from abxpkg.config import load_dotenv_values
 from pytest_httpserver import HTTPServer
 from werkzeug.wrappers import Response
 
@@ -539,6 +540,8 @@ def isolated_test_env(
         "ABXPKG_LIB_DIR": str(resolved_lib),
         "PERSONAS_DIR": str(resolved_personas),
         "ARCHIVEDOTORG_SAVE_URL": archivedotorg_server.url_for("/save/"),
+        # Exercise the same opt-in hooks in standalone and downstream tests.
+        **load_dotenv_values(PLUGINS_ROOT.parent / "ci.env"),
     }
     original = {key: os.environ.get(key) for key in overrides}
     os.environ.update(overrides)

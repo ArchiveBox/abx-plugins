@@ -10,7 +10,7 @@
 # Output: Downloads files to $PWD
 #
 # Environment variables:
-#     WGET_ENABLED: Enable wget archiving (default: True)
+#     WGET_ENABLED: Enable wget archiving
 #     WGET_WARC_ENABLED: Save WARC file (default: True)
 #     WGET_BINARY: Path to wget binary (default: wget)
 #     WGET_TIMEOUT: Timeout in seconds (x-fallback: TIMEOUT)

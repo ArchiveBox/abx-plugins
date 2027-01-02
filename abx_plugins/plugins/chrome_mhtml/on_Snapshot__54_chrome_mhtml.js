@@ -10,14 +10,13 @@
  * Output: Writes chrome_mhtml/snapshot.mhtml
  *
  * Environment variables:
- *     CHROME_MHTML_ENABLED: Enable MHTML extraction (default: true)
+ *     CHROME_MHTML_ENABLED: Enable MHTML extraction
  */
 
 const fs = require("fs");
 const path = require("path");
 const {
   ensureNodeModuleResolution,
-  getEnvBool,
   loadConfig,
   parseArgs,
   emitArchiveResultRecord,
@@ -29,7 +28,7 @@ ensureNodeModuleResolution(module);
 const { connectToPage, withTimeout } = require("../chrome/chrome_utils.js");
 const hookConfig = loadConfig();
 
-if (!getEnvBool("CHROME_MHTML_ENABLED", true)) {
+if (!hookConfig.CHROME_MHTML_ENABLED) {
   console.error("Skipping Chrome MHTML (CHROME_MHTML_ENABLED=False)");
   emitArchiveResultRecord("skipped", "CHROME_MHTML_ENABLED=False");
   process.exit(0);

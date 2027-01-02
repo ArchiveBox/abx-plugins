@@ -26,13 +26,13 @@ const path = require("path");
 const {
   PROCESS_EXIT_SKIPPED,
   getEnv,
-  getEnvBool,
   loadConfig,
   parseArgs,
 } = require("../base/utils.js");
 
 async function main() {
-  if (!getEnvBool("TWOCAPTCHA_ENABLED", true)) {
+  const config = loadConfig();
+  if (!config.TWOCAPTCHA_ENABLED) {
     process.exitCode = PROCESS_EXIT_SKIPPED;
     return;
   }
@@ -44,7 +44,7 @@ async function main() {
   if (!parseArgs().url) throw new Error("Missing --url");
 
   const { configure2Captcha } = require("./twocaptcha_internal.js");
-  const result = await configure2Captcha(path.resolve(loadConfig().CRAWL_DIR || ".", "chrome"));
+  const result = await configure2Captcha(path.resolve(config.CRAWL_DIR || ".", "chrome"));
   if (result.skipped) process.exitCode = PROCESS_EXIT_SKIPPED;
   else if (!result.success) {
     console.error(result.error);

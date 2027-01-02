@@ -23,7 +23,7 @@
   "properties": {
     "TWOCAPTCHA_ENABLED": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "x-aliases": [
         "CAPTCHA2_ENABLED",
         "USE_CAPTCHA2",

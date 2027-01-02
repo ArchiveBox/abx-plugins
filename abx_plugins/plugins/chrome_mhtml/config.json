@@ -17,7 +17,7 @@
   "properties": {
     "CHROME_MHTML_ENABLED": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "x-aliases": [
         "SAVE_CHROME_MHTML",
         "USE_CHROME_MHTML"

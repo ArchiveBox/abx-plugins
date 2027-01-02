@@ -16,7 +16,6 @@ const path = require("path");
 
 const {
   ensureNodeModuleResolution,
-  getEnvBool,
   getEnvInt,
   loadConfig,
   parseArgs,
@@ -126,7 +125,7 @@ async function main() {
     process.exit(1);
   }
 
-  if (!getEnvBool("TWOCAPTCHA_ENABLED", true)) {
+  if (!hookConfig.TWOCAPTCHA_ENABLED) {
     emitArchiveResultRecord("skipped", "TWOCAPTCHA_ENABLED=False");
     process.exit(0);
   }

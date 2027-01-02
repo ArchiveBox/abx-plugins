@@ -2,8 +2,8 @@
   "name": "whosampled",
   "title": "WhoSampled",
   "description": "Find original samples and artists behind a song.\nSends audio/metadata to 3rd party service to look up music.",
-  "category": "metadata",
-  "display_order": 92,
+  "category": "media",
+  "display_order": 42,
   "required_plugins": ["chrome"],
   "required_binaries": [
     {
@@ -47,7 +47,8 @@
       }
     }
   ],
-  "snapshot_output_group": "metadata",
+  "snapshot_output_group": "embedded_media",
+  "snapshot_output_order": 42,
   "output_mimetypes": [
     "application/json"
   ],

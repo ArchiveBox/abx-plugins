@@ -178,6 +178,35 @@ def test_plugin_settings_categories() -> None:
         config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
         assert config["category"] == category, name
 
+    # The editor and the snapshot stack use separate ordering fields.
+    for order, name in enumerate(("ytdlp", "shazam", "whosampled"), start=40):
+        config = json.loads((PLUGINS_ROOT / name / "config.json").read_text())
+        assert config["category"] == "media"
+        assert config["snapshot_output_group"] == "embedded_media"
+        assert config["display_order"] == config["snapshot_output_order"] == order
+
+
+def test_capture_plugin_defaults() -> None:
+    from abx_plugins.plugins.base.utils import load_config
+
+    # The hook test environment opts in. Resolve a fresh install independently.
+    for name in (
+        "dom",
+        "playwright",
+        "stagehand",
+        "browserharness",
+        "twocaptcha",
+        "singlefile",
+        "wget",
+        "chrome_mhtml",
+    ):
+        path = PLUGINS_ROOT / name / "config.json"
+        defaults = load_config(path, environ={}, hydrate_binaries=False)
+        ci = load_config(path, hydrate_binaries=False)
+        key = f"{name.upper()}_ENABLED"
+        assert getattr(defaults, key) is (name == "dom"), name
+        assert getattr(ci, key) is True, name
+
 
 def test_shazam_and_whosampled_disabled_by_default() -> None:
     # Users should see what leaves their collection before enabling either lookup.

@@ -22,7 +22,6 @@ function hasConfiguredApiKey() {
  */
 function getTwoCaptchaConfig() {
   const apiKey = (hookConfig.TWOCAPTCHA_API_KEY || "").trim();
-  const isEnabled = getEnvBool("TWOCAPTCHA_ENABLED", true);
   const retryCount = getEnvInt("TWOCAPTCHA_RETRY_COUNT", 0);
   const retryDelay = getEnvInt("TWOCAPTCHA_RETRY_DELAY", 5);
   const autoSubmit = getEnvBool("TWOCAPTCHA_AUTO_SUBMIT", false);
@@ -35,7 +34,7 @@ function getTwoCaptchaConfig() {
     api_key: apiKey,
 
     // Plugin enabled state
-    isPluginEnabled: isEnabled,
+    isPluginEnabled: hookConfig.TWOCAPTCHA_ENABLED,
 
     // Retry settings
     repeatOnErrorTimes: retryCount,

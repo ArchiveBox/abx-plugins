@@ -2,8 +2,8 @@
   "name": "shazam",
   "title": "Shazam",
   "description": "Identify songs in saved audio & video.\nSends audio/metadata to 3rd party service to look up music.",
-  "category": "metadata",
-  "display_order": 91,
+  "category": "media",
+  "display_order": 41,
   "required_binaries": [
     {
       "name": "{FFMPEG_BINARY}",
@@ -33,7 +33,8 @@
       }
     }
   ],
-  "snapshot_output_group": "metadata",
+  "snapshot_output_group": "embedded_media",
+  "snapshot_output_order": 41,
   "output_mimetypes": [
     "application/json",
     "application/ld+json"

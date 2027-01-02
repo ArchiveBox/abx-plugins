@@ -28,7 +28,7 @@
   "properties": {
     "WGET_ENABLED": {
       "type": "boolean",
-      "default": true,
+      "default": false,
       "x-aliases": [
         "SAVE_WGET",
         "USE_WGET"
